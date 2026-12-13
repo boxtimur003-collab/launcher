@@ -1,0 +1,202 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { assetsDir, librariesDir } from './paths';
+import { getSettings } from './store';
+import { pickJava } from './java';
+import { ensureInstalled, getInstance, instanceDir, saveInstance } from './instances';
+import {
+  collectLibraries,
+  loadVersion,
+  prepareLegacyAssets,
+  prepareNatives,
+  rulesAllow,
+  versionJarPath,
+  type Arg,
+  type ResolvedVersion,
+} from './mojang';
+import { log } from './logger';
+import { offlineUuid } from './offline';
+import { adoptPlayerData, splitArgs } from './gamedata';
+import { APP_NAME, APP_VERSION } from '../shared/config';
+import type { Report } from './download';
+import type { GameExitEvent } from '../shared/types';
+
+function substitute(s: string, vars: Record<string, string>): string {
+  return s.replace(/\$\{([^}]+)\}/g, (m, k: string) => vars[k] ?? m);
+}
+
+function flattenArgs(list: Arg[] | undefined): string[] {
+  const out: string[] = [];
+  for (const a of list ?? []) {
+    if (typeof a === 'string') {
+      out.push(a);
+    } else if (rulesAllow(a.rules)) {
+      out.push(...(Array.isArray(a.value) ? a.value : [a.value]));
+    }
+  }
+  return out;
+}
+
+export interface LaunchPlan {
+  java: string;
+  args: string[];
+  cwd: string;
+}
+
+export function buildLaunchPlan(
+  v: ResolvedVersion,
+  versionId: string,
+  gameDir: string,
+  javaPath: string,
+  ramMb: number,
+  nickname: string,
+): LaunchPlan {
+  const { classpath } = collectLibraries(v);
+  const cp = [...new Set([...classpath.map((l) => l.file), versionJarPath(v.jarId)])];
+  const nativesDir = prepareNatives(v, versionId);
+  const assetsRoot = prepareLegacyAssets(v, gameDir);
+
+  const vars: Record<string, string> = {
+    auth_player_name: nickname,
+    version_name: versionId,
+    game_directory: gameDir,
+    assets_root: assetsRoot,
+    game_assets: assetsRoot,
+    assets_index_name: v.assetIndex?.id ?? v.assets ?? 'legacy',
+    auth_uuid: offlineUuid(nickname),
+    auth_access_token: '0',
+    auth_session: '0',
+    auth_xuid: '0',
+    clientid: '0',
+    user_type: 'legacy',
+    user_properties: '{}',
+    version_type: v.type ?? 'release',
+    natives_directory: nativesDir,
+    launcher_name: APP_NAME,
+    launcher_version: APP_VERSION,
+    classpath: cp.join(';'),
+    classpath_separator: ';',
+    library_directory: librariesDir,
+    resolution_width: '854',
+    resolution_height: '480',
+  };
+
+  let jvm: string[];
+  let game: string[];
+  if (v.arguments) {
+    jvm = flattenArgs(v.arguments.jvm);
+    game = flattenArgs(v.arguments.game);
+    if (!jvm.some((a) => a.includes('${classpath}'))) jvm.push('-cp', '${classpath}');
+    if (!jvm.some((a) => a.includes('java.library.path'))) {
+      jvm.unshift('-Djava.library.path=${natives_directory}');
+    }
+  } else {
+    jvm = ['-Djava.library.path=${natives_directory}', '-cp', '${classpath}'];
+    game = (v.minecraftArguments ?? '').split(' ').filter(Boolean);
+  }
+
+  const logging = v.logging?.client;
+  if (logging?.file?.id) {
+    const cfg = path.join(assetsDir, 'log_configs', logging.file.id);
+    if (fs.existsSync(cfg)) jvm.push(logging.argument.replace('${path}', cfg));
+  }
+
+  const args = [
+    `-Xmx${ramMb}M`,
+    `-Xms${Math.min(512, ramMb)}M`,
+    ...jvm.map((a) => substitute(a, vars)),
+    v.mainClass,
+    ...game.map((a) => substitute(a, vars)),
+  ];
+  return { java: javaPath, args, cwd: gameDir };
+}
+
+const running = new Map<string, ChildProcess>();
+
+export function runningIds(): string[] {
+  return [...running.keys()];
+}
+
+export async function launchInstance(
+  id: string,
+  report: Report,
+  hooks: {
+    onStart: () => void;
+    onLog: (line: string) => void;
+    onExit: (e: Omit<GameExitEvent, 'instanceId'>) => void;
+  },
+): Promise<void> {
+  if (running.has(id)) throw new Error('Эта сборка уже запущена.');
+  const settings = getSettings();
+  let inst = getInstance(id);
+
+  inst = await ensureInstalled(inst, (m, p) => report(m, p === null ? null : p * 0.8));
+  if (!inst.versionId) throw new Error('Версия инстанса не установлена.');
+
+  report('Подготовка запуска…', 82);
+  const v = await loadVersion(inst.versionId);
+  const javaMajor = v.javaVersion?.majorVersion ?? 8;
+  const java = await pickJava(javaMajor, inst.javaPath, (m, p) =>
+    report(m, p === null ? null : 82 + p * 0.1),
+  );
+
+  const gameDir = instanceDir(id);
+  const ram = inst.ramMb ?? settings.ramMb;
+  const plan = buildLaunchPlan(v, inst.versionId, gameDir, java, ram, settings.nickname);
+  log.info(
+    `Запуск ${id}: ${plan.java} ${plan.args.join(' ').replace(/-cp [^ ]+/, '-cp <classpath>')}`,
+  );
+
+  if (inst.jvmArgs) {
+    plan.args.splice(2, 0, ...splitArgs(inst.jvmArgs));
+  }
+  if (inst.source === 'prism') {
+    try {
+      adoptPlayerData(gameDir, offlineUuid(settings.nickname));
+    } catch (e) {
+      log.warn(`Прогресс игрока не перенесён: ${(e as Error).message}`);
+    }
+  }
+
+  report('Запуск Minecraft…', 95);
+  const startedAt = Date.now();
+  const child = spawn(plan.java, plan.args, { cwd: plan.cwd, windowsHide: true });
+  running.set(id, child);
+  saveInstance({ ...inst, lastPlayed: Date.now() });
+  hooks.onStart();
+
+  const tail: string[] = [];
+  const onData = (buf: Buffer): void => {
+    for (const line of buf.toString('utf8').split(/\r?\n/)) {
+      if (!line) continue;
+      tail.push(line);
+      if (tail.length > 200) tail.shift();
+      hooks.onLog(line);
+    }
+  };
+  child.stdout?.on('data', onData);
+  child.stderr?.on('data', onData);
+  child.on('error', (e) => {
+    running.delete(id);
+    log.error(`Ошибка процесса игры ${id}`, e);
+    hooks.onExit({
+      code: -1,
+      signal: null,
+      tail: [...tail, `Не удалось запустить Java: ${e.message}`],
+    });
+  });
+  child.on('close', (code, signal) => {
+    running.delete(id);
+    log.info(`Игра ${id} завершилась: code=${code} signal=${signal}`);
+    try {
+      const cur = getInstance(id);
+      const seconds = Math.round((Date.now() - startedAt) / 1000);
+      saveInstance({ ...cur, playSeconds: (cur.playSeconds ?? 0) + seconds });
+    } catch {
+      /* инстанс могли переместить */
+    }
+    hooks.onExit({ code, signal, tail });
+  });
+  report('Игра запущена', 100);
+}

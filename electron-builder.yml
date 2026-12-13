@@ -1,0 +1,30 @@
+appId: com.timorlauncher.app
+productName: TimorLauncher
+copyright: TimorLauncher
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - build/icon.png
+  - package.json
+asar: true
+# owner и repo electron-builder берёт из репозитория, в котором идёт сборка
+publish:
+  provider: github
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  artifactName: TimorLauncher-Setup-${version}.${ext}
+portable:
+  artifactName: TimorLauncher-${version}-portable.${ext}

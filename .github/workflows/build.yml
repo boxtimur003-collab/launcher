@@ -1,0 +1,76 @@
+name: Build TimorLauncher
+
+# Каждый push в main = новая версия лаунчера. Коммит можно называть как угодно.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# если запушили ещё раз, пока идёт сборка, старая отменяется
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # 1.4.0 в package.json + номер сборки = 1.4.<номер>
+      - name: Set version and update source
+        id: ver
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").${GITHUB_RUN_NUMBER}"
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          npm pkg set repository="https://github.com/${GITHUB_REPOSITORY}.git"
+          git log -1 --pretty=%B > release-notes.md
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests
+        run: npm test
+
+      - name: Build (.exe)
+        run: npm run dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimorLauncher-windows
+          path: |
+            release/*.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: TimorLauncher ${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          body_path: release-notes.md
+          make_latest: 'true'
+          # latest.yml и blockmap нужны автообновлению
+          files: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          fail_on_unmatched_files: true

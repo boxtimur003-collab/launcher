@@ -1,0 +1,136 @@
+/* ============================================================
+   TimorLauncher — design tokens
+   Themes:  [data-theme="dark" | "light"]
+   Accents: [data-accent="amber" | "blue"]
+   Both attributes are set on <html>.
+   ============================================================ */
+
+:root {
+  --font-sans: 'Inter Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-size-xs: 11px;
+  --font-size-sm: 13px;
+  --font-size-md: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 20px;
+  --font-size-hero: 32px;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+
+  --radius-window: 16px; /* estimated */
+  --radius-card: 14px; /* estimated */
+  --radius-md: 10px; /* estimated */
+  --radius-sm: 8px; /* estimated */
+  --radius-pill: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --sidebar-width: 232px; /* estimated */
+  --titlebar-height: 56px; /* estimated */
+
+  --transition-fast: 120ms ease;
+  --transition-base: 200ms ease;
+
+  --color-success: #3fbf5f; /* estimated: "Online" dot */
+  --color-warning: #f2b441; /* estimated */
+  --color-danger: #e5484d; /* estimated */
+  --color-modrinth: #1bd96a; /* estimated */
+}
+
+/* ---------- ACCENTS ---------- */
+:root,
+:root[data-accent='amber'] {
+  --accent: #e8a33d;
+  --accent-hover: #f2b251; /* estimated */
+  --accent-pressed: #d18f2c; /* estimated */
+  --accent-contrast: #1a1206; /* estimated */
+  --accent-gradient: linear-gradient(180deg, #f5ae3f 0%, #e8821c 100%); /* estimated */
+  --accent-soft: rgba(232, 163, 61, 0.16); /* estimated */
+  --accent-glow: 0 0 24px rgba(232, 163, 61, 0.35); /* estimated */
+  --accent-nav-gradient: linear-gradient(
+    90deg,
+    rgba(232, 163, 61, 0.38) 0%,
+    rgba(232, 163, 61, 0) 100%
+  ); /* estimated */
+}
+
+:root[data-accent='blue'] {
+  --accent: #4a9eff;
+  --accent-hover: #6bb0ff; /* estimated */
+  --accent-pressed: #3687e6; /* estimated */
+  --accent-contrast: #061426; /* estimated */
+  --accent-gradient: linear-gradient(180deg, #5eaaff 0%, #2f84f0 100%); /* estimated */
+  --accent-soft: rgba(74, 158, 255, 0.16); /* estimated */
+  --accent-glow: 0 0 24px rgba(74, 158, 255, 0.35); /* estimated */
+  --accent-nav-gradient: linear-gradient(
+    90deg,
+    rgba(74, 158, 255, 0.38) 0%,
+    rgba(74, 158, 255, 0) 100%
+  ); /* estimated */
+}
+
+/* ---------- THEME: DARK ---------- */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-app: #121216;
+  --bg-surface: #1c1c22; /* Dark UI */
+  --bg-surface-raised: #24242c; /* estimated */
+  --bg-surface-sunken: #17171c; /* estimated */
+  --bg-overlay: rgba(10, 10, 14, 0.72); /* estimated */
+
+  --text-primary: #f4f2ed; /* estimated */
+  --text-secondary: #b4b2ac; /* estimated */
+  --text-muted: #7f7e7a; /* estimated */
+
+  --border-subtle: rgba(255, 255, 255, 0.06); /* estimated */
+  --border-strong: rgba(255, 255, 255, 0.12); /* estimated */
+
+  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.45); /* estimated */
+  --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.6); /* estimated */
+  --shadow-window:
+    0 0 0 1px rgba(255, 255, 255, 0.06), 0 24px 60px rgba(0, 0, 0, 0.7); /* estimated */
+
+  --hero-scrim: linear-gradient(
+    90deg,
+    rgba(10, 10, 14, 0.72) 0%,
+    rgba(10, 10, 14, 0) 65%
+  ); /* estimated */
+  --bg-image: url('../assets/bg-dark.jpg');
+}
+
+/* ---------- THEME: LIGHT ---------- */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-app: #f5f3ef;
+  --bg-surface: #ffffff; /* estimated */
+  --bg-surface-raised: #faf8f4; /* estimated */
+  --bg-surface-sunken: #eceae5; /* estimated */
+  --bg-overlay: rgba(30, 28, 24, 0.45); /* estimated */
+
+  --text-primary: #1b1b1f; /* estimated */
+  --text-secondary: #55544f; /* estimated */
+  --text-muted: #8a8882; /* estimated */
+
+  --border-subtle: rgba(0, 0, 0, 0.07); /* estimated */
+  --border-strong: rgba(0, 0, 0, 0.14); /* estimated */
+
+  --shadow-card: 0 2px 10px rgba(40, 32, 20, 0.08); /* estimated */
+  --shadow-float: 0 10px 32px rgba(40, 32, 20, 0.16); /* estimated */
+  --shadow-window:
+    0 0 0 1px rgba(0, 0, 0, 0.06), 0 24px 60px rgba(40, 32, 20, 0.25); /* estimated */
+
+  --hero-scrim: linear-gradient(
+    90deg,
+    rgba(245, 243, 239, 0.55) 0%,
+    rgba(245, 243, 239, 0) 60%
+  ); /* estimated */
+  --bg-image: url('../assets/bg-light.jpg');
+}

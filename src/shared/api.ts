@@ -1,0 +1,135 @@
+import type {
+  CreateInstanceInput,
+  GameExitEvent,
+  GameLogEvent,
+  GameStartEvent,
+  ImportResult,
+  Instance,
+  JavaInfo,
+  McVersionInfo,
+  ModFile,
+  MrpackPreview,
+  ModrinthInstallResult,
+  ModrinthSearchResult,
+  PrismScan,
+  ProgressEvent,
+  Settings,
+  Loader,
+  ContentKind,
+  InstancePatch,
+  ModUpdate,
+  ScreenshotInfo,
+  ServerEntry,
+  WorldInfo,
+  UpdateState,
+  CommitPage,
+} from './types';
+
+export type Unsubscribe = () => void;
+
+export interface TimorApi {
+  settings: {
+    get(): Promise<Settings>;
+    set(patch: Partial<Settings>): Promise<Settings>;
+  };
+  system: {
+    totalMemMb(): Promise<number>;
+    openExternal(url: string): Promise<void>;
+    pickFolder(title: string): Promise<string | null>;
+    pickJava(): Promise<string | null>;
+    /** Путь к файлу, перетащенному в окно (sync, через webUtils). */
+    pathForFile(file: File): string;
+    logPath(): Promise<string>;
+    openLogs(): Promise<void>;
+  };
+  window: {
+    minimize(): Promise<void>;
+    toggleMaximize(): Promise<void>;
+    close(): Promise<void>;
+  };
+  java: {
+    detect(): Promise<JavaInfo[]>;
+  };
+  versions: {
+    minecraft(): Promise<McVersionInfo[]>;
+    loader(loader: Loader, mcVersion: string): Promise<string[]>;
+  };
+  instances: {
+    list(): Promise<Instance[]>;
+    create(input: CreateInstanceInput): Promise<Instance>;
+    remove(id: string): Promise<void>;
+    launch(id: string): Promise<void>;
+    openFolder(id: string): Promise<void>;
+    running(): Promise<string[]>;
+    setGroup(id: string, group: string | null): Promise<void>;
+  };
+  groups: {
+    create(name: string): Promise<string>;
+    rename(oldName: string, newName: string): Promise<string>;
+    remove(name: string): Promise<void>;
+    reorder(names: string[]): Promise<void>;
+  };
+  mrpack: {
+    pick(): Promise<string | null>;
+    inspect(file: string): Promise<MrpackPreview>;
+    import(file: string, group: string | null): Promise<Instance>;
+  };
+  prism: {
+    detect(): Promise<PrismScan | null>;
+    pick(): Promise<PrismScan | null>;
+    importAll(scan: PrismScan): Promise<ImportResult>;
+  };
+  modrinth: {
+    search(params: {
+      query: string;
+      mcVersion: string;
+      loader: Loader;
+      offset: number;
+      kind?: ContentKind;
+    }): Promise<ModrinthSearchResult>;
+    install(
+      instanceId: string,
+      projectId: string,
+      kind?: ContentKind,
+    ): Promise<ModrinthInstallResult>;
+    installModpack(projectId: string): Promise<Instance>;
+    toggleMod(instanceId: string, fileName: string): Promise<void>;
+    checkUpdates(instanceId: string): Promise<ModUpdate[]>;
+    updateAll(instanceId: string): Promise<number>;
+    listMods(instanceId: string): Promise<ModFile[]>;
+    removeMod(instanceId: string, fileName: string): Promise<void>;
+  };
+  instance: {
+    update(id: string, patch: InstancePatch): Promise<Instance>;
+    duplicate(id: string): Promise<Instance>;
+    pickIcon(id: string): Promise<void>;
+    resetIcon(id: string): Promise<void>;
+    /** Докопировать данные из Prism; null — пользователь отменил выбор папки. */
+    sync(id: string, pickFolder: boolean): Promise<{ copied: number; errors: string[] } | null>;
+    openSub(id: string, sub: string): Promise<void>;
+    worlds(id: string): Promise<WorldInfo[]>;
+    backupWorld(id: string, world: string): Promise<string>;
+    deleteWorld(id: string, world: string): Promise<void>;
+    servers(id: string): Promise<ServerEntry[]>;
+    addServer(id: string, name: string, address: string): Promise<void>;
+    removeServer(id: string, index: number): Promise<void>;
+    screenshots(id: string): Promise<ScreenshotInfo[]>;
+    openScreenshot(id: string, fileName: string): Promise<void>;
+    latestLog(id: string): Promise<string>;
+  };
+  updates: {
+    state(): Promise<UpdateState>;
+    check(): Promise<UpdateState>;
+    install(): Promise<void>;
+    download(): Promise<void>;
+    commits(page: number): Promise<CommitPage>;
+  };
+  on: {
+    update(cb: (s: UpdateState) => void): Unsubscribe;
+    progress(cb: (e: ProgressEvent) => void): Unsubscribe;
+    gameStart(cb: (e: GameStartEvent) => void): Unsubscribe;
+    gameLog(cb: (e: GameLogEvent) => void): Unsubscribe;
+    gameExit(cb: (e: GameExitEvent) => void): Unsubscribe;
+    instancesChanged(cb: () => void): Unsubscribe;
+  };
+}

@@ -1,0 +1,84 @@
+import './paths';
+import { app, BrowserWindow, session, shell } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs';
+import { registerIpc, isSafeExternal } from './ipc';
+import { log } from './logger';
+import { initUpdater } from './updater';
+
+const devUrl = process.env.VITE_DEV_SERVER_URL;
+let mainWindow: BrowserWindow | null = null;
+
+process.on('uncaughtException', (e) => log.error('uncaughtException', e));
+process.on('unhandledRejection', (e) => log.error('unhandledRejection', e));
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  });
+
+  void app.whenReady().then(() => {
+    log.info(`TimorLauncher ${app.getVersion()} запущен`);
+    if (!devUrl) {
+      session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
+        cb({
+          responseHeaders: {
+            ...details.responseHeaders,
+            'Content-Security-Policy': [
+              "default-src 'self'; img-src 'self' data: https://cdn.modrinth.com; " +
+                "style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'none'",
+            ],
+          },
+        });
+      });
+    }
+    registerIpc(() => mainWindow);
+    createWindow();
+    initUpdater((s) => mainWindow?.webContents.send('update', s));
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => app.quit());
+}
+
+function createWindow(): void {
+  const iconPath = path.join(__dirname, '../../build/icon.png');
+  mainWindow = new BrowserWindow({
+    width: 1180,
+    height: 760,
+    minWidth: 980,
+    minHeight: 640,
+    frame: false,
+    show: false,
+    backgroundColor: '#121216',
+    title: 'TimorLauncher',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isSafeExternal(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (e, url) => {
+    if (devUrl && url.startsWith(devUrl)) return;
+    e.preventDefault();
+  });
+  if (devUrl) void mainWindow.loadURL(devUrl);
+  else void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+}

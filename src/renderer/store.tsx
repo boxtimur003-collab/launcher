@@ -1,0 +1,323 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type {
+  GameExitEvent,
+  Instance,
+  MrpackPreview,
+  PrismScan,
+  ProgressEvent,
+  Settings,
+} from '../shared/types';
+
+export interface Toast {
+  id: number;
+  kind: 'info' | 'error' | 'success';
+  text: string;
+}
+
+export type ModalName = 'create' | 'prism' | 'mrpack' | null;
+
+export type Page = 'home' | 'library' | 'modrinth' | 'settings' | 'about';
+
+export interface Launcher {
+  settings: Settings | null;
+  instances: Instance[];
+  selectedId: string | null;
+  selected: Instance | null;
+  running: Set<string>;
+  tasks: ProgressEvent[];
+  prism: PrismScan | null;
+  online: boolean;
+  page: Page;
+  toasts: Toast[];
+  crash: GameExitEvent | null;
+  modal: ModalName;
+  mrpackPreview: MrpackPreview | null;
+  modrinthTarget: string | null;
+  /** Открытое окно настроек инстанса. */
+  detailsId: string | null;
+  openDetails: (id: string | null) => void;
+  /** Вывод запущенных игр (последние строки). */
+  logs: Record<string, string[]>;
+  setPage: (p: Page) => void;
+  setModal: (m: ModalName) => void;
+  setPrism: (p: PrismScan | null) => void;
+  select: (id: string) => void;
+  refresh: () => Promise<void>;
+  /** Перечитать настройки (например, после операций с группами) и список инстансов. */
+  reloadSettings: () => Promise<void>;
+  /** Открыть окно импорта .mrpack (без аргумента — сначала диалог выбора файла). */
+  openMrpack: (file?: string) => Promise<void>;
+  updateSettings: (patch: Partial<Settings>) => Promise<boolean>;
+  play: (id?: string) => Promise<void>;
+  toast: (kind: Toast['kind'], text: string) => void;
+  dismissTask: (key: string) => void;
+  closeCrash: () => void;
+  openMods: (instanceId: string) => void;
+}
+
+const Ctx = createContext<Launcher | null>(null);
+
+export function useLauncher(): Launcher {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('LauncherProvider отсутствует');
+  return v;
+}
+
+export function LauncherProvider({ children }: { children: ReactNode }): JSX.Element {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [instances, setInstances] = useState<Instance[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [running, setRunning] = useState<Set<string>>(new Set());
+  const [tasks, setTasks] = useState<ProgressEvent[]>([]);
+  const [prism, setPrism] = useState<PrismScan | null>(null);
+  const [online, setOnline] = useState<boolean>(navigator.onLine);
+  const [page, setPage] = useState<Page>('home');
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [crash, setCrash] = useState<GameExitEvent | null>(null);
+  const [modal, setModal] = useState<ModalName>(null);
+  const [mrpackPreview, setMrpackPreview] = useState<MrpackPreview | null>(null);
+  const [modrinthTarget, setModrinthTarget] = useState<string | null>(null);
+  const toastId = useRef(0);
+  const [detailsId, openDetails] = useState<string | null>(null);
+  const [logs, setLogs] = useState<Record<string, string[]>>({});
+
+  const toast = useCallback((kind: Toast['kind'], text: string) => {
+    const id = ++toastId.current;
+    setToasts((t) => [...t, { id, kind, text }]);
+    window.setTimeout(
+      () => setToasts((t) => t.filter((x) => x.id !== id)),
+      kind === 'error' ? 9000 : 4500,
+    );
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      const list = await window.timor.instances.list();
+      setInstances(list);
+      setSelectedId((cur) => (cur && list.some((i) => i.id === cur) ? cur : (list[0]?.id ?? null)));
+    } catch (e) {
+      toast('error', (e as Error).message);
+    }
+  }, [toast]);
+
+  const reloadSettings = useCallback(async () => {
+    try {
+      setSettings(await window.timor.settings.get());
+      await refresh();
+    } catch (e) {
+      toast('error', (e as Error).message);
+    }
+  }, [refresh, toast]);
+
+  const openMrpack = useCallback(
+    async (file?: string) => {
+      try {
+        const f = file ?? (await window.timor.mrpack.pick());
+        if (!f) return;
+        setMrpackPreview(await window.timor.mrpack.inspect(f));
+        setModal('mrpack');
+      } catch (e) {
+        toast('error', (e as Error).message);
+      }
+    },
+    [toast],
+  );
+
+  // начальная загрузка
+  useEffect(() => {
+    void (async () => {
+      try {
+        const s = await window.timor.settings.get();
+        setSettings(s);
+        setSelectedId(s.lastInstanceId);
+        await refresh();
+        setRunning(new Set(await window.timor.instances.running()));
+        const found = await window.timor.prism.detect();
+        setPrism(found);
+      } catch (e) {
+        toast('error', (e as Error).message);
+      }
+    })();
+  }, [refresh, toast]);
+
+  // тема и акцент → <html>
+  useEffect(() => {
+    if (!settings) return;
+    document.documentElement.dataset.theme = settings.theme;
+    document.documentElement.dataset.accent = settings.accent;
+  }, [settings]);
+
+  useEffect(() => {
+    const on = (): void => setOnline(true);
+    const off = (): void => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+
+  // события из main
+  useEffect(() => {
+    const offProgress = window.timor.on.progress((e) => {
+      setTasks((prev) => {
+        const i = prev.findIndex((t) => t.key === e.key);
+        if (i === -1) return [...prev, e];
+        const next = [...prev];
+        next[i] = { ...e, percent: e.percent ?? prev[i]?.percent ?? null };
+        return next;
+      });
+      if (e.status === 'done' || e.status === 'error') {
+        void refresh();
+        if (e.status === 'done') {
+          window.setTimeout(
+            () => setTasks((p) => p.filter((t) => !(t.key === e.key && t.status === 'done'))),
+            5000,
+          );
+        }
+      }
+    });
+    const offStart = window.timor.on.gameStart((e) => {
+      setRunning((r) => new Set(r).add(e.instanceId));
+      setLogs((l) => ({ ...l, [e.instanceId]: [] }));
+    });
+    const offLog = window.timor.on.gameLog((e) =>
+      setLogs((l) => ({
+        ...l,
+        [e.instanceId]: [...(l[e.instanceId] ?? []).slice(-999), e.line],
+      })),
+    );
+    const offExit = window.timor.on.gameExit((e) => {
+      setRunning((r) => {
+        const n = new Set(r);
+        n.delete(e.instanceId);
+        return n;
+      });
+      if (e.code !== 0 && e.code !== null) setCrash(e);
+      void refresh();
+    });
+    const offChanged = window.timor.on.instancesChanged(() => {
+      void reloadSettings();
+    });
+    return () => {
+      offProgress();
+      offStart();
+      offLog();
+      offExit();
+      offChanged();
+    };
+  }, [refresh, reloadSettings]);
+
+  const select = useCallback((id: string) => {
+    setSelectedId(id);
+    void window.timor.settings
+      .set({ lastInstanceId: id })
+      .then(setSettings)
+      .catch(() => undefined);
+  }, []);
+
+  const updateSettings = useCallback(
+    async (patch: Partial<Settings>): Promise<boolean> => {
+      try {
+        const next = await window.timor.settings.set(patch);
+        setSettings(next);
+        if (patch.instancesDir !== undefined) await refresh();
+        return true;
+      } catch (e) {
+        toast('error', (e as Error).message);
+        return false;
+      }
+    },
+    [refresh, toast],
+  );
+
+  const play = useCallback(
+    async (id?: string) => {
+      const target = id ?? selectedId;
+      if (!target) {
+        setModal('create');
+        return;
+      }
+      try {
+        await window.timor.instances.launch(target);
+      } catch (e) {
+        toast('error', (e as Error).message);
+      }
+    },
+    [selectedId, toast],
+  );
+
+  const value = useMemo<Launcher>(
+    () => ({
+      settings,
+      instances,
+      selectedId,
+      selected: instances.find((i) => i.id === selectedId) ?? null,
+      running,
+      tasks,
+      prism,
+      online,
+      page,
+      toasts,
+      crash,
+      modal,
+      mrpackPreview,
+      modrinthTarget,
+      detailsId,
+      openDetails,
+      logs,
+      setPage,
+      setModal,
+      setPrism,
+      select,
+      refresh,
+      reloadSettings,
+      openMrpack,
+      updateSettings,
+      play,
+      toast,
+      dismissTask: (key) => setTasks((p) => p.filter((t) => t.key !== key)),
+      closeCrash: () => setCrash(null),
+      openMods: (instanceId) => {
+        setModrinthTarget(instanceId);
+        setPage('modrinth');
+      },
+    }),
+    [
+      settings,
+      instances,
+      selectedId,
+      running,
+      tasks,
+      prism,
+      online,
+      page,
+      toasts,
+      crash,
+      modal,
+      mrpackPreview,
+      modrinthTarget,
+      detailsId,
+      logs,
+      select,
+      refresh,
+      reloadSettings,
+      openMrpack,
+      updateSettings,
+      play,
+      toast,
+    ],
+  );
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

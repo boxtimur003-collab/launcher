@@ -1,0 +1,41 @@
+import { UpdateBanner } from './components/UpdateBanner';
+import { Titlebar } from './components/Titlebar';
+import { Sidebar } from './components/Sidebar';
+import { ProgressDock } from './components/ProgressDock';
+import { CreateInstanceModal } from './components/CreateInstanceModal';
+import { PrismModal } from './components/PrismModal';
+import { MrpackModal } from './components/MrpackModal';
+import { InstanceModal } from './components/InstanceModal';
+import { CrashModal } from './components/CrashModal';
+import { Home } from './pages/Home';
+import { Library } from './pages/Library';
+import { Modrinth } from './pages/Modrinth';
+import { SettingsPage } from './pages/Settings';
+import { About } from './pages/About';
+import { useLauncher } from './store';
+
+export function App(): JSX.Element {
+  const L = useLauncher();
+  return (
+    <div className="app">
+      <Titlebar />
+      <UpdateBanner />
+      <div className="body">
+        <Sidebar />
+        <main className="main">
+          {L.page === 'home' && <Home />}
+          {L.page === 'library' && <Library />}
+          {L.page === 'modrinth' && <Modrinth key={L.modrinthTarget ?? 'default'} />}
+          {L.page === 'settings' && <SettingsPage />}
+          {L.page === 'about' && <About />}
+        </main>
+      </div>
+      <ProgressDock />
+      {L.modal === 'create' && <CreateInstanceModal />}
+      {L.modal === 'prism' && <PrismModal />}
+      {L.modal === 'mrpack' && L.mrpackPreview && <MrpackModal />}
+      {L.detailsId && <InstanceModal key={L.detailsId} />}
+      <CrashModal />
+    </div>
+  );
+}

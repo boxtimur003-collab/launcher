@@ -1,0 +1,111 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { TimorApi } from '../shared/api';
+
+type Result<T> = { ok: true; data: T } | { ok: false; error: string };
+
+async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
+  const res = (await ipcRenderer.invoke(channel, ...args)) as Result<T>;
+  if (!res.ok) throw new Error(res.error);
+  return res.data;
+}
+
+function listen<T>(channel: string, cb: (payload: T) => void): () => void {
+  const handler = (_e: Electron.IpcRendererEvent, payload: T): void => cb(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+const api: TimorApi = {
+  settings: {
+    get: () => call('settings:get'),
+    set: (patch) => call('settings:set', patch),
+  },
+  system: {
+    totalMemMb: () => call('system:totalMem'),
+    openExternal: (url) => call('system:openExternal', url),
+    pickFolder: (title) => call('system:pickFolder', title),
+    pickJava: () => call('system:pickJava'),
+    pathForFile: (file) => webUtils.getPathForFile(file),
+    logPath: () => call('system:logPath'),
+    openLogs: () => call('system:openLogs'),
+  },
+  window: {
+    minimize: () => call('window:minimize'),
+    toggleMaximize: () => call('window:toggleMaximize'),
+    close: () => call('window:close'),
+  },
+  java: { detect: () => call('java:detect') },
+  versions: {
+    minecraft: () => call('versions:minecraft'),
+    loader: (loader, mc) => call('versions:loader', loader, mc),
+  },
+  instances: {
+    list: () => call('instances:list'),
+    create: (input) => call('instances:create', input),
+    remove: (id) => call('instances:remove', id),
+    launch: (id) => call('instances:launch', id),
+    openFolder: (id) => call('instances:openFolder', id),
+    running: () => call('instances:running'),
+    setGroup: (id, group) => call('instances:setGroup', id, group),
+  },
+  groups: {
+    create: (name) => call('groups:create', name),
+    rename: (oldName, newName) => call('groups:rename', oldName, newName),
+    remove: (name) => call('groups:remove', name),
+    reorder: (names) => call('groups:reorder', names),
+  },
+  mrpack: {
+    pick: () => call('mrpack:pick'),
+    inspect: (file) => call('mrpack:inspect', file),
+    import: (file, group) => call('mrpack:import', file, group),
+  },
+  prism: {
+    detect: () => call('prism:detect'),
+    pick: () => call('prism:pick'),
+    importAll: (scan) => call('prism:importAll', scan),
+  },
+  modrinth: {
+    search: (p) => call('modrinth:search', p),
+    install: (instanceId, projectId, kind) => call('modrinth:install', instanceId, projectId, kind),
+    installModpack: (projectId) => call('modrinth:installModpack', projectId),
+    toggleMod: (id, file) => call('mods:toggle', id, file),
+    checkUpdates: (id) => call('mods:checkUpdates', id),
+    updateAll: (id) => call('mods:updateAll', id),
+    listMods: (id) => call('modrinth:listMods', id),
+    removeMod: (id, file) => call('modrinth:removeMod', id, file),
+  },
+  instance: {
+    update: (id, patch) => call('instance:update', id, patch),
+    duplicate: (id) => call('instance:duplicate', id),
+    pickIcon: (id) => call('instance:pickIcon', id),
+    resetIcon: (id) => call('instance:resetIcon', id),
+    sync: (id, pick) => call('instance:sync', id, pick),
+    openSub: (id, sub) => call('instance:openSub', id, sub),
+    worlds: (id) => call('instance:worlds', id),
+    backupWorld: (id, world) => call('instance:backupWorld', id, world),
+    deleteWorld: (id, world) => call('instance:deleteWorld', id, world),
+    servers: (id) => call('instance:servers', id),
+    addServer: (id, name, address) => call('instance:addServer', id, name, address),
+    removeServer: (id, index) => call('instance:removeServer', id, index),
+    screenshots: (id) => call('instance:screenshots', id),
+    openScreenshot: (id, file) => call('instance:openScreenshot', id, file),
+    latestLog: (id) => call('instance:latestLog', id),
+  },
+  updates: {
+    state: () => call('update:state'),
+    check: () => call('update:check'),
+    install: () => call('update:install'),
+    download: () => call('update:download'),
+    commits: (page) => call('update:commits', page),
+  },
+  on: {
+    update: (cb) => listen('update', cb),
+    progress: (cb) => listen('progress', cb),
+    gameStart: (cb) => listen('game:start', cb),
+    gameLog: (cb) => listen('game:log', cb),
+    gameExit: (cb) => listen('game:exit', cb),
+    instancesChanged: (cb) => listen('instances:changed', () => cb()),
+  },
+};
+
+contextBridge.exposeInMainWorld('timor', api);

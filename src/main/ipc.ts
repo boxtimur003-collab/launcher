@@ -1,0 +1,446 @@
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import { BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { addServer, backupWorld, listServers, removeServer, safeChild } from './gamedata';
+import { getSettings, setSettings } from './store';
+import { detectJava } from './java';
+import { listVersions } from './mojang';
+import { listLoaderVersions } from './loaders';
+import {
+  createInstanceRecord,
+  deleteInstance,
+  duplicateInstance,
+  instanceDir,
+  resetInstanceIcon,
+  setInstanceIcon,
+  updateInstance,
+  ensureInstalled,
+  getInstance,
+  listInstances,
+  openInstanceFolder,
+} from './instances';
+import { launchInstance, runningIds } from './launch';
+import { createGroup, removeGroup, renameGroup, reorderGroups, setInstanceGroup } from './groups';
+import { importMrpack, inspectMrpack } from './mrpack';
+import { detectPrism, importPrism, scanPrism, syncFromPrism } from './prism';
+import {
+  checkUpdates,
+  installMod,
+  installModpack,
+  listMods,
+  removeMod,
+  searchMods,
+  toggleMod,
+  updateMods,
+} from './modrinth';
+import { log, logFile } from './logger';
+import { checkForUpdate, downloadUpdate, installUpdate, listCommits, updateState } from './updater';
+import type {
+  ContentKind,
+  CreateInstanceInput,
+  InstancePatch,
+  ScreenshotInfo,
+  WorldInfo,
+  GameExitEvent,
+  GameLogEvent,
+  GameStartEvent,
+  Loader,
+  PrismScan,
+  ProgressEvent,
+  ProgressScope,
+  Settings,
+} from '../shared/types';
+
+type Emit = (channel: string, payload: unknown) => void;
+
+function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R | Promise<R>): void {
+  ipcMain.handle(channel, async (_e, ...args) => {
+    try {
+      return { ok: true, data: await fn(...(args as A)) };
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      log.error(`IPC ${channel}`, e);
+      return { ok: false, error: message };
+    }
+  });
+}
+
+export function isSafeExternal(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function registerIpc(getWin: () => BrowserWindow | null): void {
+  const emit: Emit = (channel, payload) => {
+    const win = getWin();
+    if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  };
+  const progress = (e: ProgressEvent): void => emit('progress', e);
+  const reporter =
+    (scope: ProgressScope, key: string, title: string) =>
+    (message: string, percent: number | null): void =>
+      progress({ key, scope, title, message, percent, status: 'running' });
+  const finish = (
+    scope: ProgressScope,
+    key: string,
+    title: string,
+    message: string,
+    status: ProgressEvent['status'],
+  ): void =>
+    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status });
+
+  handle('update:state', () => updateState());
+  handle('update:check', () => checkForUpdate());
+  handle('update:install', () => installUpdate());
+  handle('update:download', () => downloadUpdate());
+  handle('update:commits', (page: number) => listCommits(page));
+
+  handle('settings:get', () => getSettings());
+  handle('settings:set', (patch: Partial<Settings>) => setSettings(patch));
+
+  handle('system:totalMem', () => Math.floor(os.totalmem() / 1024 / 1024));
+  handle('system:openExternal', async (url: string) => {
+    if (!isSafeExternal(url)) throw new Error('Недопустимая ссылка.');
+    await shell.openExternal(url);
+  });
+  handle('system:pickFolder', async (title: string) => {
+    const win = getWin();
+    const opts = { title, properties: ['openDirectory' as const, 'createDirectory' as const] };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  });
+  handle('system:pickJava', async () => {
+    const win = getWin();
+    const opts = {
+      title: 'Выберите java.exe',
+      properties: ['openFile' as const],
+      filters: [{ name: 'Java', extensions: ['exe'] }],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  });
+  handle('system:logPath', () => logFile);
+  handle('system:openLogs', async () => {
+    shell.showItemInFolder(logFile);
+  });
+
+  handle('window:minimize', () => getWin()?.minimize());
+  handle('window:toggleMaximize', () => {
+    const w = getWin();
+    if (!w) return;
+    if (w.isMaximized()) w.unmaximize();
+    else w.maximize();
+  });
+  handle('window:close', () => getWin()?.close());
+
+  handle('java:detect', () => detectJava(true));
+  handle('versions:minecraft', () => listVersions());
+  handle('versions:loader', (loader: Loader, mc: string) => listLoaderVersions(loader, mc));
+
+  handle('instances:list', () => listInstances());
+  handle('instances:create', async (input: CreateInstanceInput) => {
+    const inst = createInstanceRecord(input);
+    const key = `create:${inst.id}`;
+    const title = `Инстанс ${inst.name}`;
+    // Установка идёт в фоне, прогресс приходит событиями.
+    void ensureInstalled(inst, reporter('create', key, title))
+      .then(() => finish('create', key, title, 'Готово к запуску', 'done'))
+      .catch((e: unknown) => {
+        log.error(`Установка ${inst.id}`, e);
+        finish('create', key, title, `Ошибка установки: ${(e as Error).message}`, 'error');
+      });
+    return inst;
+  });
+  handle('instances:remove', (id: string) => {
+    if (runningIds().includes(id)) throw new Error('Сначала закройте игру.');
+    deleteInstance(id);
+  });
+  handle('instances:openFolder', (id: string) => openInstanceFolder(id));
+  handle('instances:running', () => runningIds());
+  handle('instances:setGroup', (id: string, group: string | null) => setInstanceGroup(id, group));
+
+  handle('groups:create', (name: string) => createGroup(name));
+  handle('groups:rename', (oldName: string, newName: string) => renameGroup(oldName, newName));
+  handle('groups:remove', (name: string) => removeGroup(name));
+  handle('groups:reorder', (names: string[]) => reorderGroups(names));
+
+  handle('mrpack:pick', async () => {
+    const win = getWin();
+    const opts = {
+      title: 'Выберите модпак Modrinth (.mrpack)',
+      properties: ['openFile' as const],
+      filters: [{ name: 'Modrinth modpack', extensions: ['mrpack'] }],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  });
+  handle('mrpack:inspect', (file: string) => inspectMrpack(file));
+  handle('mrpack:import', async (file: string, group: string | null) => {
+    let key = '';
+    let title = '';
+    try {
+      const inst = await importMrpack(file, group, (i) => {
+        key = `create:${i.id}`;
+        title = `Модпак ${i.name}`;
+        emit('instances:changed', null);
+        return reporter('create', key, title);
+      });
+      finish('create', key, title, 'Готово к запуску', 'done');
+      return inst;
+    } catch (e) {
+      if (key) finish('create', key, title, `Ошибка: ${(e as Error).message}`, 'error');
+      emit('instances:changed', null);
+      throw e;
+    }
+  });
+  handle('instances:launch', async (id: string) => {
+    const inst = getInstance(id);
+    const key = `launch:${id}`;
+    const title = `Запуск: ${inst.name}`;
+    try {
+      await launchInstance(id, reporter('launch', key, title), {
+        onStart: () => emit('game:start', { instanceId: id } satisfies GameStartEvent),
+        onLog: (line) => emit('game:log', { instanceId: id, line } satisfies GameLogEvent),
+        onExit: (e) => {
+          emit('game:exit', { instanceId: id, ...e } satisfies GameExitEvent);
+        },
+      });
+      finish('launch', key, title, 'Игра запущена', 'done');
+    } catch (e) {
+      finish('launch', key, title, (e as Error).message, 'error');
+      throw e;
+    }
+  });
+
+  handle('prism:detect', () => detectPrism());
+  handle('prism:pick', async () => {
+    const win = getWin();
+    const opts = {
+      title: 'Выберите папку Prism Launcher (или папку instances)',
+      properties: ['openDirectory' as const],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    const folder = r.canceled ? null : (r.filePaths[0] ?? null);
+    if (!folder) return null;
+    const scan = scanPrism(folder);
+    if (!scan)
+      throw new Error(
+        'В выбранной папке не найдено инстансов Prism (нужны mmc-pack.json / instance.cfg).',
+      );
+    return scan;
+  });
+  handle('prism:importAll', async (scan: PrismScan) => {
+    const result = await importPrism(scan, (name, key, message, percent, status) => {
+      const title = `Импорт: ${name}`;
+      progress({
+        key,
+        scope: 'import',
+        title,
+        message: `Инстанс ${name}: ${message}`,
+        percent,
+        status: status ?? 'running',
+      });
+    });
+    for (const c of scan.instances) {
+      const key = `import:${c.dirName}`;
+      const title = `Импорт: ${c.name}`;
+      const failed = result.failed.find((f) => f.name === c.name);
+      if (failed) finish('import', key, title, failed.error, 'error');
+      else if (result.imported.includes(c.name))
+        finish('import', key, title, 'Импортирован', 'done');
+    }
+    return result;
+  });
+
+  handle(
+    'modrinth:search',
+    (p: { query: string; mcVersion: string; loader: Loader; offset: number; kind?: ContentKind }) =>
+      searchMods(p),
+  );
+  handle('modrinth:install', async (instanceId: string, projectId: string, kind?: ContentKind) => {
+    if (kind === 'modpack') throw new Error('Модпак устанавливается отдельным инстансом.');
+    const key = `modrinth:${projectId}`;
+    const title = 'Modrinth';
+    try {
+      const r = await installMod(
+        instanceId,
+        projectId,
+        (m) => reporter('modrinth', key, title)(m, null),
+        kind,
+      );
+      finish('modrinth', key, title, `Установлено: ${r.installed.join(', ')}`, 'done');
+      return r;
+    } catch (e) {
+      finish('modrinth', key, title, (e as Error).message, 'error');
+      throw e;
+    }
+  });
+  handle('modrinth:listMods', (id: string) => listMods(id));
+  handle('modrinth:removeMod', (id: string, file: string) => removeMod(id, file));
+
+  // ---------- окно инстанса ----------
+  const stopped = (id: string): void => {
+    if (runningIds().includes(id)) throw new Error('Сначала закройте игру.');
+  };
+  const pickOne = async (opts: Electron.OpenDialogOptions): Promise<string | null> => {
+    const win = getWin();
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  };
+
+  handle('instance:update', (id: string, patch: InstancePatch) => {
+    stopped(id);
+    // только разрешённые поля
+    const { name, mcVersion, loader, loaderVersion, ramMb, javaPath, jvmArgs } = patch;
+    const clean = Object.fromEntries(
+      Object.entries({ name, mcVersion, loader, loaderVersion, ramMb, javaPath, jvmArgs }).filter(
+        ([, v]) => v !== undefined,
+      ),
+    ) as InstancePatch;
+    return updateInstance(id, clean);
+  });
+  handle('instance:duplicate', (id: string) => {
+    stopped(id);
+    return duplicateInstance(id);
+  });
+  handle('instance:pickIcon', async (id: string) => {
+    const file = await pickOne({
+      title: 'Выберите иконку',
+      properties: ['openFile'],
+      filters: [{ name: 'Картинки', extensions: ['png', 'jpg', 'jpeg'] }],
+    });
+    if (file) setInstanceIcon(id, file);
+  });
+  handle('instance:resetIcon', (id: string) => resetInstanceIcon(id));
+
+  handle('instance:sync', async (id: string, pickFolder: boolean) => {
+    stopped(id);
+    const inst = getInstance(id);
+    let folder = inst.sourceDir && fs.existsSync(inst.sourceDir) ? inst.sourceDir : null;
+    if (!folder || pickFolder) {
+      folder = await pickOne({
+        title: 'Выберите папку инстанса Prism (в ней лежит mmc-pack.json)',
+        properties: ['openDirectory'],
+      });
+    }
+    if (!folder) return null;
+    const key = `sync:${id}`;
+    const title = `Перенос: ${inst.name}`;
+    try {
+      const r = await syncFromPrism(id, folder, (m) => reporter('import', key, title)(m, null));
+      finish('import', key, title, `Скопировано файлов: ${r.copied}`, 'done');
+      return r;
+    } catch (e) {
+      finish('import', key, title, (e as Error).message, 'error');
+      throw e;
+    }
+  });
+
+  handle('instance:openSub', async (id: string, sub: string) => {
+    const allowed = ['mods', 'saves', 'screenshots', 'resourcepacks', 'shaderpacks', 'logs'];
+    if (!allowed.includes(sub)) throw new Error('Недопустимая папка.');
+    const dir = path.join(instanceDir(id), sub);
+    fs.mkdirSync(dir, { recursive: true });
+    const err = await shell.openPath(dir);
+    if (err) throw new Error(err);
+  });
+
+  handle('instance:worlds', (id: string): WorldInfo[] => {
+    const saves = path.join(instanceDir(id), 'saves');
+    if (!fs.existsSync(saves)) return [];
+    return fs
+      .readdirSync(saves)
+      .flatMap((dirName) => {
+        const level = path.join(saves, dirName, 'level.dat');
+        return fs.existsSync(level) ? [{ dirName, lastPlayed: fs.statSync(level).mtimeMs }] : [];
+      })
+      .sort((a, b) => b.lastPlayed - a.lastPlayed);
+  });
+  handle('instance:backupWorld', async (id: string, world: string) => {
+    stopped(id);
+    return backupWorld(instanceDir(id), world);
+  });
+  handle('instance:deleteWorld', async (id: string, world: string) => {
+    stopped(id);
+    await shell.trashItem(safeChild(path.join(instanceDir(id), 'saves'), world));
+  });
+
+  handle('instance:servers', (id: string) => listServers(instanceDir(id)));
+  handle('instance:addServer', (id: string, name: string, address: string) => {
+    stopped(id);
+    addServer(instanceDir(id), name, address);
+  });
+  handle('instance:removeServer', (id: string, index: number) => {
+    stopped(id);
+    removeServer(instanceDir(id), index);
+  });
+
+  handle('instance:screenshots', (id: string): ScreenshotInfo[] => {
+    const dir = path.join(instanceDir(id), 'screenshots');
+    if (!fs.existsSync(dir)) return [];
+    // имена скриншотов начинаются с даты, поэтому обратная сортировка = новые первыми
+    return fs
+      .readdirSync(dir)
+      .filter((f) => /\.png$/i.test(f))
+      .sort()
+      .reverse()
+      .slice(0, 48)
+      .flatMap((fileName) => {
+        const img = nativeImage.createFromPath(path.join(dir, fileName));
+        return img.isEmpty() ? [] : [{ fileName, thumb: img.resize({ width: 280 }).toDataURL() }];
+      });
+  });
+  handle('instance:openScreenshot', async (id: string, file: string) => {
+    if (!/\.png$/i.test(file)) throw new Error('Это не скриншот.');
+    const err = await shell.openPath(safeChild(path.join(instanceDir(id), 'screenshots'), file));
+    if (err) throw new Error(err);
+  });
+
+  handle('instance:latestLog', (id: string) => {
+    const file = path.join(instanceDir(id), 'logs', 'latest.log');
+    if (!fs.existsSync(file)) return '';
+    return fs.readFileSync(file, 'utf8').split(/\r?\n/).slice(-1000).join('\n');
+  });
+
+  handle('mods:toggle', (id: string, file: string) => {
+    stopped(id);
+    toggleMod(id, file);
+  });
+  handle('mods:checkUpdates', (id: string) => checkUpdates(id));
+  handle('mods:updateAll', async (id: string) => {
+    stopped(id);
+    const key = `update:${id}`;
+    const title = 'Обновление модов';
+    try {
+      const n = await updateMods(id, (m) => reporter('modrinth', key, title)(m, null));
+      finish('modrinth', key, title, `Обновлено: ${n}`, 'done');
+      return n;
+    } catch (e) {
+      finish('modrinth', key, title, (e as Error).message, 'error');
+      throw e;
+    }
+  });
+  handle('modrinth:installModpack', async (projectId: string) => {
+    let key = '';
+    let title = '';
+    try {
+      const inst = await installModpack(projectId, (i) => {
+        key = `create:${i.id}`;
+        title = `Модпак ${i.name}`;
+        emit('instances:changed', null);
+        return reporter('create', key, title);
+      });
+      finish('create', key, title, 'Готово к запуску', 'done');
+      return inst;
+    } catch (e) {
+      if (key) finish('create', key, title, `Ошибка: ${(e as Error).message}`, 'error');
+      emit('instances:changed', null);
+      throw e;
+    }
+  });
+}

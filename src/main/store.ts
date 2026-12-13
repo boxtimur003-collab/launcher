@@ -1,0 +1,54 @@
+import Store from 'electron-store';
+import os from 'node:os';
+import { defaultInstancesDir } from './paths';
+import { LIB_SORT_LABEL, type Settings } from '../shared/types';
+
+function defaultRam(): number {
+  const totalMb = Math.floor(os.totalmem() / 1024 / 1024);
+  return Math.max(2048, Math.min(4096, Math.floor(totalMb / 2 / 512) * 512));
+}
+
+const defaults: Settings = {
+  nickname: 'Player',
+  javaPath: '',
+  ramMb: defaultRam(),
+  instancesDir: defaultInstancesDir,
+  theme: 'dark',
+  accent: 'amber',
+  lastInstanceId: null,
+  prismBannerDismissed: false,
+  groups: [],
+  collapsedGroups: [],
+  libSort: 'lastPlayed',
+  libSortDir: 'desc',
+};
+
+const store = new Store<{ settings: Partial<Settings> }>({
+  name: 'config',
+  defaults: { settings: {} },
+});
+
+export function getSettings(): Settings {
+  const saved = store.get('settings') ?? {};
+  const merged: Settings = { ...defaults, ...saved };
+  if (!merged.instancesDir) merged.instancesDir = defaults.instancesDir;
+  if (!Array.isArray(merged.groups)) merged.groups = [];
+  if (!Array.isArray(merged.collapsedGroups)) merged.collapsedGroups = [];
+  if (!(merged.libSort in LIB_SORT_LABEL)) merged.libSort = defaults.libSort;
+  if (merged.libSortDir !== 'asc' && merged.libSortDir !== 'desc') {
+    merged.libSortDir = defaults.libSortDir;
+  }
+  return merged;
+}
+
+export function setSettings(patch: Partial<Settings>): Settings {
+  const next: Settings = { ...getSettings(), ...patch };
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(next.nickname)) {
+    throw new Error('Ник: 3–16 символов, только латиница, цифры и «_».');
+  }
+  if (!Number.isFinite(next.ramMb) || next.ramMb < 512) {
+    throw new Error('Минимум оперативной памяти — 512 МБ.');
+  }
+  store.set('settings', next);
+  return next;
+}
