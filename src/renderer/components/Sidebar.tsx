@@ -9,7 +9,8 @@ import { LOADER_LABEL } from '../../shared/types';
 
 export function Sidebar(): JSX.Element {
   const L = useLauncher();
-  const requests = useSocial().friends.filter((f) => f.state === 'incoming').length;
+  const social = useSocial();
+  const requests = social.friends.filter((f) => f.state === 'incoming').length + social.unread.size;
   const nav: { id: Page; label: string; icon: JSX.Element }[] = [
     { id: 'home', label: 'Главная', icon: <House size={22} /> },
     { id: 'library', label: 'Библиотека', icon: <LayoutGrid size={22} /> },

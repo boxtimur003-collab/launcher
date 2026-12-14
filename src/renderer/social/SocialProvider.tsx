@@ -1,5 +1,13 @@
 /** Аккаунт, друзья и статус «в сети». Живёт всё время, пока открыт лаунчер. */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -8,20 +16,35 @@ import {
   signOut,
 } from 'firebase/auth';
 import {
+  addDoc,
   collection,
   deleteDoc,
   doc,
   getDoc,
+  limit,
   onSnapshot,
+  orderBy,
   query,
+  serverTimestamp,
   setDoc,
   updateDoc,
   where,
   writeBatch,
+  type QueryDocumentSnapshot,
+  type Timestamp,
 } from 'firebase/firestore';
 import { onDisconnect, onValue, ref, remove, set } from 'firebase/database';
 import { auth, db, rtdb } from './firebase';
-import { friendshipId, toFriendship, type Friendship, type Presence } from './model';
+import {
+  cleanMessage,
+  friendshipId,
+  isUnread,
+  sortMessages,
+  toFriendship,
+  type ChatMessage,
+  type Friendship,
+  type Presence,
+} from './model';
 import { socialError } from './errors';
 import { useLauncher } from '../store';
 
@@ -31,6 +54,15 @@ interface Social {
   friends: Friendship[];
   presence: Record<string, Presence>;
   error: string;
+  /** Друг, чей чат открыт сейчас (ID дружбы). */
+  activeChat: string | null;
+  setActiveChat(id: string | null): void;
+  /** Сообщения открытого чата. */
+  messages: ChatMessage[];
+  /** ID дружб, где есть непрочитанное. */
+  unread: Set<string>;
+  send(f: Friendship, text: string): Promise<void>;
+  deleteMessage(f: Friendship, id: string): Promise<void>;
   login(email: string, password: string): Promise<void>;
   register(email: string, password: string): Promise<void>;
   resetPassword(email: string): Promise<void>;
@@ -42,6 +74,30 @@ interface Social {
 }
 
 const Ctx = createContext<Social | null>(null);
+
+type ChatDoc = { from: string; text: string; at: Timestamp | null };
+
+function toMessage(d: QueryDocumentSnapshot): ChatMessage {
+  const data = d.data({ serverTimestamps: 'estimate' }) as ChatDoc;
+  return {
+    id: d.id,
+    from: data.from,
+    text: data.text,
+    at: data.at?.toMillis() ?? Date.now(),
+    pending: d.metadata.hasPendingWrites,
+  };
+}
+
+function loadRead(uid: string): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(`timor.chatRead.${uid}`) ?? '{}') as Record<
+      string,
+      number
+    >;
+  } catch {
+    return {};
+  }
+}
 
 export function useSocial(): Social {
   const v = useContext(Ctx);
@@ -57,6 +113,14 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [friends, setFriends] = useState<Friendship[]>([]);
   const [presence, setPresence] = useState<Record<string, Presence>>({});
   const [error, setError] = useState('');
+  const [activeChat, setActiveChat] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [last, setLast] = useState<Record<string, ChatMessage>>({});
+  const [readAt, setReadAt] = useState<Record<string, number>>({});
+  const activeRef = useRef<string | null>(null);
+  activeRef.current = activeChat;
+  const friendsRef = useRef<Friendship[]>([]);
+  friendsRef.current = friends;
 
   const game = L.instances.find((i) => L.running.has(i.id))?.name ?? null;
 
@@ -67,6 +131,10 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         setName('');
         setFriends([]);
         setError('');
+        setActiveChat(null);
+        setMessages([]);
+        setLast({});
+        setReadAt(user ? loadRead(user.uid) : {});
         if (!user) {
           setStatus('signedOut');
           return;
@@ -160,6 +228,90 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
     };
   }, [uid, status, friendKey]);
 
+  const chatKey = friends
+    .filter((f) => f.state === 'friend')
+    .map((f) => f.id)
+    .join(',');
+
+  // чат закрыт, если друга удалили
+  useEffect(() => {
+    if (activeChat && !chatKey.split(',').includes(activeChat)) setActiveChat(null);
+  }, [activeChat, chatKey]);
+
+  // последнее сообщение каждого чата: непрочитанное и уведомления
+  useEffect(() => {
+    setLast({});
+    if (!uid || status !== 'ready' || !chatKey) return;
+    const offs = chatKey.split(',').map((id) => {
+      let first = true;
+      return onSnapshot(
+        query(collection(db, 'chats', id, 'messages'), orderBy('at', 'desc'), limit(1)),
+        (snap) => {
+          const wasFirst = first;
+          first = false;
+          const doc0 = snap.docs[0];
+          if (!doc0) return;
+          const m = toMessage(doc0);
+          setLast((p) => ({ ...p, [id]: m }));
+          if (wasFirst) return;
+          const fresh = snap.docChanges().some((c) => c.type === 'added');
+          const viewing = activeRef.current === id && document.hasFocus();
+          if (!fresh || m.from === uid || m.pending || viewing) return;
+          const who = friendsRef.current.find((f) => f.id === id)?.name ?? '?';
+          L.toast('info', `${who}: ${m.text.slice(0, 80)}`);
+          if (!document.hasFocus()) {
+            try {
+              new Notification(who, { body: m.text.slice(0, 120) });
+            } catch {
+              /* уведомления недоступны — остаётся плашка */
+            }
+          }
+        },
+        () => undefined,
+      );
+    });
+    return () => offs.forEach((off) => off());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, status, chatKey]);
+
+  // сообщения открытого чата
+  useEffect(() => {
+    setMessages([]);
+    if (!uid || status !== 'ready' || !activeChat) return;
+    return onSnapshot(
+      query(collection(db, 'chats', activeChat, 'messages'), orderBy('at', 'desc'), limit(150)),
+      (snap) => setMessages(sortMessages(snap.docs.map(toMessage))),
+      (e) => setError(socialError(e)),
+    );
+  }, [uid, status, activeChat]);
+
+  // открытый чат считается прочитанным
+  const lastOpen = activeChat ? last[activeChat] : undefined;
+  const newestOpen = messages.length ? messages[messages.length - 1]!.at : (lastOpen?.at ?? 0);
+  useEffect(() => {
+    if (!uid || !activeChat || !newestOpen) return;
+    setReadAt((p) => {
+      if ((p[activeChat] ?? 0) >= newestOpen) return p;
+      const next = { ...p, [activeChat]: newestOpen };
+      try {
+        localStorage.setItem(`timor.chatRead.${uid}`, JSON.stringify(next));
+      } catch {
+        /* хранилище недоступно — прочитанное забудется после перезапуска */
+      }
+      return next;
+    });
+  }, [uid, activeChat, newestOpen]);
+
+  const unread = useMemo(
+    () =>
+      new Set(
+        Object.entries(last)
+          .filter(([id, m]) => id !== activeChat && isUnread(m, uid ?? '', readAt[id] ?? 0))
+          .map(([id]) => id),
+      ),
+    [last, readAt, uid, activeChat],
+  );
+
   const value = useMemo<Social>(
     () => ({
       status,
@@ -167,6 +319,22 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       friends,
       presence,
       error,
+      activeChat,
+      setActiveChat,
+      messages,
+      unread,
+      async send(f, raw) {
+        const text = cleanMessage(raw);
+        if (!uid || !text) return;
+        await addDoc(collection(db, 'chats', f.id, 'messages'), {
+          from: uid,
+          text,
+          at: serverTimestamp(),
+        });
+      },
+      async deleteMessage(f, id) {
+        await deleteDoc(doc(db, 'chats', f.id, 'messages', id));
+      },
       async login(email, password) {
         await signInWithEmailAndPassword(auth, email.trim(), password);
       },
@@ -222,7 +390,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         await deleteDoc(doc(db, 'friendships', f.id));
       },
     }),
-    [status, name, friends, presence, error, uid],
+    [status, name, friends, presence, error, uid, activeChat, messages, unread],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

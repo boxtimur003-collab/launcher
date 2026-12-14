@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { Check, Trash2, X } from 'lucide-react';
+import { useEffect } from 'react';
+import { Check, MessageCircle, Trash2, X } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { socialError } from '../social/errors';
 import type { Friendship } from '../social/model';
+import { ChatPanel } from '../components/ChatPanel';
 
 function useRun(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
   const L = useLauncher();
@@ -198,6 +200,14 @@ function List(): JSX.Element {
               <small className="muted">
                 {p ? (p.state === 'playing' ? `Играет: ${p.game}` : 'В сети') : 'Не в сети'}
               </small>
+              <button
+                className={`icon-btn chat-open${S.activeChat === f.id ? ' active' : ''}`}
+                title="Написать"
+                onClick={() => S.setActiveChat(S.activeChat === f.id ? null : f.id)}
+              >
+                <MessageCircle size={16} />
+                {S.unread.has(f.id) && <i className="chat-dot" />}
+              </button>
               {removeButton(f, 'Удалить из друзей')}
             </li>
           );
@@ -220,6 +230,10 @@ function List(): JSX.Element {
 
 export function Friends(): JSX.Element {
   const S = useSocial();
+  const { setActiveChat } = S;
+  // уходя со страницы, чат закрываем: новые сообщения снова приходят уведомлением
+  useEffect(() => () => setActiveChat(null), [setActiveChat]);
+  const chatFriend = S.friends.find((f) => f.id === S.activeChat && f.state === 'friend');
   return (
     <div className="page">
       <h1>Друзья</h1>
@@ -227,7 +241,12 @@ export function Friends(): JSX.Element {
       {S.status === 'loading' && <p className="muted">Подключение…</p>}
       {S.status === 'signedOut' && <SignIn />}
       {S.status === 'needName' && <ChooseName />}
-      {S.status === 'ready' && <List />}
+      {S.status === 'ready' && (
+        <div className={`friends-layout${chatFriend ? ' with-chat' : ''}`}>
+          <List />
+          {chatFriend && <ChatPanel friend={chatFriend} />}
+        </div>
+      )}
     </div>
   );
 }
