@@ -185,3 +185,28 @@ test('склонение: участник, участника, участник
     ],
   );
 });
+
+import { buildIceServers, explainFailure, hasTurn, validTurn } from '../src/renderer/social/ice';
+
+test('TURN: пустой список = только STUN, ошибочные записи отбрасываются', () => {
+  assert.equal(buildIceServers([]).length, 1);
+  assert.equal(hasTurn([]), false);
+  const good = { urls: ['turn:h:80', 'turns:h:443?transport=tcp'], username: 'u', credential: 'p' };
+  const bad = [
+    { urls: ['http://h'], username: 'u', credential: 'p' },
+    { urls: ['turn:h:80'], username: '', credential: 'p' },
+    { urls: ['turn:h:80', 'oops'], username: 'u', credential: 'p' },
+  ];
+  assert.deepEqual(
+    validTurn([good, ...bad]).map((t) => t.urls),
+    [good.urls, ['turn:h:80']],
+  );
+  assert.equal(buildIceServers([good]).length, 2);
+});
+
+test('звонки: причина «нет связи» понятна', () => {
+  assert.match(explainFailure({ host: 2, srflx: 0, relay: 0 }, false), /блокирует.*TURN/);
+  assert.match(explainFailure({ host: 2, srflx: 1, relay: 0 }, false), /строгий роутер/);
+  assert.match(explainFailure({ host: 2, srflx: 1, relay: 0 }, true), /не отвечает/);
+  assert.match(explainFailure({ host: 2, srflx: 1, relay: 2 }, true), /даже через сервер/);
+});

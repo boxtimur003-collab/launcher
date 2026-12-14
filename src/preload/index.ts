@@ -37,6 +37,7 @@ const api: TimorApi = {
     minimize: () => call('window:minimize'),
     toggleMaximize: () => call('window:toggleMaximize'),
     close: () => call('window:close'),
+    attention: () => call('window:attention'),
   },
   java: { detect: () => call('java:detect') },
   versions: {

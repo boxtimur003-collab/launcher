@@ -227,14 +227,24 @@ function List(): JSX.Element {
       <ul className="list">
         {friends.map((f) => {
           const p = S.presence[f.otherUid];
+          const unread = S.unread.has(f.id);
+          const lastMsg = S.last[f.id];
+          const preview = lastMsg ? `${lastMsg.from === S.uid ? 'Вы: ' : ''}${lastMsg.text}` : '';
+          const status = p ? (p.state === 'playing' ? `Играет: ${p.game}` : 'В сети') : 'Не в сети';
+          const sub = unread
+            ? preview || status
+            : p?.state === 'playing'
+              ? status
+              : preview || status;
           return (
-            <li key={f.id}>
-              <Avatar uid={f.otherUid} name={f.name} size={42} online={Boolean(p)} />
+            <li key={f.id} className={unread ? 'unread' : ''}>
+              <span className="av-holder">
+                <Avatar uid={f.otherUid} name={f.name} size={42} online={Boolean(p)} />
+                {unread && <i className="av-badge" aria-label="Новое сообщение" />}
+              </span>
               <span className="grow friend-text">
                 <b>{f.name}</b>
-                <small className="muted">
-                  {p ? (p.state === 'playing' ? `Играет: ${p.game}` : 'В сети') : 'Не в сети'}
-                </small>
+                <small className={unread ? 'preview new' : 'muted'}>{sub}</small>
               </span>
               <button
                 className="icon-btn"

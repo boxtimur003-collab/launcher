@@ -13,13 +13,16 @@ export function VoiceDock(): JSX.Element | null {
   const micOff = muted || deaf;
   const peers = V.state?.peers ?? [];
   const connected = peers.filter((p) => p.state === 'connected').length;
-  const status = V.calling
-    ? `Звоним: ${V.calling.name}…`
-    : V.joining
-      ? 'Подключение…'
-      : connected > 0
-        ? `Подключено: ${connected + 1}`
-        : 'В канале';
+  const failed = peers.find((p) => p.state === 'failed');
+  const status = failed
+    ? 'Нет связи'
+    : V.calling
+      ? `Звоним: ${V.calling.name}…`
+      : V.joining
+        ? 'Подключение…'
+        : connected > 0
+          ? `Подключено: ${connected + 1}`
+          : 'В канале';
   const faces = [
     { uid: S.uid ?? '', name: S.name, speaking: V.state?.selfSpeaking ?? false },
     ...peers.map((p) => ({ uid: p.uid, name: p.name, speaking: p.speaking })),
@@ -30,7 +33,9 @@ export function VoiceDock(): JSX.Element | null {
       <div className="voice-dock-info">
         <small className="muted">{V.room.gid === 'dm' ? 'Звонок' : 'Голосовой канал'}</small>
         <b>{V.room.label}</b>
-        <small className="muted">{status}</small>
+        <small className={failed ? 'bad-text' : 'muted'} title={failed?.note}>
+          {status}
+        </small>
       </div>
       <div className="vd-faces">
         {faces.slice(0, 5).map((f) => (

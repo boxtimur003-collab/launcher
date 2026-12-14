@@ -2336,3 +2336,214 @@ button.instance-picker {
     animation: none;
   }
 }
+
+/* ---------- уведомления рядом с людьми ---------- */
+.av-holder {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.av-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid var(--bg-surface);
+  border-radius: 50%;
+  background: var(--accent-gradient);
+  box-shadow: var(--accent-glow);
+}
+.list li.unread {
+  padding-inline: var(--space-2);
+  margin-inline: calc(var(--space-2) * -1);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+.list li.unread .friend-text b,
+.new-ch {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold, 600);
+}
+.preview.new {
+  overflow: hidden;
+  color: var(--accent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-item:has(.av-badge) .g-item-text b {
+  font-weight: var(--font-weight-semibold, 600);
+}
+.bad-text {
+  color: var(--color-danger);
+}
+
+/* ---------- плавность ---------- */
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.btn,
+.icon-btn,
+.nav-item,
+.g-item,
+.g-act,
+.me-box,
+.vd-btn,
+.send-btn,
+.call-btn,
+.avatar-tabs button,
+.avatar-grid button,
+.g-ch-btn,
+.list li,
+.vtile,
+.chat-field,
+.emoji-pop button {
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.22s ease,
+    opacity 0.18s ease,
+    transform 0.18s var(--ease-out);
+}
+.icon-btn:active:not(:disabled),
+.vd-btn:active,
+.send-btn:active:not(:disabled),
+.call-btn:active,
+.avatar-grid button:active,
+.g-item:active {
+  transform: scale(0.95);
+}
+.vd-btn:hover,
+.call-btn:hover,
+.send-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.avatar-grid button:hover {
+  transform: scale(1.06);
+}
+.g-groups,
+.chat-list,
+.avatar-grid,
+.g-side,
+.g-info {
+  scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page {
+    animation: page-in 0.28s var(--ease-out) both;
+  }
+  .modal-backdrop {
+    animation: fade-in 0.18s ease both;
+  }
+  .modal {
+    animation: pop-in 0.24s var(--ease-out) both;
+  }
+  .toast {
+    animation: toast-in 0.3s var(--ease-out) both;
+  }
+  .voice-dock {
+    animation: dock-in 0.36s var(--ease-out) both;
+  }
+  .incoming {
+    animation: slide-in-right 0.34s var(--ease-out) both;
+  }
+  .msg {
+    animation: msg-in 0.22s var(--ease-out) both;
+  }
+  .chat,
+  .g-side {
+    animation: fade-up 0.3s var(--ease-out) both;
+  }
+  .g-info {
+    animation: info-in 0.28s var(--ease-out) both;
+  }
+  .emoji-pop {
+    animation: pop-up 0.18s var(--ease-out) both;
+  }
+  .av-badge {
+    animation: badge-pop 0.34s var(--ease-out) both;
+  }
+  .vtile {
+    animation: fade-up 0.28s var(--ease-out) both;
+  }
+  .list li {
+    animation: fade-in 0.22s ease both;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 24px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes info-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes badge-pop {
+  0% {
+    transform: scale(0);
+  }
+  70% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

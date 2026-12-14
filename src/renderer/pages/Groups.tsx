@@ -176,12 +176,15 @@ function VoicePanel(props: { group: Group; channel: Channel; onInfo(): void }): 
           ))}
         </div>
         {here && V.state?.micError && <p className="error-text">{V.state.micError}</p>}
-        {here && V.state?.peers.some((p) => p.state === 'failed') && (
-          <p className="muted small">
-            «Нет связи» бывает, если роутер или провайдер не пускает прямое соединение. Для таких
-            случаев позже нужен TURN-сервер.
-          </p>
-        )}
+        {here &&
+          V.state?.peers
+            .filter((p) => p.state === 'failed')
+            .slice(0, 1)
+            .map((p) => (
+              <p key={p.uid} className="error-text small">
+                Нет связи с {p.name}. {p.note}
+              </p>
+            ))}
         {!here && (
           <button className="btn primary" disabled={V.joining} onClick={join}>
             Подключиться
@@ -301,6 +304,18 @@ export function Groups(): JSX.Element {
     setAdding(null);
   };
 
+  /** Последнее сообщение в группе: «Алексей: привет». Номера сообщений растут со временем. */
+  const groupPreview = (g: Group): string => {
+    let best: { id: string; from: string; text: string } | null = null;
+    for (const c of g.channels) {
+      const m = G.last[`${g.id}/${c.id}`];
+      if (m && (!best || m.id > best.id)) best = m;
+    }
+    if (!best) return '';
+    const who =
+      best.from === S.uid ? 'Вы' : (g.members.find((x) => x.uid === best!.from)?.name ?? '?');
+    return `${who}: ${best.text}`;
+  };
   const unreadIn = (g: Group): boolean => g.channels.some((c) => G.unread.has(`${g.id}/${c.id}`));
 
   const openChannel = (c: Channel): void => {
@@ -320,7 +335,9 @@ export function Groups(): JSX.Element {
         <div className={`g-ch${channel?.id === c.id && view === 'group' ? ' active' : ''}`}>
           <button className="g-ch-btn" onClick={() => openChannel(c)}>
             {c.type === 'text' ? <Hash size={15} /> : <Volume2 size={15} />}
-            <span className="grow">{c.name}</span>
+            <span className={`grow${G.unread.has(`${group!.id}/${c.id}`) ? ' new-ch' : ''}`}>
+              {c.name}
+            </span>
             {G.unread.has(`${group!.id}/${c.id}`) && <i className="chat-dot static" />}
           </button>
           {isOwner &&
@@ -567,12 +584,16 @@ export function Groups(): JSX.Element {
                   className={`g-item${g.id === gid && view !== 'create' && view !== 'invites' ? ' active' : ''}`}
                   onClick={() => pick(g)}
                 >
-                  <GroupTile id={g.id} size={42} />
+                  <span className="av-holder">
+                    <GroupTile id={g.id} size={42} />
+                    {unreadIn(g) && <i className="av-badge" aria-label="Новые сообщения" />}
+                  </span>
                   <span className="g-item-text">
                     <b>{g.name}</b>
-                    <small className="muted">{members(g.members.length)}</small>
+                    <small className={unreadIn(g) ? 'preview new' : 'muted'}>
+                      {groupPreview(g) || members(g.members.length)}
+                    </small>
                   </span>
-                  {unreadIn(g) && <i className="chat-dot static" />}
                 </button>
               </li>
             ))}

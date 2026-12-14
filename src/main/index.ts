@@ -22,6 +22,8 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(() => {
+    // без этого уведомления Windows подписаны не лаунчером (особенно в portable-версии)
+    if (process.platform === 'win32') app.setAppUserModelId('com.timorlauncher.app');
     log.info(`TimorLauncher ${app.getVersion()} запущен`);
     if (!devUrl) {
       session.defaultSession.webRequest.onHeadersReceived((details, cb) => {

@@ -3,12 +3,14 @@ import { FolderOpen, RefreshCw } from 'lucide-react';
 import { useLauncher } from '../store';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audioDevices';
 import { resolveDevice, type DeviceInfo } from '../social/model';
+import { msgSoundOn, playPing, setMsgSound } from '../social/ringtone';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
 function AudioSection(): JSX.Element {
   const [prefs, setPrefs] = useState(loadAudioPrefs);
   const [mics, setMics] = useState<DeviceInfo[]>([]);
   const [speakers, setSpeakers] = useState<DeviceInfo[]>([]);
+  const [sound, setSound] = useState(msgSoundOn);
 
   const refresh = (ask: boolean): void => {
     void listAudioDevices(ask)
@@ -33,7 +35,7 @@ function AudioSection(): JSX.Element {
 
   return (
     <section className="card">
-      <h2>Звонки</h2>
+      <h2>Звонки и сообщения</h2>
       <label>
         Микрофон
         <select
@@ -68,6 +70,18 @@ function AudioSection(): JSX.Element {
         </button>
       </div>
       <small className="muted">Действует сразу, в том числе во время звонка.</small>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={sound}
+          onChange={(e) => {
+            setSound(e.target.checked);
+            setMsgSound(e.target.checked);
+            if (e.target.checked) playPing();
+          }}
+        />
+        Звук новых сообщений
+      </label>
     </section>
   );
 }

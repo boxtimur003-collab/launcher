@@ -145,6 +145,10 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     else w.maximize();
   });
   handle('window:close', () => getWin()?.close());
+  handle('window:attention', () => {
+    const w = getWin();
+    if (w && !w.isFocused()) w.flashFrame(true);
+  });
 
   handle('java:detect', () => detectJava(true));
   handle('versions:minecraft', () => listVersions());

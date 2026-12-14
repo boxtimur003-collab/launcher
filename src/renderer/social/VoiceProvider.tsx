@@ -148,6 +148,22 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // не удалось соединиться: говорим об этом сразу и объясняем причину
+  const toldFailed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!state) {
+      toldFailed.current.clear();
+      return;
+    }
+    for (const p of state.peers) {
+      if (p.state === 'failed' && !toldFailed.current.has(p.uid)) {
+        toldFailed.current.add(p.uid);
+        L.toast('error', `Нет связи с ${p.name}. ${p.note}`);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
   // собеседник появился → звонок принят; все ушли из звонка 1 на 1 → завершаем
   const peerCount = state?.peers.length ?? 0;
   useEffect(() => {

@@ -1,7 +1,7 @@
 /**
  * Голосовая комната: звонок один на один или канал группы.
  * Каждый участник соединён напрямую с каждым (mesh, WebRTC), сигналы идут через Realtime Database.
- * Если прямое соединение не получается (строгий роутер), звук идёт через TURN-сервер (см. turnServers.ts).
+ * Если прямое соединение невозможно, помогает TURN-сервер (src/shared/turn.ts). Причину неудачи показываем в note.
  */
 import {
   get,
@@ -18,8 +18,10 @@ import {
 import { rtdb } from './firebase';
 import { isInitiator } from './model';
 import { loadAudioPrefs, setSink } from './audioDevices';
-import { ICE } from './turnServers';
 
+import { buildIceServers, explainFailure, hasTurn, type CandidateCounts } from './ice';
+
+const ICE: RTCConfiguration = { iceServers: buildIceServers() };
 const CONNECT_TIMEOUT_MS = 25_000;
 const MAX_PEERS = 8;
 
@@ -28,6 +30,8 @@ export interface VoicePeer {
   name: string;
   state: 'connecting' | 'connected' | 'failed';
   speaking: boolean;
+  /** Почему не удалось соединиться (только при state = 'failed'). */
+  note: string;
 }
 
 export interface VoiceState {
@@ -56,6 +60,11 @@ interface Peer {
   speaking: boolean;
   stopLevel: (() => void) | null;
   timer: number;
+  cand: CandidateCounts;
+}
+
+function pcState(pc: RTCPeerConnection): string {
+  return `${pc.connectionState}/${pc.iceConnectionState}`;
 }
 
 function watchLevel(
@@ -268,6 +277,7 @@ export class VoiceSession {
         name: p.name,
         state: p.state,
         speaking: p.speaking,
+        note: p.state === 'failed' ? explainFailure(p.cand, hasTurn()) : '',
       })),
     };
     this.onChange(this.state);
@@ -292,6 +302,7 @@ export class VoiceSession {
       speaking: false,
       stopLevel: null,
       timer: 0,
+      cand: { host: 0, srflx: 0, relay: 0 },
     };
     this.early.delete(uid);
     this.peers.set(uid, peer);
@@ -300,7 +311,10 @@ export class VoiceSession {
     else pc.addTransceiver('audio', { direction: 'recvonly' });
 
     pc.onicecandidate = (e) => {
-      if (e.candidate) this.send(uid, 'ice', JSON.stringify(e.candidate.toJSON()));
+      if (!e.candidate) return;
+      const t = e.candidate.type;
+      if (t === 'host' || t === 'srflx' || t === 'relay') peer.cand[t]++;
+      this.send(uid, 'ice', JSON.stringify(e.candidate.toJSON()));
     };
     pc.ontrack = (e) => {
       const stream = e.streams[0] ?? new MediaStream([e.track]);
@@ -323,7 +337,7 @@ export class VoiceSession {
       if (s === 'connected') {
         peer.state = 'connected';
         window.clearTimeout(peer.timer);
-      } else if (s === 'failed') peer.state = 'failed';
+      } else if (s === 'failed') this.fail(peer);
       else if (s === 'connecting' || s === 'disconnected') peer.state = 'connecting';
       this.emit();
     };
@@ -336,6 +350,7 @@ export class VoiceSession {
 
   private fail(peer: Peer): void {
     peer.state = 'failed';
+    console.warn('[voice] нет связи', peer.name, peer.cand, pcState(peer.pc));
     this.emit();
   }
 

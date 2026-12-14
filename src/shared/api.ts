@@ -53,6 +53,8 @@ export interface TimorApi {
     minimize(): Promise<void>;
     toggleMaximize(): Promise<void>;
     close(): Promise<void>;
+    /** Мигает значком в панели задач, пока окно не в фокусе. */
+    attention(): Promise<void>;
   };
   java: {
     detect(): Promise<JavaInfo[]>;

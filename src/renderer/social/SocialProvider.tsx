@@ -49,6 +49,7 @@ import {
 } from './model';
 import { socialError } from './errors';
 import { cleanAbout, isValidAvatar } from './avatars';
+import { playPing } from './ringtone';
 import { useLauncher } from '../store';
 
 interface Social {
@@ -65,6 +66,8 @@ interface Social {
   messages: ChatMessage[];
   /** ID дружб, где есть непрочитанное. */
   unread: Set<string>;
+  /** Последнее сообщение каждого чата (ID дружбы → сообщение). */
+  last: Record<string, ChatMessage>;
   send(f: Friendship, text: string): Promise<void>;
   deleteMessage(f: Friendship, id: string): Promise<void>;
   login(email: string, password: string): Promise<void>;
@@ -266,7 +269,9 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
           if (!fresh || m.from === uid || m.pending || viewing) return;
           const who = friendsRef.current.find((f) => f.id === id)?.name ?? '?';
           L.toast('info', `${who}: ${m.text.slice(0, 80)}`);
+          playPing();
           if (!document.hasFocus()) {
+            void window.timor.window.attention().catch(() => undefined);
             try {
               new Notification(who, { body: m.text.slice(0, 120) });
             } catch {
@@ -331,6 +336,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       setActiveChat,
       messages,
       unread,
+      last,
       async send(f, raw) {
         const text = cleanMessage(raw);
         if (!uid || !text) return;
@@ -407,7 +413,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         await deleteDoc(doc(db, 'friendships', f.id));
       },
     }),
-    [status, name, friends, presence, error, uid, activeChat, messages, unread],
+    [status, name, friends, presence, error, uid, activeChat, messages, unread, last],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

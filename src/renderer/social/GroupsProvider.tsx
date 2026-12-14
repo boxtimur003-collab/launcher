@@ -20,6 +20,7 @@ import {
 } from 'firebase/database';
 import { rtdb } from './firebase';
 import { useSocial } from './SocialProvider';
+import { playPing } from './ringtone';
 import { useLauncher } from '../store';
 import {
   cleanMessage,
@@ -49,6 +50,8 @@ interface Groups {
   chat: GroupMessage[];
   /** Ключи `gid/cid` каналов с непрочитанным. */
   unread: Set<string>;
+  /** Последнее сообщение каждого текстового канала (ключ `gid/cid`). */
+  last: Record<string, { id: string; from: string; text: string }>;
   createGroup(name: string): Promise<string>;
   invite(gid: string, friend: Friendship): Promise<void>;
   accept(inv: Invite): Promise<void>;
@@ -231,7 +234,9 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
           const who = g?.members.find((x) => x.uid === msg.from)?.name ?? '?';
           const ch = g?.channels.find((x) => x.id === cid)?.name ?? '';
           L.toast('info', `${g?.name ?? ''} #${ch} · ${who}: ${msg.text.slice(0, 80)}`);
+          playPing();
           if (!document.hasFocus()) {
+            void window.timor.window.attention().catch(() => undefined);
             try {
               new Notification(`${g?.name ?? ''} #${ch}`, {
                 body: `${who}: ${msg.text.slice(0, 120)}`,
@@ -303,6 +308,7 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
       setOpen,
       chat,
       unread,
+      last,
       async createGroup(raw) {
         const me = need();
         const name = cleanName(raw, 32);
@@ -376,7 +382,7 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
         await remove(ref(rtdb, `messages/${gid}/${cid}/${id}`));
       },
     };
-  }, [uid, myName, groups, invites, open, chat, unread]);
+  }, [uid, myName, groups, invites, open, chat, unread, last]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
