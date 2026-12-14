@@ -1,5 +1,6 @@
 import { Minus, Square, X } from 'lucide-react';
 import { assets } from '../assets';
+import { NickMenu } from './NickMenu';
 import { DISCORD_URL, NEWS_URL, SUPPORT_URL } from '../../shared/config';
 
 export function Titlebar(): JSX.Element {
@@ -17,6 +18,7 @@ export function Titlebar(): JSX.Element {
         {SUPPORT_URL && <button onClick={open(SUPPORT_URL)}>Поддержка</button>}
         {DISCORD_URL && <button onClick={open(DISCORD_URL)}>Discord</button>}
       </nav>
+      <NickMenu />
       <div className="winbtns no-drag">
         <button onClick={() => void window.timor.window.minimize()} aria-label="Свернуть">
           <Minus size={16} />

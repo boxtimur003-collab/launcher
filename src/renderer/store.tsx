@@ -23,7 +23,7 @@ export interface Toast {
   text: string;
 }
 
-export type ModalName = 'create' | 'prism' | 'mrpack' | null;
+export type ModalName = 'create' | 'prism' | 'launchers' | 'mrpack' | null;
 
 export type Page = 'home' | 'library' | 'modrinth' | 'settings' | 'about';
 
@@ -58,6 +58,7 @@ export interface Launcher {
   openMrpack: (file?: string) => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<boolean>;
   play: (id?: string) => Promise<void>;
+  stop: (id: string) => Promise<void>;
   toast: (kind: Toast['kind'], text: string) => void;
   dismissTask: (key: string) => void;
   closeCrash: () => void;
@@ -257,6 +258,18 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
     [selectedId, toast],
   );
 
+  const stop = useCallback(
+    async (id: string) => {
+      try {
+        await window.timor.instances.stop(id);
+        toast('info', 'Закрываю игру. Если не закрылась — нажмите ещё раз.');
+      } catch (e) {
+        toast('error', (e as Error).message);
+      }
+    },
+    [toast],
+  );
+
   const value = useMemo<Launcher>(
     () => ({
       settings,
@@ -285,6 +298,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       openMrpack,
       updateSettings,
       play,
+      stop,
       toast,
       dismissTask: (key) => setTasks((p) => p.filter((t) => t.key !== key)),
       closeCrash: () => setCrash(null),
@@ -315,6 +329,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       openMrpack,
       updateSettings,
       play,
+      stop,
       toast,
     ],
   );

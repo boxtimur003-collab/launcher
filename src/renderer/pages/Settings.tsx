@@ -6,7 +6,6 @@ import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 export function SettingsPage(): JSX.Element | null {
   const L = useLauncher();
   const s = L.settings;
-  const [nick, setNick] = useState(s?.nickname ?? '');
   const [javaPath, setJavaPath] = useState(s?.javaPath ?? '');
   const [ram, setRam] = useState(s?.ramMb ?? 4096);
   const [totalMem, setTotalMem] = useState(16384);
@@ -21,7 +20,6 @@ export function SettingsPage(): JSX.Element | null {
   }, []);
   useEffect(() => {
     if (s) {
-      setNick(s.nickname);
       setJavaPath(s.javaPath);
       setRam(s.ramMb);
     }
@@ -48,27 +46,6 @@ export function SettingsPage(): JSX.Element | null {
         <h1>Настройки</h1>
       </div>
       <div className="settings">
-        <section className="card">
-          <h2>Профиль (офлайн)</h2>
-          <label>
-            Ник
-            <input value={nick} maxLength={16} onChange={(e) => setNick(e.target.value)} />
-          </label>
-          <small className="muted">
-            3–16 символов: латиница, цифры, «_». UUID создаётся автоматически.
-          </small>
-          <button
-            className="btn primary"
-            onClick={() =>
-              void L.updateSettings({ nickname: nick.trim() }).then(
-                (ok) => ok && L.toast('success', 'Ник сохранён'),
-              )
-            }
-          >
-            Сохранить ник
-          </button>
-        </section>
-
         <section className="card">
           <h2>Java</h2>
           <label>

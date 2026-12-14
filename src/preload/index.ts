@@ -44,6 +44,7 @@ const api: TimorApi = {
     create: (input) => call('instances:create', input),
     remove: (id) => call('instances:remove', id),
     launch: (id) => call('instances:launch', id),
+    stop: (id) => call('instances:stop', id),
     openFolder: (id) => call('instances:openFolder', id),
     running: () => call('instances:running'),
     setGroup: (id, group) => call('instances:setGroup', id, group),
@@ -97,6 +98,10 @@ const api: TimorApi = {
     install: () => call('update:install'),
     download: () => call('update:download'),
     commits: (page) => call('update:commits', page),
+  },
+  launchers: {
+    scan: (kind) => call('launchers:scan', kind),
+    importAll: (items) => call('launchers:import', items),
   },
   on: {
     update: (cb) => listen('update', cb),

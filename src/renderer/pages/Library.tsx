@@ -191,7 +191,12 @@ export function Library(): JSX.Element {
     const run = L.running.has(i.id);
     const installing = L.tasks.some((t) => t.key === `create:${i.id}` && t.status === 'running');
     const origin =
-      i.source === 'prism' ? ' · из Prism' : i.source === 'mrpack' ? ' · из .mrpack' : '';
+      {
+        manual: '',
+        prism: ' · из Prism',
+        mrpack: ' · из .mrpack',
+        external: ' · из другого лаунчера',
+      }[i.source] ?? '';
     return (
       <article
         key={i.id}
@@ -230,10 +235,10 @@ export function Library(): JSX.Element {
         <footer>
           <button
             className="btn primary"
-            disabled={run || installing}
-            onClick={() => void L.play(i.id)}
+            disabled={installing}
+            onClick={() => void (run ? L.stop(i.id) : L.play(i.id))}
           >
-            <Play size={15} fill="currentColor" /> {run ? 'Запущена' : 'Играть'}
+            <Play size={15} fill="currentColor" /> {run ? 'Остановить' : 'Играть'}
           </button>
           <button
             className="icon-btn"

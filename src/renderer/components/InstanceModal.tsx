@@ -290,9 +290,9 @@ function General({ inst, running }: TabProps): JSX.Element {
         </button>
       </div>
 
-      <h3>Перенос из Prism</h3>
+      <h3>Перенос из прежнего лаунчера</h3>
       <p className="muted small">
-        Докопирует серверы, миры, карты и настройки. Если мир в Prism новее, здешний уйдёт в
+        Докопирует серверы, миры, карты и настройки. Если мир там новее, здешний уйдёт в
         timor-backups. Уже имеющийся набор модов не меняется.
       </p>
       <div className="row">

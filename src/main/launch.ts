@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { assetsDir, librariesDir } from './paths';
 import { getSettings } from './store';
 import { pickJava } from './java';
@@ -113,6 +113,31 @@ export function buildLaunchPlan(
 }
 
 const running = new Map<string, ChildProcess>();
+/** Игры, которые остановил пользователь: их выход — не краш. */
+const stopping = new Set<string>();
+
+/**
+ * Первое нажатие просит игру закрыться (она успеет сохранить мир),
+ * повторное или 20 секунд без ответа — завершает принудительно.
+ */
+export function stopGame(id: string): void {
+  const child = running.get(id);
+  if (!child?.pid) return;
+  if (stopping.has(id)) {
+    child.kill('SIGKILL');
+    return;
+  }
+  stopping.add(id);
+  const force = (): void => {
+    if (running.get(id) === child) child.kill('SIGKILL');
+  };
+  if (process.platform === 'win32') {
+    execFile('taskkill', ['/pid', String(child.pid)], (e) => e && force());
+  } else {
+    child.kill('SIGTERM');
+  }
+  setTimeout(force, 20_000).unref();
+}
 
 export function runningIds(): string[] {
   return [...running.keys()];
@@ -151,7 +176,7 @@ export async function launchInstance(
   if (inst.jvmArgs) {
     plan.args.splice(2, 0, ...splitArgs(inst.jvmArgs));
   }
-  if (inst.source === 'prism') {
+  if (inst.source === 'prism' || inst.source === 'external') {
     try {
       adoptPlayerData(gameDir, offlineUuid(settings.nickname));
     } catch (e) {
@@ -196,7 +221,8 @@ export async function launchInstance(
     } catch {
       /* инстанс могли переместить */
     }
-    hooks.onExit({ code, signal, tail });
+    const stopped = stopping.delete(id);
+    hooks.onExit(stopped ? { code: 0, signal: null, tail } : { code, signal, tail });
   });
   report('Игра запущена', 100);
 }

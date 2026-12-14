@@ -1,7 +1,7 @@
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { addServer, backupWorld, listServers, removeServer, safeChild } from './gamedata';
 import { getSettings, setSettings } from './store';
 import { detectJava } from './java';
@@ -20,10 +20,11 @@ import {
   listInstances,
   openInstanceFolder,
 } from './instances';
-import { launchInstance, runningIds } from './launch';
+import { launchInstance, runningIds, stopGame } from './launch';
 import { createGroup, removeGroup, renameGroup, reorderGroups, setInstanceGroup } from './groups';
 import { importMrpack, inspectMrpack } from './mrpack';
-import { detectPrism, importPrism, scanPrism, syncFromPrism } from './prism';
+import { detectPrism, importPrism, scanPrism, syncFromPrism, importExternal } from './prism';
+import { scanLauncher } from './launchers';
 import {
   checkUpdates,
   installMod,
@@ -39,6 +40,8 @@ import { checkForUpdate, downloadUpdate, installUpdate, listCommits, updateState
 import type {
   ContentKind,
   CreateInstanceInput,
+  ExternalCandidate,
+  LauncherKind,
   InstancePatch,
   ScreenshotInfo,
   WorldInfo,
@@ -198,6 +201,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       throw e;
     }
   });
+  handle('instances:stop', (id: string) => stopGame(id));
   handle('instances:launch', async (id: string) => {
     const inst = getInstance(id);
     const key = `launch:${id}`;
@@ -324,7 +328,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     let folder = inst.sourceDir && fs.existsSync(inst.sourceDir) ? inst.sourceDir : null;
     if (!folder || pickFolder) {
       folder = await pickOne({
-        title: 'Выберите папку инстанса Prism (в ней лежит mmc-pack.json)',
+        title: 'Выберите папку сборки, откуда переносить',
         properties: ['openDirectory'],
       });
     }
@@ -442,5 +446,41 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       emit('instances:changed', null);
       throw e;
     }
+  });
+
+  handle('launchers:scan', async (kind: LauncherKind) => {
+    let root: string | null;
+    if (kind === 'folder') {
+      const win = getWin();
+      const opts: Electron.OpenDialogOptions = {
+        title: 'Папка лаунчера или сборки',
+        properties: ['openDirectory', 'showHiddenFiles'],
+      };
+      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      root = r.canceled ? null : (r.filePaths[0] ?? null);
+    } else {
+      const dir = kind === 'rich' ? '.richlauncher' : '.minecraft';
+      root = path.join(app.getPath('appData'), dir);
+    }
+    return root && fs.existsSync(root) ? scanLauncher(root) : [];
+  });
+  handle('launchers:import', async (items: ExternalCandidate[]) => {
+    const keys = new Map<string, string>();
+    const r = await importExternal(items, (name, key, message, percent) => {
+      keys.set(key, name);
+      reporter('import', key, `Импорт: ${name}`)(message, percent);
+    });
+    for (const [key, name] of keys) {
+      const failed = r.failed.find((f) => f.name === name);
+      finish(
+        'import',
+        key,
+        `Импорт: ${name}`,
+        failed ? failed.error : 'Готово',
+        failed ? 'error' : 'done',
+      );
+    }
+    emit('instances:changed', null);
+    return r;
   });
 }

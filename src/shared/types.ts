@@ -23,6 +23,8 @@ export const MAX_GROUP_NAME = 40;
 
 export interface Settings {
   nickname: string;
+  /** Сохранённые ники для быстрого переключения. */
+  nicknames: string[];
   javaPath: string;
   ramMb: number;
   instancesDir: string;
@@ -50,7 +52,7 @@ export interface Instance {
   ramMb: number | null;
   createdAt: number;
   lastPlayed: number | null;
-  source: 'manual' | 'prism' | 'mrpack';
+  source: 'manual' | 'prism' | 'mrpack' | 'external';
   /** Название группы или null (без группы). */
   group: string | null;
   /** Папка инстанса Prism, из которой он перенесён. */
@@ -242,4 +244,17 @@ export interface CommitInfo {
 export interface CommitPage {
   commits: CommitInfo[];
   hasMore: boolean;
+}
+
+export type LauncherKind = 'tlauncher' | 'rich' | 'folder';
+
+export interface ExternalCandidate {
+  folder: string;
+  name: string;
+  mcVersion: string | null;
+  loader: Loader;
+  loaderVersion: string | null;
+  worlds: number;
+  mods: number;
+  servers: boolean;
 }

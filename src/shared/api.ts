@@ -23,6 +23,8 @@ import type {
   WorldInfo,
   UpdateState,
   CommitPage,
+  ExternalCandidate,
+  LauncherKind,
 } from './types';
 
 export type Unsubscribe = () => void;
@@ -59,6 +61,7 @@ export interface TimorApi {
     create(input: CreateInstanceInput): Promise<Instance>;
     remove(id: string): Promise<void>;
     launch(id: string): Promise<void>;
+    stop(id: string): Promise<void>;
     openFolder(id: string): Promise<void>;
     running(): Promise<string[]>;
     setGroup(id: string, group: string | null): Promise<void>;
@@ -123,6 +126,11 @@ export interface TimorApi {
     install(): Promise<void>;
     download(): Promise<void>;
     commits(page: number): Promise<CommitPage>;
+  };
+  launchers: {
+    /** null или пустой список — ничего не найдено. */
+    scan(kind: LauncherKind): Promise<ExternalCandidate[]>;
+    importAll(items: ExternalCandidate[]): Promise<ImportResult>;
   };
   on: {
     update(cb: (s: UpdateState) => void): Unsubscribe;

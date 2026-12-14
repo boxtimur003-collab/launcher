@@ -1366,3 +1366,83 @@ label.check {
   text-align: left;
   overflow-wrap: anywhere;
 }
+
+/* ---------- выпадающие меню, ник, кнопка остановки ---------- */
+.dropdown {
+  position: fixed;
+  z-index: 60;
+  min-width: 240px;
+  max-width: 340px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--bg-elevated, var(--bg-surface));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+.dropdown ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dropdown li > button:not(.icon-btn) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 8px 10px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+.dropdown li > button:hover,
+.dropdown li > button.active {
+  background: var(--accent-soft);
+}
+.dropdown small {
+  display: block;
+  color: var(--text-secondary);
+}
+.dropdown form {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2) 4px 0;
+}
+.dropdown form input {
+  flex: 1;
+  min-width: 0;
+}
+.dropdown p {
+  margin: var(--space-2) 4px 2px;
+}
+.nick-row {
+  display: flex;
+  align-items: center;
+}
+.nick-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.btn.play.stop,
+.btn.side-play.stop {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+button.instance-picker {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+  cursor: pointer;
+}
+.side-play {
+  justify-content: center;
+  width: 100%;
+  margin-top: var(--space-2);
+}

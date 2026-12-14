@@ -1,5 +1,8 @@
 import { ChevronDown, House, Info, LayoutGrid, Settings as Cog } from 'lucide-react';
 import { assets, loaderIcon } from '../assets';
+import { Dropdown } from './Dropdown';
+import { InstanceMenu } from './InstanceMenu';
+import { PlayButton } from './PlayButton';
 import { useLauncher, type Page } from '../store';
 import { LOADER_LABEL } from '../../shared/types';
 
@@ -32,41 +35,42 @@ export function Sidebar(): JSX.Element {
         ))}
       </nav>
       <div className="sidebar-foot">
-        <label className="instance-picker">
-          <img
-            src={
-              L.selected ? (L.selected.icon ?? loaderIcon[L.selected.loader]) : loaderIcon.vanilla
-            }
-            alt=""
-            width={32}
-            height={32}
-          />
-          <span className="ip-text">
-            {L.instances.length === 0 ? (
-              <em>Нет инстансов</em>
-            ) : (
-              <>
-                <b>{L.selected?.name ?? '—'}</b>
-                <small>
-                  {L.selected ? `${LOADER_LABEL[L.selected.loader]} ${L.selected.mcVersion}` : ''}
-                </small>
-              </>
-            )}
-          </span>
-          <ChevronDown size={18} />
-          <select
-            value={L.selectedId ?? ''}
-            onChange={(e) => L.select(e.target.value)}
-            disabled={L.instances.length === 0}
-            aria-label="Выбранный инстанс"
-          >
-            {L.instances.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Dropdown
+          className="instance-picker"
+          label="Выбранный инстанс"
+          trigger={
+            <>
+              <img
+                src={
+                  L.selected
+                    ? (L.selected.icon ?? loaderIcon[L.selected.loader])
+                    : loaderIcon.vanilla
+                }
+                alt=""
+                width={32}
+                height={32}
+              />
+              <span className="ip-text">
+                {L.instances.length === 0 ? (
+                  <em>Нет инстансов</em>
+                ) : (
+                  <>
+                    <b>{L.selected?.name ?? '—'}</b>
+                    <small>
+                      {L.selected
+                        ? `${LOADER_LABEL[L.selected.loader]} ${L.selected.mcVersion}`
+                        : ''}
+                    </small>
+                  </>
+                )}
+              </span>
+              <ChevronDown size={18} />
+            </>
+          }
+        >
+          {(close) => <InstanceMenu close={close} />}
+        </Dropdown>
+        {L.selected && <PlayButton className="btn primary side-play" />}
         <div className="online">
           <span className={`dot${L.online ? ' on' : ''}`} />
           {L.online ? 'В сети' : 'Нет сети'}

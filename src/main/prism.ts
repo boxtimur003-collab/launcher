@@ -11,12 +11,21 @@ import {
 } from './instances';
 import { adoptPlayerData, transferGameData } from './gamedata';
 import { offlineUuid } from './offline';
+import { isLauncherFile } from './launchers';
+import { listLoaderVersions } from './loaders';
 import { getSettings } from './store';
 import { canonicalGroup, ensureGroups } from './groups';
 import { readPrismGroups } from './prismGroups';
 import { log } from './logger';
 import type { Report } from './download';
-import type { ImportResult, Instance, Loader, PrismCandidate, PrismScan } from '../shared/types';
+import type {
+  ExternalCandidate,
+  ImportResult,
+  Instance,
+  Loader,
+  PrismCandidate,
+  PrismScan,
+} from '../shared/types';
 
 const LOADER_UIDS: Record<string, Loader> = {
   'net.fabricmc.fabric-loader': 'fabric',
@@ -206,13 +215,20 @@ export async function syncFromPrism(
   folder: string,
   onStep: (message: string) => void,
 ): Promise<{ copied: number; errors: string[] }> {
-  const src = gameFolder(folder);
-  if (!src) throw new Error('В этой папке нет каталога minecraft — выберите папку инстанса Prism.');
-  const stats = await transferGameData(src, instanceDir(id), (item) =>
-    onStep(`копирование ${item}…`),
+  const external = getInstance(id).source === 'external';
+  const src = external ? folder : gameFolder(folder);
+  if (!src || !fs.existsSync(src)) {
+    throw new Error('В этой папке нет каталога minecraft — выберите папку инстанса Prism.');
+  }
+  const stats = await transferGameData(
+    src,
+    instanceDir(id),
+    (item) => onStep(`копирование ${item}…`),
+    external ? (name) => isLauncherFile(path.basename(src), name) : undefined,
   );
   adoptPlayerData(instanceDir(id), offlineUuid(getSettings().nickname));
-  applyPrismExtras(getInstance(id), parseInstance(folder));
+  if (external) saveInstance({ ...getInstance(id), sourceDir: folder });
+  else applyPrismExtras(getInstance(id), parseInstance(folder));
   return stats;
 }
 
@@ -310,6 +326,56 @@ export async function importPrism(
       log.error(`Импорт «${cand.name}» не удался`, e);
       result.failed.push({ name: cand.name, error: msg });
       report(cand.name, key, `Ошибка: ${msg}`, null, 'warning');
+    }
+  }
+  return result;
+}
+
+/** Импорт сборок TLauncher, RichLauncher и обычных папок .minecraft. */
+export async function importExternal(
+  items: ExternalCandidate[],
+  report: (name: string, key: string, message: string, percent: number | null) => void,
+): Promise<ImportResult> {
+  const result: ImportResult = {
+    imported: [],
+    updated: [],
+    groups: [],
+    warnings: [],
+    failed: [],
+  };
+  for (const item of items) {
+    const key = `external:${item.folder}`;
+    const step = (m: string, p: number | null = null): void => report(item.name, key, m, p);
+    try {
+      const existing = listInstances().find((i) => i.sourceDir === item.folder);
+      let inst = existing;
+      if (!inst) {
+        if (!item.mcVersion) throw new Error('Не выбрана версия Minecraft.');
+        let loaderVersion = item.loaderVersion;
+        if (item.loader !== 'vanilla' && !loaderVersion) {
+          loaderVersion = (await listLoaderVersions(item.loader, item.mcVersion))[0] ?? null;
+          if (!loaderVersion) {
+            throw new Error(`Нет загрузчика ${item.loader} для ${item.mcVersion}.`);
+          }
+        }
+        inst = createInstanceRecord(
+          { name: item.name, mcVersion: item.mcVersion, loader: item.loader, loaderVersion },
+          { source: 'external', sourceDir: item.folder },
+        );
+      }
+      const stats = await syncFromPrism(inst.id, item.folder, (m) => step(m));
+      result.warnings.push(...stats.errors.map((e) => `«${item.name}»: ${e}`));
+      if (existing) result.updated.push(item.name);
+      else {
+        await ensureInstalled(getInstance(inst.id), (m, p) => step(m, p));
+        result.imported.push(item.name);
+      }
+      step('готово', 100);
+    } catch (e) {
+      const msg = (e as Error).message;
+      log.error(`Импорт «${item.name}» не удался`, e);
+      result.failed.push({ name: item.name, error: msg });
+      step(`ошибка: ${msg}`);
     }
   }
   return result;

@@ -5,6 +5,7 @@ import { ProgressDock } from './components/ProgressDock';
 import { CreateInstanceModal } from './components/CreateInstanceModal';
 import { PrismModal } from './components/PrismModal';
 import { MrpackModal } from './components/MrpackModal';
+import { LauncherImportModal } from './components/LauncherImportModal';
 import { InstanceModal } from './components/InstanceModal';
 import { CrashModal } from './components/CrashModal';
 import { Home } from './pages/Home';
@@ -34,6 +35,7 @@ export function App(): JSX.Element {
       {L.modal === 'create' && <CreateInstanceModal />}
       {L.modal === 'prism' && <PrismModal />}
       {L.modal === 'mrpack' && L.mrpackPreview && <MrpackModal />}
+      {L.modal === 'launchers' && <LauncherImportModal />}
       {L.detailsId && <InstanceModal key={L.detailsId} />}
       <CrashModal />
     </div>

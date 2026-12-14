@@ -10,6 +10,7 @@ function defaultRam(): number {
 
 const defaults: Settings = {
   nickname: 'Player',
+  nicknames: [],
   javaPath: '',
   ramMb: defaultRam(),
   instancesDir: defaultInstancesDir,
@@ -32,6 +33,10 @@ export function getSettings(): Settings {
   const saved = store.get('settings') ?? {};
   const merged: Settings = { ...defaults, ...saved };
   if (!merged.instancesDir) merged.instancesDir = defaults.instancesDir;
+  if (!Array.isArray(merged.nicknames)) merged.nicknames = [];
+  if (!merged.nicknames.includes(merged.nickname)) {
+    merged.nicknames = [merged.nickname, ...merged.nicknames];
+  }
   if (!Array.isArray(merged.groups)) merged.groups = [];
   if (!Array.isArray(merged.collapsedGroups)) merged.collapsedGroups = [];
   if (!(merged.libSort in LIB_SORT_LABEL)) merged.libSort = defaults.libSort;

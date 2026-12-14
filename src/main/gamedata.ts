@@ -93,12 +93,13 @@ export async function transferGameData(
   src: string,
   dest: string,
   onStep?: (item: string) => void,
+  skip: (name: string) => boolean = () => false,
 ): Promise<CopyStats> {
   const stats: CopyStats = { copied: 0, errors: [] };
   const tag = stamp();
   fs.mkdirSync(dest, { recursive: true });
   for (const name of fs.readdirSync(src)) {
-    if (SKIP_TOP.has(name)) continue;
+    if (SKIP_TOP.has(name) || skip(name)) continue;
     onStep?.(name);
     const from = path.join(src, name);
     const to = path.join(dest, name);

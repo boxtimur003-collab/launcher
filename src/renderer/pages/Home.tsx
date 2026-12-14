@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { ArrowRight, ChevronDown, Loader2, Play, Plus, Boxes } from 'lucide-react';
+import { ArrowRight, ChevronDown, Download, Plus, Boxes } from 'lucide-react';
+import { Dropdown } from '../components/Dropdown';
+import { InstanceMenu } from '../components/InstanceMenu';
+import { PlayButton } from '../components/PlayButton';
 import { assets, loaderIcon } from '../assets';
 import { useLauncher } from '../store';
 import { timeAgo } from '../components/ui';
@@ -8,12 +10,7 @@ import { MODRINTH_URL, NEWS_URL } from '../../shared/config';
 
 export function Home(): JSX.Element {
   const L = useLauncher();
-  const [menu, setMenu] = useState(false);
   const sel = L.selected;
-  const isRunning = sel ? L.running.has(sel.id) : false;
-  const launching = sel
-    ? L.tasks.some((t) => t.key === `launch:${sel.id}` && t.status === 'running')
-    : false;
   const showBanner = L.prism && L.prism.instances.length > 0 && !L.settings?.prismBannerDismissed;
 
   return (
@@ -46,60 +43,14 @@ export function Home(): JSX.Element {
               : 'Ваше приключение в Minecraft начинается здесь.'}
           </p>
           <div className="play-row">
-            <button
-              className="btn play"
-              disabled={isRunning || launching}
-              onClick={() => void L.play()}
+            <PlayButton className="btn play" />
+            <Dropdown
+              className="btn play-more"
+              label="Выбрать инстанс"
+              trigger={<ChevronDown size={20} />}
             >
-              {launching ? (
-                <Loader2 size={20} className="spin" />
-              ) : (
-                <Play size={20} fill="currentColor" />
-              )}
-              {isRunning
-                ? 'Игра запущена'
-                : launching
-                  ? 'Запуск…'
-                  : sel
-                    ? 'Играть'
-                    : 'Создать и играть'}
-            </button>
-            <div className="menu-wrap">
-              <button
-                className="btn play-more"
-                onClick={() => setMenu((m) => !m)}
-                aria-label="Выбрать инстанс"
-                aria-expanded={menu}
-              >
-                <ChevronDown size={20} />
-              </button>
-              {menu && (
-                <ul className="menu" onMouseLeave={() => setMenu(false)}>
-                  {L.instances.slice(0, 8).map((i) => (
-                    <li key={i.id}>
-                      <button
-                        onClick={() => {
-                          L.select(i.id);
-                          setMenu(false);
-                        }}
-                      >
-                        {i.name}
-                      </button>
-                    </li>
-                  ))}
-                  <li>
-                    <button
-                      onClick={() => {
-                        setMenu(false);
-                        L.setModal('create');
-                      }}
-                    >
-                      + Новый инстанс
-                    </button>
-                  </li>
-                </ul>
-              )}
-            </div>
+              {(close) => <InstanceMenu close={close} />}
+            </Dropdown>
           </div>
         </div>
       </section>
@@ -173,11 +124,11 @@ export function Home(): JSX.Element {
             </span>
             Импорт из Prism
           </button>
-          <button onClick={() => L.setPage('settings')}>
+          <button onClick={() => L.setModal('launchers')}>
             <span className="qi">
-              <img src={assets.iconSettings} alt="" width={34} height={34} />
+              <Download size={30} color="var(--accent)" />
             </span>
-            Настройки
+            Другие лаунчеры
           </button>
           <button onClick={() => (sel ? L.openMods(sel.id) : L.setPage('modrinth'))}>
             <span className="qi">
