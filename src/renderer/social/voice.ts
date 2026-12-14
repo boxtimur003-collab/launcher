@@ -17,6 +17,7 @@ import {
 } from 'firebase/database';
 import { rtdb } from './firebase';
 import { isInitiator } from './model';
+import { loadAudioPrefs, setSink } from './audioDevices';
 
 const ICE: RTCConfiguration = {
   iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }],
@@ -103,6 +104,7 @@ export class VoiceSession {
   private members: DatabaseReference;
   private myAt = 0;
   private closed = false;
+  private prefs = loadAudioPrefs();
   private state: VoiceState = {
     peers: [],
     selfSpeaking: false,
@@ -126,9 +128,7 @@ export class VoiceSession {
   }
   async start(): Promise<void> {
     try {
-      this.local = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      this.local = await this.openMic(this.prefs.mic);
     } catch {
       this.state.micError = 'Микрофон недоступен. Вы слышите других, но вас не слышно.';
     }
@@ -175,6 +175,53 @@ export class VoiceSession {
       }),
     );
     this.emit();
+  }
+
+  private openMic(id: string): Promise<MediaStream> {
+    return navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        // ideal: если выбранный микрофон отключили, возьмётся устройство по умолчанию
+        ...(id ? { deviceId: { ideal: id } } : {}),
+      },
+    });
+  }
+
+  /** Меняет микрофон прямо во время звонка. Возвращает false, если применить сейчас нельзя. */
+  async setMicDevice(id: string): Promise<boolean> {
+    this.prefs = { ...this.prefs, mic: id };
+    // если микрофона не было при входе, соединения созданы только на приём: нужен перезаход
+    if (!this.local || this.closed) return false;
+    const next = await this.openMic(id);
+    const track = next.getAudioTracks()[0];
+    if (!track || this.closed) {
+      next.getTracks().forEach((t) => t.stop());
+      return false;
+    }
+    track.enabled = !this.state.muted && !this.state.deafened;
+    for (const p of this.peers.values()) {
+      const sender = p.pc.getSenders().find((x) => x.track?.kind === 'audio');
+      await sender?.replaceTrack(track).catch(() => undefined);
+    }
+    this.stopSelfLevel?.();
+    this.local.getTracks().forEach((t) => t.stop());
+    this.local = next;
+    if (this.ctx) {
+      this.stopSelfLevel = watchLevel(this.ctx, next, (on) => {
+        this.state.selfSpeaking = on;
+        this.emit();
+      });
+    }
+    return true;
+  }
+
+  setSpeakerDevice(id: string): void {
+    this.prefs = { ...this.prefs, speaker: id };
+    this.peers.forEach((p) => {
+      if (p.audio) void setSink(p.audio, id);
+    });
   }
 
   setMuted(muted: boolean): void {
@@ -262,6 +309,7 @@ export class VoiceSession {
       const audio = new Audio();
       audio.srcObject = stream;
       audio.muted = this.state.deafened;
+      if (this.prefs.speaker) void setSink(audio, this.prefs.speaker);
       void audio.play().catch(() => undefined);
       peer.audio = audio;
       peer.stopLevel?.();

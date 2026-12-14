@@ -95,3 +95,24 @@ test('группы: каналы, голос и сообщения читают�
     ['раз', 'два'],
   );
 });
+
+import { normalizeDevices, resolveDevice } from '../src/renderer/social/model';
+
+test('устройства: дубли и «default» убираются, подписи подставляются', () => {
+  const list = [
+    { deviceId: 'default', label: 'Default', kind: 'audioinput' },
+    { deviceId: 'a', label: 'USB Mic', kind: 'audioinput' },
+    { deviceId: 'a', label: 'USB Mic', kind: 'audioinput' },
+    { deviceId: 'b', label: '', kind: 'audioinput' },
+    { deviceId: 'c', label: 'Колонки', kind: 'audiooutput' },
+    { deviceId: '', label: '', kind: 'audioinput' },
+  ];
+  const mics = normalizeDevices(list, 'audioinput');
+  assert.deepEqual(
+    mics.map((m) => m.label),
+    ['USB Mic', 'Микрофон 2'],
+  );
+  assert.equal(normalizeDevices(list, 'audiooutput').length, 1);
+  assert.equal(resolveDevice('a', mics), 'a');
+  assert.equal(resolveDevice('gone', mics), '');
+});

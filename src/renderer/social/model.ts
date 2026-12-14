@@ -146,3 +146,37 @@ export function parseMessages(val: Raw): GroupMessage[] {
     })
     .sort((a, b) => a.id.localeCompare(b.id));
 }
+
+export interface DeviceInfo {
+  id: string;
+  label: string;
+}
+
+/** Оставляет только реальные устройства и даёт безымянным понятные подписи. */
+export function normalizeDevices(
+  list: { deviceId: string; label: string; kind: string }[],
+  kind: 'audioinput' | 'audiooutput',
+): DeviceInfo[] {
+  const word = kind === 'audioinput' ? 'Микрофон' : 'Динамики';
+  const seen = new Set<string>();
+  const out: DeviceInfo[] = [];
+  for (const d of list) {
+    // «default» и «communications» дублируют настоящие устройства, а пустой id значит «нет доступа»
+    if (
+      d.kind !== kind ||
+      !d.deviceId ||
+      d.deviceId === 'default' ||
+      d.deviceId === 'communications'
+    )
+      continue;
+    if (seen.has(d.deviceId)) continue;
+    seen.add(d.deviceId);
+    out.push({ id: d.deviceId, label: d.label || `${word} ${out.length + 1}` });
+  }
+  return out;
+}
+
+/** Выбранное устройство, если оно ещё подключено, иначе '' (по умолчанию). */
+export function resolveDevice(saved: string, list: DeviceInfo[]): string {
+  return list.some((d) => d.id === saved) ? saved : '';
+}

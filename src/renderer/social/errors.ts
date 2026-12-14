@@ -5,7 +5,10 @@ const MESSAGES: Record<string, string> = {
   'auth/invalid-credential': 'Неверная почта или пароль.',
   'auth/too-many-requests': 'Слишком много попыток. Подождите немного.',
   'auth/network-request-failed': 'Нет связи с Firebase. Проверьте интернет.',
-  'auth/operation-not-allowed': 'В Firebase не включён вход по почте и паролю.',
+  'auth/operation-not-allowed': 'В Firebase не включён этот способ входа (почта или Google).',
+  'auth/user-disabled': 'Этот аккаунт отключён.',
+  'auth/unauthorized-domain':
+    'Домен не добавлен в Authorized domains в Firebase (Authentication → Settings).',
   'auth/account-exists-with-different-credential':
     'Эта почта уже зарегистрирована другим способом. Войдите по почте и паролю.',
   unavailable: 'Нет связи с Firebase. Проверьте интернет.',
@@ -17,5 +20,5 @@ const MESSAGES: Record<string, string> = {
 
 export function socialError(e: unknown): string {
   const code = (e as { code?: string }).code ?? '';
-  return MESSAGES[code] ?? (e as Error).message;
+  return MESSAGES[code] ?? (e as Error).message ?? String(e);
 }

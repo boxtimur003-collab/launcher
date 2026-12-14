@@ -1,8 +1,5 @@
 /**
- * Вход через Google. Создайте в Google Cloud Console (проект launcher-timor)
- * OAuth client ID типа «Desktop app» и впишите его сюда. Подробности: firebase/README.md.
- * Для приложений на компьютере Google не считает client secret секретом, но держите его
- * только в этом файле.
+ * Вход через Google без ключей Google Cloud: страница из папки hosting/ (Firebase Hosting)
+ * делает вход и возвращает токены лаунчеру на локальный адрес. Подробности: firebase/README.md.
  */
-export const GOOGLE_CLIENT_ID: string = '';
-export const GOOGLE_CLIENT_SECRET: string = '';
+export const GOOGLE_LOGIN_URL = 'https://launcher-timor.firebaseapp.com/desktop-login.html';

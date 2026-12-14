@@ -15,6 +15,7 @@ import { socialError } from './errors';
 import { useSocial } from './SocialProvider';
 import { VoiceSession, type VoiceState } from './voice';
 import { startRingtone } from './ringtone';
+import { loadAudioPrefs, onAudioPrefs } from './audioDevices';
 import { useLauncher } from '../store';
 import type { Friendship } from './model';
 
@@ -127,6 +128,25 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
     if (!uid) void leave();
   }, [uid, leave]);
   useEffect(() => () => void session.current?.stop(), []);
+
+  // смена микрофона или динамиков в настройках действует сразу
+  useEffect(() => {
+    let prev = loadAudioPrefs();
+    return onAudioPrefs((p) => {
+      const old = prev;
+      prev = p;
+      const s = session.current;
+      if (!s) return;
+      if (p.speaker !== old.speaker) s.setSpeakerDevice(p.speaker);
+      if (p.mic !== old.mic) {
+        s.setMicDevice(p.mic).then(
+          (ok) => !ok && L.toast('info', 'Микрофон сменится при следующем входе в канал.'),
+          () => L.toast('error', 'Не удалось включить выбранный микрофон.'),
+        );
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // собеседник появился → звонок принят; все ушли из звонка 1 на 1 → завершаем
   const peerCount = state?.peers.length ?? 0;

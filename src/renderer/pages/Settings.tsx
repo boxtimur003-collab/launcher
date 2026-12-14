@@ -1,7 +1,76 @@
 import { useEffect, useState } from 'react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import { useLauncher } from '../store';
+import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audioDevices';
+import { resolveDevice, type DeviceInfo } from '../social/model';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
+
+function AudioSection(): JSX.Element {
+  const [prefs, setPrefs] = useState(loadAudioPrefs);
+  const [mics, setMics] = useState<DeviceInfo[]>([]);
+  const [speakers, setSpeakers] = useState<DeviceInfo[]>([]);
+
+  const refresh = (ask: boolean): void => {
+    void listAudioDevices(ask)
+      .then((d) => {
+        setMics(d.mics);
+        setSpeakers(d.speakers);
+      })
+      .catch(() => undefined);
+  };
+  useEffect(() => {
+    refresh(true);
+    const h = (): void => refresh(false);
+    navigator.mediaDevices.addEventListener('devicechange', h);
+    return () => navigator.mediaDevices.removeEventListener('devicechange', h);
+  }, []);
+
+  const pick = (key: 'mic' | 'speaker', id: string): void => {
+    const next = { ...prefs, [key]: id };
+    setPrefs(next);
+    saveAudioPrefs(next);
+  };
+
+  return (
+    <section className="card">
+      <h2>Звонки</h2>
+      <label>
+        Микрофон
+        <select
+          value={resolveDevice(prefs.mic, mics)}
+          onChange={(e) => pick('mic', e.target.value)}
+        >
+          <option value="">По умолчанию</option>
+          {mics.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Динамики
+        <select
+          value={resolveDevice(prefs.speaker, speakers)}
+          onChange={(e) => pick('speaker', e.target.value)}
+        >
+          <option value="">По умолчанию</option>
+          {speakers.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="row">
+        <button className="btn" onClick={() => refresh(true)}>
+          <RefreshCw size={16} /> Обновить список
+        </button>
+      </div>
+      <small className="muted">Действует сразу, в том числе во время звонка.</small>
+    </section>
+  );
+}
 
 export function SettingsPage(): JSX.Element | null {
   const L = useLauncher();
@@ -114,6 +183,8 @@ export function SettingsPage(): JSX.Element | null {
           </label>
           <small className="muted">Всего в системе: {(totalMem / 1024).toFixed(1)} ГБ.</small>
         </section>
+
+        <AudioSection />
 
         <section className="card">
           <h2>Папка инстансов</h2>
