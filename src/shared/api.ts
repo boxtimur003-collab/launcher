@@ -44,6 +44,11 @@ export interface TimorApi {
     logPath(): Promise<string>;
     openLogs(): Promise<void>;
   };
+  auth: {
+    /** Открывает браузер и возвращает токены Google после входа. */
+    google(): Promise<{ idToken: string; accessToken: string | null }>;
+    cancelGoogle(): Promise<void>;
+  };
   window: {
     minimize(): Promise<void>;
     toggleMaximize(): Promise<void>;

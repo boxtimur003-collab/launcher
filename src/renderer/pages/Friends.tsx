@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
-import { Check, MessageCircle, Trash2, X } from 'lucide-react';
+import { Check, MessageCircle, Phone, Trash2, X } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
+import { useVoice } from '../social/VoiceProvider';
 import { socialError } from '../social/errors';
 import type { Friendship } from '../social/model';
 import { ChatPanel } from '../components/ChatPanel';
@@ -57,6 +58,26 @@ function SignIn(): JSX.Element {
       <button className="btn primary" type="submit" disabled={busy}>
         {creating ? 'Зарегистрироваться' : 'Войти'}
       </button>
+      <button
+        className="btn"
+        type="button"
+        disabled={busy}
+        onClick={() => void run(S.loginWithGoogle)}
+      >
+        Войти через Google
+      </button>
+      {busy && (
+        <small className="muted">
+          Если открылся браузер, завершите вход там.{' '}
+          <button
+            className="link"
+            type="button"
+            onClick={() => void window.timor.auth.cancelGoogle()}
+          >
+            Отменить
+          </button>
+        </small>
+      )}
       <button className="link" type="button" onClick={() => setCreating((c) => !c)}>
         {creating ? 'У меня уже есть аккаунт' : 'Создать аккаунт'}
       </button>
@@ -107,6 +128,7 @@ function ChooseName(): JSX.Element {
 
 function List(): JSX.Element {
   const S = useSocial();
+  const V = useVoice();
   const L = useLauncher();
   const [busy, run] = useRun();
   const [name, setName] = useState('');
@@ -200,6 +222,14 @@ function List(): JSX.Element {
               <small className="muted">
                 {p ? (p.state === 'playing' ? `Играет: ${p.game}` : 'В сети') : 'Не в сети'}
               </small>
+              <button
+                className="icon-btn"
+                title={p ? 'Позвонить' : 'Друг не в сети'}
+                disabled={!p || V.joining || Boolean(V.calling)}
+                onClick={() => void V.call(f)}
+              >
+                <Phone size={16} />
+              </button>
               <button
                 className={`icon-btn chat-open${S.activeChat === f.id ? ' active' : ''}`}
                 title="Написать"

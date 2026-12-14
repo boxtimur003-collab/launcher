@@ -1,0 +1,248 @@
+/** Текущая голосовая комната и звонки друзьям. Живёт, пока открыт лаунчер, поэтому звонок не прерывается при смене страницы. */
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { onDisconnect, onValue, ref, remove, set } from 'firebase/database';
+import { rtdb } from './firebase';
+import { socialError } from './errors';
+import { useSocial } from './SocialProvider';
+import { VoiceSession, type VoiceState } from './voice';
+import { startRingtone } from './ringtone';
+import { useLauncher } from '../store';
+import type { Friendship } from './model';
+
+export interface Room {
+  gid: string;
+  cid: string;
+  /** Подпись: «Группа · канал» или имя друга. */
+  label: string;
+}
+
+export interface IncomingCall {
+  from: string;
+  name: string;
+  room: string;
+}
+
+interface Voice {
+  room: Room | null;
+  state: VoiceState | null;
+  joining: boolean;
+  /** Кому мы сейчас звоним. */
+  calling: { uid: string; name: string } | null;
+  incoming: IncomingCall[];
+  join(room: Room): Promise<void>;
+  leave(): Promise<void>;
+  toggleMute(): void;
+  toggleDeafen(): void;
+  call(f: Friendship): Promise<void>;
+  cancelCall(): Promise<void>;
+  accept(c: IncomingCall): Promise<void>;
+  decline(c: IncomingCall): Promise<void>;
+}
+
+const Ctx = createContext<Voice | null>(null);
+
+export function useVoice(): Voice {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useVoice вне VoiceProvider');
+  return v;
+}
+
+const RING_SECONDS = 45;
+
+export function VoiceProvider({ children }: { children: ReactNode }): JSX.Element {
+  const L = useLauncher();
+  const S = useSocial();
+  const uid = S.status === 'ready' ? S.uid : null;
+  const [room, setRoom] = useState<Room | null>(null);
+  const [state, setState] = useState<VoiceState | null>(null);
+  const [joining, setJoining] = useState(false);
+  const [calling, setCalling] = useState<Voice['calling']>(null);
+  const [incoming, setIncoming] = useState<IncomingCall[]>([]);
+  const session = useRef<VoiceSession | null>(null);
+  const callRef = useRef<Voice['calling']>(null);
+  callRef.current = calling;
+  const hadPeer = useRef(false);
+  const ringTimer = useRef(0);
+  const busy = useRef(false);
+  const flags = useRef({ muted: false, deafened: false });
+
+  const clearRing = useCallback(async (): Promise<void> => {
+    window.clearTimeout(ringTimer.current);
+    const c = callRef.current;
+    setCalling(null);
+    if (c && uid) {
+      const node = ref(rtdb, `calls/${c.uid}/${uid}`);
+      await onDisconnect(node)
+        .cancel()
+        .catch(() => undefined);
+      await remove(node).catch(() => undefined);
+    }
+  }, [uid]);
+
+  const leave = useCallback(async (): Promise<void> => {
+    const s = session.current;
+    session.current = null;
+    hadPeer.current = false;
+    setRoom(null);
+    setState(null);
+    await clearRing();
+    await s?.stop();
+  }, [clearRing]);
+
+  const join = useCallback(
+    async (r: Room): Promise<void> => {
+      if (!uid || busy.current) return;
+      busy.current = true;
+      setJoining(true);
+      try {
+        await leave();
+        const s = new VoiceSession(r.gid, r.cid, uid, S.name, (st) => setState(st));
+        session.current = s;
+        setRoom(r);
+        await s.start();
+        s.setMuted(flags.current.muted);
+        s.setDeafened(flags.current.deafened);
+      } catch (e) {
+        L.toast('error', socialError(e));
+        await leave();
+      }
+      setJoining(false);
+      busy.current = false;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [uid, S.name, leave],
+  );
+
+  // выход из аккаунта или закрытие — уходим из комнаты
+  useEffect(() => {
+    if (!uid) void leave();
+  }, [uid, leave]);
+  useEffect(() => () => void session.current?.stop(), []);
+
+  // собеседник появился → звонок принят; все ушли из звонка 1 на 1 → завершаем
+  const peerCount = state?.peers.length ?? 0;
+  useEffect(() => {
+    if (!room) return;
+    if (peerCount > 0) {
+      hadPeer.current = true;
+      if (callRef.current) void clearRing();
+    } else if (hadPeer.current && room.gid === 'dm') {
+      L.toast('info', 'Звонок завершён.');
+      void leave();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peerCount, room]);
+
+  // входящие звонки
+  useEffect(() => {
+    setIncoming([]);
+    if (!uid) return;
+    return onValue(
+      ref(rtdb, `calls/${uid}`),
+      (s) => {
+        const v = (s.val() as Record<string, { room: string; name: string }> | null) ?? {};
+        setIncoming(Object.entries(v).map(([from, c]) => ({ from, name: c.name, room: c.room })));
+      },
+      () => undefined,
+    );
+  }, [uid]);
+
+  // мелодия и системное уведомление, пока кто-то звонит
+  const ringing = incoming.length > 0 && !room;
+  useEffect(() => {
+    if (!ringing) return;
+    if (!document.hasFocus()) {
+      try {
+        new Notification(`${incoming[0]!.name} звонит вам`);
+      } catch {
+        /* остаётся окно в лаунчере */
+      }
+    }
+    return startRingtone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ringing, incoming.length]);
+
+  const value = useMemo<Voice>(
+    () => ({
+      room,
+      state,
+      joining,
+      calling,
+      incoming,
+      join,
+      leave,
+      toggleMute() {
+        flags.current.muted = !flags.current.muted;
+        session.current?.setMuted(flags.current.muted);
+      },
+      toggleDeafen() {
+        flags.current.deafened = !flags.current.deafened;
+        session.current?.setDeafened(flags.current.deafened);
+      },
+      async call(f) {
+        if (!uid) return;
+        await join({ gid: 'dm', cid: f.id, label: f.name });
+        if (!session.current) return;
+        const node = ref(rtdb, `calls/${f.otherUid}/${uid}`);
+        try {
+          await onDisconnect(node).remove();
+          await set(node, { room: f.id, name: S.name });
+        } catch (e) {
+          L.toast('error', socialError(e));
+          await leave();
+          return;
+        }
+        setCalling({ uid: f.otherUid, name: f.name });
+        callRef.current = { uid: f.otherUid, name: f.name };
+        ringTimer.current = window.setTimeout(() => {
+          if (callRef.current?.uid === f.otherUid) {
+            L.toast('info', `${f.name} не ответил.`);
+            void leave();
+          }
+        }, RING_SECONDS * 1000);
+      },
+      cancelCall: leave,
+      async accept(c) {
+        if (!uid) return;
+        await join({ gid: 'dm', cid: c.room, label: c.name });
+        await remove(ref(rtdb, `calls/${uid}/${c.from}`)).catch(() => undefined);
+      },
+      async decline(c) {
+        if (!uid) return;
+        await remove(ref(rtdb, `calls/${uid}/${c.from}`)).catch(() => undefined);
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [room, state, joining, calling, incoming, join, leave, uid, S.name],
+  );
+
+  // собеседник отклонил звонок — запись о нём исчезла, а мы всё ещё звоним
+  useEffect(() => {
+    if (!uid || !calling) return;
+    let seen = false;
+    return onValue(
+      ref(rtdb, `calls/${calling.uid}/${uid}`),
+      (s) => {
+        if (s.exists()) {
+          seen = true;
+        } else if (seen && callRef.current && !hadPeer.current) {
+          L.toast('info', `${callRef.current.name} отклонил звонок.`);
+          void leave();
+        }
+      },
+      () => undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, calling?.uid]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

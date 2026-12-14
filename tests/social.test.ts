@@ -46,3 +46,52 @@ test('чат: порядок сообщений по времени', () => {
     ['a', 'b', 'c'],
   );
 });
+
+import {
+  cleanName,
+  isInitiator,
+  parseChannels,
+  parseMessages,
+  parseVoice,
+} from '../src/renderer/social/model';
+
+test('голос: предложение отправляет тот, кто вошёл позже, ровно один из двоих', () => {
+  assert.equal(isInitiator(200, 'b', 100, 'a'), true);
+  assert.equal(isInitiator(100, 'a', 200, 'b'), false);
+  // одинаковое время — решает ID, но тоже ровно один
+  assert.notEqual(isInitiator(100, 'a', 100, 'b'), isInitiator(100, 'b', 100, 'a'));
+});
+
+test('группы: названия чистятся', () => {
+  assert.equal(cleanName('  мои   друзья ', 32), 'мои друзья');
+  assert.equal(cleanName('x'.repeat(50), 32).length, 32);
+});
+
+test('группы: каналы, голос и сообщения читаются из базы', () => {
+  assert.deepEqual(
+    parseChannels({
+      b: { name: 'Голос', type: 'voice' },
+      a: { name: 'общий', type: 'text' },
+      c: { name: 'x', type: 'bad' },
+    }),
+    [
+      { id: 'a', name: 'общий', type: 'text' },
+      { id: 'b', name: 'Голос', type: 'voice' },
+    ],
+  );
+  assert.deepEqual(parseChannels(null), []);
+  const v = parseVoice({ c1: { u2: { name: 'B', at: 20 }, u1: { name: 'A', at: 10 } }, c2: null });
+  assert.deepEqual(
+    v['c1']!.map((m) => m.uid),
+    ['u1', 'u2'],
+  );
+  assert.equal(v['c2'], undefined);
+  const m = parseMessages({
+    '-b': { from: 'u', text: 'два', at: 2 },
+    '-a': { from: 'u', text: 'раз', at: 1 },
+  });
+  assert.deepEqual(
+    m.map((x) => x.text),
+    ['раз', 'два'],
+  );
+});

@@ -6,8 +6,13 @@ const MESSAGES: Record<string, string> = {
   'auth/too-many-requests': 'Слишком много попыток. Подождите немного.',
   'auth/network-request-failed': 'Нет связи с Firebase. Проверьте интернет.',
   'auth/operation-not-allowed': 'В Firebase не включён вход по почте и паролю.',
+  'auth/account-exists-with-different-credential':
+    'Эта почта уже зарегистрирована другим способом. Войдите по почте и паролю.',
   unavailable: 'Нет связи с Firebase. Проверьте интернет.',
-  'permission-denied': 'Firebase отклонил действие. Проверьте, что правила опубликованы.',
+  'permission-denied':
+    'Firebase отклонил действие. Проверьте, что правила опубликованы, а друг хотя бы раз открывал лаунчер.',
+  PERMISSION_DENIED:
+    'Firebase отклонил действие. Проверьте, что правила опубликованы, а друг хотя бы раз открывал лаунчер.',
 };
 
 export function socialError(e: unknown): string {

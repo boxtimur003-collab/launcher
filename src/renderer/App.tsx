@@ -14,6 +14,8 @@ import { Modrinth } from './pages/Modrinth';
 import { SettingsPage } from './pages/Settings';
 import { About } from './pages/About';
 import { Friends } from './pages/Friends';
+import { Groups } from './pages/Groups';
+import { IncomingCall } from './components/IncomingCall';
 import { useLauncher } from './store';
 
 export function App(): JSX.Element {
@@ -29,11 +31,13 @@ export function App(): JSX.Element {
           {L.page === 'library' && <Library />}
           {L.page === 'modrinth' && <Modrinth key={L.modrinthTarget ?? 'default'} />}
           {L.page === 'friends' && <Friends />}
+          {L.page === 'groups' && <Groups />}
           {L.page === 'settings' && <SettingsPage />}
           {L.page === 'about' && <About />}
         </main>
       </div>
       <ProgressDock />
+      <IncomingCall />
       {L.modal === 'create' && <CreateInstanceModal />}
       {L.modal === 'prism' && <PrismModal />}
       {L.modal === 'mrpack' && L.mrpackPreview && <MrpackModal />}

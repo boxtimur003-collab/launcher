@@ -29,6 +29,10 @@ const api: TimorApi = {
     logPath: () => call('system:logPath'),
     openLogs: () => call('system:openLogs'),
   },
+  auth: {
+    google: () => call('auth:google'),
+    cancelGoogle: () => call('auth:googleCancel'),
+  },
   window: {
     minimize: () => call('window:minimize'),
     toggleMaximize: () => call('window:toggleMaximize'),

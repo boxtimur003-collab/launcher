@@ -13,6 +13,8 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithCredential,
   signOut,
 } from 'firebase/auth';
 import {
@@ -50,6 +52,7 @@ import { useLauncher } from '../store';
 
 interface Social {
   status: 'loading' | 'signedOut' | 'needName' | 'ready';
+  uid: string | null;
   name: string;
   friends: Friendship[];
   presence: Record<string, Presence>;
@@ -65,6 +68,7 @@ interface Social {
   deleteMessage(f: Friendship, id: string): Promise<void>;
   login(email: string, password: string): Promise<void>;
   register(email: string, password: string): Promise<void>;
+  loginWithGoogle(): Promise<void>;
   resetPassword(email: string): Promise<void>;
   chooseName(name: string): Promise<void>;
   logout(): Promise<void>;
@@ -315,6 +319,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   const value = useMemo<Social>(
     () => ({
       status,
+      uid,
       name,
       friends,
       presence,
@@ -337,6 +342,10 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       },
       async login(email, password) {
         await signInWithEmailAndPassword(auth, email.trim(), password);
+      },
+      async loginWithGoogle() {
+        const t = await window.timor.auth.google();
+        await signInWithCredential(auth, GoogleAuthProvider.credential(t.idToken, t.accessToken));
       },
       async register(email, password) {
         await createUserWithEmailAndPassword(auth, email.trim(), password);

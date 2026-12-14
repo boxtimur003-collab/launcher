@@ -30,12 +30,21 @@ if (!app.requestSingleInstanceLock()) {
             ...details.responseHeaders,
             'Content-Security-Policy': [
               "default-src 'self'; img-src 'self' data: https://cdn.modrinth.com; " +
-                "style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'none'",
+                "style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; " +
+                // только Firebase: вход, Firestore и Realtime Database
+                'connect-src https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com ' +
+                'https://*.firebasedatabase.app wss://*.firebasedatabase.app',
             ],
           },
         });
       });
     }
+    // микрофон нужен только для звонков, остальное окну не выдаём
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, cb, details) => {
+      const types = (details as { mediaTypes?: string[] }).mediaTypes ?? [];
+      cb(permission === 'media' && types.every((t) => t === 'audio'));
+    });
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
     registerIpc(() => mainWindow);
     createWindow();
     initUpdater((s) => mainWindow?.webContents.send('update', s));

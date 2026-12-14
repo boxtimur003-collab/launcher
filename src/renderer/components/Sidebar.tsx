@@ -1,5 +1,15 @@
-import { ChevronDown, House, Info, LayoutGrid, Settings as Cog, Users } from 'lucide-react';
+import {
+  ChevronDown,
+  House,
+  Info,
+  LayoutGrid,
+  MessagesSquare,
+  Settings as Cog,
+  Users,
+} from 'lucide-react';
 import { useSocial } from '../social/SocialProvider';
+import { useGroups } from '../social/GroupsProvider';
+import { VoiceDock } from './VoiceDock';
 import { assets, loaderIcon } from '../assets';
 import { Dropdown } from './Dropdown';
 import { InstanceMenu } from './InstanceMenu';
@@ -10,6 +20,7 @@ import { LOADER_LABEL } from '../../shared/types';
 export function Sidebar(): JSX.Element {
   const L = useLauncher();
   const social = useSocial();
+  const groupsUnread = useGroups();
   const requests = social.friends.filter((f) => f.state === 'incoming').length + social.unread.size;
   const nav: { id: Page; label: string; icon: JSX.Element }[] = [
     { id: 'home', label: 'Главная', icon: <House size={22} /> },
@@ -20,6 +31,7 @@ export function Sidebar(): JSX.Element {
       icon: <img src={assets.iconModrinth} alt="" width={22} height={22} />,
     },
     { id: 'friends', label: 'Друзья', icon: <Users size={22} /> },
+    { id: 'groups', label: 'Группы', icon: <MessagesSquare size={22} /> },
     { id: 'settings', label: 'Настройки', icon: <Cog size={22} /> },
     { id: 'about', label: 'О лаунчере', icon: <Info size={22} /> },
   ];
@@ -36,10 +48,14 @@ export function Sidebar(): JSX.Element {
             {n.icon}
             <span>{n.label}</span>
             {n.id === 'friends' && requests > 0 && <i className="nav-badge">{requests}</i>}
+            {n.id === 'groups' && groupsUnread.unread.size + groupsUnread.invites.length > 0 && (
+              <i className="nav-badge">{groupsUnread.unread.size + groupsUnread.invites.length}</i>
+            )}
           </button>
         ))}
       </nav>
       <div className="sidebar-foot">
+        <VoiceDock />
         <Dropdown
           className="instance-picker"
           label="Выбранный инстанс"

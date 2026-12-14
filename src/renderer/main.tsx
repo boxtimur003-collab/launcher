@@ -6,12 +6,18 @@ import './styles/app.css';
 import { App } from './App';
 import { LauncherProvider } from './store';
 import { SocialProvider } from './social/SocialProvider';
+import { GroupsProvider } from './social/GroupsProvider';
+import { VoiceProvider } from './social/VoiceProvider';
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <LauncherProvider>
       <SocialProvider>
-        <App />
+        <GroupsProvider>
+          <VoiceProvider>
+            <App />
+          </VoiceProvider>
+        </GroupsProvider>
       </SocialProvider>
     </LauncherProvider>
   </React.StrictMode>,

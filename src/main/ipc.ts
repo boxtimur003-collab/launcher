@@ -55,6 +55,8 @@ import type {
   Settings,
 } from '../shared/types';
 
+import { cancelGoogleSignIn, googleSignIn } from './googleAuth';
+
 type Emit = (channel: string, payload: unknown) => void;
 
 function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R | Promise<R>): void {
@@ -96,6 +98,9 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     status: ProgressEvent['status'],
   ): void =>
     progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status });
+
+  handle('auth:google', () => googleSignIn());
+  handle('auth:googleCancel', () => cancelGoogleSignIn());
 
   handle('update:state', () => updateState());
   handle('update:check', () => checkForUpdate());

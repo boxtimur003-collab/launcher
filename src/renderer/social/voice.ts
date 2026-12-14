@@ -1,0 +1,353 @@
+/**
+ * Голосовая комната: звонок один на один или канал группы.
+ * Каждый участник соединён напрямую с каждым (mesh, WebRTC), сигналы идут через Realtime Database.
+ * Без TURN-сервера: у части людей из-за роутера прямое соединение не получится (состояние «нет связи»).
+ */
+import {
+  get,
+  onChildAdded,
+  onChildRemoved,
+  onDisconnect,
+  push,
+  ref,
+  remove,
+  serverTimestamp,
+  set,
+  type DatabaseReference,
+} from 'firebase/database';
+import { rtdb } from './firebase';
+import { isInitiator } from './model';
+
+const ICE: RTCConfiguration = {
+  iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }],
+};
+const CONNECT_TIMEOUT_MS = 25_000;
+const MAX_PEERS = 8;
+
+export interface VoicePeer {
+  uid: string;
+  name: string;
+  state: 'connecting' | 'connected' | 'failed';
+  speaking: boolean;
+}
+
+export interface VoiceState {
+  peers: VoicePeer[];
+  selfSpeaking: boolean;
+  muted: boolean;
+  deafened: boolean;
+  /** Не удалось включить микрофон: слушать можно, говорить нельзя. */
+  micError: string;
+}
+
+interface Signal {
+  from: string;
+  kind: 'offer' | 'answer' | 'ice';
+  data: string;
+}
+
+interface Peer {
+  uid: string;
+  name: string;
+  pc: RTCPeerConnection;
+  audio: HTMLAudioElement | null;
+  pending: RTCIceCandidateInit[];
+  remoteSet: boolean;
+  state: VoicePeer['state'];
+  speaking: boolean;
+  stopLevel: (() => void) | null;
+  timer: number;
+}
+
+function watchLevel(
+  ctx: AudioContext,
+  stream: MediaStream,
+  cb: (speaking: boolean) => void,
+): () => void {
+  const src = ctx.createMediaStreamSource(stream);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 512;
+  src.connect(analyser);
+  const buf = new Uint8Array(analyser.fftSize);
+  let on = false;
+  let until = 0;
+  const timer = window.setInterval(() => {
+    analyser.getByteTimeDomainData(buf);
+    let max = 0;
+    for (const v of buf) max = Math.max(max, Math.abs(v - 128));
+    if (max > 10) until = Date.now() + 300;
+    const now = Date.now() < until;
+    if (now !== on) {
+      on = now;
+      cb(on);
+    }
+  }, 100);
+  return () => {
+    window.clearInterval(timer);
+    src.disconnect();
+  };
+}
+
+export class VoiceSession {
+  private local: MediaStream | null = null;
+  private peers = new Map<string, Peer>();
+  private early = new Map<string, RTCIceCandidateInit[]>();
+  private offs: (() => void)[] = [];
+  private ctx: AudioContext | null = null;
+  private stopSelfLevel: (() => void) | null = null;
+  private chain: Promise<void> = Promise.resolve();
+  private roomPath: string;
+  private sigBase: string;
+  private mine: DatabaseReference;
+  private signals: DatabaseReference;
+  private members: DatabaseReference;
+  private myAt = 0;
+  private closed = false;
+  private state: VoiceState = {
+    peers: [],
+    selfSpeaking: false,
+    muted: false,
+    deafened: false,
+    micError: '',
+  };
+
+  constructor(
+    gid: string,
+    cid: string,
+    private uid: string,
+    private name: string,
+    private onChange: (s: VoiceState) => void,
+  ) {
+    this.roomPath = `voice/${gid}/${cid}`;
+    this.members = ref(rtdb, this.roomPath);
+    this.mine = ref(rtdb, `${this.roomPath}/${uid}`);
+    this.signals = ref(rtdb, `signals/${gid}/${cid}/${uid}`);
+    this.sigBase = `signals/${gid}/${cid}`;
+  }
+  async start(): Promise<void> {
+    try {
+      this.local = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch {
+      this.state.micError = 'Микрофон недоступен. Вы слышите других, но вас не слышно.';
+    }
+    this.ctx = new AudioContext();
+    if (this.local) {
+      this.stopSelfLevel = watchLevel(this.ctx, this.local, (on) => {
+        this.state.selfSpeaking = on;
+        this.emit();
+      });
+    }
+
+    // чужие старые сигналы стираем до входа, чтобы не поймать устаревшее предложение
+    const stale = await get(this.signals);
+    const wipes: Promise<void>[] = [];
+    stale.forEach((c) => {
+      wipes.push(remove(c.ref));
+    });
+    await Promise.all(wipes);
+
+    // сервер сам уберёт нас из комнаты, если лаунчер закроется или пропадёт сеть
+    await onDisconnect(this.mine).remove();
+    await set(this.mine, { name: this.name, at: serverTimestamp() });
+    this.myAt = Number((await get(this.mine)).child('at').val() ?? Date.now());
+    if (this.closed) return;
+
+    this.offs.push(
+      onChildAdded(this.signals, (snap) => {
+        const m = snap.val() as Signal | null;
+        void remove(snap.ref).catch(() => undefined);
+        if (m) this.chain = this.chain.then(() => this.onSignal(m)).catch(() => undefined);
+      }),
+      onChildAdded(this.members, (snap) => {
+        const other = snap.key;
+        const v = snap.val() as { name?: string; at?: number } | null;
+        if (!other || other === this.uid || !v || this.peers.has(other)) return;
+        if (this.peers.size >= MAX_PEERS) return;
+        const peer = this.makePeer(other, String(v.name ?? '?'));
+        if (isInitiator(this.myAt, this.uid, Number(v.at ?? 0), other)) {
+          void this.offer(peer).catch(() => this.fail(peer));
+        }
+      }),
+      onChildRemoved(this.members, (snap) => {
+        if (snap.key) this.dropPeer(snap.key);
+      }),
+    );
+    this.emit();
+  }
+
+  setMuted(muted: boolean): void {
+    this.state.muted = muted;
+    this.applyMic();
+    this.emit();
+  }
+
+  setDeafened(deafened: boolean): void {
+    this.state.deafened = deafened;
+    this.peers.forEach((p) => {
+      if (p.audio) p.audio.muted = deafened;
+    });
+    this.applyMic();
+    this.emit();
+  }
+
+  async stop(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    this.offs.forEach((off) => off());
+    this.offs = [];
+    [...this.peers.keys()].forEach((id) => this.dropPeer(id, false));
+    this.stopSelfLevel?.();
+    this.local?.getTracks().forEach((t) => t.stop());
+    void this.ctx?.close().catch(() => undefined);
+    await onDisconnect(this.mine)
+      .cancel()
+      .catch(() => undefined);
+    await remove(this.mine).catch(() => undefined);
+  }
+
+  // ---------- внутреннее ----------
+
+  private applyMic(): void {
+    const on = !this.state.muted && !this.state.deafened;
+    this.local?.getAudioTracks().forEach((t) => (t.enabled = on));
+  }
+
+  private emit(): void {
+    if (this.closed) return;
+    this.state = {
+      ...this.state,
+      peers: [...this.peers.values()].map((p) => ({
+        uid: p.uid,
+        name: p.name,
+        state: p.state,
+        speaking: p.speaking,
+      })),
+    };
+    this.onChange(this.state);
+  }
+
+  private send(to: string, kind: Signal['kind'], data: string): void {
+    void push(ref(rtdb, `${this.sigBase}/${to}`), { from: this.uid, kind, data }).catch(
+      () => undefined,
+    );
+  }
+
+  private makePeer(uid: string, name: string): Peer {
+    const pc = new RTCPeerConnection(ICE);
+    const peer: Peer = {
+      uid,
+      name,
+      pc,
+      audio: null,
+      pending: this.early.get(uid) ?? [],
+      remoteSet: false,
+      state: 'connecting',
+      speaking: false,
+      stopLevel: null,
+      timer: 0,
+    };
+    this.early.delete(uid);
+    this.peers.set(uid, peer);
+
+    if (this.local) this.local.getTracks().forEach((t) => pc.addTrack(t, this.local!));
+    else pc.addTransceiver('audio', { direction: 'recvonly' });
+
+    pc.onicecandidate = (e) => {
+      if (e.candidate) this.send(uid, 'ice', JSON.stringify(e.candidate.toJSON()));
+    };
+    pc.ontrack = (e) => {
+      const stream = e.streams[0] ?? new MediaStream([e.track]);
+      const audio = new Audio();
+      audio.srcObject = stream;
+      audio.muted = this.state.deafened;
+      void audio.play().catch(() => undefined);
+      peer.audio = audio;
+      peer.stopLevel?.();
+      if (this.ctx) {
+        peer.stopLevel = watchLevel(this.ctx, stream, (on) => {
+          peer.speaking = on;
+          this.emit();
+        });
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      const s = pc.connectionState;
+      if (s === 'connected') {
+        peer.state = 'connected';
+        window.clearTimeout(peer.timer);
+      } else if (s === 'failed') peer.state = 'failed';
+      else if (s === 'connecting' || s === 'disconnected') peer.state = 'connecting';
+      this.emit();
+    };
+    peer.timer = window.setTimeout(() => {
+      if (peer.state !== 'connected') this.fail(peer);
+    }, CONNECT_TIMEOUT_MS);
+    this.emit();
+    return peer;
+  }
+
+  private fail(peer: Peer): void {
+    peer.state = 'failed';
+    this.emit();
+  }
+
+  private dropPeer(uid: string, emit = true): void {
+    const p = this.peers.get(uid);
+    this.early.delete(uid);
+    if (!p) return;
+    window.clearTimeout(p.timer);
+    p.stopLevel?.();
+    p.pc.onconnectionstatechange = null;
+    p.pc.close();
+    if (p.audio) {
+      p.audio.pause();
+      p.audio.srcObject = null;
+    }
+    this.peers.delete(uid);
+    if (emit) this.emit();
+  }
+
+  private async offer(peer: Peer): Promise<void> {
+    const offer = await peer.pc.createOffer();
+    await peer.pc.setLocalDescription(offer);
+    this.send(peer.uid, 'offer', JSON.stringify(peer.pc.localDescription));
+  }
+
+  private async flush(peer: Peer): Promise<void> {
+    peer.remoteSet = true;
+    const list = peer.pending.splice(0);
+    for (const c of list) await peer.pc.addIceCandidate(c).catch(() => undefined);
+  }
+
+  private async onSignal(m: Signal): Promise<void> {
+    if (this.closed) return;
+    let peer = this.peers.get(m.from);
+    if (m.kind === 'ice') {
+      const cand = JSON.parse(m.data) as RTCIceCandidateInit;
+      if (peer?.remoteSet) await peer.pc.addIceCandidate(cand).catch(() => undefined);
+      else if (peer) peer.pending.push(cand);
+      else this.early.set(m.from, [...(this.early.get(m.from) ?? []), cand]);
+      return;
+    }
+    if (m.kind === 'offer') {
+      if (!peer) {
+        // предложение пришло раньше, чем мы заметили человека в комнате
+        const info = await get(ref(rtdb, `${this.roomPath}/${m.from}`)).catch(() => null);
+        const name = (info?.val() as { name?: string } | null)?.name ?? '?';
+        peer = this.peers.get(m.from) ?? this.makePeer(m.from, name);
+      }
+      await peer.pc.setRemoteDescription(JSON.parse(m.data) as RTCSessionDescriptionInit);
+      await this.flush(peer);
+      const answer = await peer.pc.createAnswer();
+      await peer.pc.setLocalDescription(answer);
+      this.send(m.from, 'answer', JSON.stringify(peer.pc.localDescription));
+      return;
+    }
+    if (peer && m.kind === 'answer') {
+      await peer.pc.setRemoteDescription(JSON.parse(m.data) as RTCSessionDescriptionInit);
+      await this.flush(peer);
+    }
+  }
+}
