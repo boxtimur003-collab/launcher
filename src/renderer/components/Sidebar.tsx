@@ -1,4 +1,5 @@
-import { ChevronDown, House, Info, LayoutGrid, Settings as Cog } from 'lucide-react';
+import { ChevronDown, House, Info, LayoutGrid, Settings as Cog, Users } from 'lucide-react';
+import { useSocial } from '../social/SocialProvider';
 import { assets, loaderIcon } from '../assets';
 import { Dropdown } from './Dropdown';
 import { InstanceMenu } from './InstanceMenu';
@@ -8,6 +9,7 @@ import { LOADER_LABEL } from '../../shared/types';
 
 export function Sidebar(): JSX.Element {
   const L = useLauncher();
+  const requests = useSocial().friends.filter((f) => f.state === 'incoming').length;
   const nav: { id: Page; label: string; icon: JSX.Element }[] = [
     { id: 'home', label: 'Главная', icon: <House size={22} /> },
     { id: 'library', label: 'Библиотека', icon: <LayoutGrid size={22} /> },
@@ -16,6 +18,7 @@ export function Sidebar(): JSX.Element {
       label: 'Modrinth',
       icon: <img src={assets.iconModrinth} alt="" width={22} height={22} />,
     },
+    { id: 'friends', label: 'Друзья', icon: <Users size={22} /> },
     { id: 'settings', label: 'Настройки', icon: <Cog size={22} /> },
     { id: 'about', label: 'О лаунчере', icon: <Info size={22} /> },
   ];
@@ -31,6 +34,7 @@ export function Sidebar(): JSX.Element {
           >
             {n.icon}
             <span>{n.label}</span>
+            {n.id === 'friends' && requests > 0 && <i className="nav-badge">{requests}</i>}
           </button>
         ))}
       </nav>

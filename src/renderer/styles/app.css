@@ -1446,3 +1446,22 @@ button.instance-picker {
   width: 100%;
   margin-top: var(--space-2);
 }
+
+/* ---------- друзья ---------- */
+.auth-card {
+  width: 100%;
+  max-width: 360px;
+}
+.friends {
+  max-width: 640px;
+}
+.nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #1a1206;
+  font-size: var(--font-size-sm);
+  text-align: center;
+}

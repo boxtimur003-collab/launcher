@@ -5,11 +5,14 @@ import './styles/tokens.css';
 import './styles/app.css';
 import { App } from './App';
 import { LauncherProvider } from './store';
+import { SocialProvider } from './social/SocialProvider';
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <LauncherProvider>
-      <App />
+      <SocialProvider>
+        <App />
+      </SocialProvider>
     </LauncherProvider>
   </React.StrictMode>,
 );

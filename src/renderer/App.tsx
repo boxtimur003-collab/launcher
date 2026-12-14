@@ -13,6 +13,7 @@ import { Library } from './pages/Library';
 import { Modrinth } from './pages/Modrinth';
 import { SettingsPage } from './pages/Settings';
 import { About } from './pages/About';
+import { Friends } from './pages/Friends';
 import { useLauncher } from './store';
 
 export function App(): JSX.Element {
@@ -27,6 +28,7 @@ export function App(): JSX.Element {
           {L.page === 'home' && <Home />}
           {L.page === 'library' && <Library />}
           {L.page === 'modrinth' && <Modrinth key={L.modrinthTarget ?? 'default'} />}
+          {L.page === 'friends' && <Friends />}
           {L.page === 'settings' && <SettingsPage />}
           {L.page === 'about' && <About />}
         </main>

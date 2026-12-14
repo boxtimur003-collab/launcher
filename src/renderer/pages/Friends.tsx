@@ -1,0 +1,233 @@
+import { useState, type FormEvent } from 'react';
+import { Check, Trash2, X } from 'lucide-react';
+import { useLauncher } from '../store';
+import { useSocial } from '../social/SocialProvider';
+import { socialError } from '../social/errors';
+import type { Friendship } from '../social/model';
+
+function useRun(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
+  const L = useLauncher();
+  const [busy, setBusy] = useState(false);
+  return [
+    busy,
+    async (fn) => {
+      setBusy(true);
+      try {
+        await fn();
+      } catch (e) {
+        L.toast('error', socialError(e));
+      }
+      setBusy(false);
+    },
+  ];
+}
+
+function SignIn(): JSX.Element {
+  const L = useLauncher();
+  const S = useSocial();
+  const [busy, run] = useRun();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  const submit = (e: FormEvent): void => {
+    e.preventDefault();
+    void run(() => (creating ? S.register(email, password) : S.login(email, password)));
+  };
+
+  return (
+    <form className="card auth-card stack" onSubmit={submit}>
+      <h2>{creating ? 'Регистрация' : 'Вход'}</h2>
+      <label className="field">
+        Почта
+        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <label className="field">
+        Пароль
+        <input
+          type="password"
+          required
+          minLength={6}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </label>
+      <button className="btn primary" type="submit" disabled={busy}>
+        {creating ? 'Зарегистрироваться' : 'Войти'}
+      </button>
+      <button className="link" type="button" onClick={() => setCreating((c) => !c)}>
+        {creating ? 'У меня уже есть аккаунт' : 'Создать аккаунт'}
+      </button>
+      {!creating && (
+        <button
+          className="link"
+          type="button"
+          onClick={() =>
+            void run(async () => {
+              if (!email) throw new Error('Сначала введите почту.');
+              await S.resetPassword(email);
+              L.toast('info', 'Если аккаунт есть, письмо отправлено. Проверьте и спам.');
+            })
+          }
+        >
+          Забыли пароль?
+        </button>
+      )}
+      <small className="muted">Аккаунт нужен только для друзей. Играть можно без него.</small>
+    </form>
+  );
+}
+
+function ChooseName(): JSX.Element {
+  const S = useSocial();
+  const [busy, run] = useRun();
+  const [name, setName] = useState('');
+  return (
+    <form
+      className="card auth-card stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run(() => S.chooseName(name));
+      }}
+    >
+      <h2>Ник для друзей</h2>
+      <p className="muted small">По нему вас будут искать. Изменить его потом нельзя.</p>
+      <input maxLength={16} value={name} onChange={(e) => setName(e.target.value)} />
+      <button className="btn primary" type="submit" disabled={busy || !name.trim()}>
+        Сохранить
+      </button>
+      <button className="link" type="button" onClick={() => void run(S.logout)}>
+        Выйти из аккаунта
+      </button>
+    </form>
+  );
+}
+
+function List(): JSX.Element {
+  const S = useSocial();
+  const L = useLauncher();
+  const [busy, run] = useRun();
+  const [name, setName] = useState('');
+  const [confirm, setConfirm] = useState<string | null>(null);
+
+  const incoming = S.friends.filter((f) => f.state === 'incoming');
+  const outgoing = S.friends.filter((f) => f.state === 'outgoing');
+  // сначала те, кто в сети
+  const friends = S.friends
+    .filter((f) => f.state === 'friend')
+    .sort(
+      (a, b) => Number(Boolean(S.presence[b.otherUid])) - Number(Boolean(S.presence[a.otherUid])),
+    );
+
+  const removeButton = (f: Friendship, title: string): JSX.Element =>
+    confirm === f.id ? (
+      <button className="btn danger" disabled={busy} onClick={() => void run(() => S.remove(f))}>
+        Точно?
+      </button>
+    ) : (
+      <button className="icon-btn danger" title={title} onClick={() => setConfirm(f.id)}>
+        <Trash2 size={15} />
+      </button>
+    );
+
+  return (
+    <div className="stack friends">
+      <div className="row">
+        <span className="grow">
+          Вы вошли как <b>{S.name}</b>
+        </span>
+        <button className="btn" onClick={() => void run(S.logout)}>
+          Выйти
+        </button>
+      </div>
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            await S.addFriend(name);
+            setName('');
+            L.toast('success', 'Заявка отправлена.');
+          });
+        }}
+      >
+        <input
+          className="grow"
+          placeholder="Ник друга"
+          maxLength={16}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button className="btn primary" type="submit" disabled={busy || !name.trim()}>
+          Добавить в друзья
+        </button>
+      </form>
+
+      {incoming.length > 0 && <h3>Входящие заявки</h3>}
+      <ul className="list">
+        {incoming.map((f) => (
+          <li key={f.id}>
+            <span className="grow">{f.name}</span>
+            <button
+              className="btn primary"
+              disabled={busy}
+              onClick={() => void run(() => S.accept(f))}
+            >
+              <Check size={15} /> Принять
+            </button>
+            <button
+              className="icon-btn danger"
+              title="Отклонить"
+              onClick={() => void run(() => S.remove(f))}
+            >
+              <X size={15} />
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <h3>Друзья</h3>
+      {friends.length === 0 && <p className="muted">Пока никого. Добавьте друга по нику.</p>}
+      <ul className="list">
+        {friends.map((f) => {
+          const p = S.presence[f.otherUid];
+          return (
+            <li key={f.id}>
+              <span className={`dot${p ? ' on' : ''}`} />
+              <span className="grow">{f.name}</span>
+              <small className="muted">
+                {p ? (p.state === 'playing' ? `Играет: ${p.game}` : 'В сети') : 'Не в сети'}
+              </small>
+              {removeButton(f, 'Удалить из друзей')}
+            </li>
+          );
+        })}
+      </ul>
+
+      {outgoing.length > 0 && <h3>Ваши заявки</h3>}
+      <ul className="list">
+        {outgoing.map((f) => (
+          <li key={f.id}>
+            <span className="grow">{f.name}</span>
+            <small className="muted">ожидает ответа</small>
+            {removeButton(f, 'Отозвать заявку')}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function Friends(): JSX.Element {
+  const S = useSocial();
+  return (
+    <div className="page">
+      <h1>Друзья</h1>
+      {S.error && <p className="error-text">{S.error}</p>}
+      {S.status === 'loading' && <p className="muted">Подключение…</p>}
+      {S.status === 'signedOut' && <SignIn />}
+      {S.status === 'needName' && <ChooseName />}
+      {S.status === 'ready' && <List />}
+    </div>
+  );
+}
