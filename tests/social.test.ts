@@ -116,3 +116,72 @@ test('устройства: дубли и «default» убираются, под
   assert.equal(resolveDevice('a', mics), 'a');
   assert.equal(resolveDevice('gone', mics), '');
 });
+
+import {
+  AVATAR_CATEGORIES,
+  AVATARS_PER_CATEGORY,
+  MAX_CUSTOM_AVATAR,
+  avatarId,
+  avatarSrc,
+  avatarSvg,
+  cleanAbout,
+  defaultAvatar,
+  isValidAvatar,
+  nameColor,
+  parseAvatarId,
+} from '../src/renderer/social/avatars';
+import { plural } from '../src/renderer/social/model';
+
+test('аватары: ровно 500 штук, все разные и корректные', () => {
+  const seen = new Set<string>();
+  for (const c of AVATAR_CATEGORIES) {
+    for (let n = 0; n < AVATARS_PER_CATEGORY; n++) {
+      const svg = avatarSvg(c.id, n);
+      assert.match(svg, /^<svg [^>]*viewBox="0 0 16 16"/);
+      assert.ok(svg.endsWith('</svg>'));
+      seen.add(svg);
+    }
+  }
+  assert.equal(AVATAR_CATEGORIES.length * AVATARS_PER_CATEGORY, 500);
+  assert.equal(seen.size, 500);
+});
+
+test('аватары: проверка значения профиля', () => {
+  assert.equal(isValidAvatar(''), true);
+  assert.equal(isValidAvatar(avatarId('cat', 49)), true);
+  assert.equal(isValidAvatar('pk:cat:50'), false);
+  assert.equal(isValidAvatar('pk:nope:1'), false);
+  assert.equal(isValidAvatar('data:image/webp;base64,AAAA'), true);
+  assert.equal(isValidAvatar('data:image/svg+xml;base64,AAAA'), false);
+  assert.equal(isValidAvatar('https://evil.example/x.png'), false);
+  assert.equal(isValidAvatar(`data:image/png;base64,${'A'.repeat(MAX_CUSTOM_AVATAR)}`), false);
+  assert.deepEqual(parseAvatarId('pk:fox:7'), { cat: 'fox', n: 7 });
+  assert.equal(avatarSrc('pk:bear:3').startsWith('data:image/svg+xml'), true);
+  assert.equal(avatarSrc('мусор'), '');
+});
+
+test('аватары: по умолчанию стабильный и допустимый, «о себе» чистится', () => {
+  assert.equal(defaultAvatar('abc'), defaultAvatar('abc'));
+  assert.equal(isValidAvatar(defaultAvatar('abc')), true);
+  assert.equal(nameColor('u1'), nameColor('u1'));
+  assert.equal(cleanAbout('  строю   замки \n '), 'строю замки');
+  assert.equal(cleanAbout('я'.repeat(200)).length, 80);
+});
+
+test('склонение: участник, участника, участников', () => {
+  const f: [string, string, string] = ['участник', 'участника', 'участников'];
+  assert.deepEqual(
+    [1, 2, 5, 11, 12, 21, 22, 25, 111].map((n) => plural(n, f)),
+    [
+      'участник',
+      'участника',
+      'участников',
+      'участников',
+      'участников',
+      'участник',
+      'участника',
+      'участников',
+      'участников',
+    ],
+  );
+});

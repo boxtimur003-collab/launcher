@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
-import { Check, MessageCircle, Phone, Trash2, X } from 'lucide-react';
+import { Check, MessageCircle, Pencil, Phone, Trash2, X } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
 import { socialError } from '../social/errors';
 import type { Friendship } from '../social/model';
 import { ChatPanel } from '../components/ChatPanel';
+import { Avatar } from '../components/Avatar';
+import { ProfileModal } from '../components/ProfileModal';
+import { useProfile } from '../social/profiles';
 
 function useRun(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
   const L = useLauncher();
@@ -133,6 +136,8 @@ function List(): JSX.Element {
   const [busy, run] = useRun();
   const [name, setName] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [profile, setProfile] = useState(false);
+  const mine = useProfile(S.uid);
 
   const incoming = S.friends.filter((f) => f.state === 'incoming');
   const outgoing = S.friends.filter((f) => f.state === 'outgoing');
@@ -156,14 +161,20 @@ function List(): JSX.Element {
 
   return (
     <div className="stack friends">
-      <div className="row">
-        <span className="grow">
-          Вы вошли как <b>{S.name}</b>
-        </span>
+      <div className="profile-card card">
+        <Avatar uid={S.uid} name={S.name} size={64} online />
+        <div className="grow profile-card-text">
+          <b>{S.name}</b>
+          <small className="muted">{mine.about || 'Добавьте пару слов о себе в профиле'}</small>
+        </div>
+        <button className="btn" onClick={() => setProfile(true)}>
+          <Pencil size={15} /> Профиль
+        </button>
         <button className="btn" onClick={() => void run(S.logout)}>
           Выйти
         </button>
       </div>
+      {profile && <ProfileModal onClose={() => setProfile(false)} />}
       <form
         className="row"
         onSubmit={(e) => {
@@ -191,6 +202,7 @@ function List(): JSX.Element {
       <ul className="list">
         {incoming.map((f) => (
           <li key={f.id}>
+            <Avatar uid={f.otherUid} name={f.name} size={36} />
             <span className="grow">{f.name}</span>
             <button
               className="btn primary"
@@ -217,11 +229,13 @@ function List(): JSX.Element {
           const p = S.presence[f.otherUid];
           return (
             <li key={f.id}>
-              <span className={`dot${p ? ' on' : ''}`} />
-              <span className="grow">{f.name}</span>
-              <small className="muted">
-                {p ? (p.state === 'playing' ? `Играет: ${p.game}` : 'В сети') : 'Не в сети'}
-              </small>
+              <Avatar uid={f.otherUid} name={f.name} size={42} online={Boolean(p)} />
+              <span className="grow friend-text">
+                <b>{f.name}</b>
+                <small className="muted">
+                  {p ? (p.state === 'playing' ? `Играет: ${p.game}` : 'В сети') : 'Не в сети'}
+                </small>
+              </span>
               <button
                 className="icon-btn"
                 title={p ? 'Позвонить' : 'Друг не в сети'}
@@ -248,6 +262,7 @@ function List(): JSX.Element {
       <ul className="list">
         {outgoing.map((f) => (
           <li key={f.id}>
+            <Avatar uid={f.otherUid} name={f.name} size={36} />
             <span className="grow">{f.name}</span>
             <small className="muted">ожидает ответа</small>
             {removeButton(f, 'Отозвать заявку')}

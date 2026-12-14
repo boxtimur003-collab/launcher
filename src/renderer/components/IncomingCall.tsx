@@ -1,5 +1,6 @@
 import { Phone, PhoneOff } from 'lucide-react';
 import { useVoice } from '../social/VoiceProvider';
+import { Avatar } from './Avatar';
 
 export function IncomingCall(): JSX.Element | null {
   const V = useVoice();
@@ -7,16 +8,19 @@ export function IncomingCall(): JSX.Element | null {
   if (!call) return null;
   return (
     <div className="incoming card" role="alertdialog" aria-label="Входящий звонок">
-      <span className="avatar">{call.name[0]?.toUpperCase()}</span>
+      <span className="ring">
+        <Avatar uid={call.from} name={call.name} size={52} />
+      </span>
       <div className="grow">
         <b>{call.name}</b>
-        <small className="muted"> звонит вам</small>
+        <br />
+        <small className="muted">звонит вам…</small>
       </div>
-      <button className="btn primary" onClick={() => void V.accept(call)}>
-        <Phone size={15} /> Ответить
+      <button className="call-btn accept" title="Ответить" onClick={() => void V.accept(call)}>
+        <Phone size={18} />
       </button>
-      <button className="icon-btn danger" title="Отклонить" onClick={() => void V.decline(call)}>
-        <PhoneOff size={16} />
+      <button className="call-btn decline" title="Отклонить" onClick={() => void V.decline(call)}>
+        <PhoneOff size={18} />
       </button>
     </div>
   );

@@ -16,12 +16,15 @@ import { About } from './pages/About';
 import { Friends } from './pages/Friends';
 import { Groups } from './pages/Groups';
 import { IncomingCall } from './components/IncomingCall';
+import { VoiceDock } from './components/VoiceDock';
+import { useVoice } from './social/VoiceProvider';
 import { useLauncher } from './store';
 
 export function App(): JSX.Element {
   const L = useLauncher();
+  const V = useVoice();
   return (
-    <div className="app">
+    <div className={`app${V.room ? ' has-dock' : ''}`}>
       <Titlebar />
       <UpdateBanner />
       <div className="body">
@@ -37,6 +40,7 @@ export function App(): JSX.Element {
         </main>
       </div>
       <ProgressDock />
+      <VoiceDock />
       <IncomingCall />
       {L.modal === 'create' && <CreateInstanceModal />}
       {L.modal === 'prism' && <PrismModal />}

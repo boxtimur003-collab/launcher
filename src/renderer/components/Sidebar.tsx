@@ -7,9 +7,11 @@ import {
   Settings as Cog,
   Users,
 } from 'lucide-react';
+import { useState } from 'react';
+import { Avatar } from './Avatar';
+import { ProfileModal } from './ProfileModal';
 import { useSocial } from '../social/SocialProvider';
 import { useGroups } from '../social/GroupsProvider';
-import { VoiceDock } from './VoiceDock';
 import { assets, loaderIcon } from '../assets';
 import { Dropdown } from './Dropdown';
 import { InstanceMenu } from './InstanceMenu';
@@ -21,6 +23,9 @@ export function Sidebar(): JSX.Element {
   const L = useLauncher();
   const social = useSocial();
   const groupsUnread = useGroups();
+  const [profile, setProfile] = useState(false);
+  const me = social.status === 'ready' ? social : null;
+  const myPresence = me?.uid ? 'В сети' : '';
   const requests = social.friends.filter((f) => f.state === 'incoming').length + social.unread.size;
   const nav: { id: Page; label: string; icon: JSX.Element }[] = [
     { id: 'home', label: 'Главная', icon: <House size={22} /> },
@@ -55,7 +60,17 @@ export function Sidebar(): JSX.Element {
         ))}
       </nav>
       <div className="sidebar-foot">
-        <VoiceDock />
+        {me && (
+          <button className="me-box" title="Мой профиль" onClick={() => setProfile(true)}>
+            <Avatar uid={me.uid} name={me.name} size={38} online />
+            <span className="me-text">
+              <b>{me.name}</b>
+              <small className="muted">{myPresence}</small>
+            </span>
+            <Cog size={16} />
+          </button>
+        )}
+        {profile && <ProfileModal onClose={() => setProfile(false)} />}
         <Dropdown
           className="instance-picker"
           label="Выбранный инстанс"

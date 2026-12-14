@@ -25,6 +25,16 @@ service cloud.firestore {
         && request.resource.data.name.matches('^[A-Za-z0-9_]{3,16}$')
         && request.resource.data.lower == request.resource.data.name.lower()
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.lower)).data.uid == uid;
+      // карточка профиля: свой аватар и «о себе». Ник менять нельзя.
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['avatar', 'about'])
+        && (!('avatar' in request.resource.data)
+             || (request.resource.data.avatar is string
+                 && request.resource.data.avatar.size() <= 14000
+                 && request.resource.data.avatar.matches('^(|pk:[a-z]+:[0-9]{1,2}|data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$')))
+        && (!('about' in request.resource.data)
+             || (request.resource.data.about is string
+                 && request.resource.data.about.size() <= 80));
     }
 
     // Заявки и дружба. ID документа: меньшийUID_большийUID.

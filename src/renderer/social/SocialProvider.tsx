@@ -48,6 +48,7 @@ import {
   type Presence,
 } from './model';
 import { socialError } from './errors';
+import { cleanAbout, isValidAvatar } from './avatars';
 import { useLauncher } from '../store';
 
 interface Social {
@@ -71,6 +72,8 @@ interface Social {
   loginWithGoogle(): Promise<void>;
   resetPassword(email: string): Promise<void>;
   chooseName(name: string): Promise<void>;
+  /** Аватар и «о себе» в карточке профиля. */
+  saveProfile(p: { avatar: string; about: string }): Promise<void>;
   logout(): Promise<void>;
   addFriend(name: string): Promise<void>;
   accept(f: Friendship): Promise<void>;
@@ -370,6 +373,11 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         setName(nick);
         setError('');
         setStatus('ready');
+      },
+      async saveProfile(p) {
+        if (!uid) return;
+        if (!isValidAvatar(p.avatar)) throw new Error('Этот аватар не подходит.');
+        await updateDoc(doc(db, 'users', uid), { avatar: p.avatar, about: cleanAbout(p.about) });
       },
       async logout() {
         if (uid) await remove(ref(rtdb, `status/${uid}`)).catch(() => undefined);

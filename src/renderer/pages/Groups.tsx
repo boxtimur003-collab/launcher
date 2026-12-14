@@ -1,11 +1,27 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Crown, Hash, LogOut, Mail, Plus, Send, Trash2, UserPlus, Volume2, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Crown,
+  Hash,
+  Info,
+  LogOut,
+  Mail,
+  Plus,
+  Search,
+  Trash2,
+  UserPlus,
+  Volume2,
+  X,
+} from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useGroups } from '../social/GroupsProvider';
 import { useVoice } from '../social/VoiceProvider';
 import { socialError } from '../social/errors';
-import { MAX_MESSAGE, type Channel, type Group, type GroupMessage } from '../social/model';
+import { plural, type Channel, type Group, type GroupMessage } from '../social/model';
+import { Avatar, GroupTile } from '../components/Avatar';
+import { ChatInput, MessageRow, dayLabel } from '../components/chatBits';
+
+const members = (n: number): string => `${n} ${plural(n, ['участник', 'участника', 'участников'])}`;
 
 type View = 'group' | 'create' | 'invites' | 'invite';
 
@@ -26,14 +42,29 @@ function useRun(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
   ];
 }
 
-const time = (ms: number): string =>
-  new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+function GroupHead(props: { group: Group; channel: Channel; onInfo(): void }): JSX.Element {
+  const Icon = props.channel.type === 'text' ? Hash : Volume2;
+  return (
+    <header className="chat-head">
+      <GroupTile id={props.group.id} size={40} />
+      <div className="grow chat-title">
+        <b>{props.group.name}</b>
+        <small className="muted">
+          <Icon size={11} /> {props.channel.name} · {members(props.group.members.length)}
+        </small>
+      </div>
+      <button className="icon-btn" title="О группе" onClick={props.onInfo}>
+        <Info size={17} />
+      </button>
+    </header>
+  );
+}
 
-function GroupChat({ group, channel }: { group: Group; channel: Channel }): JSX.Element {
+function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): JSX.Element {
+  const { group, channel } = props;
   const S = useSocial();
   const G = useGroups();
   const [busy, run] = useRun();
-  const [text, setText] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const names = new Map(group.members.map((m) => [m.uid, m.name]));
@@ -46,29 +77,25 @@ function GroupChat({ group, channel }: { group: Group; channel: Channel }): JSX.
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [G.chat, channel.id]);
 
-  const submit = (): void => {
-    const value = text;
-    if (!value.trim() || busy) return;
+  const send = async (value: string): Promise<void> => {
     stick.current = true;
-    void run(async () => {
-      await G.send(group.id, channel.id, value);
-      setText('');
+    let failed = false;
+    await run(async () => {
+      try {
+        await G.send(group.id, channel.id, value);
+      } catch (e) {
+        failed = true;
+        throw e;
+      }
     });
-  };
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      submit();
-    }
+    if (failed) throw new Error('send');
   };
 
-  let prev = '';
+  let prevDay = '';
+  let prevFrom = '';
   return (
     <section className="chat card g-chat" aria-label={`Канал ${channel.name}`}>
-      <header className="chat-head">
-        <Hash size={16} />
-        <b className="grow">{channel.name}</b>
-      </header>
+      <GroupHead group={group} channel={channel} onInfo={props.onInfo} />
       <div
         className="chat-list"
         ref={listRef}
@@ -81,56 +108,35 @@ function GroupChat({ group, channel }: { group: Group; channel: Channel }): JSX.
           <p className="muted chat-empty">Здесь пока тихо. Напишите первым.</p>
         )}
         {G.chat.map((m: GroupMessage) => {
-          const mine = m.from === S.uid;
-          const showName = !mine && prev !== m.from;
-          prev = m.from;
+          const day = m.at ? dayLabel(m.at) : prevDay;
+          const newDay = day !== prevDay;
+          prevDay = day;
+          const head = newDay || prevFrom !== m.from;
+          prevFrom = m.from;
           return (
-            <div key={m.id} className="chat-row">
-              {showName && <small className="g-author">{names.get(m.from) ?? '?'}</small>}
-              <div className={`bubble${mine ? ' mine' : ''}`}>
-                <span className="bubble-text">{m.text}</span>
-                <small className="bubble-meta">
-                  {m.at ? time(m.at) : ''}
-                  {mine && (
-                    <button
-                      className="bubble-del"
-                      title="Удалить сообщение"
-                      onClick={() =>
-                        void G.deleteMessage(group.id, channel.id, m.id).catch(() => undefined)
-                      }
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  )}
-                </small>
-              </div>
-            </div>
+            <MessageRow
+              key={m.id}
+              mine={m.from === S.uid}
+              uid={m.from}
+              name={names.get(m.from) ?? '?'}
+              text={m.text}
+              at={m.at}
+              head={head}
+              day={newDay && day ? day : undefined}
+              onDelete={() =>
+                void G.deleteMessage(group.id, channel.id, m.id).catch(() => undefined)
+              }
+            />
           );
         })}
       </div>
-      <div className="chat-input">
-        <textarea
-          rows={1}
-          placeholder={`Написать в #${channel.name}`}
-          maxLength={MAX_MESSAGE}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKey}
-        />
-        <button
-          className="btn primary"
-          disabled={busy || !text.trim()}
-          onClick={submit}
-          title="Отправить"
-        >
-          <Send size={16} />
-        </button>
-      </div>
+      <ChatInput placeholder={`Написать в #${channel.name}`} busy={busy} onSend={send} />
     </section>
   );
 }
 
-function VoicePanel({ group, channel }: { group: Group; channel: Channel }): JSX.Element {
+function VoicePanel(props: { group: Group; channel: Channel; onInfo(): void }): JSX.Element {
+  const { group, channel } = props;
   const V = useVoice();
   const S = useSocial();
   const here = V.room?.gid === group.id && V.room.cid === channel.id;
@@ -157,16 +163,13 @@ function VoicePanel({ group, channel }: { group: Group; channel: Channel }): JSX
 
   return (
     <section className="card g-voice">
-      <header className="chat-head">
-        <Volume2 size={16} />
-        <b className="grow">{channel.name}</b>
-      </header>
+      <GroupHead group={group} channel={channel} onInfo={props.onInfo} />
       <div className="g-voice-body">
         {tiles.length === 0 && <p className="muted">В канале пока никого.</p>}
-        <div className="tiles">
+        <div className="vtiles">
           {tiles.map((t) => (
-            <div key={t.uid} className={`tile${t.speaking ? ' speaking' : ''}`}>
-              <span className="avatar">{t.name[0]?.toUpperCase()}</span>
+            <div key={t.uid} className={`vtile${t.speaking ? ' speaking' : ''}`}>
+              <Avatar uid={t.uid} name={t.name} size={64} speaking={t.speaking} />
               <b>{t.name}</b>
               {t.note && <small className="muted">{t.note}</small>}
             </div>
@@ -186,7 +189,7 @@ function VoicePanel({ group, channel }: { group: Group; channel: Channel }): JSX
         )}
         {here && (
           <p className="muted small">
-            Микрофон, наушники и выход — слева внизу, они работают на любой странице.
+            Микрофон, звук и выход — в панели звонка внизу, она видна на любой странице.
           </p>
         )}
       </div>
@@ -214,6 +217,7 @@ function InvitePanel({ group, onBack }: { group: Group; onBack: () => void }): J
       <ul className="list">
         {candidates.map((f) => (
           <li key={f.id}>
+            <Avatar uid={f.otherUid} name={f.name} size={34} />
             <span className="grow">{f.name}</span>
             <button
               className="btn"
@@ -247,6 +251,8 @@ export function Groups(): JSX.Element {
   const [adding, setAdding] = useState<Channel['type'] | null>(null);
   const [chName, setChName] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [info, setInfo] = useState(() => window.innerWidth >= 1320);
+  const [query, setQuery] = useState('');
   const { setOpen } = G;
 
   const group = G.groups.find((g) => g.id === gid) ?? null;
@@ -347,7 +353,7 @@ export function Groups(): JSX.Element {
                   : V.state?.peers.find((p) => p.uid === o.uid)?.speaking);
               return (
                 <li key={o.uid} className={speaking ? 'speaking' : ''}>
-                  <span className="avatar sm">{o.name[0]?.toUpperCase()}</span>
+                  <Avatar uid={o.uid} name={o.name} size={22} speaking={Boolean(speaking)} />
                   {o.name}
                 </li>
               );
@@ -482,130 +488,159 @@ export function Groups(): JSX.Element {
   } else if (!channel) {
     main = <p className="muted">В группе пока нет каналов.</p>;
   } else if (channel.type === 'text') {
-    main = <GroupChat group={group} channel={channel} />;
+    main = <GroupChat group={group} channel={channel} onInfo={() => setInfo((v) => !v)} />;
   } else {
-    main = <VoicePanel group={group} channel={channel} />;
+    main = <VoicePanel group={group} channel={channel} onInfo={() => setInfo((v) => !v)} />;
   }
+
+  const shown = G.groups.filter((g) => g.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const showInfo = info && view === 'group' && group;
+
+  const groupActions = (g: Group): JSX.Element =>
+    isOwner ? (
+      confirm === 'group' ? (
+        <button
+          className="btn danger"
+          onClick={() => void run(() => G.deleteGroup(g.id)).then(() => setConfirm(''))}
+        >
+          Точно удалить?
+        </button>
+      ) : (
+        <button className="g-act danger" onClick={() => setConfirm('group')}>
+          <Trash2 size={16} /> Удалить группу
+        </button>
+      )
+    ) : confirm === 'group' ? (
+      <button
+        className="btn danger"
+        onClick={() =>
+          void run(async () => {
+            if (V.room?.gid === g.id) await V.leave();
+            await G.leave(g.id);
+            setGid(null);
+            setConfirm('');
+          })
+        }
+      >
+        Точно выйти?
+      </button>
+    ) : (
+      <button className="g-act danger" onClick={() => setConfirm('group')}>
+        <LogOut size={16} /> Покинуть группу
+      </button>
+    );
 
   return (
     <div className="page groups-page">
-      <div className="groups">
-        <nav className="g-rail" aria-label="Группы">
-          <button
-            className={`g-ico${view === 'invites' ? ' active' : ''}`}
-            title="Приглашения"
-            onClick={() => setView('invites')}
-          >
-            <Mail size={20} />
-            {G.invites.length > 0 && <i className="nav-badge g-badge">{G.invites.length}</i>}
-          </button>
-          {G.groups.map((g) => (
-            <button
-              key={g.id}
-              className={`g-ico${g.id === gid && view !== 'create' && view !== 'invites' ? ' active' : ''}`}
-              title={g.name}
-              onClick={() => pick(g)}
-            >
-              {g.name[0]?.toUpperCase()}
-              {unreadIn(g) && <i className="chat-dot" />}
-            </button>
-          ))}
-          <button
-            className={`g-ico add${view === 'create' ? ' active' : ''}`}
-            title="Создать группу"
-            onClick={() => setView('create')}
-          >
-            <Plus size={20} />
-          </button>
-        </nav>
-
+      <div className={`groups${showInfo ? ' with-info' : ''}`}>
         <aside className="g-side card">
-          {group ? (
-            <>
-              <header className="g-side-head">
-                <b className="grow">{group.name}</b>
+          <header className="g-side-head">
+            <h2 className="grow">Группы</h2>
+            <button
+              className={`icon-btn g-mail${view === 'invites' ? ' active' : ''}`}
+              title="Приглашения"
+              onClick={() => setView('invites')}
+            >
+              <Mail size={18} />
+              {G.invites.length > 0 && <i className="nav-badge g-badge">{G.invites.length}</i>}
+            </button>
+            <button
+              className={`icon-btn plus${view === 'create' ? ' active' : ''}`}
+              title="Создать группу"
+              onClick={() => setView('create')}
+            >
+              <Plus size={18} />
+            </button>
+          </header>
+          <label className="g-search">
+            <Search size={15} />
+            <input
+              placeholder="Поиск по группам…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <ul className="g-groups">
+            {shown.map((g) => (
+              <li key={g.id}>
                 <button
-                  className="icon-btn"
-                  title="Пригласить друзей"
-                  onClick={() => setView('invite')}
+                  className={`g-item${g.id === gid && view !== 'create' && view !== 'invites' ? ' active' : ''}`}
+                  onClick={() => pick(g)}
                 >
-                  <UserPlus size={16} />
+                  <GroupTile id={g.id} size={42} />
+                  <span className="g-item-text">
+                    <b>{g.name}</b>
+                    <small className="muted">{members(g.members.length)}</small>
+                  </span>
+                  {unreadIn(g) && <i className="chat-dot static" />}
                 </button>
-                {isOwner ? (
-                  confirm === 'group' ? (
-                    <button
-                      className="btn danger"
-                      onClick={() =>
-                        void run(() => G.deleteGroup(group.id)).then(() => setConfirm(''))
-                      }
-                    >
-                      Удалить?
-                    </button>
-                  ) : (
-                    <button
-                      className="icon-btn danger"
-                      title="Удалить группу"
-                      onClick={() => setConfirm('group')}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  )
-                ) : confirm === 'group' ? (
-                  <button
-                    className="btn danger"
-                    onClick={() =>
-                      void run(async () => {
-                        if (V.room?.gid === group.id) await V.leave();
-                        await G.leave(group.id);
-                        setGid(null);
-                        setConfirm('');
-                      })
-                    }
-                  >
-                    Выйти?
-                  </button>
-                ) : (
-                  <button
-                    className="icon-btn danger"
-                    title="Выйти из группы"
-                    onClick={() => setConfirm('group')}
-                  >
-                    <LogOut size={16} />
-                  </button>
-                )}
-              </header>
+              </li>
+            ))}
+            {G.groups.length > 0 && shown.length === 0 && (
+              <li className="muted small g-none">Ничего не найдено.</li>
+            )}
+            {G.groups.length === 0 && (
+              <li className="muted small g-none">
+                Группы — это общие чаты и голосовые каналы для друзей.
+              </li>
+            )}
+          </ul>
+          {group && (
+            <div className="g-channels">
               {section('text', 'Текстовые каналы')}
               {section('voice', 'Голосовые каналы')}
-              <div className="g-section">
-                <div className="g-section-head">
-                  <small>Участники — {group.members.length}</small>
-                </div>
-                <ul className="g-list">
-                  {group.members.map((m) => (
-                    <li key={m.uid} className="g-member">
-                      <span className="avatar sm">{m.name[0]?.toUpperCase()}</span>
-                      <span className="grow">{m.name}</span>
-                      {m.uid === group.owner && <Crown size={13} className="muted" />}
-                      {isOwner && m.uid !== S.uid && (
-                        <button
-                          className="icon-btn danger g-ch-del"
-                          title="Исключить"
-                          onClick={() => void run(() => G.kick(group.id, m.uid))}
-                        >
-                          <X size={13} />
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </>
-          ) : (
-            <p className="muted small">Группы — это общие чаты и голосовые каналы для друзей.</p>
+            </div>
           )}
         </aside>
 
         <div className="g-main">{main}</div>
+
+        {showInfo && (
+          <aside className="g-info card">
+            <header className="g-info-head">
+              <h3 className="grow">О группе</h3>
+              <button className="icon-btn" title="Скрыть" onClick={() => setInfo(false)}>
+                <X size={16} />
+              </button>
+            </header>
+            <div className="g-info-top">
+              <GroupTile id={group.id} size={84} />
+              <b className="g-info-name">{group.name}</b>
+              <small className="muted">{members(group.members.length)}</small>
+              <div className="g-faces">
+                {group.members.slice(0, 6).map((m) => (
+                  <Avatar key={m.uid} uid={m.uid} name={m.name} size={30} />
+                ))}
+                {group.members.length > 6 && (
+                  <span className="g-more">+{group.members.length - 6}</span>
+                )}
+              </div>
+            </div>
+            <button className="g-act" onClick={() => setView('invite')}>
+              <UserPlus size={16} /> Пригласить друзей
+            </button>
+            <h4 className="g-info-sub">Участники</h4>
+            <ul className="g-list g-people">
+              {group.members.map((m) => (
+                <li key={m.uid} className="g-member">
+                  <Avatar uid={m.uid} name={m.name} size={30} />
+                  <span className="grow">{m.name}</span>
+                  {m.uid === group.owner && <Crown size={13} className="muted" />}
+                  {isOwner && m.uid !== S.uid && (
+                    <button
+                      className="icon-btn danger g-ch-del"
+                      title="Исключить"
+                      onClick={() => void run(() => G.kick(group.id, m.uid))}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="g-info-foot">{groupActions(group)}</div>
+          </aside>
+        )}
       </div>
     </div>
   );

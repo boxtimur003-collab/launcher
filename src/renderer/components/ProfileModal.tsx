@@ -1,0 +1,149 @@
+import { useRef, useState } from 'react';
+import { ImagePlus, RotateCcw } from 'lucide-react';
+import { Modal } from './ui';
+import { Avatar } from './Avatar';
+import { useLauncher } from '../store';
+import { useSocial } from '../social/SocialProvider';
+import { useProfile } from '../social/profiles';
+import { socialError } from '../social/errors';
+import { makeCustomAvatar } from '../social/imageUpload';
+import {
+  AVATAR_CATEGORIES,
+  AVATARS_PER_CATEGORY,
+  MAX_ABOUT,
+  avatarId,
+  avatarSrc,
+  cleanAbout,
+} from '../social/avatars';
+
+const range = Array.from({ length: AVATARS_PER_CATEGORY }, (_, i) => i);
+
+/** Настройка карточки профиля: аватар из готового набора или своё фото и короткое «о себе». */
+export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element {
+  const L = useLauncher();
+  const S = useSocial();
+  const current = useProfile(S.uid);
+  const [avatar, setAvatar] = useState(current.avatar);
+  const [about, setAbout] = useState(current.about);
+  const [cat, setCat] = useState(AVATAR_CATEGORIES[0]!.id);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+
+  const preview = avatarSrc(avatar);
+  const changed = avatar !== current.avatar || cleanAbout(about) !== current.about;
+
+  const upload = async (f: File | undefined): Promise<void> => {
+    if (!f) return;
+    try {
+      setAvatar(await makeCustomAvatar(f));
+    } catch (e) {
+      L.toast('error', (e as Error).message);
+    }
+  };
+
+  const save = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      await S.saveProfile({ avatar, about });
+      L.toast('success', 'Профиль сохранён.');
+      onClose();
+    } catch (e) {
+      L.toast('error', socialError(e));
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Modal
+      title="Профиль"
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            Отмена
+          </button>
+          <button className="btn primary" disabled={busy || !changed} onClick={() => void save()}>
+            Сохранить
+          </button>
+        </>
+      }
+    >
+      <div className="profile-edit">
+        <div className="profile-preview">
+          {preview ? (
+            <span className="av" style={{ width: 96, height: 96 }}>
+              <img src={preview} alt="" />
+            </span>
+          ) : (
+            <Avatar uid={S.uid} name={S.name} size={96} />
+          )}
+          <div className="stack grow">
+            <b className="profile-name">{S.name}</b>
+            <label className="field">
+              О себе
+              <input
+                maxLength={MAX_ABOUT}
+                placeholder="Например: строю замки и играю на выживании"
+                value={about}
+                onChange={(e) => setAbout(e.target.value)}
+              />
+            </label>
+            <small className="muted">
+              Ник изменить нельзя. Аватар и «о себе» видят ваши друзья и участники ваших групп.
+            </small>
+          </div>
+        </div>
+
+        <div className="avatar-tabs" role="tablist" aria-label="Категории аватаров">
+          {AVATAR_CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              role="tab"
+              aria-selected={cat === c.id}
+              className={cat === c.id ? 'on' : ''}
+              onClick={() => setCat(c.id)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <div className="avatar-grid">
+          {range.map((n) => {
+            const id = avatarId(cat, n);
+            return (
+              <button
+                key={id}
+                className={avatar === id ? 'on' : ''}
+                onClick={() => setAvatar(id)}
+                aria-label={`Аватар ${n + 1}`}
+                aria-pressed={avatar === id}
+              >
+                <img src={avatarSrc(id)} alt="" draggable={false} />
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="row">
+          <button className="btn" onClick={() => file.current?.click()}>
+            <ImagePlus size={16} /> Своё фото
+          </button>
+          <button className="btn" onClick={() => setAvatar('')} disabled={avatar === ''}>
+            <RotateCcw size={16} /> По умолчанию
+          </button>
+          <input
+            ref={file}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            hidden
+            onChange={(e) => {
+              void upload(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </div>
+      </div>
+    </Modal>
+  );
+}

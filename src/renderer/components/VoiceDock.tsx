@@ -1,13 +1,18 @@
-import { Headphones, HeadphoneOff, Mic, MicOff, PhoneOff } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Volume2, VolumeX } from 'lucide-react';
 import { useVoice } from '../social/VoiceProvider';
+import { useSocial } from '../social/SocialProvider';
+import { Avatar, GroupTile } from './Avatar';
 
-/** Управление текущим голосовым каналом или звонком. Видно на любой странице. */
+/** Панель текущего звонка или голосового канала внизу окна. Видна на любой странице. */
 export function VoiceDock(): JSX.Element | null {
   const V = useVoice();
+  const S = useSocial();
   if (!V.room) return null;
   const muted = V.state?.muted ?? false;
   const deaf = V.state?.deafened ?? false;
-  const connected = V.state?.peers.filter((p) => p.state === 'connected').length ?? 0;
+  const micOff = muted || deaf;
+  const peers = V.state?.peers ?? [];
+  const connected = peers.filter((p) => p.state === 'connected').length;
   const status = V.calling
     ? `Звоним: ${V.calling.name}…`
     : V.joining
@@ -15,30 +20,54 @@ export function VoiceDock(): JSX.Element | null {
       : connected > 0
         ? `Подключено: ${connected + 1}`
         : 'В канале';
+  const faces = [
+    { uid: S.uid ?? '', name: S.name, speaking: V.state?.selfSpeaking ?? false },
+    ...peers.map((p) => ({ uid: p.uid, name: p.name, speaking: p.speaking })),
+  ];
   return (
-    <div className="voice-dock">
+    <div className="voice-dock" role="region" aria-label="Голосовой звонок">
+      <GroupTile id={`${V.room.gid}/${V.room.cid}`} size={46} />
       <div className="voice-dock-info">
+        <small className="muted">{V.room.gid === 'dm' ? 'Звонок' : 'Голосовой канал'}</small>
         <b>{V.room.label}</b>
         <small className="muted">{status}</small>
       </div>
-      <div className="voice-dock-btns">
+      <div className="vd-faces">
+        {faces.slice(0, 5).map((f) => (
+          <Avatar key={f.uid} uid={f.uid} name={f.name} size={34} speaking={f.speaking} />
+        ))}
+        {faces.length > 5 && <span className="g-more">+{faces.length - 5}</span>}
+      </div>
+      <div className="vd-btns">
         <button
-          className={`icon-btn${muted || deaf ? ' off' : ''}`}
+          className={`vd-btn${micOff ? ' off' : ' live'}`}
           title={muted ? 'Включить микрофон' : 'Выключить микрофон'}
           onClick={V.toggleMute}
         >
-          {muted || deaf ? <MicOff size={17} /> : <Mic size={17} />}
+          {micOff ? <MicOff size={22} /> : <Mic size={22} />}
         </button>
         <button
-          className={`icon-btn${deaf ? ' off' : ''}`}
+          className={`vd-btn${deaf ? ' off' : ''}`}
           title={deaf ? 'Включить звук' : 'Выключить звук'}
           onClick={V.toggleDeafen}
         >
-          {deaf ? <HeadphoneOff size={17} /> : <Headphones size={17} />}
+          {deaf ? <VolumeX size={22} /> : <Volume2 size={22} />}
         </button>
-        <button className="icon-btn danger" title="Выйти из канала" onClick={() => void V.leave()}>
-          <PhoneOff size={17} />
+        <button className="vd-btn hang" title="Выйти из звонка" onClick={() => void V.leave()}>
+          <PhoneOff size={22} />
         </button>
+      </div>
+      <div className="vd-state">
+        <span className={micOff ? 'bad' : 'good'}>
+          <Mic size={14} />
+          <small>Микрофон</small>
+          <b>{micOff ? 'выключен' : 'включён'}</b>
+        </span>
+        <span className={deaf ? 'bad' : 'good'}>
+          <Volume2 size={14} />
+          <small>Звук</small>
+          <b>{deaf ? 'выключен' : 'включён'}</b>
+        </span>
       </div>
     </div>
   );
