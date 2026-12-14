@@ -1,7 +1,7 @@
 /**
  * Голосовая комната: звонок один на один или канал группы.
  * Каждый участник соединён напрямую с каждым (mesh, WebRTC), сигналы идут через Realtime Database.
- * Без TURN-сервера: у части людей из-за роутера прямое соединение не получится (состояние «нет связи»).
+ * Если прямое соединение не получается (строгий роутер), звук идёт через TURN-сервер (см. turnServers.ts).
  */
 import {
   get,
@@ -18,10 +18,8 @@ import {
 import { rtdb } from './firebase';
 import { isInitiator } from './model';
 import { loadAudioPrefs, setSink } from './audioDevices';
+import { ICE } from './turnServers';
 
-const ICE: RTCConfiguration = {
-  iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }],
-};
 const CONNECT_TIMEOUT_MS = 25_000;
 const MAX_PEERS = 8;
 
