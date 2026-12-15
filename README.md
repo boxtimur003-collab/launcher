@@ -17,6 +17,7 @@
 - **Сортировка и поиск**: по названию, дате запуска, версии Minecraft, дате создания (в обе стороны); поиск по названию, версии, загрузчику и группе. Выбор сортировки запоминается.
 - **Модпаки `.mrpack`**: кнопка «Импорт .mrpack» или перетаскивание файла в окно «Библиотека». Читается `modrinth.index.json`, ставятся Minecraft и загрузчик (Fabric/Quilt/Forge/NeoForge), файлы скачиваются с проверкой SHA1 только с доверенных хостов (Modrinth, GitHub, GitLab), распаковываются `overrides` и `client-overrides`. Серверные файлы пропускаются, небезопасные пути отклоняются, при ошибке недоделанный инстанс удаляется.
 - **Настройки**: Java, RAM, папка инстансов, тема (dark/light), акцент (amber/blue).
+- **Звонки через свой TURN-сервер**: coturn на вашем VPS (`server/turn/`, установка одним скриптом), а адреса, логин и пароль создатель вводит в Настройках лаунчера (раздел «Сеть звонков (TURN)», доступен только ему), и они сразу действуют у всех. Подробности: `firebase/README.md`.
 
 ## Структура
 
@@ -26,6 +27,8 @@ src/
   preload/    contextBridge (nodeIntegration: false, sandbox: true)
   renderer/   React-интерфейс, styles/tokens.css — дизайн-токены
   shared/     общие типы и ссылки (config.ts — Support/Discord/News)
+firebase/     правила и настройка Firebase (README.md)
+server/turn/  скрипты установки TURN-сервера (coturn) и инструкция
 build/        иконки приложения
 .github/workflows/build.yml
 ```

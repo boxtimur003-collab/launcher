@@ -8,17 +8,20 @@ import { App } from './App';
 import { LauncherProvider } from './store';
 import { SocialProvider } from './social/SocialProvider';
 import { GroupsProvider } from './social/GroupsProvider';
+import { TurnProvider } from './social/TurnProvider';
 import { VoiceProvider } from './social/VoiceProvider';
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <LauncherProvider>
       <SocialProvider>
-        <GroupsProvider>
-          <VoiceProvider>
-            <App />
-          </VoiceProvider>
-        </GroupsProvider>
+        <TurnProvider>
+          <GroupsProvider>
+            <VoiceProvider>
+              <App />
+            </VoiceProvider>
+          </GroupsProvider>
+        </TurnProvider>
       </SocialProvider>
     </LauncherProvider>
   </React.StrictMode>,

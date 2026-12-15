@@ -14,6 +14,8 @@ import { rtdb } from './firebase';
 import { socialError } from './errors';
 import { useSocial } from './SocialProvider';
 import { VoiceSession, type VoiceState } from './voice';
+import { buildIceServers, hasTurn } from './ice';
+import { useTurn } from './TurnProvider';
 import { startRingtone } from './ringtone';
 import { loadAudioPrefs, onAudioPrefs } from './audioDevices';
 import { useLauncher } from '../store';
@@ -65,6 +67,10 @@ const RING_SECONDS = 45;
 export function VoiceProvider({ children }: { children: ReactNode }): JSX.Element {
   const L = useLauncher();
   const S = useSocial();
+  const T = useTurn();
+  // актуальные TURN-серверы; берём их в момент входа в комнату, поэтому новая настройка действует со следующего звонка
+  const turnRef = useRef(T.servers);
+  turnRef.current = T.servers;
   const uid = S.status === 'ready' ? S.uid : null;
   const [room, setRoom] = useState<Room | null>(null);
   const [state, setState] = useState<VoiceState | null>(null);
@@ -102,7 +108,7 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
         }
       }
     },
-     
+
     [uid, S.name],
   );
 
@@ -125,7 +131,9 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       setJoining(true);
       try {
         await leave();
-        const s = new VoiceSession(r.gid, r.cid, uid, S.name, (st) => setState(st));
+        const turn = turnRef.current;
+        const net = { iceServers: buildIceServers(turn), turn: hasTurn(turn) };
+        const s = new VoiceSession(r.gid, r.cid, uid, S.name, (st) => setState(st), net);
         session.current = s;
         setRoom(r);
         await s.start();

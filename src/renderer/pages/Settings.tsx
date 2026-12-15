@@ -4,6 +4,7 @@ import { useLauncher } from '../store';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audioDevices';
 import { resolveDevice, type DeviceInfo } from '../social/model';
 import { msgSoundOn, playPing, setMsgSound } from '../social/ringtone';
+import { TurnSection } from '../components/TurnSection';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
 function AudioSection(): JSX.Element {
@@ -244,6 +245,7 @@ export function SettingsPage(): JSX.Element | null {
 
         <AudioSection />
         <BackgroundSection />
+        <TurnSection />
 
         <section className="card">
           <h2>Папка инстансов</h2>

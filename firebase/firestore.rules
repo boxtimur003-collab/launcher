@@ -8,6 +8,47 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(uid);
     }
 
+    // Создатель лаунчера: почта должна быть ПОДТВЕРЖДЕНА (email_verified), иначе любой мог бы
+    // зарегистрироваться на чужую почту без письма. .lower() на случай другого регистра букв.
+    // Необязательная привязка к аккаунту: после первого входа создателя возьмите его UID
+    // (Firebase Console → Authentication → Users, или в Настройках лаунчера) и раскомментируйте строку с uid.
+    function isTurnAdmin() {
+      return signedIn()
+        && request.auth.token.email.lower() == 'boxtimur003@gmail.com'
+        && request.auth.token.email_verified == true
+        // && request.auth.uid == 'ВАШ_UID'
+        ;
+    }
+    // Адрес TURN: turn:хост[:порт][?transport=udp|tcp] или turns:... Каждый элемент списка проверяется отдельно,
+    // потому что циклов в правилах нет. Это значит, что адресов не больше шести.
+    function turnUrlOk(urls, i) {
+      return urls.size() <= i
+        || (urls[i] is string
+            && urls[i].size() <= 200
+            && urls[i].matches('^turns?:[A-Za-z0-9._-]+(:[0-9]{1,5})?([?]transport=(udp|tcp))?$'));
+    }
+    function validTurnDoc(d) {
+      return d.keys().hasOnly(['urls', 'username', 'credential', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['urls', 'username', 'credential', 'updatedAt', 'updatedBy'])
+        && d.urls is list
+        && d.urls.size() >= 1 && d.urls.size() <= 6
+        && turnUrlOk(d.urls, 0) && turnUrlOk(d.urls, 1) && turnUrlOk(d.urls, 2)
+        && turnUrlOk(d.urls, 3) && turnUrlOk(d.urls, 4) && turnUrlOk(d.urls, 5)
+        && d.username is string && d.username.size() >= 1 && d.username.size() <= 128
+        && d.credential is string && d.credential.size() >= 1 && d.credential.size() <= 256
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+
+    // Сеть звонков (TURN). Читают все вошедшие (иначе звонки не заработают), пишет только создатель.
+    // Других документов в config/* нет: любое обращение к ним запрещено правилами по умолчанию,
+    // потому что ни одно правило их не разрешает (общего match /config/{doc} здесь нарочно нет).
+    match /config/turn {
+      allow read: if signedIn();
+      allow create, update: if isTurnAdmin() && validTurnDoc(request.resource.data);
+      allow delete: if isTurnAdmin();
+    }
+
     // Занятые ники: один аккаунт — один ник, изменить или удалить нельзя.
     match /usernames/{name} {
       allow get: if signedIn();

@@ -1,7 +1,8 @@
 /**
  * Голосовая комната: звонок один на один или канал группы.
  * Каждый участник соединён напрямую с каждым (mesh, WebRTC), сигналы идут через Realtime Database.
- * Если прямое соединение невозможно, помогает TURN-сервер (src/shared/turn.ts). Причину неудачи показываем в note.
+ * Если прямое соединение невозможно, помогает TURN-сервер (настройка создателя в Firestore: config/turn,
+ * запасной вариант: src/shared/turn.ts). Причину неудачи показываем в note.
  */
 import {
   get,
@@ -19,9 +20,15 @@ import { rtdb } from './firebase';
 import { isInitiator } from './model';
 import { loadAudioPrefs, setSink } from './audioDevices';
 
-import { buildIceServers, explainFailure, hasTurn, type CandidateCounts } from './ice';
+import { explainFailure, type CandidateCounts, type IceServer } from './ice';
 
-const ICE: RTCConfiguration = { iceServers: buildIceServers() };
+/** Сеть звонка: серверы берутся в момент входа в комнату, поэтому новая настройка TURN действует со следующего звонка. */
+export interface VoiceNet {
+  iceServers: IceServer[];
+  /** Есть ли среди них TURN: нужно, чтобы объяснить причину неудачи. */
+  turn: boolean;
+}
+
 const CONNECT_TIMEOUT_MS = 25_000;
 const MAX_PEERS = 8;
 
@@ -126,6 +133,7 @@ export class VoiceSession {
     private uid: string,
     private name: string,
     private onChange: (s: VoiceState) => void,
+    private net: VoiceNet,
   ) {
     this.roomPath = `voice/${gid}/${cid}`;
     this.members = ref(rtdb, this.roomPath);
@@ -277,7 +285,7 @@ export class VoiceSession {
         name: p.name,
         state: p.state,
         speaking: p.speaking,
-        note: p.state === 'failed' ? explainFailure(p.cand, hasTurn()) : '',
+        note: p.state === 'failed' ? explainFailure(p.cand, this.net.turn) : '',
       })),
     };
     this.onChange(this.state);
@@ -290,7 +298,7 @@ export class VoiceSession {
   }
 
   private makePeer(uid: string, name: string): Peer {
-    const pc = new RTCPeerConnection(ICE);
+    const pc = new RTCPeerConnection({ iceServers: this.net.iceServers });
     const peer: Peer = {
       uid,
       name,

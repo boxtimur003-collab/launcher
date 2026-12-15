@@ -1,4 +1,5 @@
 import { TURN_SERVERS, type TurnServer } from '../../shared/turn';
+import { parseTurnDoc } from '../../shared/turnConfig';
 
 export interface IceServer {
   urls: string[];
@@ -23,6 +24,27 @@ export function validTurn(list: TurnServer[]): TurnServer[] {
   return list
     .map((t) => ({ ...t, urls: t.urls.filter((u) => TURN_URL.test(u)) }))
     .filter((t) => t.urls.length > 0 && t.username.trim() !== '' && t.credential.trim() !== '');
+}
+
+export type TurnSource = 'cloud' | 'fallback';
+
+/**
+ * Какие TURN-серверы действуют сейчас. Настройка из Firestore (config/turn) важнее запасной из turn.ts.
+ * Нет документа, неверная форма или ни одной корректной записи: берём запасной вариант (по умолчанию пустой,
+ * то есть только STUN, как раньше).
+ */
+export function resolveTurn(
+  cloudDoc: unknown,
+  fallback: TurnServer[] = TURN_SERVERS,
+): { servers: TurnServer[]; source: TurnSource } {
+  const cloud = parseTurnDoc(cloudDoc);
+  if (cloud) {
+    const servers = validTurn([
+      { urls: cloud.urls, username: cloud.username, credential: cloud.credential },
+    ]);
+    if (servers.length > 0) return { servers, source: 'cloud' };
+  }
+  return { servers: validTurn(fallback), source: 'fallback' };
 }
 
 export function buildIceServers(turn: TurnServer[] = TURN_SERVERS): IceServer[] {
