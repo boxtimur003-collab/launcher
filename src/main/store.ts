@@ -22,6 +22,9 @@ const defaults: Settings = {
   collapsedGroups: [],
   libSort: 'lastPlayed',
   libSortDir: 'desc',
+  closeToTray: true,
+  autostart: false,
+  shareActivity: true,
 };
 
 const store = new Store<{ settings: Partial<Settings> }>({
@@ -43,6 +46,9 @@ export function getSettings(): Settings {
   if (merged.libSortDir !== 'asc' && merged.libSortDir !== 'desc') {
     merged.libSortDir = defaults.libSortDir;
   }
+  merged.closeToTray = merged.closeToTray !== false;
+  merged.autostart = merged.autostart === true;
+  merged.shareActivity = merged.shareActivity !== false;
   return merged;
 }
 

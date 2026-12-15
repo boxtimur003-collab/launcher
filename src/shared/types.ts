@@ -1,3 +1,5 @@
+import type { Activity } from './activity';
+
 export type Loader = 'vanilla' | 'fabric' | 'forge' | 'quilt' | 'neoforge';
 export const LOADERS: Loader[] = ['vanilla', 'fabric', 'forge', 'quilt', 'neoforge'];
 export const LOADER_LABEL: Record<Loader, string> = {
@@ -37,6 +39,12 @@ export interface Settings {
   collapsedGroups: string[];
   libSort: LibSort;
   libSortDir: LibSortDir;
+  /** Крестик сворачивает лаунчер в трей, а не закрывает: так друзья видят вас в сети и звонки доходят. */
+  closeToTray: boolean;
+  /** Запускать лаунчер при входе в Windows (сразу в трей). */
+  autostart: boolean;
+  /** Показывать друзьям, где вы играете: сервер, мир, возможность присоединиться. */
+  shareActivity: boolean;
 }
 
 export interface Instance {
@@ -62,6 +70,8 @@ export interface Instance {
   playSeconds?: number;
   /** Своя иконка (data URL); не сохраняется в метаданных. */
   icon?: string | null;
+  /** ID проекта на Modrinth, если инстанс поставлен как модпак. Нужен, чтобы друг мог скачать такую же сборку. */
+  packProject?: string | null;
 }
 
 export interface ServerEntry {
@@ -122,6 +132,11 @@ export interface GameLogEvent {
 
 export interface GameStartEvent {
   instanceId: string;
+}
+
+export interface GameActivityEvent {
+  instanceId: string;
+  activity: Activity;
 }
 
 export interface GameExitEvent {

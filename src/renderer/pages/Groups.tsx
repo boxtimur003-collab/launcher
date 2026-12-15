@@ -7,6 +7,7 @@ import {
   Mail,
   Plus,
   Search,
+  Settings as Cog,
   Trash2,
   UserPlus,
   Volume2,
@@ -17,13 +18,23 @@ import { useSocial } from '../social/SocialProvider';
 import { useGroups } from '../social/GroupsProvider';
 import { useVoice } from '../social/VoiceProvider';
 import { socialError } from '../social/errors';
-import { plural, type Channel, type Group, type GroupMessage } from '../social/model';
+import {
+  can,
+  canInvite,
+  canKick,
+  isAdmin,
+  plural,
+  type Channel,
+  type Group,
+  type GroupMessage,
+} from '../social/model';
+import { GroupManage } from '../components/GroupManage';
 import { Avatar, GroupTile } from '../components/Avatar';
 import { ChatInput, MessageRow, dayLabel } from '../components/chatBits';
 
 const members = (n: number): string => `${n} ${plural(n, ['участник', 'участника', 'участников'])}`;
 
-type View = 'group' | 'create' | 'invites' | 'invite';
+type View = 'group' | 'create' | 'invites' | 'invite' | 'manage';
 
 function useRun(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
   const L = useLauncher();
@@ -123,14 +134,20 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
               at={m.at}
               head={head}
               day={newDay && day ? day : undefined}
-              onDelete={() =>
-                void G.deleteMessage(group.id, channel.id, m.id).catch(() => undefined)
+              onDelete={
+                m.from === S.uid || can(group, S.uid, 'delete')
+                  ? () => void G.deleteMessage(group.id, channel.id, m.id).catch(() => undefined)
+                  : undefined
               }
             />
           );
         })}
       </div>
-      <ChatInput placeholder={`Написать в #${channel.name}`} busy={busy} onSend={send} />
+      {group.settings.membersSend || isAdmin(group, S.uid) ? (
+        <ChatInput placeholder={`Написать в #${channel.name}`} busy={busy} onSend={send} />
+      ) : (
+        <p className="muted small chat-locked">Писать в этой группе могут только администраторы.</p>
+      )}
     </section>
   );
 }
@@ -261,6 +278,7 @@ export function Groups(): JSX.Element {
   const group = G.groups.find((g) => g.id === gid) ?? null;
   const channel = group?.channels.find((c) => c.id === cid) ?? null;
   const isOwner = group?.owner === S.uid;
+  const canChannels = group ? can(group, S.uid, 'channels') : false;
 
   // уходя со страницы, закрываем чат: новые сообщения снова приходят уведомлением
   useEffect(() => () => setOpen(null), [setOpen]);
@@ -340,7 +358,7 @@ export function Groups(): JSX.Element {
             </span>
             {G.unread.has(`${group!.id}/${c.id}`) && <i className="chat-dot static" />}
           </button>
-          {isOwner &&
+          {canChannels &&
             (confirm === c.id ? (
               <button
                 className="btn danger"
@@ -385,7 +403,7 @@ export function Groups(): JSX.Element {
     <div className="g-section">
       <div className="g-section-head">
         <small>{title}</small>
-        {isOwner && (
+        {canChannels && (
           <button
             className="icon-btn"
             title="Добавить канал"
@@ -502,6 +520,8 @@ export function Groups(): JSX.Element {
     main = <p className="muted">Выберите группу слева или создайте новую.</p>;
   } else if (view === 'invite') {
     main = <InvitePanel group={group} onBack={() => setView('group')} />;
+  } else if (view === 'manage') {
+    main = <GroupManage group={group} onBack={() => setView('group')} />;
   } else if (!channel) {
     main = <p className="muted">В группе пока нет каналов.</p>;
   } else if (channel.type === 'text') {
@@ -637,27 +657,38 @@ export function Groups(): JSX.Element {
                 )}
               </div>
             </div>
-            <button className="g-act" onClick={() => setView('invite')}>
-              <UserPlus size={16} /> Пригласить друзей
-            </button>
+            {canInvite(group, S.uid) && (
+              <button className="g-act" onClick={() => setView('invite')}>
+                <UserPlus size={16} /> Пригласить друзей
+              </button>
+            )}
+            {isAdmin(group, S.uid) && (
+              <button className="g-act" onClick={() => setView('manage')}>
+                <Cog size={16} /> Управление группой
+              </button>
+            )}
             <h4 className="g-info-sub">Участники</h4>
             <ul className="g-list g-people">
-              {group.members.map((m) => (
-                <li key={m.uid} className="g-member">
-                  <Avatar uid={m.uid} name={m.name} size={30} />
-                  <span className="grow">{m.name}</span>
-                  {m.uid === group.owner && <Crown size={13} className="muted" />}
-                  {isOwner && m.uid !== S.uid && (
-                    <button
-                      className="icon-btn danger g-ch-del"
-                      title="Исключить"
-                      onClick={() => void run(() => G.kick(group.id, m.uid))}
-                    >
-                      <X size={13} />
-                    </button>
-                  )}
-                </li>
-              ))}
+              {group.members.map((m) => {
+                const adm = group.admins.find((a) => a.uid === m.uid);
+                return (
+                  <li key={m.uid} className="g-member">
+                    <Avatar uid={m.uid} name={m.name} size={30} />
+                    <span className="grow">{m.name}</span>
+                    {m.uid === group.owner && <Crown size={13} className="tg-crown" />}
+                    {adm && <small className="tg-role">{adm.title || 'админ'}</small>}
+                    {canKick(group, S.uid, m.uid) && (
+                      <button
+                        className="icon-btn danger g-ch-del"
+                        title="Исключить"
+                        onClick={() => void run(() => G.kick(group.id, m.uid))}
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
             <div className="g-info-foot">{groupActions(group)}</div>
           </aside>

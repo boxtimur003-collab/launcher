@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { onDisconnect, onValue, ref, remove, set } from 'firebase/database';
+import { onDisconnect, onValue, ref, remove, serverTimestamp, set } from 'firebase/database';
 import { rtdb } from './firebase';
 import { socialError } from './errors';
 import { useSocial } from './SocialProvider';
@@ -17,7 +17,7 @@ import { VoiceSession, type VoiceState } from './voice';
 import { startRingtone } from './ringtone';
 import { loadAudioPrefs, onAudioPrefs } from './audioDevices';
 import { useLauncher } from '../store';
-import type { Friendship } from './model';
+import { parseMissed, type Friendship, type MissedCall } from './model';
 
 export interface Room {
   gid: string;
@@ -39,6 +39,9 @@ interface Voice {
   /** Кому мы сейчас звоним. */
   calling: { uid: string; name: string } | null;
   incoming: IncomingCall[];
+  /** Звонки, которые вы не услышали: лаунчер был закрыт или вы не ответили. */
+  missed: MissedCall[];
+  dismissMissed(from: string): Promise<void>;
   join(room: Room): Promise<void>;
   leave(): Promise<void>;
   toggleMute(): void;
@@ -68,34 +71,50 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
   const [joining, setJoining] = useState(false);
   const [calling, setCalling] = useState<Voice['calling']>(null);
   const [incoming, setIncoming] = useState<IncomingCall[]>([]);
+  const [missed, setMissed] = useState<MissedCall[]>([]);
   const session = useRef<VoiceSession | null>(null);
   const callRef = useRef<Voice['calling']>(null);
   callRef.current = calling;
   const hadPeer = useRef(false);
+  /** Собеседник сам отклонил звонок: пропущенным он для него не становится. */
+  const declined = useRef(false);
   const ringTimer = useRef(0);
   const busy = useRef(false);
   const flags = useRef({ muted: false, deafened: false });
 
-  const clearRing = useCallback(async (): Promise<void> => {
-    window.clearTimeout(ringTimer.current);
-    const c = callRef.current;
-    setCalling(null);
-    if (c && uid) {
-      const node = ref(rtdb, `calls/${c.uid}/${uid}`);
-      await onDisconnect(node)
-        .cancel()
-        .catch(() => undefined);
-      await remove(node).catch(() => undefined);
-    }
-  }, [uid]);
+  const clearRing = useCallback(
+    async (unanswered = false): Promise<void> => {
+      window.clearTimeout(ringTimer.current);
+      const c = callRef.current;
+      setCalling(null);
+      if (c && uid) {
+        const node = ref(rtdb, `calls/${c.uid}/${uid}`);
+        await onDisconnect(node)
+          .cancel()
+          .catch(() => undefined);
+        await remove(node).catch(() => undefined);
+        // никто не ответил: оставляем пропущенный звонок, друг увидит его, когда откроет лаунчер
+        if (unanswered) {
+          await set(ref(rtdb, `missed/${c.uid}/${uid}`), {
+            name: S.name,
+            at: serverTimestamp(),
+          }).catch(() => undefined);
+        }
+      }
+    },
+     
+    [uid, S.name],
+  );
 
   const leave = useCallback(async (): Promise<void> => {
     const s = session.current;
     session.current = null;
+    const unanswered = Boolean(callRef.current) && !hadPeer.current && !declined.current;
+    declined.current = false;
     hadPeer.current = false;
     setRoom(null);
     setState(null);
-    await clearRing();
+    await clearRing(unanswered);
     await s?.stop();
   }, [clearRing]);
 
@@ -192,11 +211,48 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
     );
   }, [uid]);
 
+  // пропущенные звонки; пока лаунчер был закрыт, они копились на сервере
+  useEffect(() => {
+    setMissed([]);
+    if (!uid) return;
+    let first = true;
+    let known = new Set<string>();
+    return onValue(
+      ref(rtdb, `missed/${uid}`),
+      (s) => {
+        const list = parseMissed(s.val() as Record<string, unknown> | null);
+        setMissed(list);
+        const fresh = list.filter((m) => !known.has(`${m.from}:${m.at}`));
+        known = new Set(list.map((m) => `${m.from}:${m.at}`));
+        if (!fresh.length) return;
+        if (first) {
+          L.toast(
+            'info',
+            list.length === 1
+              ? `Пропущенный звонок от ${list[0]!.name}.`
+              : `Пропущенных звонков: ${list.length}.`,
+          );
+        } else if (!document.hasFocus()) {
+          try {
+            new Notification(`Пропущенный звонок от ${fresh[0]!.name}`);
+          } catch {
+            /* остаётся отметка в списке друзей */
+          }
+        }
+        first = false;
+      },
+      () => undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
+
   // мелодия и системное уведомление, пока кто-то звонит
   const ringing = incoming.length > 0 && !room;
   useEffect(() => {
     if (!ringing) return;
     if (!document.hasFocus()) {
+      // лаунчер может быть свёрнут в трей: показываем окно, не отбирая фокус у игры
+      void window.timor.window.ring().catch(() => undefined);
       try {
         new Notification(`${incoming[0]!.name} звонит вам`);
       } catch {
@@ -214,6 +270,10 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       joining,
       calling,
       incoming,
+      missed,
+      async dismissMissed(from) {
+        if (uid) await remove(ref(rtdb, `missed/${uid}/${from}`)).catch(() => undefined);
+      },
       join,
       leave,
       toggleMute() {
@@ -226,8 +286,11 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       },
       async call(f) {
         if (!uid) return;
+        const offline = !S.presence[f.otherUid];
         await join({ gid: 'dm', cid: f.id, label: f.name });
         if (!session.current) return;
+        // перезвонить: старый пропущенный от этого друга больше не нужен
+        void remove(ref(rtdb, `missed/${uid}/${f.otherUid}`)).catch(() => undefined);
         const node = ref(rtdb, `calls/${f.otherUid}/${uid}`);
         try {
           await onDisconnect(node).remove();
@@ -241,7 +304,12 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
         callRef.current = { uid: f.otherUid, name: f.name };
         ringTimer.current = window.setTimeout(() => {
           if (callRef.current?.uid === f.otherUid) {
-            L.toast('info', `${f.name} не ответил.`);
+            L.toast(
+              'info',
+              offline
+                ? `${f.name} не в сети. Звонок останется у него в пропущенных.`
+                : `${f.name} не ответил. Звонок останется у него в пропущенных.`,
+            );
             void leave();
           }
         }, RING_SECONDS * 1000);
@@ -258,7 +326,7 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [room, state, joining, calling, incoming, join, leave, uid, S.name],
+    [room, state, joining, calling, incoming, missed, join, leave, uid, S.name, S.presence],
   );
 
   // собеседник отклонил звонок — запись о нём исчезла, а мы всё ещё звоним
@@ -272,6 +340,7 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
           seen = true;
         } else if (seen && callRef.current && !hadPeer.current) {
           L.toast('info', `${callRef.current.name} отклонил звонок.`);
+          declined.current = true;
           void leave();
         }
       },

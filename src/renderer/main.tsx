@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
 import './styles/tokens.css';
 import './styles/app.css';
+import './styles/telegram.css';
 import { App } from './App';
 import { LauncherProvider } from './store';
 import { SocialProvider } from './social/SocialProvider';

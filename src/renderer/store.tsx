@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { MENU, type Activity, type JoinTarget } from '../shared/activity';
 import type {
   GameExitEvent,
   Instance,
@@ -47,6 +48,8 @@ export interface Launcher {
   openDetails: (id: string | null) => void;
   /** Вывод запущенных игр (последние строки). */
   logs: Record<string, string[]>;
+  /** Где игрок в запущенной игре: меню, мир, сервер (по id инстанса). */
+  activity: Record<string, Activity>;
   setPage: (p: Page) => void;
   setModal: (m: ModalName) => void;
   setPrism: (p: PrismScan | null) => void;
@@ -57,7 +60,8 @@ export interface Launcher {
   /** Открыть окно импорта .mrpack (без аргумента — сначала диалог выбора файла). */
   openMrpack: (file?: string) => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<boolean>;
-  play: (id?: string) => Promise<void>;
+  /** `join` — сразу зайти на сервер или в мир по сети. */
+  play: (id?: string, join?: JoinTarget) => Promise<void>;
   stop: (id: string) => Promise<void>;
   toast: (kind: Toast['kind'], text: string) => void;
   dismissTask: (key: string) => void;
@@ -90,6 +94,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
   const toastId = useRef(0);
   const [detailsId, openDetails] = useState<string | null>(null);
   const [logs, setLogs] = useState<Record<string, string[]>>({});
+  const [activity, setActivity] = useState<Record<string, Activity>>({});
 
   const toast = useCallback((kind: Toast['kind'], text: string) => {
     const id = ++toastId.current;
@@ -191,7 +196,11 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
     const offStart = window.timor.on.gameStart((e) => {
       setRunning((r) => new Set(r).add(e.instanceId));
       setLogs((l) => ({ ...l, [e.instanceId]: [] }));
+      setActivity((a) => ({ ...a, [e.instanceId]: MENU }));
     });
+    const offActivity = window.timor.on.gameActivity((e) =>
+      setActivity((a) => ({ ...a, [e.instanceId]: e.activity })),
+    );
     const offLog = window.timor.on.gameLog((e) =>
       setLogs((l) => ({
         ...l,
@@ -199,6 +208,11 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       })),
     );
     const offExit = window.timor.on.gameExit((e) => {
+      setActivity((a) => {
+        const rest = { ...a };
+        delete rest[e.instanceId];
+        return rest;
+      });
       setRunning((r) => {
         const n = new Set(r);
         n.delete(e.instanceId);
@@ -213,6 +227,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
     return () => {
       offProgress();
       offStart();
+      offActivity();
       offLog();
       offExit();
       offChanged();
@@ -243,14 +258,14 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
   );
 
   const play = useCallback(
-    async (id?: string) => {
+    async (id?: string, join?: JoinTarget) => {
       const target = id ?? selectedId;
       if (!target) {
         setModal('create');
         return;
       }
       try {
-        await window.timor.instances.launch(target);
+        await window.timor.instances.launch(target, join);
       } catch (e) {
         toast('error', (e as Error).message);
       }
@@ -289,6 +304,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       detailsId,
       openDetails,
       logs,
+      activity,
       setPage,
       setModal,
       setPrism,
@@ -323,6 +339,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       modrinthTarget,
       detailsId,
       logs,
+      activity,
       select,
       refresh,
       reloadSettings,

@@ -50,6 +50,7 @@ import {
 import { socialError } from './errors';
 import { cleanAbout, isValidAvatar } from './avatars';
 import { playPing } from './ringtone';
+import { buildStatus } from '../../shared/activity';
 import { useLauncher } from '../store';
 
 interface Social {
@@ -132,7 +133,15 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   const friendsRef = useRef<Friendship[]>([]);
   friendsRef.current = friends;
 
-  const game = L.instances.find((i) => L.running.has(i.id))?.name ?? null;
+  // что публикуем для друзей: запущена ли игра и где игрок (меню, мир, сервер, мир по сети)
+  const playing = L.instances.find((i) => L.running.has(i.id)) ?? null;
+  const statusJson = JSON.stringify(
+    buildStatus(
+      playing,
+      playing ? (L.activity[playing.id] ?? null) : null,
+      L.settings?.shareActivity !== false,
+    ),
+  );
 
   useEffect(
     () =>
@@ -188,12 +197,10 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       if (snap.val() !== true) return;
       void onDisconnect(mine)
         .remove()
-        .then(() =>
-          set(mine, game ? { state: 'playing', game: game.slice(0, 80) } : { state: 'online' }),
-        )
+        .then(() => set(mine, JSON.parse(statusJson) as Record<string, string>))
         .catch((e) => setError(socialError(e)));
     });
-  }, [uid, status, game]);
+  }, [uid, status, statusJson]);
 
   const friendKey = friends
     .filter((f) => f.state === 'friend')

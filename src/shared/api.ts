@@ -1,5 +1,6 @@
 import type {
   CreateInstanceInput,
+  GameActivityEvent,
   GameExitEvent,
   GameLogEvent,
   GameStartEvent,
@@ -27,6 +28,8 @@ import type {
   LauncherKind,
 } from './types';
 
+import type { JoinTarget } from './activity';
+
 export type Unsubscribe = () => void;
 
 export interface TimorApi {
@@ -43,6 +46,8 @@ export interface TimorApi {
     pathForFile(file: File): string;
     logPath(): Promise<string>;
     openLogs(): Promise<void>;
+    /** Локальные IPv4-адреса компьютера (для мира, открытого по сети). */
+    localIps(): Promise<string[]>;
   };
   auth: {
     /** Открывает браузер и возвращает токены Google после входа. */
@@ -55,6 +60,10 @@ export interface TimorApi {
     close(): Promise<void>;
     /** Мигает значком в панели задач, пока окно не в фокусе. */
     attention(): Promise<void>;
+    /** Входящий звонок: показывает скрытое в трее окно (не отбирая фокус) и мигает значком. */
+    ring(): Promise<void>;
+    /** Вернуть окно из трея и сфокусировать. */
+    show(): Promise<void>;
   };
   java: {
     detect(): Promise<JavaInfo[]>;
@@ -67,7 +76,8 @@ export interface TimorApi {
     list(): Promise<Instance[]>;
     create(input: CreateInstanceInput): Promise<Instance>;
     remove(id: string): Promise<void>;
-    launch(id: string): Promise<void>;
+    /** `join` — сразу зайти на сервер или в мир по сети. */
+    launch(id: string, join?: JoinTarget): Promise<void>;
     stop(id: string): Promise<void>;
     openFolder(id: string): Promise<void>;
     running(): Promise<string[]>;
@@ -145,6 +155,7 @@ export interface TimorApi {
     gameStart(cb: (e: GameStartEvent) => void): Unsubscribe;
     gameLog(cb: (e: GameLogEvent) => void): Unsubscribe;
     gameExit(cb: (e: GameExitEvent) => void): Unsubscribe;
+    gameActivity(cb: (e: GameActivityEvent) => void): Unsubscribe;
     instancesChanged(cb: () => void): Unsubscribe;
   };
 }

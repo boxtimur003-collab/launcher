@@ -1,3 +1,5 @@
+import type { PlayInfo } from '../../shared/activity';
+
 export interface Friendship {
   id: string;
   otherUid: string;
@@ -5,9 +7,25 @@ export interface Friendship {
   state: 'friend' | 'incoming' | 'outgoing';
 }
 
-export interface Presence {
+export interface Presence extends PlayInfo {
   state: 'online' | 'playing';
   game?: string;
+}
+
+/** Пропущенный звонок: кто и когда. Хранится до тех пор, пока его не уберёт получатель. */
+export interface MissedCall {
+  from: string;
+  name: string;
+  at: number;
+}
+
+export function parseMissed(val: Record<string, unknown> | null | undefined): MissedCall[] {
+  return Object.entries(val ?? {})
+    .map(([from, v]) => {
+      const m = v as { name?: unknown; at?: unknown };
+      return { from, name: String(m.name ?? '?'), at: Number(m.at ?? 0) };
+    })
+    .sort((a, b) => b.at - a.at);
 }
 
 export function friendshipId(a: string, b: string): string {
@@ -70,10 +88,37 @@ export interface VoiceMember {
   name: string;
   at: number;
 }
+/** Права администратора, как в Telegram: что именно ему разрешено. */
+export const ADMIN_PERMS = ['info', 'channels', 'delete', 'kick', 'invite'] as const;
+export type AdminPerm = (typeof ADMIN_PERMS)[number];
+export const ADMIN_PERM_LABEL: Record<AdminPerm, { title: string; hint: string }> = {
+  info: { title: 'Изменение профиля группы', hint: 'Название группы' },
+  channels: { title: 'Управление каналами', hint: 'Создавать и удалять каналы' },
+  delete: { title: 'Удаление сообщений', hint: 'Чужих сообщений в каналах' },
+  kick: { title: 'Исключение участников', hint: 'Кроме владельца и других администраторов' },
+  invite: { title: 'Приглашение участников', hint: 'Звать друзей в группу' },
+};
+export const MAX_ADMIN_TITLE = 16;
+
+export interface Admin {
+  uid: string;
+  title: string;
+  perms: Record<AdminPerm, boolean>;
+}
+
+/** Что рядовые участники могут делать в группе (задаёт владелец). */
+export interface GroupSettings {
+  membersInvite: boolean;
+  membersSend: boolean;
+}
+export const DEFAULT_GROUP_SETTINGS: GroupSettings = { membersInvite: true, membersSend: true };
+
 export interface Group {
   id: string;
   name: string;
   owner: string;
+  admins: Admin[];
+  settings: GroupSettings;
   channels: Channel[];
   members: GroupMember[];
   /** кто сейчас в голосовых каналах: ID канала → участники */
@@ -113,6 +158,54 @@ export function parseChannels(val: Raw): Channel[] {
     })
     .filter((c): c is Channel => (c.type === 'text' || c.type === 'voice') && c.name !== '')
     .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export function parseAdmins(val: Raw): Admin[] {
+  return Object.entries(val ?? {})
+    .map(([uid, v]) => {
+      const a = (v ?? {}) as Record<string, unknown>;
+      const perms = Object.fromEntries(ADMIN_PERMS.map((p) => [p, a[p] === true])) as Record<
+        AdminPerm,
+        boolean
+      >;
+      return { uid, title: String(a['title'] ?? ''), perms };
+    })
+    .sort((a, b) => a.uid.localeCompare(b.uid));
+}
+
+export function parseSettings(val: Raw): GroupSettings {
+  const v = (val ?? {}) as Record<string, unknown>;
+  return {
+    membersInvite: v['membersInvite'] !== false,
+    membersSend: v['membersSend'] !== false,
+  };
+}
+
+/** Владелец может всё; администратор — то, что ему включили. */
+export function can(
+  g: Pick<Group, 'owner' | 'admins'>,
+  uid: string | null,
+  perm: AdminPerm,
+): boolean {
+  if (!uid) return false;
+  if (g.owner === uid) return true;
+  return g.admins.find((a) => a.uid === uid)?.perms[perm] === true;
+}
+
+export function isAdmin(g: Pick<Group, 'owner' | 'admins'>, uid: string | null): boolean {
+  return Boolean(uid) && (g.owner === uid || g.admins.some((a) => a.uid === uid));
+}
+
+/** Приглашать может владелец, администратор с таким правом, а при включённой настройке — любой участник. */
+export function canInvite(g: Group, uid: string | null): boolean {
+  return can(g, uid, 'invite') || (g.settings.membersInvite && Boolean(uid));
+}
+
+/** Исключить можно рядового участника; владельца и администраторов — только владелец. */
+export function canKick(g: Group, uid: string | null, target: string): boolean {
+  if (!uid || target === uid || target === g.owner) return false;
+  if (g.owner === uid) return true;
+  return can(g, uid, 'kick') && !g.admins.some((a) => a.uid === target);
 }
 
 export function parseMembers(val: Raw): GroupMember[] {

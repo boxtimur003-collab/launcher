@@ -19,6 +19,7 @@ import {
   getInstance,
   listInstances,
   openInstanceFolder,
+  saveInstance,
 } from './instances';
 import { launchInstance, runningIds, stopGame } from './launch';
 import { createGroup, removeGroup, renameGroup, reorderGroups, setInstanceGroup } from './groups';
@@ -45,6 +46,7 @@ import type {
   InstancePatch,
   ScreenshotInfo,
   WorldInfo,
+  GameActivityEvent,
   GameExitEvent,
   GameLogEvent,
   GameStartEvent,
@@ -56,6 +58,9 @@ import type {
 } from '../shared/types';
 
 import { cancelGoogleSignIn, googleSignIn } from './googleAuth';
+import { localIps } from './gameWatch';
+import { parseHostPort, type JoinTarget } from '../shared/activity';
+import { applyTraySettings, showMainWindow } from './tray';
 
 type Emit = (channel: string, payload: unknown) => void;
 
@@ -109,7 +114,11 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   handle('update:commits', (page: number) => listCommits(page));
 
   handle('settings:get', () => getSettings());
-  handle('settings:set', (patch: Partial<Settings>) => setSettings(patch));
+  handle('settings:set', (patch: Partial<Settings>) => {
+    const next = setSettings(patch);
+    if (patch.autostart !== undefined) applyTraySettings(next);
+    return next;
+  });
 
   handle('system:totalMem', () => Math.floor(os.totalmem() / 1024 / 1024));
   handle('system:openExternal', async (url: string) => {
@@ -145,6 +154,15 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     else w.maximize();
   });
   handle('window:close', () => getWin()?.close());
+  handle('window:show', () => showMainWindow());
+  handle('window:ring', () => {
+    const w = getWin();
+    if (!w) return;
+    // окно в трее: показываем, не отбирая фокус у игры
+    if (!w.isVisible()) w.showInactive();
+    if (!w.isFocused()) w.flashFrame(true);
+  });
+  handle('system:localIps', () => localIps());
   handle('window:attention', () => {
     const w = getWin();
     if (w && !w.isFocused()) w.flashFrame(true);
@@ -211,18 +229,28 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     }
   });
   handle('instances:stop', (id: string) => stopGame(id));
-  handle('instances:launch', async (id: string) => {
+  handle('instances:launch', async (id: string, join?: JoinTarget) => {
     const inst = getInstance(id);
+    // адрес приходит от друга через сеть: проверяем, прежде чем отдавать его игре
+    const target = join ? parseHostPort(`${join.host}:${join.port}`) : null;
+    if (join && !target) throw new Error('Некорректный адрес для входа.');
     const key = `launch:${id}`;
     const title = `Запуск: ${inst.name}`;
     try {
-      await launchInstance(id, reporter('launch', key, title), {
-        onStart: () => emit('game:start', { instanceId: id } satisfies GameStartEvent),
-        onLog: (line) => emit('game:log', { instanceId: id, line } satisfies GameLogEvent),
-        onExit: (e) => {
-          emit('game:exit', { instanceId: id, ...e } satisfies GameExitEvent);
+      await launchInstance(
+        id,
+        reporter('launch', key, title),
+        {
+          onStart: () => emit('game:start', { instanceId: id } satisfies GameStartEvent),
+          onLog: (line) => emit('game:log', { instanceId: id, line } satisfies GameLogEvent),
+          onActivity: (activity) =>
+            emit('game:activity', { instanceId: id, activity } satisfies GameActivityEvent),
+          onExit: (e) => {
+            emit('game:exit', { instanceId: id, ...e } satisfies GameExitEvent);
+          },
         },
-      });
+        target ?? undefined,
+      );
       finish('launch', key, title, 'Игра запущена', 'done');
     } catch (e) {
       finish('launch', key, title, (e as Error).message, 'error');
@@ -448,8 +476,10 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         emit('instances:changed', null);
         return reporter('create', key, title);
       });
+      const tagged = { ...inst, packProject: projectId };
+      saveInstance(tagged);
       finish('create', key, title, 'Готово к запуску', 'done');
-      return inst;
+      return tagged;
     } catch (e) {
       if (key) finish('create', key, title, `Ошибка: ${(e as Error).message}`, 'error');
       emit('instances:changed', null);

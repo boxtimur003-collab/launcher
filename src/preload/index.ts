@@ -28,6 +28,7 @@ const api: TimorApi = {
     pathForFile: (file) => webUtils.getPathForFile(file),
     logPath: () => call('system:logPath'),
     openLogs: () => call('system:openLogs'),
+    localIps: () => call('system:localIps'),
   },
   auth: {
     google: () => call('auth:google'),
@@ -38,6 +39,8 @@ const api: TimorApi = {
     toggleMaximize: () => call('window:toggleMaximize'),
     close: () => call('window:close'),
     attention: () => call('window:attention'),
+    ring: () => call('window:ring'),
+    show: () => call('window:show'),
   },
   java: { detect: () => call('java:detect') },
   versions: {
@@ -48,7 +51,7 @@ const api: TimorApi = {
     list: () => call('instances:list'),
     create: (input) => call('instances:create', input),
     remove: (id) => call('instances:remove', id),
-    launch: (id) => call('instances:launch', id),
+    launch: (id, join) => call('instances:launch', id, join),
     stop: (id) => call('instances:stop', id),
     openFolder: (id) => call('instances:openFolder', id),
     running: () => call('instances:running'),
@@ -114,6 +117,7 @@ const api: TimorApi = {
     gameStart: (cb) => listen('game:start', cb),
     gameLog: (cb) => listen('game:log', cb),
     gameExit: (cb) => listen('game:exit', cb),
+    gameActivity: (cb) => listen('game:activity', cb),
     instancesChanged: (cb) => listen('instances:changed', () => cb()),
   },
 };

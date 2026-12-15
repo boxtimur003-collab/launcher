@@ -86,6 +86,50 @@ function AudioSection(): JSX.Element {
   );
 }
 
+function BackgroundSection(): JSX.Element | null {
+  const L = useLauncher();
+  const s = L.settings;
+  if (!s) return null;
+  return (
+    <section className="card">
+      <h2>Друзья и фоновая работа</h2>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={s.closeToTray}
+          onChange={(e) => void L.updateSettings({ closeToTray: e.target.checked })}
+        />
+        Крестик сворачивает лаунчер в трей
+      </label>
+      <small className="muted">
+        Пока лаунчер работает (даже в трее), друзья видят вас в сети и могут дозвониться. Закрытый
+        полностью лаунчер звонок принять не может: друг оставит пропущенный звонок, и вы увидите его
+        при следующем запуске.
+      </small>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={s.autostart}
+          onChange={(e) => void L.updateSettings({ autostart: e.target.checked })}
+        />
+        Запускать вместе с Windows (сразу в трее)
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={s.shareActivity}
+          onChange={(e) => void L.updateSettings({ shareActivity: e.target.checked })}
+        />
+        Показывать друзьям, где я играю
+      </label>
+      <small className="muted">
+        Версия игры, мир, сервер и кнопка «Присоединиться». Если выключить, друзья увидят только
+        «играет».
+      </small>
+    </section>
+  );
+}
+
 export function SettingsPage(): JSX.Element | null {
   const L = useLauncher();
   const s = L.settings;
@@ -199,6 +243,7 @@ export function SettingsPage(): JSX.Element | null {
         </section>
 
         <AudioSection />
+        <BackgroundSection />
 
         <section className="card">
           <h2>Папка инстансов</h2>

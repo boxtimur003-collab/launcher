@@ -20,6 +20,30 @@
         "game": {
           ".validate": "newData.isString() && newData.val().length <= 80"
         },
+        "mc": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+        },
+        "loader": {
+          ".validate": "newData.val() === 'vanilla' || newData.val() === 'fabric' || newData.val() === 'forge' || newData.val() === 'quilt' || newData.val() === 'neoforge'"
+        },
+        "lv": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "pack": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+        },
+        "where": {
+          ".validate": "newData.val() === 'menu' || newData.val() === 'single' || newData.val() === 'server' || newData.val() === 'lan'"
+        },
+        "world": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "server": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 130"
+        },
+        "lan": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+        },
         "$other": {
           ".validate": false
         }
@@ -50,7 +74,8 @@
         ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid) || data.child('owner').val() === auth.uid)",
         ".validate": "newData.hasChildren(['name', 'owner'])",
         "name": {
-          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32",
+          ".write": "auth != null && (root.child('groupAdmins').child($gid).child(auth.uid).child('info').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists())"
         },
         "owner": {
           ".validate": "newData.val() === (data.exists() ? data.val() : auth.uid)"
@@ -65,7 +90,7 @@
         ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
         ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
         "$uid": {
-          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && (!newData.exists() || $uid === auth.uid)) || (auth.uid === $uid && root.child('invites').child($uid).child($gid).exists() && root.child('groups').child($gid).exists()))",
+          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && (!newData.exists() || $uid === auth.uid)) || (auth.uid === $uid && root.child('invites').child($uid).child($gid).exists() && root.child('groups').child($gid).exists()) || ((root.child('groupAdmins').child($gid).child(auth.uid).child('kick').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()) && !newData.exists() && $uid !== root.child('groups').child($gid).child('owner').val() && !root.child('groupAdmins').child($gid).child($uid).exists()))",
           ".validate": "newData.hasChildren(['name'])",
           "name": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
@@ -80,7 +105,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$gid": {
-          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (auth.uid === $uid && root.child('groupMembers').child($gid).child($uid).exists()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()))",
+          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (auth.uid === $uid && root.child('groupMembers').child($gid).child($uid).exists()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()) || ((root.child('groupAdmins').child($gid).child(auth.uid).child('kick').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()) && !newData.exists() && !root.child('groupMembers').child($gid).child($uid).exists()))",
           ".validate": "newData.val() === true"
         }
       }
@@ -89,7 +114,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$gid": {
-          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (newData.exists() && root.child('groupMembers').child($gid).child(auth.uid).exists() && root.child('allow').child($uid).child(auth.uid).val() === true) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()))",
+          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (newData.exists() && root.child('groupMembers').child($gid).child(auth.uid).exists() && root.child('allow').child($uid).child(auth.uid).val() === true && (root.child('groupSettings').child($gid).child('membersInvite').val() !== false || root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('invite').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()))) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()))",
           ".validate": "newData.hasChildren(['name', 'from', 'fromName'])",
           "name": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
@@ -111,7 +136,7 @@
         ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
         ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
         "$cid": {
-          ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid",
+          ".write": "auth != null && (root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('channels').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()))",
           ".validate": "newData.hasChildren(['name', 'type'])",
           "name": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
@@ -130,9 +155,9 @@
         ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
         "$cid": {
           ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
-          ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
+          ".write": "auth != null && (root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('channels').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists())) && !newData.exists()",
           "$mid": {
-            ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && ((!data.exists() && newData.exists()) || (data.child('from').val() === auth.uid && !newData.exists()))",
+            ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && ((!data.exists() && newData.exists() && (root.child('groupSettings').child($gid).child('membersSend').val() !== false || root.child('groups').child($gid).child('owner').val() === auth.uid || root.child('groupAdmins').child($gid).child(auth.uid).exists())) || (!newData.exists() && (data.child('from').val() === auth.uid || root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('delete').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()))))",
             ".validate": "newData.hasChildren(['from', 'text', 'at'])",
             "from": {
               ".validate": "newData.val() === auth.uid"
@@ -194,6 +219,70 @@
               }
             }
           }
+        }
+      }
+    },
+    "missed": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".write": "auth != null && ((auth.uid === $to && !newData.exists()) || (auth.uid === $from && root.child('allow').child($to).child($from).val() === true))",
+          ".validate": "newData.hasChildren(['name', 'at'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "groupAdmins": {
+      "$gid": {
+        ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
+        ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
+        "$uid": {
+          ".write": "auth != null && ((root.child('groups').child($gid).child('owner').val() === auth.uid && root.child('groupMembers').child($gid).child($uid).exists() && $uid !== root.child('groups').child($gid).child('owner').val()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()) || (auth.uid === $uid && !newData.exists()))",
+          ".validate": "newData.hasChildren(['info', 'channels', 'delete', 'kick', 'invite'])",
+          "info": {
+            ".validate": "newData.isBoolean()"
+          },
+          "channels": {
+            ".validate": "newData.isBoolean()"
+          },
+          "delete": {
+            ".validate": "newData.isBoolean()"
+          },
+          "kick": {
+            ".validate": "newData.isBoolean()"
+          },
+          "invite": {
+            ".validate": "newData.isBoolean()"
+          },
+          "title": {
+            ".validate": "newData.isString() && newData.val().length <= 16"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "groupSettings": {
+      "$gid": {
+        ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
+        ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid",
+        "membersInvite": {
+          ".validate": "newData.isBoolean()"
+        },
+        "membersSend": {
+          ".validate": "newData.isBoolean()"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }

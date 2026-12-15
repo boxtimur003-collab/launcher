@@ -23,16 +23,26 @@ import { useSocial } from './SocialProvider';
 import { playPing } from './ringtone';
 import { useLauncher } from '../store';
 import {
+  ADMIN_PERMS,
+  DEFAULT_GROUP_SETTINGS,
+  MAX_ADMIN_TITLE,
+  can,
+  canInvite,
+  canKick,
   cleanMessage,
   cleanName,
+  parseAdmins,
   parseChannels,
   parseMembers,
   parseMessages,
+  parseSettings,
   parseVoice,
+  type AdminPerm,
   type Channel,
   type Friendship,
   type Group,
   type GroupMessage,
+  type GroupSettings,
   type Invite,
 } from './model';
 
@@ -58,6 +68,16 @@ interface Groups {
   decline(inv: Invite): Promise<void>;
   leave(gid: string): Promise<void>;
   kick(gid: string, uid: string): Promise<void>;
+  rename(gid: string, name: string): Promise<void>;
+  /** Назначить администратора или изменить его права и должность. */
+  setAdmin(
+    gid: string,
+    uid: string,
+    perms: Record<AdminPerm, boolean>,
+    title: string,
+  ): Promise<void>;
+  removeAdmin(gid: string, uid: string): Promise<void>;
+  setSettings(gid: string, patch: Partial<GroupSettings>): Promise<void>;
   deleteGroup(gid: string): Promise<void>;
   addChannel(gid: string, name: string, type: Channel['type']): Promise<void>;
   removeChannel(gid: string, cid: string): Promise<void>;
@@ -76,6 +96,8 @@ export function useGroups(): Groups {
 interface Parts {
   name?: string;
   owner?: string;
+  admins?: Group['admins'];
+  settings?: GroupSettings;
   channels?: Channel[];
   members?: Group['members'];
   voice?: Group['voice'];
@@ -159,6 +181,16 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
           },
         ),
         onValue(
+          ref(rtdb, `groupAdmins/${gid}`),
+          (s) => patch(gid, { admins: parseAdmins(s.val()) }),
+          () => undefined,
+        ),
+        onValue(
+          ref(rtdb, `groupSettings/${gid}`),
+          (s) => patch(gid, { settings: parseSettings(s.val()) }),
+          () => undefined,
+        ),
+        onValue(
           ref(rtdb, `channels/${gid}`),
           (s) => patch(gid, { channels: parseChannels(s.val()) }),
           () => undefined,
@@ -187,6 +219,8 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
           id,
           name: p!.name!,
           owner: p!.owner!,
+          admins: p!.admins ?? [],
+          settings: p!.settings ?? DEFAULT_GROUP_SETTINGS,
           channels: p!.channels ?? [],
           members: p!.members ?? [],
           voice: p!.voice ?? {},
@@ -325,6 +359,8 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
       async invite(gid, friend) {
         const me = need();
         const g = groupOf(gid);
+        if (!canInvite(g, me))
+          throw new Error('В этой группе приглашать могут только администраторы.');
         if (g.members.some((m) => m.uid === friend.otherUid)) throw new Error('Он уже в группе.');
         await set(ref(rtdb, `invites/${friend.otherUid}/${gid}`), {
           name: g.name,
@@ -343,16 +379,63 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
       },
       async leave(gid) {
         const me = need();
+        // права администратора не должны остаться за тем, кто вышел
+        await remove(ref(rtdb, `groupAdmins/${gid}/${me}`)).catch(() => undefined);
         await remove(ref(rtdb, `groupMembers/${gid}/${me}`));
         await remove(ref(rtdb, `userGroups/${me}/${gid}`));
       },
       async kick(gid, other) {
+        const me = need();
+        const g = groupOf(gid);
+        if (!canKick(g, me, other)) throw new Error('Этого участника исключить нельзя.');
+        // у исключаемого администратора (это может только владелец) сначала снимаем права
+        if (g.admins.some((a) => a.uid === other)) {
+          await remove(ref(rtdb, `groupAdmins/${gid}/${other}`));
+        }
         await remove(ref(rtdb, `groupMembers/${gid}/${other}`));
         await remove(ref(rtdb, `userGroups/${other}/${gid}`));
       },
+      async rename(gid, raw) {
+        const me = need();
+        const name = cleanName(raw, 32);
+        if (!name) throw new Error('Введите название группы.');
+        if (!can(groupOf(gid), me, 'info')) throw new Error('Нет права менять название группы.');
+        await set(ref(rtdb, `groups/${gid}/name`), name);
+      },
+      async setAdmin(gid, uid2, perms, rawTitle) {
+        const me = need();
+        const g = groupOf(gid);
+        if (g.owner !== me) throw new Error('Назначать администраторов может только владелец.');
+        if (uid2 === g.owner) throw new Error('Владелец и так имеет все права.');
+        const value: Record<string, boolean | string> = Object.fromEntries(
+          ADMIN_PERMS.map((p) => [p, perms[p] === true]),
+        );
+        value['title'] = cleanName(rawTitle, MAX_ADMIN_TITLE);
+        await set(ref(rtdb, `groupAdmins/${gid}/${uid2}`), value);
+      },
+      async removeAdmin(gid, uid2) {
+        const me = need();
+        if (groupOf(gid).owner !== me && uid2 !== me) {
+          throw new Error('Снимать администраторов может только владелец.');
+        }
+        await remove(ref(rtdb, `groupAdmins/${gid}/${uid2}`));
+      },
+      async setSettings(gid, patch) {
+        const me = need();
+        const g = groupOf(gid);
+        if (g.owner !== me) throw new Error('Менять настройки группы может только владелец.');
+        await set(ref(rtdb, `groupSettings/${gid}`), { ...g.settings, ...patch });
+      },
       async deleteGroup(gid) {
         const me = need();
-        for (const path of ['messages', 'voice', 'channels', 'groupMembers']) {
+        for (const path of [
+          'messages',
+          'voice',
+          'channels',
+          'groupAdmins',
+          'groupSettings',
+          'groupMembers',
+        ]) {
           await remove(ref(rtdb, `${path}/${gid}`));
         }
         await remove(ref(rtdb, `groups/${gid}`));

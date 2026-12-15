@@ -49,7 +49,7 @@ export function MessageRow(props: {
             <span className="bubble-text">{props.text}</span>
             <small className="bubble-meta">
               {props.at ? time(props.at) : ''}
-              {props.mine && !props.pending && props.onDelete && (
+              {!props.pending && props.onDelete && (
                 <button className="bubble-del" title="Удалить сообщение" onClick={props.onDelete}>
                   <Trash2 size={12} />
                 </button>

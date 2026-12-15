@@ -5,6 +5,16 @@ import fs from 'node:fs';
 import { registerIpc, isSafeExternal } from './ipc';
 import { log } from './logger';
 import { initUpdater } from './updater';
+import { getSettings } from './store';
+import {
+  applyTraySettings,
+  hideInsteadOfClose,
+  initTray,
+  markQuitting,
+  showMainWindow,
+  startedHidden,
+  trayAvailable,
+} from './tray';
 
 const devUrl = process.env.VITE_DEV_SERVER_URL;
 let mainWindow: BrowserWindow | null = null;
@@ -15,11 +25,8 @@ process.on('unhandledRejection', (e) => log.error('unhandledRejection', e));
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  });
+  app.on('second-instance', () => showMainWindow());
+  app.on('before-quit', markQuitting);
 
   void app.whenReady().then(() => {
     // без этого уведомления Windows подписаны не лаунчером (особенно в portable-версии)
@@ -49,6 +56,8 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
     registerIpc(() => mainWindow);
     createWindow();
+    initTray(() => mainWindow, path.join(__dirname, '../../build/icon.png'));
+    applyTraySettings(getSettings());
     initUpdater((s) => mainWindow?.webContents.send('update', s));
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -78,7 +87,13 @@ function createWindow(): void {
       webSecurity: true,
     },
   });
-  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.once('ready-to-show', () => {
+    // автозапуск с Windows: остаёмся в трее, окно покажем по клику или при звонке
+    if (!(startedHidden() && trayAvailable())) mainWindow?.show();
+  });
+  mainWindow.on('close', (e) => {
+    hideInsteadOfClose(e);
+  });
   mainWindow.on('closed', () => {
     mainWindow = null;
   });

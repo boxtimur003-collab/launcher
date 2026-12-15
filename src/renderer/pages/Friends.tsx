@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
-import { Check, MessageCircle, Pencil, Phone, Trash2, X } from 'lucide-react';
+import { Check, LogOut, Pencil, PhoneMissed, Search, UserPlus, Users, X } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
 import { socialError } from '../social/errors';
+import { describePlaying, joinTarget } from '../../shared/activity';
+import { JoinModal } from '../components/JoinModal';
+import { dayLabel, time } from '../components/chatBits';
 import type { Friendship } from '../social/model';
 import { ChatPanel } from '../components/ChatPanel';
 import { Avatar } from '../components/Avatar';
@@ -129,157 +132,219 @@ function ChooseName(): JSX.Element {
   );
 }
 
-function List(): JSX.Element {
+/** Время последнего сообщения: сегодня — часы и минуты, иначе дата. */
+function shortWhen(ms: number): string {
+  if (!ms) return '';
+  return dayLabel(ms) === 'Сегодня'
+    ? time(ms)
+    : dayLabel(ms) === 'Вчера'
+      ? 'Вчера'
+      : new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+}
+
+function Side(): JSX.Element {
   const S = useSocial();
   const V = useVoice();
   const L = useLauncher();
   const [busy, run] = useRun();
   const [name, setName] = useState('');
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
   const [profile, setProfile] = useState(false);
+  const [join, setJoin] = useState<Friendship | null>(null);
   const mine = useProfile(S.uid);
 
   const incoming = S.friends.filter((f) => f.state === 'incoming');
   const outgoing = S.friends.filter((f) => f.state === 'outgoing');
-  // сначала те, кто в сети
+  const q = query.trim().toLowerCase();
+  // как в Telegram: сверху те, с кем общались недавно; без переписки — сначала те, кто в сети
   const friends = S.friends
-    .filter((f) => f.state === 'friend')
+    .filter((f) => f.state === 'friend' && f.name.toLowerCase().includes(q))
     .sort(
-      (a, b) => Number(Boolean(S.presence[b.otherUid])) - Number(Boolean(S.presence[a.otherUid])),
+      (a, b) =>
+        (S.last[b.id]?.at ?? 0) - (S.last[a.id]?.at ?? 0) ||
+        Number(Boolean(S.presence[b.otherUid])) - Number(Boolean(S.presence[a.otherUid])) ||
+        a.name.localeCompare(b.name),
     );
-
-  const removeButton = (f: Friendship, title: string): JSX.Element =>
-    confirm === f.id ? (
-      <button className="btn danger" disabled={busy} onClick={() => void run(() => S.remove(f))}>
-        Точно?
-      </button>
-    ) : (
-      <button className="icon-btn danger" title={title} onClick={() => setConfirm(f.id)}>
-        <Trash2 size={15} />
-      </button>
-    );
+  const joinFriend = join ? S.friends.find((f) => f.id === join.id) : undefined;
+  const joinPresence = joinFriend ? S.presence[joinFriend.otherUid] : undefined;
 
   return (
-    <div className="stack friends">
-      <div className="profile-card card">
-        <Avatar uid={S.uid} name={S.name} size={64} online />
-        <div className="grow profile-card-text">
-          <b>{S.name}</b>
-          <small className="muted">{mine.about || 'Добавьте пару слов о себе в профиле'}</small>
-        </div>
-        <button className="btn" onClick={() => setProfile(true)}>
-          <Pencil size={15} /> Профиль
+    <aside className="tg-side card">
+      <header className="tg-side-head">
+        <button className="tg-me" title="Мой профиль" onClick={() => setProfile(true)}>
+          <Avatar uid={S.uid} name={S.name} size={40} online />
+          <span className="grow tg-me-text">
+            <b>{S.name}</b>
+            <small className="muted">{mine.about || 'В сети'}</small>
+          </span>
+          <Pencil size={14} className="muted" />
         </button>
-        <button className="btn" onClick={() => void run(S.logout)}>
-          Выйти
+        <button
+          className={`icon-btn${adding ? ' active' : ''}`}
+          title="Добавить в друзья"
+          onClick={() => setAdding((a) => !a)}
+        >
+          <UserPlus size={18} />
         </button>
-      </div>
+        <button className="icon-btn" title="Выйти из аккаунта" onClick={() => void run(S.logout)}>
+          <LogOut size={17} />
+        </button>
+      </header>
       {profile && <ProfileModal onClose={() => setProfile(false)} />}
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(async () => {
-            await S.addFriend(name);
-            setName('');
-            L.toast('success', 'Заявка отправлена.');
-          });
-        }}
-      >
-        <input
-          className="grow"
-          placeholder="Ник друга"
-          maxLength={16}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button className="btn primary" type="submit" disabled={busy || !name.trim()}>
-          Добавить в друзья
-        </button>
-      </form>
+      {joinFriend && joinPresence && (
+        <JoinModal friend={joinFriend} presence={joinPresence} onClose={() => setJoin(null)} />
+      )}
 
-      {incoming.length > 0 && <h3>Входящие заявки</h3>}
-      <ul className="list">
+      {adding && (
+        <form
+          className="tg-add-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              await S.addFriend(name);
+              setName('');
+              setAdding(false);
+              L.toast('success', 'Заявка отправлена.');
+            });
+          }}
+        >
+          <input
+            autoFocus
+            placeholder="Ник друга"
+            maxLength={16}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button className="btn primary" type="submit" disabled={busy || !name.trim()}>
+            Отправить
+          </button>
+        </form>
+      )}
+
+      <label className="tg-search">
+        <Search size={15} />
+        <input placeholder="Поиск" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </label>
+
+      <div className="tg-scroll">
+        {incoming.length > 0 && <h4 className="tg-label">Заявки в друзья</h4>}
         {incoming.map((f) => (
-          <li key={f.id}>
-            <Avatar uid={f.otherUid} name={f.name} size={36} />
-            <span className="grow">{f.name}</span>
+          <div key={f.id} className="tg-request">
+            <Avatar uid={f.otherUid} name={f.name} size={44} />
+            <span className="grow">
+              <b>{f.name}</b>
+              <small className="muted">хочет добавить вас в друзья</small>
+            </span>
             <button
-              className="btn primary"
+              className="icon-btn ok"
+              title="Принять"
               disabled={busy}
               onClick={() => void run(() => S.accept(f))}
             >
-              <Check size={15} /> Принять
+              <Check size={16} />
             </button>
             <button
               className="icon-btn danger"
               title="Отклонить"
               onClick={() => void run(() => S.remove(f))}
             >
-              <X size={15} />
+              <X size={16} />
             </button>
-          </li>
+          </div>
         ))}
-      </ul>
 
-      <h3>Друзья</h3>
-      {friends.length === 0 && <p className="muted">Пока никого. Добавьте друга по нику.</p>}
-      <ul className="list">
-        {friends.map((f) => {
-          const p = S.presence[f.otherUid];
-          const unread = S.unread.has(f.id);
-          const lastMsg = S.last[f.id];
-          const preview = lastMsg ? `${lastMsg.from === S.uid ? 'Вы: ' : ''}${lastMsg.text}` : '';
-          const status = p ? (p.state === 'playing' ? `Играет: ${p.game}` : 'В сети') : 'Не в сети';
-          const sub = unread
-            ? preview || status
-            : p?.state === 'playing'
-              ? status
-              : preview || status;
-          return (
-            <li key={f.id} className={unread ? 'unread' : ''}>
-              <span className="av-holder">
-                <Avatar uid={f.otherUid} name={f.name} size={42} online={Boolean(p)} />
-                {unread && <i className="av-badge" aria-label="Новое сообщение" />}
-              </span>
-              <span className="grow friend-text">
-                <b>{f.name}</b>
-                <small className={unread ? 'preview new' : 'muted'}>{sub}</small>
-              </span>
-              <button
-                className="icon-btn"
-                title={p ? 'Позвонить' : 'Друг не в сети'}
-                disabled={!p || V.joining || Boolean(V.calling)}
-                onClick={() => void V.call(f)}
-              >
-                <Phone size={16} />
-              </button>
-              <button
-                className={`icon-btn chat-open${S.activeChat === f.id ? ' active' : ''}`}
-                title="Написать"
-                onClick={() => S.setActiveChat(S.activeChat === f.id ? null : f.id)}
-              >
-                <MessageCircle size={16} />
-                {S.unread.has(f.id) && <i className="chat-dot" />}
-              </button>
-              {removeButton(f, 'Удалить из друзей')}
-            </li>
-          );
-        })}
-      </ul>
+        <ul className="tg-list">
+          {friends.map((f) => {
+            const p = S.presence[f.otherUid];
+            const lastMsg = S.last[f.id];
+            const missed = V.missed.find((m) => m.from === f.otherUid);
+            const unread = S.unread.has(f.id);
+            const preview = lastMsg ? `${lastMsg.from === S.uid ? 'Вы: ' : ''}${lastMsg.text}` : '';
+            let sub: string;
+            let tone: 'new' | 'missed' | 'playing' | 'muted';
+            if (missed) {
+              sub = 'Пропущенный звонок';
+              tone = 'missed';
+            } else if (unread && preview) {
+              sub = preview;
+              tone = 'new';
+            } else if (p?.state === 'playing') {
+              sub = describePlaying(p);
+              tone = 'playing';
+            } else if (preview) {
+              sub = preview;
+              tone = 'muted';
+            } else {
+              sub = p ? 'в сети' : 'не в сети';
+              tone = p ? 'playing' : 'muted';
+            }
+            const when = missed ? shortWhen(missed.at) : lastMsg ? shortWhen(lastMsg.at) : '';
+            const active = S.activeChat === f.id;
+            const canJoin = Boolean(joinTarget(p));
+            return (
+              <li key={f.id}>
+                <button
+                  className={`tg-chat${active ? ' active' : ''}`}
+                  onClick={() => {
+                    S.setActiveChat(active ? null : f.id);
+                    if (missed) void V.dismissMissed(f.otherUid);
+                  }}
+                >
+                  <Avatar uid={f.otherUid} name={f.name} size={52} online={Boolean(p)} />
+                  <span className="grow tg-chat-text">
+                    <span className="tg-chat-top">
+                      <b>{f.name}</b>
+                      <small className={missed ? 'tg-missed' : 'muted'}>{when}</small>
+                    </span>
+                    <span className="tg-chat-bottom">
+                      <small className={`tg-sub ${tone}`}>
+                        {missed && <PhoneMissed size={12} />} {sub}
+                      </small>
+                      {unread && <i className="tg-unread" aria-label="Новое сообщение" />}
+                    </span>
+                  </span>
+                </button>
+                {canJoin && (
+                  <button
+                    className="tg-join-mini"
+                    title="Присоединиться к игре друга"
+                    onClick={() => setJoin(f)}
+                  >
+                    Зайти
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {friends.length === 0 && (
+          <p className="muted small tg-none">
+            {S.friends.some((f) => f.state === 'friend')
+              ? 'Никого не нашли.'
+              : 'Пока никого. Нажмите значок «+» сверху и добавьте друга по нику.'}
+          </p>
+        )}
 
-      {outgoing.length > 0 && <h3>Ваши заявки</h3>}
-      <ul className="list">
+        {outgoing.length > 0 && <h4 className="tg-label">Ваши заявки</h4>}
         {outgoing.map((f) => (
-          <li key={f.id}>
-            <Avatar uid={f.otherUid} name={f.name} size={36} />
-            <span className="grow">{f.name}</span>
-            <small className="muted">ожидает ответа</small>
-            {removeButton(f, 'Отозвать заявку')}
-          </li>
+          <div key={f.id} className="tg-request">
+            <Avatar uid={f.otherUid} name={f.name} size={44} />
+            <span className="grow">
+              <b>{f.name}</b>
+              <small className="muted">ожидает ответа</small>
+            </span>
+            <button
+              className="icon-btn danger"
+              title="Отозвать заявку"
+              onClick={() => void run(() => S.remove(f))}
+            >
+              <X size={16} />
+            </button>
+          </div>
         ))}
-      </ul>
-    </div>
+      </div>
+    </aside>
   );
 }
 
@@ -289,19 +354,37 @@ export function Friends(): JSX.Element {
   // уходя со страницы, чат закрываем: новые сообщения снова приходят уведомлением
   useEffect(() => () => setActiveChat(null), [setActiveChat]);
   const chatFriend = S.friends.find((f) => f.id === S.activeChat && f.state === 'friend');
+
+  if (S.status !== 'ready') {
+    return (
+      <div className="page">
+        <h1>Друзья</h1>
+        {S.error && <p className="error-text">{S.error}</p>}
+        {S.status === 'loading' && <p className="muted">Подключение…</p>}
+        {S.status === 'signedOut' && <SignIn />}
+        {S.status === 'needName' && <ChooseName />}
+      </div>
+    );
+  }
   return (
-    <div className="page">
-      <h1>Друзья</h1>
+    <div className="page tg-page">
       {S.error && <p className="error-text">{S.error}</p>}
-      {S.status === 'loading' && <p className="muted">Подключение…</p>}
-      {S.status === 'signedOut' && <SignIn />}
-      {S.status === 'needName' && <ChooseName />}
-      {S.status === 'ready' && (
-        <div className={`friends-layout${chatFriend ? ' with-chat' : ''}`}>
-          <List />
-          {chatFriend && <ChatPanel friend={chatFriend} />}
-        </div>
-      )}
+      <div className="tg-layout">
+        <Side />
+        <section className="tg-main">
+          {chatFriend ? (
+            <ChatPanel friend={chatFriend} />
+          ) : (
+            <div className="tg-placeholder">
+              <Users size={44} />
+              <b>Выберите, кому написать</b>
+              <small className="muted">
+                Здесь переписка, звонки и вход в игру друга: на сервер или в мир по сети.
+              </small>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

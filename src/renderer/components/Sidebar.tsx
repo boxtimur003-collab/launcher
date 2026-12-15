@@ -12,6 +12,7 @@ import { Avatar } from './Avatar';
 import { ProfileModal } from './ProfileModal';
 import { useSocial } from '../social/SocialProvider';
 import { useGroups } from '../social/GroupsProvider';
+import { useVoice } from '../social/VoiceProvider';
 import { assets, loaderIcon } from '../assets';
 import { Dropdown } from './Dropdown';
 import { InstanceMenu } from './InstanceMenu';
@@ -23,10 +24,14 @@ export function Sidebar(): JSX.Element {
   const L = useLauncher();
   const social = useSocial();
   const groupsUnread = useGroups();
+  const voice = useVoice();
   const [profile, setProfile] = useState(false);
   const me = social.status === 'ready' ? social : null;
   const myPresence = me?.uid ? 'В сети' : '';
-  const requests = social.friends.filter((f) => f.state === 'incoming').length + social.unread.size;
+  const requests =
+    social.friends.filter((f) => f.state === 'incoming').length +
+    social.unread.size +
+    voice.missed.length;
   const nav: { id: Page; label: string; icon: JSX.Element }[] = [
     { id: 'home', label: 'Главная', icon: <House size={22} /> },
     { id: 'library', label: 'Библиотека', icon: <LayoutGrid size={22} /> },

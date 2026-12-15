@@ -1,17 +1,44 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { MoreVertical, Phone, Trash2, Users } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
+import { useVoice } from '../social/VoiceProvider';
+import { describePlaying, joinTarget } from '../../shared/activity';
+import { Dropdown } from './Dropdown';
+import { JoinModal } from './JoinModal';
 import { useProfile } from '../social/profiles';
 import { socialError } from '../social/errors';
 import type { ChatMessage, Friendship } from '../social/model';
 import { Avatar } from './Avatar';
 import { ChatInput, MessageRow, dayLabel } from './chatBits';
 
+function FriendMenu(props: { friend: Friendship; close: () => void }): JSX.Element {
+  const S = useSocial();
+  const L = useLauncher();
+  const [sure, setSure] = useState(false);
+  return (
+    <button
+      className="tg-menu-item danger"
+      onClick={() => {
+        if (!sure) {
+          setSure(true);
+          return;
+        }
+        props.close();
+        S.remove(props.friend).catch((e) => L.toast('error', socialError(e)));
+      }}
+    >
+      <Trash2 size={15} /> {sure ? 'Точно удалить из друзей?' : 'Удалить из друзей'}
+    </button>
+  );
+}
+
 export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const L = useLauncher();
   const S = useSocial();
+  const V = useVoice();
   const [busy, setBusy] = useState(false);
+  const [joining, setJoining] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const p = S.presence[friend.otherUid];
@@ -54,20 +81,36 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   let prevDay = '';
   let prevFrom = '';
   return (
-    <section className="chat card" aria-label={`Чат с ${friend.name}`}>
-      <header className="chat-head">
-        <Avatar uid={friend.otherUid} name={friend.name} size={40} online={Boolean(p)} />
+    <section className="chat card tg-chat-panel" aria-label={`Чат с ${friend.name}`}>
+      <header className="chat-head tg-chat-head">
+        <Avatar uid={friend.otherUid} name={friend.name} size={42} online={Boolean(p)} />
         <div className="grow chat-title">
           <b>{friend.name}</b>
-          <small className="muted">
-            {p ? (p.state === 'playing' ? `Играет: ${p.game}` : 'В сети') : 'Не в сети'}
+          <small className={p ? 'tg-status on' : 'muted'}>
+            {p ? (p.state === 'playing' ? describePlaying(p) : 'в сети') : 'не в сети'}
             {about ? ` · ${about}` : ''}
           </small>
         </div>
-        <button className="icon-btn" title="Закрыть чат" onClick={() => S.setActiveChat(null)}>
-          <X size={16} />
+        {p && joinTarget(p) && (
+          <button className="btn primary tg-join" onClick={() => setJoining(true)}>
+            <Users size={15} /> Присоединиться
+          </button>
+        )}
+        <button
+          className="icon-btn"
+          title={
+            p ? 'Позвонить' : 'Позвонить: друг не в сети, звонок останется у него в пропущенных'
+          }
+          disabled={V.joining || Boolean(V.calling)}
+          onClick={() => void V.call(friend)}
+        >
+          <Phone size={17} />
         </button>
+        <Dropdown className="icon-btn" label="Меню чата" trigger={<MoreVertical size={17} />}>
+          {(close) => <FriendMenu friend={friend} close={close} />}
+        </Dropdown>
       </header>
+      {joining && p && <JoinModal friend={friend} presence={p} onClose={() => setJoining(false)} />}
 
       <div
         className="chat-list"
@@ -98,7 +141,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
               pending={m.pending}
               head={head}
               day={newDay ? day : undefined}
-              onDelete={() => remove(m)}
+              onDelete={mine ? () => remove(m) : undefined}
             />
           );
         })}

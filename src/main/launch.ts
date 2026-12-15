@@ -21,17 +21,19 @@ import { adoptPlayerData, splitArgs } from './gamedata';
 import { APP_NAME, APP_VERSION } from '../shared/config';
 import type { Report } from './download';
 import type { GameExitEvent } from '../shared/types';
+import type { Activity, JoinTarget } from '../shared/activity';
+import { ActivityWatcher } from './gameWatch';
 
 function substitute(s: string, vars: Record<string, string>): string {
   return s.replace(/\$\{([^}]+)\}/g, (m, k: string) => vars[k] ?? m);
 }
 
-function flattenArgs(list: Arg[] | undefined): string[] {
+function flattenArgs(list: Arg[] | undefined, features: Record<string, boolean> = {}): string[] {
   const out: string[] = [];
   for (const a of list ?? []) {
     if (typeof a === 'string') {
       out.push(a);
-    } else if (rulesAllow(a.rules)) {
+    } else if (rulesAllow(a.rules, features)) {
       out.push(...(Array.isArray(a.value) ? a.value : [a.value]));
     }
   }
@@ -51,6 +53,7 @@ export function buildLaunchPlan(
   javaPath: string,
   ramMb: number,
   nickname: string,
+  join?: JoinTarget,
 ): LaunchPlan {
   const { classpath } = collectLibraries(v);
   const cp = [...new Set([...classpath.map((l) => l.file), versionJarPath(v.jarId)])];
@@ -80,13 +83,14 @@ export function buildLaunchPlan(
     library_directory: librariesDir,
     resolution_width: '854',
     resolution_height: '480',
+    quickPlayMultiplayer: join ? `${join.host}:${join.port}` : '',
   };
 
   let jvm: string[];
   let game: string[];
   if (v.arguments) {
     jvm = flattenArgs(v.arguments.jvm);
-    game = flattenArgs(v.arguments.game);
+    game = flattenArgs(v.arguments.game, { is_quick_play_multiplayer: Boolean(join) });
     if (!jvm.some((a) => a.includes('${classpath}'))) jvm.push('-cp', '${classpath}');
     if (!jvm.some((a) => a.includes('java.library.path'))) {
       jvm.unshift('-Djava.library.path=${natives_directory}');
@@ -94,6 +98,11 @@ export function buildLaunchPlan(
   } else {
     jvm = ['-Djava.library.path=${natives_directory}', '-cp', '${classpath}'];
     game = (v.minecraftArguments ?? '').split(' ').filter(Boolean);
+  }
+
+  // зайти на сервер сразу: с 1.20 для этого есть quickPlay, в старых версиях — --server/--port
+  if (join && !game.includes('--quickPlayMultiplayer')) {
+    game.push('--server', join.host, '--port', String(join.port));
   }
 
   const logging = v.logging?.client;
@@ -150,7 +159,9 @@ export async function launchInstance(
     onStart: () => void;
     onLog: (line: string) => void;
     onExit: (e: Omit<GameExitEvent, 'instanceId'>) => void;
+    onActivity?: (a: Activity) => void;
   },
+  join?: JoinTarget,
 ): Promise<void> {
   if (running.has(id)) throw new Error('Эта сборка уже запущена.');
   const settings = getSettings();
@@ -168,7 +179,7 @@ export async function launchInstance(
 
   const gameDir = instanceDir(id);
   const ram = inst.ramMb ?? settings.ramMb;
-  const plan = buildLaunchPlan(v, inst.versionId, gameDir, java, ram, settings.nickname);
+  const plan = buildLaunchPlan(v, inst.versionId, gameDir, java, ram, settings.nickname, join);
   log.info(
     `Запуск ${id}: ${plan.java} ${plan.args.join(' ').replace(/-cp [^ ]+/, '-cp <classpath>')}`,
   );
@@ -191,6 +202,7 @@ export async function launchInstance(
   saveInstance({ ...inst, lastPlayed: Date.now() });
   hooks.onStart();
 
+  const watcher = new ActivityWatcher(gameDir, startedAt, (a) => hooks.onActivity?.(a));
   const tail: string[] = [];
   const onData = (buf: Buffer): void => {
     for (const line of buf.toString('utf8').split(/\r?\n/)) {
@@ -198,11 +210,13 @@ export async function launchInstance(
       tail.push(line);
       if (tail.length > 200) tail.shift();
       hooks.onLog(line);
+      watcher.feed(line);
     }
   };
   child.stdout?.on('data', onData);
   child.stderr?.on('data', onData);
   child.on('error', (e) => {
+    watcher.stop();
     running.delete(id);
     log.error(`Ошибка процесса игры ${id}`, e);
     hooks.onExit({
@@ -212,6 +226,7 @@ export async function launchInstance(
     });
   });
   child.on('close', (code, signal) => {
+    watcher.stop();
     running.delete(id);
     log.info(`Игра ${id} завершилась: code=${code} signal=${signal}`);
     try {
