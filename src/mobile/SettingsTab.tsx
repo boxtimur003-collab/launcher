@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FlipSetting } from '../renderer/components/FlipSetting';
 import { SoundCheck } from '../renderer/components/SoundCheck';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../renderer/social/audioDevices';
 import type { DeviceInfo } from '../renderer/social/model';
@@ -49,6 +50,7 @@ export function SettingsTab(): JSX.Element {
           ))}
         </select>
         <SoundCheck />
+        <FlipSetting />
       </div>
       <div className="card">
         <h3>Обновления</h3>

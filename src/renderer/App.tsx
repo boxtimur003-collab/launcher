@@ -14,7 +14,6 @@ import { Modrinth } from './pages/Modrinth';
 import { SettingsPage } from './pages/Settings';
 import { About } from './pages/About';
 import { Friends } from './pages/Friends';
-import { Groups } from './pages/Groups';
 import { IncomingCall } from './components/IncomingCall';
 import { VoiceDock } from './components/VoiceDock';
 import { useVoice } from './social/VoiceProvider';
@@ -33,8 +32,8 @@ export function App(): JSX.Element {
           {L.page === 'home' && <Home />}
           {L.page === 'library' && <Library />}
           {L.page === 'modrinth' && <Modrinth key={L.modrinthTarget ?? 'default'} />}
-          {L.page === 'friends' && <Friends />}
-          {L.page === 'groups' && <Groups />}
+          {(L.page === 'friends' || L.page === 'groups') && <Friends />}
+          
           {L.page === 'settings' && <SettingsPage />}
           {L.page === 'about' && <About />}
         </main>

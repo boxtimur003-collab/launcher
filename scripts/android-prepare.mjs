@@ -1,5 +1,5 @@
 /** Дописывает в созданный Capacitor проект android/ наш Java-код, права и номер версии. */
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 function edit(file, from, to) {
   const text = readFileSync(file, 'utf8');
@@ -20,6 +20,7 @@ const permissions = [
   'RECORD_AUDIO',
   'MODIFY_AUDIO_SETTINGS',
   'CAMERA',
+  'VIBRATE',
   'POST_NOTIFICATIONS',
   'FOREGROUND_SERVICE',
   'FOREGROUND_SERVICE_MICROPHONE',
@@ -62,3 +63,12 @@ edit(
 edit('android/variables.gradle', /minSdkVersion = \d+/, 'minSdkVersion = 26');
 edit('android/app/build.gradle', /versionCode \d+/, `versionCode ${code}`);
 edit('android/app/build.gradle', /versionName "[^"]*"/, `versionName "${version}"`);
+
+// значок приложения: та же картинка, что у лаунчера на компьютере
+const res = 'android/app/src/main/res';
+rmSync(`${res}/mipmap-anydpi-v26`, { recursive: true, force: true });
+for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+  for (const name of ['ic_launcher', 'ic_launcher_round']) {
+    cpSync('build/icon.png', `${res}/mipmap-${d}/${name}.png`);
+  }
+}

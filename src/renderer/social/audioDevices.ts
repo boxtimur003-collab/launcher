@@ -61,3 +61,20 @@ export async function setSink(audio: HTMLAudioElement, id: string): Promise<void
   const a = audio as Sinkable;
   if (a.setSinkId) await a.setSinkId(id).catch(() => undefined);
 }
+
+/** Отражение камеры при просмотре: включено, пока не выключат. */
+export function flipOn(): boolean {
+  try {
+    return localStorage.getItem('timor.flip') !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setFlipOn(on: boolean): void {
+  try {
+    localStorage.setItem('timor.flip', on ? '1' : '0');
+  } catch {
+    /* действует значение по умолчанию */
+  }
+}

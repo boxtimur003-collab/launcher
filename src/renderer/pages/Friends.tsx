@@ -1,3 +1,4 @@
+import { GroupTile } from '../components/Avatar';
 import { useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
 import { Check, LogOut, Pencil, PhoneMissed, Search, UserPlus, Users, X } from 'lucide-react';
@@ -13,6 +14,8 @@ import { ChatPanel } from '../components/ChatPanel';
 import { Avatar } from '../components/Avatar';
 import { ProfileModal } from '../components/ProfileModal';
 import { useProfile } from '../social/profiles';
+import { useGroups } from '../social/GroupsProvider';
+import { Groups } from './Groups';
 
 function useRun(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
   const L = useLauncher();
@@ -142,7 +145,8 @@ function shortWhen(ms: number): string {
       : new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 }
 
-function Side(): JSX.Element {
+function Side({ group, onGroup }: { group: string | null; onGroup(id: string | null): void }): JSX.Element {
+  const G = useGroups();
   const S = useSocial();
   const V = useVoice();
   const L = useLauncher();
@@ -228,6 +232,42 @@ function Side(): JSX.Element {
       </label>
 
       <div className="tg-scroll">
+        <ul className="tg-list">
+          {G.groups
+            .filter((g) => g.name.toLowerCase().includes(query.trim().toLowerCase()))
+            .map((g) => {
+              const unread = g.channels.some((c) => G.unread.has(`${g.id}/${c.id}`));
+              return (
+                <li key={g.id}>
+                  <button
+                    className={`tg-chat${group === g.id ? ' active' : ''}`}
+                    onClick={() => onGroup(g.id)}
+                  >
+                    <GroupTile id={g.id} size={52} icon={g.icon} />
+                    <span className="grow tg-chat-text">
+                      <span className="tg-chat-top">
+                        <b>{g.name}</b>
+                      </span>
+                      <span className="tg-chat-bottom">
+                        <small className="tg-sub muted">Группа, участников: {g.members.length}</small>
+                        {unread && <i className="tg-unread" aria-label="Новое сообщение" />}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+        </ul>
+        <div className="row tg-group-actions">
+          <button className="btn" onClick={() => onGroup('create')}>
+            Создать группу
+          </button>
+          {G.invites.length > 0 && (
+            <button className="btn primary" onClick={() => onGroup('invites')}>
+              Приглашения: {G.invites.length}
+            </button>
+          )}
+        </div>
         {incoming.length > 0 && <h4 className="tg-label">Заявки в друзья</h4>}
         {incoming.map((f) => (
           <div key={f.id} className="tg-request">
@@ -287,6 +327,7 @@ function Side(): JSX.Element {
                 <button
                   className={`tg-chat${active ? ' active' : ''}`}
                   onClick={() => {
+                    onGroup(null);
                     S.setActiveChat(active ? null : f.id);
                     if (missed) void V.dismissMissed(f.otherUid);
                   }}
@@ -353,12 +394,17 @@ export function Friends(): JSX.Element {
   const { setActiveChat } = S;
   // уходя со страницы, чат закрываем: новые сообщения снова приходят уведомлением
   useEffect(() => () => setActiveChat(null), [setActiveChat]);
+  const [group, setGroup] = useState<string | null>(null);
+  const openGroup = (id: string | null): void => {
+    if (id) setActiveChat(null);
+    setGroup(id);
+  };
   const chatFriend = S.friends.find((f) => f.id === S.activeChat && f.state === 'friend');
 
   if (S.status !== 'ready') {
     return (
       <div className="page">
-        <h1>Друзья</h1>
+        <h1>Чаты</h1>
         {S.error && <p className="error-text">{S.error}</p>}
         {S.status === 'loading' && <p className="muted">Подключение…</p>}
         {S.status === 'signedOut' && <SignIn />}
@@ -370,9 +416,11 @@ export function Friends(): JSX.Element {
     <div className="page tg-page">
       {S.error && <p className="error-text">{S.error}</p>}
       <div className="tg-layout">
-        <Side />
+        <Side group={group} onGroup={openGroup} />
         <section className="tg-main">
-          {chatFriend ? (
+          {group ? (
+            <Groups key={group} start={group} />
+          ) : chatFriend ? (
             <ChatPanel friend={chatFriend} />
           ) : (
             <div className="tg-placeholder">

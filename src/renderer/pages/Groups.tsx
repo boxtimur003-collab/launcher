@@ -258,14 +258,16 @@ function InvitePanel({ group, onBack }: { group: Group; onBack: () => void }): J
   );
 }
 
-export function Groups(): JSX.Element {
+/** Открытая группа внутри общего списка чатов; start — id группы, 'create' или 'invites'. */
+export function Groups({ start }: { start: string }): JSX.Element {
+  const special = start === 'create' || start === 'invites';
   const L = useLauncher();
   const S = useSocial();
   const G = useGroups();
   const V = useVoice();
   const [busy, run] = useRun();
-  const [view, setView] = useState<View>('group');
-  const [gid, setGid] = useState<string | null>(null);
+  const [view, setView] = useState<View>(special ? start : 'group');
+  const [gid, setGid] = useState<string | null>(special ? null : start);
   const [cid, setCid] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [adding, setAdding] = useState<Channel['type'] | null>(null);
@@ -568,7 +570,7 @@ export function Groups(): JSX.Element {
     );
 
   return (
-    <div className="page groups-page">
+    <div className="groups-page embedded">
       <div className={`groups${showInfo ? ' with-info' : ''}`}>
         <aside className="g-side card">
           <header className="g-side-head">

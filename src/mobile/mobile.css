@@ -225,3 +225,21 @@ select {
   border-radius: 10px;
   padding: 12px;
 }
+
+.item { justify-content: flex-start; gap: 12px; }
+.item i { margin-left: auto; }
+.av { position: relative; display: inline-block; flex-shrink: 0; }
+.av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.tile-sq img { border-radius: 12px; }
+.av-dot { position: absolute; right: 0; bottom: 0; border-radius: 50%; background: #777; }
+.item .av-dot.on, .av-dot.on { background: #3fbf5f; }
+.video-stage figure { position: relative; margin: 0; }
+.video-tile video { object-fit: contain; }
+.video-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; }
+.video-tools button { padding: 6px 10px; font-size: 13px; background: #000a; }
+.video-tile.flip video { transform: scaleX(-1); }
+.video-tile.full { position: fixed; inset: 0; z-index: 20; background: #000; }
+.video-tile.full video { height: 100%; max-height: none; }
+.pulse { align-self: center; border-radius: 50%; animation: pulse 1.4s infinite; }
+@keyframes pulse { from { box-shadow: 0 0 0 0 #3fbf5f99; } to { box-shadow: 0 0 0 36px #3fbf5f00; } }
+.chats > .scroll { flex: none; overflow: visible; padding: 0; }

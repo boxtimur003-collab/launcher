@@ -62,6 +62,13 @@
         }
       }
     },
+    "skins": {
+      "$name": {
+        ".read": true,
+        ".write": "auth != null && (!data.exists() || data.child('uid').val() === auth.uid)",
+        ".validate": "newData.child('uid').val() === auth.uid && newData.child('png').isString() && newData.child('png').val().length < 30000"
+      }
+    },
     "calls": {
       "$to": {
         ".read": "auth != null && auth.uid === $to",

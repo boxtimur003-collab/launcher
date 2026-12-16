@@ -113,6 +113,8 @@ function watchLevel(
   };
 }
 
+const everUp = new WeakSet<Peer>();
+
 export class VoiceSession {
   private local: MediaStream | null = null;
   private peers = new Map<string, Peer>();
@@ -443,6 +445,7 @@ export class VoiceSession {
       const s = pc.connectionState;
       if (s === 'connected') {
         peer.state = 'connected';
+        everUp.add(peer);
         window.clearTimeout(peer.timer);
       } else if (s === 'failed') this.fail(peer);
       else if (s === 'connecting' || s === 'disconnected') peer.state = 'connecting';
@@ -456,6 +459,8 @@ export class VoiceSession {
   }
 
   private fail(peer: Peer): void {
+    // разговор уже шёл: это конец звонка, а не ошибка соединения
+    if (everUp.has(peer)) return this.dropPeer(peer.uid);
     peer.state = 'failed';
     console.warn('[voice] нет связи', peer.name, peer.cand, pcState(peer.pc));
     this.emit();

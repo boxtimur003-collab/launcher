@@ -3,7 +3,6 @@ import {
   House,
   Info,
   LayoutGrid,
-  MessagesSquare,
   Settings as Cog,
   Users,
 } from 'lucide-react';
@@ -40,8 +39,7 @@ export function Sidebar(): JSX.Element {
       label: 'Modrinth',
       icon: <img src={assets.iconModrinth} alt="" width={22} height={22} />,
     },
-    { id: 'friends', label: 'Друзья', icon: <Users size={22} /> },
-    { id: 'groups', label: 'Группы', icon: <MessagesSquare size={22} /> },
+    { id: 'friends', label: 'Чаты', icon: <Users size={22} /> },
     { id: 'settings', label: 'Настройки', icon: <Cog size={22} /> },
     { id: 'about', label: 'О лаунчере', icon: <Info size={22} /> },
   ];
@@ -57,9 +55,10 @@ export function Sidebar(): JSX.Element {
           >
             {n.icon}
             <span>{n.label}</span>
-            {n.id === 'friends' && requests > 0 && <i className="nav-badge">{requests}</i>}
-            {n.id === 'groups' && groupsUnread.unread.size + groupsUnread.invites.length > 0 && (
-              <i className="nav-badge">{groupsUnread.unread.size + groupsUnread.invites.length}</i>
+            {n.id === 'friends' && requests + groupsUnread.unread.size + groupsUnread.invites.length > 0 && (
+              <i className="nav-badge">
+                {requests + groupsUnread.unread.size + groupsUnread.invites.length}
+              </i>
             )}
           </button>
         ))}

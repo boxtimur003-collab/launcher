@@ -5,6 +5,8 @@ import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audi
 import { resolveDevice, type DeviceInfo } from '../social/model';
 import { msgSoundOn, playPing, setMsgSound } from '../social/ringtone';
 import { SoundCheck } from '../components/SoundCheck';
+import { SkinSection } from '../components/SkinSection';
+import { FlipSetting } from '../components/FlipSetting';
 import { TurnSection } from '../components/TurnSection';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
@@ -73,6 +75,7 @@ function AudioSection(): JSX.Element {
       </div>
       <small className="muted">Действует сразу, в том числе во время звонка.</small>
       <SoundCheck className="btn" />
+      <FlipSetting />
       <label className="check">
         <input
           type="checkbox"
@@ -245,6 +248,7 @@ export function SettingsPage(): JSX.Element | null {
           <small className="muted">Всего в системе: {(totalMem / 1024).toFixed(1)} ГБ.</small>
         </section>
 
+        <SkinSection />
         <AudioSection />
         <BackgroundSection />
         <TurnSection />

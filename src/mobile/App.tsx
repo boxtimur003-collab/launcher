@@ -3,9 +3,10 @@ import { useSocial } from '../renderer/social/SocialProvider';
 import { useGroups } from '../renderer/social/GroupsProvider';
 import { useVoice } from '../renderer/social/VoiceProvider';
 import { socialError } from '../renderer/social/errors';
-import { APP_VERSION } from '../shared/config';
 import { onToast } from './store';
 import { SettingsTab } from './SettingsTab';
+import { Avatar, GroupTile } from '../renderer/components/Avatar';
+import { VideoStage } from '../renderer/components/VideoStage';
 import { UpdateBar } from './update';
 import { googleLogin, useNative } from './native';
 
@@ -146,27 +147,13 @@ function Messages({
   );
 }
 
-function RemoteVideo({ stream }: { stream: MediaStream }): JSX.Element {
-  return (
-    <video
-      autoPlay
-      playsInline
-      muted
-      ref={(v) => {
-        if (v && v.srcObject !== stream) v.srcObject = stream;
-      }}
-    />
-  );
-}
-
 function CallBar(): JSX.Element | null {
   const V = useVoice();
   if (!V.room) return null;
   const st = V.state;
   return (
     <div className="callbar">
-      {st?.stream && <RemoteVideo stream={st.stream} />}
-      {st?.peers.map((p) => p.video && p.stream && <RemoteVideo key={p.uid} stream={p.stream} />)}
+      <VideoStage />
       <b>{V.calling ? `Звоним: ${V.calling.name}…` : V.room.label}</b>
       <small>{st?.micError || st?.peers.map((p) => p.name).join(', ') || 'Пока никого нет'}</small>
       <div className="row">
@@ -189,6 +176,9 @@ function Incoming(): JSX.Element | null {
   if (!c) return null;
   return (
     <div className="incoming">
+      <div className="pulse">
+        <Avatar uid={c.from} name={c.name} size={120} />
+      </div>
       <h2>{c.name}</h2>
       <p>Входящий звонок</p>
       <button className="primary" onClick={() => run(V.accept(c))}>
@@ -201,11 +191,10 @@ function Incoming(): JSX.Element | null {
   );
 }
 
-function GroupsTab(): JSX.Element {
+function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | null): void }): JSX.Element {
   const S = useSocial();
   const G = useGroups();
   const V = useVoice();
-  const [gid, setGid] = useState<string | null>(null);
   const group = G.groups.find((g) => g.id === gid);
   const channel = group?.channels.find((c) => c.id === G.open?.cid && group.id === G.open.gid);
 
@@ -272,6 +261,7 @@ function GroupsTab(): JSX.Element {
       ))}
       {G.groups.map((g) => (
         <button key={g.id} className="item" onClick={() => setGid(g.id)}>
+          <GroupTile id={g.id} />
           <span>{g.name}</span>
           {g.channels.some((c) => G.unread.has(`${g.id}/${c.id}`)) && <i />}
         </button>
@@ -309,6 +299,7 @@ function FriendsTab(): JSX.Element {
       {S.friends.map((f) =>
         f.state === 'friend' ? (
           <button key={f.id} className="item" onClick={() => S.setActiveChat(f.id)}>
+            <Avatar uid={f.otherUid} name={f.name} size={44} online={!!S.presence[f.otherUid]} />
             <span>
               {f.name}
               {S.presence[f.otherUid] && <em> · в сети</em>}
@@ -332,16 +323,14 @@ function FriendsTab(): JSX.Element {
         ),
       )}
       <Line hint="Ник друга" button="Добавить" onSend={(n) => S.addFriend(n)} />
-      <button onClick={() => run(S.logout())}>Выйти ({S.name})</button>
-      <small>Версия {APP_VERSION}</small>
     </div>
   );
 }
 
 export function App(): JSX.Element {
   const S = useSocial();
-  const G = useGroups();
-  const [tab, setTab] = useState<'groups' | 'friends' | 'settings'>('groups');
+  const [tab, setTab] = useState<'chats' | 'settings'>('chats');
+  const [gid, setGid] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   useNative();
 
@@ -355,7 +344,7 @@ export function App(): JSX.Element {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  const inside = tab === 'groups' ? G.open : S.activeChat;
+  const inside = gid || S.activeChat;
 
   return (
     <div className="app">
@@ -366,15 +355,23 @@ export function App(): JSX.Element {
         <>
           <div className="shell">
           <main>
-            {tab === 'groups' ? <GroupsTab /> : tab === 'friends' ? <FriendsTab /> : <SettingsTab />}
+            {tab === 'settings' ? (
+              <SettingsTab />
+            ) : S.activeChat ? (
+              <FriendsTab />
+            ) : gid ? (
+              <GroupsTab gid={gid} setGid={setGid} />
+            ) : (
+              <div className="scroll chats">
+                <GroupsTab gid={null} setGid={setGid} />
+                <FriendsTab />
+              </div>
+            )}
           </main>
           {(tab === 'settings' || !inside) && (
             <nav>
-              <button className={tab === 'groups' ? 'on' : ''} onClick={() => setTab('groups')}>
-                Группы
-              </button>
-              <button className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>
-                Друзья
+              <button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>
+                Чаты
               </button>
               <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>
                 Настройки

@@ -19,6 +19,8 @@ export function startRingtone(): () => void {
     o.stop(c.currentTime + at + 0.3);
   };
   const ring = (): void => {
+    void c.resume().catch(() => undefined);
+    navigator.vibrate?.([300, 100, 300]);
     beep(0, 660);
     beep(0.35, 880);
   };
@@ -26,6 +28,7 @@ export function startRingtone(): () => void {
   const t = window.setInterval(ring, 2000);
   return () => {
     window.clearInterval(t);
+    navigator.vibrate?.(0);
     void c.close().catch(() => undefined);
   };
 }

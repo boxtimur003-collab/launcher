@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { setupSkins } from './skins';
 import path from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { assetsDir, librariesDir } from './paths';
@@ -193,6 +194,12 @@ export async function launchInstance(
     } catch (e) {
       log.warn(`Прогресс игрока не перенесён: ${(e as Error).message}`);
     }
+  }
+
+  try {
+    await setupSkins(gameDir, inst.loader, inst.mcVersion);
+  } catch (e) {
+    log.warn(`Скины не подключены: ${(e as Error).message}`);
   }
 
   report('Запуск Minecraft…', 95);

@@ -600,3 +600,7 @@
     grid-template-columns: 290px minmax(0, 1fr);
   }
 }
+
+/* общие стили label и input сдвигали значок и поле друг под друга */
+label.tg-search { flex-direction: row; align-items: center; flex-shrink: 0; }
+label.tg-search input { width: auto; padding: 0; margin: 0; height: 100%; border: 0; background: none; }
