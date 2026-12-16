@@ -69,6 +69,13 @@
         ".validate": "newData.child('uid').val() === auth.uid && newData.child('png').isString() && newData.child('png').val().length < 30000"
       }
     },
+    "files": {
+      "$id": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists()",
+        ".validate": "newData.child('data').isString() && newData.child('data').val().length < 4500000"
+      }
+    },
     "calls": {
       "$to": {
         ".read": "auth != null && auth.uid === $to",

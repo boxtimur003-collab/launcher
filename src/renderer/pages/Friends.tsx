@@ -14,6 +14,7 @@ import { ChatPanel } from '../components/ChatPanel';
 import { Avatar } from '../components/Avatar';
 import { ProfileModal } from '../components/ProfileModal';
 import { useProfile } from '../social/profiles';
+import { previewText } from '../components/media';
 import { useGroups } from '../social/GroupsProvider';
 import { Groups } from './Groups';
 
@@ -300,7 +301,7 @@ function Side({ group, onGroup }: { group: string | null; onGroup(id: string | n
             const lastMsg = S.last[f.id];
             const missed = V.missed.find((m) => m.from === f.otherUid);
             const unread = S.unread.has(f.id);
-            const preview = lastMsg ? `${lastMsg.from === S.uid ? 'Вы: ' : ''}${lastMsg.text}` : '';
+            const preview = lastMsg ? `${lastMsg.from === S.uid ? 'Вы: ' : ''}${previewText(lastMsg.text)}` : '';
             let sub: string;
             let tone: 'new' | 'missed' | 'playing' | 'muted';
             if (missed) {

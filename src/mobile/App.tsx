@@ -7,6 +7,8 @@ import { onToast } from './store';
 import { SettingsTab } from './SettingsTab';
 import { Avatar, GroupTile } from '../renderer/components/Avatar';
 import { VideoStage } from '../renderer/components/VideoStage';
+import { ChatInput, MessageRow, dayLabel, time } from '../renderer/components/chatBits';
+import { previewText } from '../renderer/components/media';
 import { UpdateBar } from './update';
 import { googleLogin, useNative } from './native';
 
@@ -128,7 +130,7 @@ function Messages({
   list,
   name,
 }: {
-  list: { id: string; from: string; text: string }[];
+  list: { id: string; from: string; text: string; at: number }[];
   name(uid: string): string;
 }): JSX.Element {
   const S = useSocial();
@@ -136,12 +138,22 @@ function Messages({
   useEffect(() => end.current?.scrollIntoView(), [list.length]);
   return (
     <div className="scroll">
-      {list.map((m) => (
-        <div key={m.id} className={m.from === S.uid ? 'msg mine' : 'msg'}>
-          {m.from !== S.uid && <b>{name(m.from)}</b>}
-          {m.text}
-        </div>
-      ))}
+      {list.map((m, i) => {
+        const prev = list[i - 1];
+        const day = !prev || dayLabel(prev.at) !== dayLabel(m.at) ? dayLabel(m.at) : undefined;
+        return (
+          <MessageRow
+            key={m.id}
+            mine={m.from === S.uid}
+            uid={m.from}
+            name={name(m.from)}
+            text={m.text}
+            at={m.at}
+            day={day}
+            head={Boolean(day) || prev?.from !== m.from}
+          />
+        );
+      })}
       <div ref={end} />
     </div>
   );
@@ -202,7 +214,15 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
     return (
       <Screen title={`# ${channel.name}`} back={() => G.setOpen(null)}>
         <Messages list={G.chat} name={(u) => group.members.find((m) => m.uid === u)?.name ?? '?'} />
-        <Line hint="Сообщение" button="➤" onSend={(t) => G.send(group.id, channel.id, t)} />
+        <ChatInput
+          placeholder="Сообщение"
+          onSend={(t) =>
+            G.send(group.id, channel.id, t).catch((e) => {
+              showToast(socialError(e));
+              throw e;
+            })
+          }
+        />
       </Screen>
     );
   }
@@ -284,7 +304,15 @@ function FriendsTab(): JSX.Element {
         action={<button onClick={() => run(V.call(friend))}>📞</button>}
       >
         <Messages list={S.messages} name={() => friend.name} />
-        <Line hint="Сообщение" button="➤" onSend={(t) => S.send(friend, t)} />
+        <ChatInput
+          placeholder="Сообщение"
+          onSend={(t) =>
+            S.send(friend, t).catch((e) => {
+              showToast(socialError(e));
+              throw e;
+            })
+          }
+        />
       </Screen>
     );
   }
@@ -300,10 +328,17 @@ function FriendsTab(): JSX.Element {
         f.state === 'friend' ? (
           <button key={f.id} className="item" onClick={() => S.setActiveChat(f.id)}>
             <Avatar uid={f.otherUid} name={f.name} size={44} online={!!S.presence[f.otherUid]} />
-            <span>
-              {f.name}
-              {S.presence[f.otherUid] && <em> · в сети</em>}
+            <span className="who">
+              <b>{f.name}</b>
+              <small>
+                {S.last[f.id]
+                  ? previewText(S.last[f.id]!.text)
+                  : S.presence[f.otherUid]
+                    ? 'в сети'
+                    : 'не в сети'}
+              </small>
             </span>
+            {S.last[f.id] && <small>{time(S.last[f.id]!.at)}</small>}
             {S.unread.has(f.id) && <i />}
           </button>
         ) : (

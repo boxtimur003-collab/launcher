@@ -75,7 +75,7 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
   const { group, channel } = props;
   const S = useSocial();
   const G = useGroups();
-  const [busy, run] = useRun();
+  const L = useLauncher();
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const names = new Map(group.members.map((m) => [m.uid, m.name]));
@@ -90,16 +90,12 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
 
   const send = async (value: string): Promise<void> => {
     stick.current = true;
-    let failed = false;
-    await run(async () => {
-      try {
-        await G.send(group.id, channel.id, value);
-      } catch (e) {
-        failed = true;
-        throw e;
-      }
-    });
-    if (failed) throw new Error('send');
+    try {
+      await G.send(group.id, channel.id, value);
+    } catch (e) {
+      L.toast('error', socialError(e));
+      throw e;
+    }
   };
 
   let prevDay = '';
@@ -144,7 +140,7 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
         })}
       </div>
       {group.settings.membersSend || isAdmin(group, S.uid) ? (
-        <ChatInput placeholder={`Написать в #${channel.name}`} busy={busy} onSend={send} />
+        <ChatInput placeholder={`Написать в #${channel.name}`} onSend={send} />
       ) : (
         <p className="muted small chat-locked">Писать в этой группе могут только администраторы.</p>
       )}

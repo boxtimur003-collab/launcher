@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Send, Smile, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { Camera, Mic, Paperclip, Send, Smile, Square, Trash2 } from 'lucide-react';
 import { MAX_MESSAGE } from '../social/model';
 import { nameColor } from '../social/avatars';
 import { Avatar } from './Avatar';
+import { MsgBody, upload, type Kind } from './media';
 
 export const time = (ms: number): string =>
   new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -46,7 +47,9 @@ export function MessageRow(props: {
             </small>
           )}
           <div className={`bubble${props.mine ? ' mine' : ''}${props.pending ? ' pending' : ''}`}>
-            <span className="bubble-text">{props.text}</span>
+            <span className="bubble-text">
+              <MsgBody text={props.text} />
+            </span>
             <small className="bubble-meta">
               {props.at ? time(props.at) : ''}
               {!props.pending && props.onDelete && (
@@ -100,43 +103,110 @@ function EmojiPicker(props: { onPick: (e: string) => void; onClose: () => void }
   return <div className="emoji-pop" ref={box} />;
 }
 
-/** Поле ввода с кнопкой смайликов и отправкой по Enter (Shift+Enter — новая строка). */
+/** Поле ввода: вложения, смайлики, кружок, голосовое. Поле очищается сразу, не дожидаясь сервера. */
 export function ChatInput(props: {
   placeholder: string;
-  busy: boolean;
   autoFocus?: boolean;
   onSend: (text: string) => Promise<void>;
-  extra?: ReactNode;
 }): JSX.Element {
   const [text, setText] = useState('');
   const [emoji, setEmoji] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [note, setNote] = useState('');
+  const [rec, setRec] = useState<{ r: MediaRecorder; kind: Kind } | null>(null);
+  const preview = useRef<HTMLVideoElement>(null);
+  const media = useRef<HTMLInputElement>(null);
+  const file = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
 
-  const submit = async (): Promise<void> => {
-    if (!text.trim() || props.busy) return;
+  // ушли из чата во время записи: выключаем микрофон и камеру, ничего не отправляя
+  useEffect(
+    () => () => {
+      if (!rec) return;
+      rec.r.stream.getTracks().forEach((t) => t.stop());
+    },
+    [rec],
+  );
+  useEffect(() => {
+    if (preview.current && rec) preview.current.srcObject = rec.r.stream;
+  }, [rec]);
+
+  const submit = (): void => {
+    const value = text;
+    if (!value.trim()) return;
+    setText('');
+    props.onSend(value).catch(() => setText((t) => t || value));
+  };
+
+  const sendFile = (blob: Blob, kind: Kind, name: string): void => {
+    setNote('Отправляю…');
+    upload(blob, kind, name)
+      .then(props.onSend)
+      .then(
+        () => setNote(''),
+        (e: Error) => setNote(e.message),
+      );
+  };
+
+  const record = async (kind: 'voice' | 'circle'): Promise<void> => {
     try {
-      await props.onSend(text);
-      setText('');
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: kind === 'circle' ? { width: 320, height: 320, facingMode: 'user' } : false,
+      });
+      const r = new MediaRecorder(stream, { videoBitsPerSecond: 300_000, audioBitsPerSecond: 32_000 });
+      const chunks: Blob[] = [];
+      r.ondataavailable = (e) => chunks.push(e.data);
+      r.onstop = () => {
+        // дорожки уже остановлены только при уходе из чата: такую запись не отправляем
+        const live = stream.getTracks().some((t) => t.readyState === 'live');
+        stream.getTracks().forEach((t) => t.stop());
+        setRec(null);
+        if (live) sendFile(new Blob(chunks, { type: r.mimeType }), kind, kind);
+      };
+      r.start();
+      window.setTimeout(() => r.state === 'recording' && r.stop(), 60_000);
+      setRec({ r, kind });
     } catch {
-      /* ошибку показывает вызывающий, текст остаётся в поле */
+      setNote('Нет доступа к микрофону или камере.');
     }
+  };
+
+  const pick = (kind: Kind) => (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (f) sendFile(f, kind, f.name);
+    e.target.value = '';
+    setMenu(false);
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void submit();
+      submit();
     }
-  };
-  const add = (em: string): void => {
-    setText((t) => (t + em).slice(0, MAX_MESSAGE));
-    setEmoji(false);
-    area.current?.focus();
   };
 
   return (
-    <div className="chat-input">
-      {emoji && <EmojiPicker onPick={add} onClose={() => setEmoji(false)} />}
-      <div className="chat-field">
+    <div className="composer">
+      {emoji && (
+        <EmojiPicker
+          onPick={(em) => setText((t) => (t + em).slice(0, MAX_MESSAGE))}
+          onClose={() => setEmoji(false)}
+        />
+      )}
+      {rec?.kind === 'circle' && <video ref={preview} className="att-circle" autoPlay muted />}
+      {menu && (
+        <div className="att-menu">
+          <button onClick={() => media.current?.click()}>Фото или видео</button>
+          <button onClick={() => file.current?.click()}>Файл</button>
+        </div>
+      )}
+      <input ref={media} type="file" accept="image/*,video/*" hidden onChange={pick('media')} />
+      <input ref={file} type="file" hidden onChange={pick('file')} />
+      {(note || rec) && <small>{rec ? 'Идёт запись, нажмите квадрат для отправки' : note}</small>}
+      <div className="composer-bar">
+        <button title="Прикрепить" onClick={() => setMenu(!menu)}>
+          <Paperclip size={20} />
+        </button>
         <textarea
           ref={area}
           rows={1}
@@ -147,24 +217,28 @@ export function ChatInput(props: {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
         />
-        <button
-          type="button"
-          className="icon-btn"
-          title="Смайлики"
-          onClick={() => setEmoji((v) => !v)}
-        >
-          <Smile size={18} />
+        <button title="Смайлики" onClick={() => setEmoji(!emoji)}>
+          <Smile size={20} />
         </button>
+        {rec ? (
+          <button title="Отправить запись" onClick={() => rec.r.stop()}>
+            <Square size={20} />
+          </button>
+        ) : text.trim() ? (
+          <button title="Отправить" onClick={submit}>
+            <Send size={20} />
+          </button>
+        ) : (
+          <>
+            <button title="Кружок" onClick={() => void record('circle')}>
+              <Camera size={20} />
+            </button>
+            <button title="Голосовое" onClick={() => void record('voice')}>
+              <Mic size={20} />
+            </button>
+          </>
+        )}
       </div>
-      {props.extra}
-      <button
-        className="send-btn"
-        disabled={props.busy || !text.trim()}
-        onClick={() => void submit()}
-        title="Отправить"
-      >
-        <Send size={18} />
-      </button>
     </div>
   );
 }

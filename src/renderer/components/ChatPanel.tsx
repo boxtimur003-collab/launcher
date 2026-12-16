@@ -37,7 +37,6 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const L = useLauncher();
   const S = useSocial();
   const V = useVoice();
-  const [busy, setBusy] = useState(false);
   const [joining, setJoining] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -62,15 +61,12 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   }, [S]);
 
   const send = async (value: string): Promise<void> => {
-    setBusy(true);
     stick.current = true;
     try {
       await S.send(friend, value);
     } catch (e) {
       L.toast('error', socialError(e));
       throw e;
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -147,7 +143,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
         })}
       </div>
 
-      <ChatInput placeholder="Написать сообщение…" busy={busy} autoFocus onSend={send} />
+      <ChatInput placeholder="Написать сообщение…" autoFocus onSend={send} />
     </section>
   );
 }

@@ -243,3 +243,29 @@ select {
 .pulse { align-self: center; border-radius: 50%; animation: pulse 1.4s infinite; }
 @keyframes pulse { from { box-shadow: 0 0 0 0 #3fbf5f99; } to { box-shadow: 0 0 0 36px #3fbf5f00; } }
 .chats > .scroll { flex: none; overflow: visible; padding: 0; }
+
+.composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.composer-bar { display: flex; align-items: flex-end; gap: 4px; padding: 4px 8px; border-radius: 16px; background: #1d2028; }
+.composer-bar button { display: flex; padding: 9px; border: 0; background: none; color: #9aa1ad; }
+.composer-bar textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: none; color: inherit; font: inherit; padding: 8px 4px; field-sizing: content; max-height: 120px; }
+.att-menu { position: absolute; bottom: 100%; left: 8px; z-index: 5; display: flex; flex-direction: column; padding: 6px; border-radius: 14px; background: #1d2028; }
+.att-menu button { border: 0; background: none; color: inherit; text-align: left; padding: 12px 18px; }
+.att-circle { width: 220px; height: 220px; border-radius: 50%; object-fit: cover; align-self: center; }
+.att-media { display: block; max-width: min(320px, 100%); max-height: 320px; border-radius: 10px; }
+.att-audio { max-width: 100%; width: 240px; }
+
+/* чаты как на компьютере */
+.scroll { gap: 4px; }
+button.item { background: transparent; padding: 8px; }
+.item .who { flex: 1; min-width: 0; }
+.who b, .who small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-day { align-self: center; margin: 8px auto; width: fit-content; padding: 2px 10px; border-radius: 10px; background: #232730; font-size: 13px; }
+.msg { align-self: stretch; display: flex; gap: 8px; max-width: none; padding: 0; background: none; }
+.msg.mine { align-self: stretch; justify-content: flex-end; background: none; }
+.msg-col { max-width: 82%; min-width: 0; }
+.msg-author { display: block; }
+.bubble { padding: 8px 12px; border-radius: 16px; background: #232730; overflow-wrap: anywhere; white-space: pre-wrap; }
+.bubble.mine { background: linear-gradient(135deg, #6b4a17, #8a5a1c); }
+.bubble-meta { float: right; margin: 6px 0 0 8px; font-size: 11px; opacity: 0.7; }
+.screen > .scroll { background: radial-gradient(#ffffff0d 1px, transparent 1px) 0 0 / 18px 18px; }
+emoji-mart, em-emoji-picker { width: 100%; max-height: 40vh; }

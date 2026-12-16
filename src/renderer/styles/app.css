@@ -2690,3 +2690,13 @@ button.instance-picker {
 .embedded .g-channels { flex-direction: row; flex-wrap: wrap; gap: 16px; max-height: 120px; overflow-y: auto; }
 .embedded .g-section ul { display: flex; flex-wrap: wrap; gap: 4px; }
 .tg-group-actions { padding: 4px 8px 8px; }
+
+.composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.composer-bar { display: flex; align-items: flex-end; gap: 4px; padding: 4px 8px; border-radius: 16px; background: var(--bg-surface); }
+.composer-bar button { display: flex; padding: 9px; border: 0; background: none; color: var(--text-secondary); }
+.composer-bar textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: none; color: inherit; font: inherit; padding: 8px 4px; field-sizing: content; max-height: 120px; }
+.att-menu { position: absolute; bottom: 100%; left: 8px; z-index: 5; display: flex; flex-direction: column; padding: 6px; border-radius: 14px; background: var(--bg-surface); }
+.att-menu button { border: 0; background: none; color: inherit; text-align: left; padding: 12px 18px; }
+.att-circle { width: 220px; height: 220px; border-radius: 50%; object-fit: cover; align-self: center; }
+.att-media { display: block; max-width: min(320px, 100%); max-height: 320px; border-radius: 10px; }
+.att-audio { max-width: 100%; width: 240px; }
