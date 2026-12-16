@@ -20,5 +20,9 @@ const MESSAGES: Record<string, string> = {
 
 export function socialError(e: unknown): string {
   const code = (e as { code?: string }).code ?? '';
-  return MESSAGES[code] ?? (e as Error).message ?? String(e);
+  const text = MESSAGES[code] ?? (e as Error).message ?? String(e);
+  // у ошибок связи причины разные: код нужен, чтобы отличить одну от другой
+  return code === 'auth/network-request-failed' || code === 'unavailable'
+    ? `${text} (${code})`
+    : text;
 }

@@ -49,6 +49,13 @@ function Login(): JSX.Element {
   const S = useSocial();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  /** Проверяем поля до запроса, чтобы сказать, что именно не заполнено. */
+  const withFields = (action: () => Promise<unknown>): void => {
+    if (!/^\S+@\S+\.\S+$/.test(email.trim()))
+      showToast('Впишите почту целиком, например name@gmail.com.');
+    else if (password.length < 6) showToast('Пароль должен быть не короче 6 символов.');
+    else run(action());
+  };
   return (
     <div className="login">
       <h1>TimorLauncher</h1>
@@ -73,10 +80,12 @@ function Login(): JSX.Element {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <button className="primary" onClick={() => run(S.login(email, password))}>
+          <button className="primary" onClick={() => withFields(() => S.login(email, password))}>
             Войти
           </button>
-          <button onClick={() => run(S.register(email, password))}>Зарегистрироваться</button>
+          <button onClick={() => withFields(() => S.register(email, password))}>
+            Зарегистрироваться
+          </button>
           <button
             onClick={() =>
               run(S.resetPassword(email).then(() => showToast('Письмо отправлено на почту.')))
