@@ -1,3 +1,5 @@
+import { BrowserWindow } from 'electron';
+import { showMainWindow, trayAvailable } from './tray';
 import fs from 'node:fs';
 import { setupSkins } from './skins';
 import { setupCallMod } from './callmod';
@@ -239,9 +241,14 @@ export async function launchInstance(
       tail: [...tail, `Не удалось запустить Java: ${e.message}`],
     });
   });
+  // игра запустилась: лаунчер уходит в трей и возвращается после выхода
+  child.on('spawn', () => {
+    for (const w of BrowserWindow.getAllWindows()) trayAvailable() ? w.hide() : w.minimize();
+  });
   child.on('close', (code, signal) => {
     watcher.stop();
     running.delete(id);
+    if (running.size === 0) showMainWindow();
     log.info(`Игра ${id} завершилась: code=${code} signal=${signal}`);
     try {
       const cur = getInstance(id);

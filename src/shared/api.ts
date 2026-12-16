@@ -76,7 +76,7 @@ export interface TimorApi {
     close(id: string): Promise<void>;
   };
   overlay: {
-    publish(json: string): Promise<void>;
+    publish(json: string): Promise<string>;
   };
   screen: {
     sources(): Promise<ScreenSource[]>;

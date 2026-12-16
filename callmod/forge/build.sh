@@ -10,11 +10,11 @@ rm -rf work-forge && mkdir -p work-forge dist && cd work-forge
 curl -sfL -o mdk.zip "https://maven.minecraftforge.net/net/minecraftforge/forge/$MC-$V/forge-$MC-$V-mdk.zip"
 unzip -q mdk.zip
 rm -rf src/main/java && mkdir -p src/main/java/timor src/main/resources/META-INF
-cp "$ROOT/forge/CallForge.java" "$ROOT/src/main/java/timor/Panel.java" src/main/java/timor/
+cp "$ROOT/forge/CallForge.java" "$ROOT/src/main/java/timor/Panel.java" "$ROOT/src/main/java/timor/PhoneScreen.java" src/main/java/timor/
 cp "$ROOT/forge/mods.toml" src/main/resources/META-INF/mods.toml
 sed -i 's/^mod_id=.*/mod_id=timorcall/; s/^mod_group_id=.*/mod_group_id=timor/' gradle.properties
 if [[ $MC == 1.* ]]; then
-  sed -i 's/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g' src/main/java/timor/Panel.java
+  sed -i 's/mc\.gui\.screen()/mc.screen/g; s/mc\.gui\.setScreen/mc.setScreen/g; s/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g' src/main/java/timor/Panel.java
   export JAVA_HOME=$JAVA_HOME_21_X64
 fi
 chmod +x gradlew && ./gradlew build --no-daemon

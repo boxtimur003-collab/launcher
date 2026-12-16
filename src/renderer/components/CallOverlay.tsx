@@ -26,8 +26,32 @@ export function CallPublisher(): null {
             ...(V.state?.peers ?? []).map((p) => ({ name: p.name, speaking: p.speaking })),
           ]
         : null;
-      const data = { at: Date.now(), title: V.room?.label, muted: V.state?.muted ?? false, people, ...saved() };
-      void window.timor.overlay.publish(JSON.stringify(data)).catch(() => undefined);
+      const data = {
+        at: Date.now(),
+        muted: V.state?.muted ?? false,
+        deafened: V.state?.deafened ?? false,
+        incoming: V.incoming[0]?.name,
+        friends: S.friends
+          .filter((f) => f.state === 'friend')
+          .map((f) => ({ id: f.id, name: f.name, online: Boolean(S.presence[f.otherUid]) })),
+        people,
+        ...saved(),
+      };
+      void window.timor.overlay
+        .publish(JSON.stringify(data))
+        .then(async (text) => {
+          if (!text) return;
+          const { action, arg } = JSON.parse(text) as { action: string; arg: string };
+          const friend = S.friends.find((f) => f.id === arg);
+          const ring = V.incoming[0];
+          if (action === 'call' && friend) await V.call(friend);
+          if (action === 'accept' && ring) await V.accept(ring);
+          if (action === 'decline' && ring) await V.decline(ring);
+          if (action === 'mute') V.toggleMute();
+          if (action === 'deafen') V.toggleDeafen();
+          if (action === 'leave') await V.leave();
+        })
+        .catch(() => undefined);
     }, 500);
     return () => window.clearInterval(t);
   }, []);

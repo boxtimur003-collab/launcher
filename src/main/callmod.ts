@@ -4,10 +4,15 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-export async function publishCall(json: string): Promise<void> {
+export async function publishCall(json: string): Promise<string> {
   const dir = path.join(os.homedir(), '.timorlauncher');
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, 'call.json'), json);
+  // команда из меню в игре: прочитали и удалили
+  const cmd = path.join(dir, 'cmd.json');
+  const text = await fs.readFile(cmd, 'utf8').catch(() => '');
+  if (text) await fs.rm(cmd, { force: true });
+  return text;
 }
 
 export async function setupCallMod(gameDir: string, loader: string, mc: string): Promise<void> {

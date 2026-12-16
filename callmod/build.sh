@@ -13,7 +13,7 @@ case $MC in
   26.4*) ;;
   26.*) sed -i 's|/\*DELTA\*/|, delta|' $J ;;
   *) sed -i 's|/\*DELTA\*/|, delta|' $J
-     sed -i 's/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g' $P
+     sed -i 's/mc\.gui\.screen()/mc.screen/g; s/mc\.gui\.setScreen/mc.setScreen/g; s/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g' $P
      PLUGIN=net.fabricmc.fabric-loom-remap; DEP=modImplementation; MAP='mappings loom.officialMojangMappings()'; RELEASE=21 ;;
 esac
 cat > work/settings.gradle <<G
