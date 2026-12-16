@@ -6,6 +6,7 @@ import { useVoice } from '../social/VoiceProvider';
 import { describePlaying, joinTarget } from '../../shared/activity';
 import { Dropdown } from './Dropdown';
 import { JoinModal } from './JoinModal';
+import { FriendProfile } from './FriendProfile';
 import { useProfile } from '../social/profiles';
 import { socialError } from '../social/errors';
 import type { ChatMessage, Friendship } from '../social/model';
@@ -38,6 +39,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const S = useSocial();
   const V = useVoice();
   const [joining, setJoining] = useState(false);
+  const [card, setCard] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const p = S.presence[friend.otherUid];
@@ -87,6 +89,9 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
             {about ? ` · ${about}` : ''}
           </small>
         </div>
+        <button className="btn" onClick={() => setCard(true)}>
+          Профиль
+        </button>
         {p && joinTarget(p) && (
           <button className="btn primary tg-join" onClick={() => setJoining(true)}>
             <Users size={15} /> Присоединиться
@@ -106,6 +111,17 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
           {(close) => <FriendMenu friend={friend} close={close} />}
         </Dropdown>
       </header>
+      {card && (
+        <FriendProfile
+          friend={friend}
+          presence={p}
+          onClose={() => setCard(false)}
+          onJoin={() => {
+            setCard(false);
+            setJoining(true);
+          }}
+        />
+      )}
       {joining && p && <JoinModal friend={friend} presence={p} onClose={() => setJoining(false)} />}
 
       <div

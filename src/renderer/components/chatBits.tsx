@@ -144,7 +144,12 @@ export function ChatInput(props: {
       .then(props.onSend)
       .then(
         () => setNote(''),
-        (e: Error) => setNote(e.message),
+        (e: Error) =>
+          setNote(
+            /permission.denied/i.test(e.message)
+              ? 'База отклонила файл: не загружены правила Firebase.'
+              : e.message,
+          ),
       );
   };
 

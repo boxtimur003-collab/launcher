@@ -2,6 +2,7 @@ import { BrowserWindow } from 'electron';
 import { showMainWindow, trayAvailable } from './tray';
 import fs from 'node:fs';
 import { setupSkins } from './skins';
+import { setupLan } from './lanmod';
 import { setupCallMod } from './callmod';
 import path from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -188,6 +189,20 @@ export async function launchInstance(
     `Запуск ${id}: ${plan.java} ${plan.args.join(' ').replace(/-cp [^ ]+/, '-cp <classpath>')}`,
   );
 
+  // меньше фризов от сборщика мусора; свои настройки GC пользователя не трогаем
+  if (!/GC/.test(inst.jvmArgs ?? '')) {
+    plan.args.splice(
+      2,
+      0,
+      '-XX:+UnlockExperimentalVMOptions',
+      '-XX:+UseG1GC',
+      '-XX:+ParallelRefProcEnabled',
+      '-XX:MaxGCPauseMillis=50',
+      '-XX:G1NewSizePercent=20',
+      '-XX:G1ReservePercent=20',
+      '-XX:G1HeapRegionSize=16M',
+    );
+  }
   if (inst.jvmArgs) {
     plan.args.splice(2, 0, ...splitArgs(inst.jvmArgs));
   }
@@ -203,6 +218,11 @@ export async function launchInstance(
     await setupSkins(gameDir, inst.loader, inst.mcVersion);
   } catch (e) {
     log.warn(`Скины не подключены: ${(e as Error).message}`);
+  }
+  try {
+    await setupLan(gameDir, inst.loader, inst.mcVersion);
+  } catch (e) {
+    log.warn(`Мод для игры по сети не установлен: ${(e as Error).message}`);
   }
 
   try {
