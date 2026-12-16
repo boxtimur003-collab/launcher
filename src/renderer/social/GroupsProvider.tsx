@@ -69,6 +69,7 @@ interface Groups {
   leave(gid: string): Promise<void>;
   kick(gid: string, uid: string): Promise<void>;
   rename(gid: string, name: string): Promise<void>;
+  setIcon(gid: string, icon: string | null): Promise<void>;
   /** Назначить администратора или изменить его права и должность. */
   setAdmin(
     gid: string,
@@ -94,6 +95,7 @@ export function useGroups(): Groups {
 }
 
 interface Parts {
+  icon?: string;
   name?: string;
   owner?: string;
   admins?: Group['admins'];
@@ -170,8 +172,8 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
         onValue(
           ref(rtdb, `groups/${gid}`),
           (s) => {
-            const v = s.val() as { name?: string; owner?: string } | null;
-            if (v) patch(gid, { name: v.name, owner: v.owner });
+            const v = s.val() as { name?: string; owner?: string; icon?: string } | null;
+            if (v) patch(gid, { name: v.name, owner: v.owner, icon: v.icon });
           },
           // группу удалили или нас из неё убрали — стираем у себя ссылку
           (e) => {
@@ -218,6 +220,7 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
         .map(({ id, p }) => ({
           id,
           name: p!.name!,
+          icon: p!.icon,
           owner: p!.owner!,
           admins: p!.admins ?? [],
           settings: p!.settings ?? DEFAULT_GROUP_SETTINGS,
@@ -394,6 +397,11 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
         }
         await remove(ref(rtdb, `groupMembers/${gid}/${other}`));
         await remove(ref(rtdb, `userGroups/${other}/${gid}`));
+      },
+      async setIcon(gid, icon) {
+        const me = need();
+        if (!can(groupOf(gid), me, 'info')) throw new Error('Нет права менять значок группы.');
+        await set(ref(rtdb, `groups/${gid}/icon`), icon);
       },
       async rename(gid, raw) {
         const me = need();

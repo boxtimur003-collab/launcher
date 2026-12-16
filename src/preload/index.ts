@@ -16,6 +16,10 @@ function listen<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 const api: TimorApi = {
+  screen: {
+    sources: () => call('screen:sources'),
+    select: (id) => call('screen:select', id),
+  },
   tunnel: {
     listen: () => call('tunnel:listen'),
     unlisten: () => call('tunnel:unlisten'),

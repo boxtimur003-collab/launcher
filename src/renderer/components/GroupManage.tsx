@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronRight, Crown, Lock, Plus, ShieldCheck } from 'lucide-
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useGroups } from '../social/GroupsProvider';
+import { makeCustomAvatar } from '../social/imageUpload';
 import { socialError } from '../social/errors';
 import {
   ADMIN_PERMS,
@@ -122,7 +123,34 @@ function Home(props: { group: Group; go: (s: Screen) => void; onBack: () => void
       <Head title="Управление группой" onBack={props.onBack} />
       <div className="tg-body">
         <div className="tg-profile">
-          <GroupTile id={group.id} size={96} />
+          <GroupTile id={group.id} icon={group.icon} size={96} />
+          {canInfo && (
+            <div className="row">
+              <label className="btn">
+                Сменить значок
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file)
+                      void run(async () => G.setIcon(group.id, await makeCustomAvatar(file)));
+                  }}
+                />
+              </label>
+              {group.icon && (
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void run(() => G.setIcon(group.id, null))}
+                >
+                  Убрать
+                </button>
+              )}
+            </div>
+          )}
           <input
             className="tg-name"
             value={name}

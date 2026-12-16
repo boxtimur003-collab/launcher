@@ -31,11 +31,15 @@ export function Avatar(props: {
 }
 
 /** Значок группы: скруглённый квадрат, картинка зависит от названия группы. */
-export function GroupTile(props: { id: string; size?: number }): JSX.Element {
+export function GroupTile(props: { id: string; size?: number; icon?: string }): JSX.Element {
   const size = props.size ?? 44;
   return (
     <span className="av tile-sq" style={{ width: size, height: size }}>
-      <img src={avatarSrc(defaultAvatar(`group:${props.id}`))} alt="" draggable={false} />
+      <img
+        src={props.icon || avatarSrc(defaultAvatar(`group:${props.id}`))}
+        alt=""
+        draggable={false}
+      />
     </span>
   );
 }

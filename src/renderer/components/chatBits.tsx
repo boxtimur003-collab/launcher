@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Send, Smile, Trash2 } from 'lucide-react';
 import { MAX_MESSAGE } from '../social/model';
 import { nameColor } from '../social/avatars';
@@ -62,10 +62,43 @@ export function MessageRow(props: {
   );
 }
 
-const EMOJI = (
-  '😀 😁 😂 🤣 😊 😍 😘 😎 🤔 😅 😢 😭 😡 🥳 😴 🤯 👍 👎 👏 🙏 💪 👋 🤝 🔥 ❤️ 💛 💔 ✨ 🎉 🎮 ⚔️ 🛡️ ' +
-  '⛏️ 🏹 💎 🌲 🏠 🐱 🐶 🦊 🐻 🐰 🦉 🤖 👾 💀 🍕 🍔 ☕ 🍰 ⭐ 🌙 ☀️ 🌈 ⚡ 💥'
-).split(' ');
+/** Полный набор эмодзи с поиском и категориями (emoji-mart), данные лежат внутри лаунчера. */
+function EmojiPicker(props: { onPick: (e: string) => void; onClose: () => void }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  const cb = useRef(props);
+  cb.current = props;
+  useEffect(() => {
+    let dead = false;
+    let node: HTMLElement | null = null;
+    void Promise.all([
+      import('emoji-mart'),
+      import('@emoji-mart/data'),
+      import('@emoji-mart/data/i18n/ru.json'),
+    ]).then(([mart, data, ru]) => {
+      if (dead || !box.current) return;
+      node = new mart.Picker({
+        data: data.default,
+        i18n: ru.default,
+        set: 'native',
+        previewPosition: 'none',
+        onEmojiSelect: (e: { native: string }) => cb.current.onPick(e.native),
+      }) as unknown as HTMLElement;
+      box.current.appendChild(node);
+    });
+    const key = (e: globalThis.KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      cb.current.onClose();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => {
+      dead = true;
+      node?.remove();
+      window.removeEventListener('keydown', key, true);
+    };
+  }, []);
+  return <div className="emoji-pop" ref={box} />;
+}
 
 /** Поле ввода с кнопкой смайликов и отправкой по Enter (Shift+Enter — новая строка). */
 export function ChatInput(props: {
@@ -102,15 +135,7 @@ export function ChatInput(props: {
 
   return (
     <div className="chat-input">
-      {emoji && (
-        <div className="emoji-pop" role="listbox" aria-label="Смайлики">
-          {EMOJI.map((em) => (
-            <button key={em} type="button" onClick={() => add(em)}>
-              {em}
-            </button>
-          ))}
-        </div>
-      )}
+      {emoji && <EmojiPicker onPick={add} onClose={() => setEmoji(false)} />}
       <div className="chat-field">
         <textarea
           ref={area}

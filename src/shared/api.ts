@@ -24,6 +24,7 @@ import type {
   WorldInfo,
   UpdateState,
   TunnelEvent,
+  ScreenSource,
   CommitPage,
   ExternalCandidate,
   LauncherKind,
@@ -73,6 +74,10 @@ export interface TimorApi {
     write(id: string, data: Uint8Array): Promise<void>;
     flow(id: string, flowing: boolean): Promise<void>;
     close(id: string): Promise<void>;
+  };
+  screen: {
+    sources(): Promise<ScreenSource[]>;
+    select(id: string): Promise<void>;
   };
   java: {
     detect(): Promise<JavaInfo[]>;

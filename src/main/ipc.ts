@@ -59,6 +59,7 @@ import type {
 
 import { cancelGoogleSignIn, googleSignIn } from './googleAuth';
 import { localIps } from './gameWatch';
+import { screenSelect, screenSources } from './screen';
 import {
   setTunnelEmitter,
   tunnelClose,
@@ -173,6 +174,8 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
   handle('system:localIps', () => localIps());
   setTunnelEmitter((e) => emit('tunnel:event', e));
+  handle('screen:sources', screenSources);
+  handle('screen:select', screenSelect);
   handle('tunnel:listen', tunnelListen);
   handle('tunnel:unlisten', tunnelUnlisten);
   handle('tunnel:connect', tunnelConnect);

@@ -57,7 +57,7 @@ function GroupHead(props: { group: Group; channel: Channel; onInfo(): void }): J
   const Icon = props.channel.type === 'text' ? Hash : Volume2;
   return (
     <header className="chat-head">
-      <GroupTile id={props.group.id} size={40} />
+      <GroupTile id={props.group.id} size={40} icon={props.group.icon} />
       <div className="grow chat-title">
         <b>{props.group.name}</b>
         <small className="muted">
@@ -605,7 +605,7 @@ export function Groups(): JSX.Element {
                   onClick={() => pick(g)}
                 >
                   <span className="av-holder">
-                    <GroupTile id={g.id} size={42} />
+                    <GroupTile id={g.id} size={42} icon={g.icon} />
                     {unreadIn(g) && <i className="av-badge" aria-label="Новые сообщения" />}
                   </span>
                   <span className="g-item-text">
@@ -645,7 +645,7 @@ export function Groups(): JSX.Element {
               </button>
             </header>
             <div className="g-info-top">
-              <GroupTile id={group.id} size={84} />
+              <GroupTile id={group.id} size={84} icon={group.icon} />
               <b className="g-info-name">{group.name}</b>
               <small className="muted">{members(group.members.length)}</small>
               <div className="g-faces">

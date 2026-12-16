@@ -279,3 +279,10 @@ export type TunnelEvent =
   | { type: 'open'; id: string }
   | { type: 'close'; id: string }
   | { type: 'data'; id: string; data: Uint8Array };
+
+/** Окно или монитор для демонстрации экрана. */
+export interface ScreenSource {
+  id: string;
+  name: string;
+  thumb: string;
+}

@@ -13,7 +13,7 @@ import { onDisconnect, onValue, ref, remove, serverTimestamp, set } from 'fireba
 import { rtdb } from './firebase';
 import { socialError } from './errors';
 import { useSocial } from './SocialProvider';
-import { VoiceSession, type VoiceState } from './voice';
+import { VoiceSession, type VideoKind, type VoiceState } from './voice';
 import { buildIceServers, hasTurn } from './ice';
 import { useTurn } from './TurnProvider';
 import { startRingtone } from './ringtone';
@@ -48,6 +48,7 @@ interface Voice {
   leave(): Promise<void>;
   toggleMute(): void;
   toggleDeafen(): void;
+  setVideo(kind: VideoKind | null): Promise<void>;
   call(f: Friendship): Promise<void>;
   cancelCall(): Promise<void>;
   accept(c: IncomingCall): Promise<void>;
@@ -287,6 +288,9 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       toggleMute() {
         flags.current.muted = !flags.current.muted;
         session.current?.setMuted(flags.current.muted);
+      },
+      async setVideo(kind) {
+        await session.current?.setVideo(kind);
       },
       toggleDeafen() {
         flags.current.deafened = !flags.current.deafened;

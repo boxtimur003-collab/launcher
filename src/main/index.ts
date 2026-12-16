@@ -1,4 +1,5 @@
 import './paths';
+import { initScreenCapture } from './screen';
 import { app, BrowserWindow, session, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -48,10 +49,11 @@ if (!app.requestSingleInstanceLock()) {
         });
       });
     }
-    // микрофон нужен только для звонков, остальное окну не выдаём
+    // микрофон, камера и экран нужны для звонков, остальное окну не выдаём
+    initScreenCapture();
     session.defaultSession.setPermissionRequestHandler((_wc, permission, cb, details) => {
-      const types = (details as { mediaTypes?: string[] }).mediaTypes ?? [];
-      cb(permission === 'media' && types.every((t) => t === 'audio'));
+      void details;
+      cb(['media', 'display-capture', 'fullscreen'].includes(permission));
     });
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
     registerIpc(() => mainWindow);

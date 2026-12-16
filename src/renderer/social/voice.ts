@@ -7,6 +7,7 @@
 import {
   get,
   onChildAdded,
+  onChildChanged,
   onChildRemoved,
   onDisconnect,
   push,
@@ -37,6 +38,8 @@ export interface VoicePeer {
   name: string;
   state: 'connecting' | 'connected' | 'failed';
   speaking: boolean;
+  video: VideoKind | null;
+  stream: MediaStream | null;
   /** Почему не удалось соединиться (только при state = 'failed'). */
   note: string;
 }
@@ -48,7 +51,12 @@ export interface VoiceState {
   deafened: boolean;
   /** Не удалось включить микрофон: слушать можно, говорить нельзя. */
   micError: string;
+  /** Что показываю сам: камеру, экран или ничего. */
+  video: VideoKind | null;
+  stream: MediaStream | null;
 }
+
+export type VideoKind = 'camera' | 'screen';
 
 interface Signal {
   from: string;
@@ -68,6 +76,8 @@ interface Peer {
   stopLevel: (() => void) | null;
   timer: number;
   cand: CandidateCounts;
+  video: VideoKind | null;
+  stream: MediaStream | null;
 }
 
 function pcState(pc: RTCPeerConnection): string {
@@ -125,7 +135,10 @@ export class VoiceSession {
     muted: false,
     deafened: false,
     micError: '',
+    video: null,
+    stream: null,
   };
+  private videoTrack: MediaStreamTrack | null = null;
 
   constructor(
     gid: string,
@@ -181,9 +194,16 @@ export class VoiceSession {
         if (!other || other === this.uid || !v || this.peers.has(other)) return;
         if (this.peers.size >= MAX_PEERS) return;
         const peer = this.makePeer(other, String(v.name ?? '?'));
+        peer.video = (v as { video?: VideoKind }).video ?? null;
         if (isInitiator(this.myAt, this.uid, Number(v.at ?? 0), other)) {
           void this.offer(peer).catch(() => this.fail(peer));
         }
+      }),
+      onChildChanged(this.members, (snap) => {
+        const p = snap.key ? this.peers.get(snap.key) : undefined;
+        if (!p) return;
+        p.video = (snap.val() as { video?: VideoKind }).video ?? null;
+        this.emit();
       }),
       onChildRemoved(this.members, (snap) => {
         if (snap.key) this.dropPeer(snap.key);
@@ -232,6 +252,38 @@ export class VoiceSession {
     return true;
   }
 
+  /** Включает камеру или демонстрацию экрана; null — выключает. Соединение не пересоздаётся. */
+  async setVideo(kind: VideoKind | null): Promise<void> {
+    let track: MediaStreamTrack | null = null;
+    if (kind) {
+      const media =
+        kind === 'camera'
+          ? await navigator.mediaDevices.getUserMedia({
+              video: { width: { ideal: 640 }, height: { ideal: 480 } },
+            })
+          : await navigator.mediaDevices.getDisplayMedia({
+              video: { frameRate: { max: 30 } },
+              audio: false,
+            });
+      track = media.getVideoTracks()[0] ?? null;
+    }
+    if (this.closed) return track?.stop();
+    this.videoTrack?.stop();
+    this.videoTrack = track;
+    if (track) track.onended = () => void this.setVideo(null);
+    for (const p of this.peers.values()) await this.sendVideo(p.pc);
+    this.state.video = track ? kind : null;
+    this.state.stream = track ? new MediaStream([track]) : null;
+    this.emit();
+    const flag = ref(rtdb, `${this.roomPath}/${this.uid}/video`);
+    await (track ? set(flag, kind) : remove(flag));
+  }
+
+  private async sendVideo(pc: RTCPeerConnection): Promise<void> {
+    const t = pc.getTransceivers().find((x) => x.receiver.track.kind === 'video');
+    await t?.sender.replaceTrack(this.videoTrack).catch(() => undefined);
+  }
+
   setSpeakerDevice(id: string): void {
     this.prefs = { ...this.prefs, speaker: id };
     this.peers.forEach((p) => {
@@ -261,6 +313,7 @@ export class VoiceSession {
     this.offs = [];
     [...this.peers.keys()].forEach((id) => this.dropPeer(id, false));
     this.stopSelfLevel?.();
+    this.videoTrack?.stop();
     this.local?.getTracks().forEach((t) => t.stop());
     void this.ctx?.close().catch(() => undefined);
     await onDisconnect(this.mine)
@@ -285,6 +338,8 @@ export class VoiceSession {
         name: p.name,
         state: p.state,
         speaking: p.speaking,
+        video: p.video,
+        stream: p.stream,
         note: p.state === 'failed' ? explainFailure(p.cand, this.net.turn) : '',
       })),
     };
@@ -311,6 +366,8 @@ export class VoiceSession {
       stopLevel: null,
       timer: 0,
       cand: { host: 0, srflx: 0, relay: 0 },
+      video: null,
+      stream: null,
     };
     this.early.delete(uid);
     this.peers.set(uid, peer);
@@ -325,6 +382,10 @@ export class VoiceSession {
       this.send(uid, 'ice', JSON.stringify(e.candidate.toJSON()));
     };
     pc.ontrack = (e) => {
+      if (e.track.kind === 'video') {
+        peer.stream = new MediaStream([e.track]);
+        return this.emit();
+      }
       const stream = e.streams[0] ?? new MediaStream([e.track]);
       const audio = new Audio();
       audio.srcObject = stream;
@@ -379,6 +440,9 @@ export class VoiceSession {
   }
 
   private async offer(peer: Peer): Promise<void> {
+    // место под видео занимаем сразу, потом дорожка подставляется без новых переговоров
+    peer.pc.addTransceiver('video', { direction: 'sendrecv' });
+    await this.sendVideo(peer.pc);
     const offer = await peer.pc.createOffer();
     await peer.pc.setLocalDescription(offer);
     this.send(peer.uid, 'offer', JSON.stringify(peer.pc.localDescription));
@@ -409,6 +473,10 @@ export class VoiceSession {
       }
       await peer.pc.setRemoteDescription(JSON.parse(m.data) as RTCSessionDescriptionInit);
       await this.flush(peer);
+      for (const t of peer.pc.getTransceivers()) {
+        if (t.receiver.track.kind === 'video') t.direction = 'sendrecv';
+      }
+      await this.sendVideo(peer.pc);
       const answer = await peer.pc.createAnswer();
       await peer.pc.setLocalDescription(answer);
       this.send(m.from, 'answer', JSON.stringify(peer.pc.localDescription));

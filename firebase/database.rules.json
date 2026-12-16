@@ -90,6 +90,10 @@
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32",
           ".write": "auth != null && (root.child('groupAdmins').child($gid).child(auth.uid).child('info').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists())"
         },
+        "icon": {
+          ".validate": "newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length <= 14000",
+          ".write": "auth != null && (root.child('groupAdmins').child($gid).child(auth.uid).child('info').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists())"
+        },
         "owner": {
           ".validate": "newData.val() === (data.exists() ? data.val() : auth.uid)"
         },
@@ -202,6 +206,9 @@
             },
             "at": {
               ".validate": "newData.val() === now"
+            },
+            "video": {
+              ".validate": "newData.val() === 'camera' || newData.val() === 'screen'"
             },
             "$other": {
               ".validate": false

@@ -115,6 +115,7 @@ export const DEFAULT_GROUP_SETTINGS: GroupSettings = { membersInvite: true, memb
 
 export interface Group {
   id: string;
+  icon?: string;
   name: string;
   owner: string;
   admins: Admin[];
