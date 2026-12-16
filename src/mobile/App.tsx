@@ -6,7 +6,7 @@ import { socialError } from '../renderer/social/errors';
 import { onToast } from './store';
 import { SettingsTab } from './SettingsTab';
 import { Avatar, GroupTile } from '../renderer/components/Avatar';
-import { VideoStage } from '../renderer/components/VideoStage';
+import { CallBar } from './CallBar';
 import { ChatInput, MessageRow, dayLabel, time } from '../renderer/components/chatBits';
 import { previewText } from '../renderer/components/media';
 import { UpdateBar } from './update';
@@ -114,10 +114,52 @@ function Screen({
   action?: ReactNode;
   children: ReactNode;
 }): JSX.Element {
+  const el = useRef<HTMLDivElement>(null);
+  const start = useRef<{ x: number; y: number; dx: number } | null>(null);
+  const move = (x: number, animate: boolean): void => {
+    if (!el.current) return;
+    el.current.style.transition = animate ? 'transform .2s ease-out' : 'none';
+    el.current.style.transform = x ? `translateX(${x}px)` : '';
+  };
+  const close = (): void => {
+    move(window.innerWidth, true);
+    window.setTimeout(back, 200);
+  };
+  useEffect(() => {
+    const onBack = (e: Event): void => {
+      e.preventDefault();
+      close();
+    };
+    window.addEventListener('timor-back', onBack);
+    return () => window.removeEventListener('timor-back', onBack);
+  });
   return (
-    <div className="screen">
+    <div
+      ref={el}
+      className="screen"
+      onTouchStart={(e) => {
+        const t = e.touches[0]!;
+        const busy = (e.target as Element).closest('audio,video,input,.composer');
+        start.current = busy ? null : { x: t.clientX, y: t.clientY, dx: 0 };
+      }}
+      onTouchMove={(e) => {
+        const s = start.current;
+        if (!s) return;
+        const t = e.touches[0]!;
+        const dx = t.clientX - s.x;
+        // вертикальная прокрутка важнее жеста
+        if (!s.dx && Math.abs(t.clientY - s.y) > Math.max(10, dx)) start.current = null;
+        else if (dx > 10) move((s.dx = dx), false);
+      }}
+      onTouchEnd={() => {
+        if ((start.current?.dx ?? 0) > 90) close();
+        else move(0, true);
+        start.current = null;
+      }}
+      onTouchCancel={() => move(0, true)}
+    >
       <header>
-        <button onClick={back}>←</button>
+        <button onClick={close}>←</button>
         <h2>{title}</h2>
         {action}
       </header>
@@ -135,11 +177,19 @@ function Messages({
 }): JSX.Element {
   const S = useSocial();
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView(), [list.length]);
+  // сразу рисуем только последние сообщения, иначе открытие и выход тормозят
+  const [count, setCount] = useState(40);
+  const shown = list.slice(-count);
+  const newest = list[list.length - 1]?.id;
+  useEffect(() => {
+    const box = end.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [newest]);
   return (
     <div className="scroll">
-      {list.map((m, i) => {
-        const prev = list[i - 1];
+      {list.length > count && <button onClick={() => setCount(count + 40)}>Показать раньше</button>}
+      {shown.map((m, i) => {
+        const prev = shown[i - 1];
         const day = !prev || dayLabel(prev.at) !== dayLabel(m.at) ? dayLabel(m.at) : undefined;
         return (
           <MessageRow
@@ -155,29 +205,6 @@ function Messages({
         );
       })}
       <div ref={end} />
-    </div>
-  );
-}
-
-function CallBar(): JSX.Element | null {
-  const V = useVoice();
-  if (!V.room) return null;
-  const st = V.state;
-  return (
-    <div className="callbar">
-      <VideoStage />
-      <b>{V.calling ? `Звоним: ${V.calling.name}…` : V.room.label}</b>
-      <small>{st?.micError || st?.peers.map((p) => p.name).join(', ') || 'Пока никого нет'}</small>
-      <div className="row">
-        <button onClick={V.toggleMute}>{st?.muted ? 'Вкл. микрофон' : 'Выкл. микрофон'}</button>
-        <button onClick={V.toggleDeafen}>{st?.deafened ? 'Вкл. звук' : 'Выкл. звук'}</button>
-        <button onClick={() => run(V.setVideo(st?.video ? null : 'camera'))}>
-          {st?.video ? 'Выкл. камеру' : 'Камера'}
-        </button>
-        <button className="danger" onClick={() => run(V.leave())}>
-          Завершить
-        </button>
-      </div>
     </div>
   );
 }
@@ -212,7 +239,7 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
 
   if (group && channel) {
     return (
-      <Screen title={`# ${channel.name}`} back={() => G.setOpen(null)}>
+      <Screen key={channel.id} title={`# ${channel.name}`} back={() => G.setOpen(null)}>
         <Messages list={G.chat} name={(u) => group.members.find((m) => m.uid === u)?.name ?? '?'} />
         <ChatInput
           placeholder="Сообщение"
@@ -232,7 +259,7 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
       (f) => f.state === 'friend' && !group.members.some((m) => m.uid === f.otherUid),
     );
     return (
-      <Screen title={group.name} back={() => setGid(null)}>
+      <Screen key={group.id} title={group.name} back={() => setGid(null)}>
         <div className="scroll">
           {group.channels.map((c) => (
             <div key={c.id}>
@@ -291,10 +318,10 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
   );
 }
 
-function FriendsTab(): JSX.Element {
+function FriendsTab({ list }: { list?: boolean }): JSX.Element {
   const S = useSocial();
   const V = useVoice();
-  const friend = S.friends.find((f) => f.id === S.activeChat);
+  const friend = list ? undefined : S.friends.find((f) => f.id === S.activeChat);
 
   if (friend) {
     return (
@@ -379,8 +406,6 @@ export function App(): JSX.Element {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  const inside = gid || S.activeChat;
-
   return (
     <div className="app">
       <UpdateBar />
@@ -392,18 +417,17 @@ export function App(): JSX.Element {
           <main>
             {tab === 'settings' ? (
               <SettingsTab />
-            ) : S.activeChat ? (
-              <FriendsTab />
-            ) : gid ? (
-              <GroupsTab gid={gid} setGid={setGid} />
             ) : (
-              <div className="scroll chats">
-                <GroupsTab gid={null} setGid={setGid} />
-                <FriendsTab />
-              </div>
+              <>
+                {/* список не пересоздаётся: чат просто лежит поверх него */}
+                <div className="scroll chats">
+                  <GroupsTab gid={null} setGid={setGid} />
+                  <FriendsTab list />
+                </div>
+                {S.activeChat ? <FriendsTab /> : gid ? <GroupsTab gid={gid} setGid={setGid} /> : null}
+              </>
             )}
           </main>
-          {(tab === 'settings' || !inside) && (
             <nav>
               <button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>
                 Чаты
@@ -412,9 +436,8 @@ export function App(): JSX.Element {
                 Настройки
               </button>
             </nav>
-          )}
           </div>
-          <CallBar />
+          <CallBar run={run} />
           <Incoming />
         </>
       )}

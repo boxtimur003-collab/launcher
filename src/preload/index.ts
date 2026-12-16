@@ -16,6 +16,9 @@ function listen<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 const api: TimorApi = {
+  overlay: {
+    publish: (json) => call('overlay:publish', json),
+  },
   screen: {
     sources: () => call('screen:sources'),
     select: (id) => call('screen:select', id),

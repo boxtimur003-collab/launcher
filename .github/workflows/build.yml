@@ -16,7 +16,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # сначала jar-файлы мода для всех версий
+  mods:
+    uses: ./.github/workflows/mod.yml
+
   build:
+    needs: mods
+    # если одна версия мода не собралась, exe всё равно выйдет с остальными
+    if: ${{ !cancelled() }}
     runs-on: windows-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
@@ -24,6 +31,17 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download call mod
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '{mod,forge}-*'
+          path: resources/callmod
+          merge-multiple: true
+
+      - name: List call mod files
+        shell: bash
+        run: ls -l resources/callmod
 
       - uses: actions/setup-node@v4
         with:
@@ -80,6 +98,7 @@ jobs:
   # APK выходит в тот же релиз, что и .exe, с той же версией
   android:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.build.outputs.version }}

@@ -148,7 +148,7 @@ export function ChatInput(props: {
       );
   };
 
-  const record = async (kind: 'voice' | 'circle'): Promise<void> => {
+  const record = async (kind: 'voice' | 'circle'): Promise<MediaRecorder | undefined> => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
@@ -167,9 +167,37 @@ export function ChatInput(props: {
       r.start();
       window.setTimeout(() => r.state === 'recording' && r.stop(), 60_000);
       setRec({ r, kind });
+      return r;
     } catch {
       setNote('Нет доступа к микрофону или камере.');
     }
+  };
+
+  /** Держите кнопку и отпустите для отправки, смахните влево для отмены. Короткое нажатие — запись без удержания. */
+  const hold = (kind: 'voice' | 'circle') => (e: { clientX: number }) => {
+    const x = e.clientX;
+    const from = Date.now();
+    const started = record(kind);
+    const finish = (cancel: boolean): void => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      if (!cancel && Date.now() - from < 400) return;
+      void started.then((r) => {
+        if (!r) return;
+        if (cancel) r.stream.getTracks().forEach((t) => t.stop());
+        if (r.state === 'recording') r.stop();
+        if (cancel) setRec(null);
+      });
+    };
+    const onMove = (m: PointerEvent): void => {
+      if (x - m.clientX > 80) finish(true);
+    };
+    const onUp = (): void => finish(false);
+    const onCancel = (): void => finish(true);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
   };
 
   const pick = (kind: Kind) => (e: ChangeEvent<HTMLInputElement>) => {
@@ -202,7 +230,7 @@ export function ChatInput(props: {
       )}
       <input ref={media} type="file" accept="image/*,video/*" hidden onChange={pick('media')} />
       <input ref={file} type="file" hidden onChange={pick('file')} />
-      {(note || rec) && <small>{rec ? 'Идёт запись, нажмите квадрат для отправки' : note}</small>}
+      {(note || rec) && <small>{rec ? 'Идёт запись: отпустите или нажмите квадрат для отправки, смахните влево для отмены' : note}</small>}
       <div className="composer-bar">
         <button title="Прикрепить" onClick={() => setMenu(!menu)}>
           <Paperclip size={20} />
@@ -230,10 +258,16 @@ export function ChatInput(props: {
           </button>
         ) : (
           <>
-            <button title="Кружок" onClick={() => void record('circle')}>
+            <button title="Кружок" style={{ touchAction: 'none' }}
+              onPointerDown={hold('circle')}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={(e) => e.detail === 0 && void record('circle')}>
               <Camera size={20} />
             </button>
-            <button title="Голосовое" onClick={() => void record('voice')}>
+            <button title="Голосовое" style={{ touchAction: 'none' }}
+              onPointerDown={hold('voice')}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={(e) => e.detail === 0 && void record('voice')}>
               <Mic size={20} />
             </button>
           </>

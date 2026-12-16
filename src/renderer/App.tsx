@@ -12,6 +12,8 @@ import { Home } from './pages/Home';
 import { Library } from './pages/Library';
 import { Modrinth } from './pages/Modrinth';
 import { SettingsPage } from './pages/Settings';
+import { SkinEditor } from './pages/SkinEditor';
+import { CallPublisher } from './components/CallOverlay';
 import { About } from './pages/About';
 import { Friends } from './pages/Friends';
 import { IncomingCall } from './components/IncomingCall';
@@ -29,6 +31,7 @@ export function App(): JSX.Element {
       <div className="body">
         <Sidebar />
         <main className="main">
+          <CallPublisher />
           {L.page === 'home' && <Home />}
           {L.page === 'library' && <Library />}
           {L.page === 'modrinth' && <Modrinth key={L.modrinthTarget ?? 'default'} />}
@@ -36,6 +39,7 @@ export function App(): JSX.Element {
           
           {L.page === 'settings' && <SettingsPage />}
           {L.page === 'about' && <About />}
+          {L.page === 'skin' && <SkinEditor />}
         </main>
       </div>
       <ProgressDock />

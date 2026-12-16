@@ -1,0 +1,2 @@
+{ "schemaVersion": 1, "id": "timorcall", "version": "1.0.0", "name": "TimorLauncher Call", "environment": "client",
+  "entrypoints": { "client": ["timor.CallHud"] }, "depends": { "fabricloader": "*", "minecraft": "@MC@" } }

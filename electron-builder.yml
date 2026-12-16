@@ -28,3 +28,6 @@ nsis:
   artifactName: TimorLauncher-Setup-${version}.${ext}
 portable:
   artifactName: TimorLauncher-${version}-portable.${ext}
+extraResources:
+  - from: resources/callmod
+    to: callmod

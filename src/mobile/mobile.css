@@ -131,18 +131,6 @@ h2 {
   gap: 8px;
   text-align: left;
 }
-.callbar {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  background: #163322;
-}
-.callbar .row button {
-  flex: 1;
-  font-size: 14px;
-  padding: 10px 4px;
-}
 video {
   width: 100%;
   max-height: 40vh;
@@ -269,3 +257,29 @@ button.item { background: transparent; padding: 8px; }
 .bubble-meta { float: right; margin: 6px 0 0 8px; font-size: 11px; opacity: 0.7; }
 .screen > .scroll { background: radial-gradient(#ffffff0d 1px, transparent 1px) 0 0 / 18px 18px; }
 emoji-mart, em-emoji-picker { width: 100%; max-height: 40vh; }
+
+/* чат выезжает поверх списка */
+.shell { position: relative; overflow: hidden; }
+.screen { position: absolute; inset: 0; z-index: 10; background: #14161b; touch-action: pan-y; animation: slide-in 0.2s ease-out; }
+@keyframes slide-in { from { transform: translateX(100%); } }
+.incoming { z-index: 30; }
+.toast { z-index: 40; }
+
+/* панель звонка */
+.hud { position: fixed; z-index: 20; width: calc(100% - 16px); max-width: 420px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px; background: #1b1c23f2; border: 2px solid #2c2e38; touch-action: none; user-select: none; }
+.hud.small { width: 300px; gap: 6px; padding: 8px; }
+.hud.mini { width: auto; max-width: calc(100% - 16px); padding: 6px; }
+.hud-title b, .hud-title small { display: block; }
+.hud-faces, .hud-tools, .hud-setup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hud-tools { justify-content: space-between; gap: 4px; }
+.hud button { display: flex; padding: 10px; background: #272933; }
+.hud.small button { padding: 7px; }
+.hud.small svg { width: 18px; height: 18px; }
+.hud button.off { color: #ff6b70; }
+.hud button.end { background: #e5383f; color: #fff; }
+.hud-setup button { font-size: 13px; }
+.hud-setup .on { background: #e8a33d; color: #1a1206; }
+.hud-face { display: flex; padding-bottom: 3px; border-bottom: 3px solid #2ecc40; }
+.hud-face.connecting { border-color: #e8a33d; }
+.hud-face.failed { border-color: #e5383f; }
+.hud .av.speaking img { box-shadow: 0 0 0 3px #2ecc40; }

@@ -1,0 +1,21 @@
+#!/bin/bash
+# Сборка под Forge на основе официального MDK: ./forge/build.sh 26.4
+set -euo pipefail
+MC=$1
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+V=$(curl -sf https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json | jq -r --arg m "$MC" '.promos[$m+"-latest"] // empty')
+[ -n "$V" ] || { echo "Forge для $MC ещё не выпущен"; exit 1; }
+rm -rf work-forge && mkdir -p work-forge dist && cd work-forge
+curl -sfL -o mdk.zip "https://maven.minecraftforge.net/net/minecraftforge/forge/$MC-$V/forge-$MC-$V-mdk.zip"
+unzip -q mdk.zip
+rm -rf src/main/java && mkdir -p src/main/java/timor src/main/resources/META-INF
+cp "$ROOT/forge/CallForge.java" "$ROOT/src/main/java/timor/Panel.java" src/main/java/timor/
+cp "$ROOT/forge/mods.toml" src/main/resources/META-INF/mods.toml
+sed -i 's/^mod_id=.*/mod_id=timorcall/; s/^mod_group_id=.*/mod_group_id=timor/' gradle.properties
+if [[ $MC == 1.* ]]; then
+  sed -i 's/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g' src/main/java/timor/Panel.java
+  export JAVA_HOME=$JAVA_HOME_21_X64
+fi
+chmod +x gradlew && ./gradlew build --no-daemon
+cp "$(ls build/libs/*.jar | grep -v sources | head -1)" "$ROOT/dist/timor-call-forge-$MC.jar"

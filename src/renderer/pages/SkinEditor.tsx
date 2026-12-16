@@ -1,0 +1,252 @@
+/** Редактор скина: рисуем прямо на персонаже спереди и сзади или на развёртке. */
+import { useEffect, useRef, useState, type PointerEvent as Press } from 'react';
+import { get, ref, set } from 'firebase/database';
+import { Brush, Download, Eraser, PaintBucket, Pipette, Undo2, Upload } from 'lucide-react';
+import { rtdb } from '../social/firebase';
+import { useSocial } from '../social/SocialProvider';
+import { useLauncher } from '../store';
+
+/** Часть на экране: откуда в скине (x, y), размер и место в окне (dx, dy). */
+type Part = [x: number, y: number, w: number, h: number, dx: number, dy: number];
+const at = (p: number[][]): Part[] => p as Part[];
+// порядок частей: голова, тело, две руки, две ноги
+const VIEWS = {
+  front: {
+    label: 'Спереди',
+    w: 16,
+    h: 32,
+    base: at([[8, 8, 8, 8, 4, 0], [20, 20, 8, 12, 4, 8], [44, 20, 4, 12, 0, 8], [36, 52, 4, 12, 12, 8], [4, 20, 4, 12, 4, 20], [20, 52, 4, 12, 8, 20]]),
+    outer: at([[40, 8, 8, 8, 4, 0], [20, 36, 8, 12, 4, 8], [44, 36, 4, 12, 0, 8], [52, 52, 4, 12, 12, 8], [4, 36, 4, 12, 4, 20], [4, 52, 4, 12, 8, 20]]),
+  },
+  back: {
+    label: 'Сзади',
+    w: 16,
+    h: 32,
+    base: at([[24, 8, 8, 8, 4, 0], [32, 20, 8, 12, 4, 8], [52, 20, 4, 12, 12, 8], [44, 52, 4, 12, 0, 8], [12, 20, 4, 12, 8, 20], [28, 52, 4, 12, 4, 20]]),
+    outer: at([[56, 8, 8, 8, 4, 0], [32, 36, 8, 12, 4, 8], [52, 36, 4, 12, 12, 8], [60, 52, 4, 12, 0, 8], [12, 36, 4, 12, 8, 20], [12, 52, 4, 12, 4, 20]]),
+  },
+  sheet: { label: 'Развёртка', w: 64, h: 64, base: at([[0, 0, 64, 64, 0, 0]]), outer: at([[0, 0, 64, 64, 0, 0]]) },
+};
+const TOOLS = { brush: ['Кисть', Brush], erase: ['Ластик', Eraser], fill: ['Заливка', PaintBucket], pick: ['Пипетка', Pipette] } as const;
+const PALETTE = ['#f1c7a3', '#c68642', '#8d5524', '#3b2414', '#ffffff', '#9aa0a6', '#202124', '#e5484d', '#f28c28', '#f5d547', '#3fbf5f', '#2a9d8f', '#3b82f6', '#27408b', '#8b5cf6', '#ec4899'];
+const SCALE = 16;
+
+const hex = (d: Uint8ClampedArray): string => `#${[0, 1, 2].map((i) => d[i]!.toString(16).padStart(2, '0')).join('')}`;
+
+export function SkinEditor(): JSX.Element {
+  const { uid } = useSocial();
+  const L = useLauncher();
+  const nick = L.settings?.nickname.toLowerCase() ?? '';
+  const [skin] = useState(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    // заготовка, чтобы не начинать с пустоты: кожа, рубашка, брюки
+    (['#c68642', '#2a9d8f', '#c68642', '#c68642', '#27408b', '#27408b'] as const).forEach((color, i) => {
+      g.fillStyle = color;
+      for (const v of [VIEWS.front, VIEWS.back]) g.fillRect(...(v.base[i]!.slice(0, 4) as [number, number, number, number]));
+    });
+    return c;
+  });
+  const view = useRef<HTMLCanvasElement>(null);
+  const undo = useRef<ImageData[]>([]);
+  const [side, setSide] = useState<keyof typeof VIEWS>('front');
+  const [outer, setOuter] = useState(false);
+  const [tool, setTool] = useState<keyof typeof TOOLS>('brush');
+  const [color, setColor] = useState('#e5484d');
+  const [version, setVersion] = useState(0);
+  const redraw = (): void => setVersion((v) => v + 1);
+  const g = skin.getContext('2d')!;
+  const shape = VIEWS[side];
+  const parts = outer ? shape.outer : shape.base;
+
+  const remember = (): void => {
+    undo.current = [...undo.current.slice(-49), g.getImageData(0, 0, 64, 64)];
+  };
+
+  const open = (src: string): void => {
+    const img = new Image();
+    img.onload = () => {
+      if (img.width !== 64 || (img.height !== 64 && img.height !== 32))
+        return L.toast('error', 'Нужен PNG 64×64 или 64×32.');
+      remember();
+      g.clearRect(0, 0, 64, 64);
+      g.drawImage(img, 0, 0);
+      if (img.height === 32) {
+        // старый формат: левые конечности берём с правых
+        g.drawImage(img, 0, 16, 16, 16, 16, 48, 16, 16);
+        g.drawImage(img, 40, 16, 16, 16, 32, 48, 16, 16);
+      }
+      redraw();
+    };
+    img.src = src;
+  };
+
+  useEffect(() => {
+    if (!uid || !nick) return;
+    void get(ref(rtdb, `skins/${nick}/png`))
+      .then((s) => s.exists() && open(`data:image/png;base64,${String(s.val())}`))
+      .catch(() => L.toast('error', 'Не удалось загрузить сохранённый скин.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, nick]);
+
+  useEffect(() => {
+    const c = view.current;
+    const out = c?.getContext('2d');
+    if (!c || !out) return;
+    c.width = shape.w * SCALE;
+    c.height = shape.h * SCALE;
+    out.imageSmoothingEnabled = false;
+    const draw = (list: Part[]): void =>
+      list.forEach(([x, y, w, h, dx, dy]) =>
+        out.drawImage(skin, x, y, w, h, dx * SCALE, dy * SCALE, w * SCALE, h * SCALE),
+      );
+    draw(shape.base);
+    if (outer && side !== 'sheet') draw(shape.outer);
+    out.strokeStyle = '#ffffff1f';
+    parts.forEach(([, , w, h, dx, dy]) => {
+      const step = side === 'sheet' ? 8 : 1;
+      for (let i = 0; i < w; i += step)
+        for (let j = 0; j < h; j += step)
+          out.strokeRect((dx + i) * SCALE + 0.5, (dy + j) * SCALE + 0.5, step * SCALE, step * SCALE);
+    });
+  }, [skin, shape, parts, outer, side, version]);
+
+  const paint = (e: Press<HTMLCanvasElement>, first: boolean): void => {
+    if (!(e.buttons & 1)) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const vx = Math.floor(((e.clientX - box.left) / box.width) * shape.w);
+    const vy = Math.floor(((e.clientY - box.top) / box.height) * shape.h);
+    const part = parts.find(([, , w, h, dx, dy]) => vx >= dx && vx < dx + w && vy >= dy && vy < dy + h);
+    if (!part) return;
+    const [px, py, w, h, dx, dy] = part;
+    const x = px + vx - dx;
+    const y = py + vy - dy;
+    if (tool === 'pick') {
+      const d = g.getImageData(x, y, 1, 1).data;
+      if (d[3]) {
+        setColor(hex(d));
+        setTool('brush');
+      }
+      return;
+    }
+    if (first) remember();
+    g.fillStyle = color;
+    if (tool === 'brush') g.fillRect(x, y, 1, 1);
+    else if (tool === 'erase') g.clearRect(x, y, 1, 1);
+    else if (first) {
+      // заливка соседних пикселей того же цвета в пределах одной части
+      const key = (i: number, j: number): string => g.getImageData(i, j, 1, 1).data.join();
+      const from = key(x, y);
+      const seen = new Set<string>();
+      const queue: [number, number][] = [[x, y]];
+      while (queue.length) {
+        const [i, j] = queue.pop()!;
+        if (i < px || j < py || i >= px + w || j >= py + h || seen.has(`${i},${j}`)) continue;
+        seen.add(`${i},${j}`);
+        if (key(i, j) !== from) continue;
+        g.clearRect(i, j, 1, 1);
+        g.fillRect(i, j, 1, 1);
+        queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
+      }
+    }
+    redraw();
+  };
+
+  const back = (): void => {
+    const last = undo.current.pop();
+    if (!last) return;
+    g.putImageData(last, 0, 0);
+    redraw();
+  };
+
+  const save = (): void => {
+    if (!uid) return L.toast('error', 'Сначала войдите в аккаунт.');
+    const png = skin.toDataURL('image/png').split(',')[1];
+    void set(ref(rtdb, `skins/${nick}`), { uid, png }).then(
+      () => L.toast('success', 'Скин сохранён'),
+      () => L.toast('error', 'Не сохранено: ник занят другим игроком или не обновлены правила базы.'),
+    );
+  };
+
+  return (
+    <div className="skin">
+      <div className="skin-tools">
+        {(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map((k) => {
+          const [label, Icon] = TOOLS[k];
+          return (
+            <button key={k} className={tool === k ? 'on' : ''} onClick={() => setTool(k)}>
+              <Icon size={18} /> {label}
+            </button>
+          );
+        })}
+        <button onClick={back}>
+          <Undo2 size={18} /> Отменить
+        </button>
+      </div>
+      <div className="skin-stage">
+        <div className="skin-tabs">
+          {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((k) => (
+            <button key={k} className={side === k ? 'on' : ''} onClick={() => setSide(k)}>
+              {VIEWS[k].label}
+            </button>
+          ))}
+        </div>
+        <canvas
+          ref={view}
+          onPointerDown={(e) => paint(e, true)}
+          onPointerMove={(e) => paint(e, false)}
+        />
+        {side !== 'sheet' && (
+          <label>
+            <input type="checkbox" checked={outer} onChange={(e) => setOuter(e.target.checked)} /> Рисовать
+            на втором слое (одежда, шлем)
+          </label>
+        )}
+      </div>
+      <div className="skin-side">
+        <div className="skin-palette">
+          {PALETTE.map((c) => (
+            <button key={c} title={c} className={c === color ? 'on' : ''} style={{ background: c }} onClick={() => setColor(c)} />
+          ))}
+        </div>
+        <label>
+          Свой цвет <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+        </label>
+        <label className="btn">
+          <Upload size={16} /> Открыть PNG
+          <input
+            type="file"
+            accept="image/png"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              const r = new FileReader();
+              r.onload = () => open(String(r.result));
+              r.readAsDataURL(f);
+            }}
+          />
+        </label>
+        <button
+          className="btn"
+          onClick={() => {
+            const a = document.createElement('a');
+            a.href = skin.toDataURL('image/png');
+            a.download = `${nick || 'skin'}.png`;
+            a.click();
+          }}
+        >
+          <Download size={16} /> Скачать PNG
+        </button>
+        <button className="btn primary" onClick={save}>
+          Сохранить скин
+        </button>
+        <small className="muted">
+          Виден в сборках с Fabric, Forge, Quilt и NeoForge у тех, кто играет через TimorLauncher.
+        </small>
+      </div>
+    </div>
+  );
+}

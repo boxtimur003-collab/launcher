@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { setupSkins } from './skins';
+import { setupCallMod } from './callmod';
 import path from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { assetsDir, librariesDir } from './paths';
@@ -200,6 +201,12 @@ export async function launchInstance(
     await setupSkins(gameDir, inst.loader, inst.mcVersion);
   } catch (e) {
     log.warn(`Скины не подключены: ${(e as Error).message}`);
+  }
+
+  try {
+    await setupCallMod(gameDir, inst.loader, inst.mcVersion);
+  } catch (e) {
+    log.warn(`Панель звонка не подключена: ${(e as Error).message}`);
   }
 
   report('Запуск Minecraft…', 95);

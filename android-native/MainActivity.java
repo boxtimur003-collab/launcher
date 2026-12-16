@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -18,6 +19,15 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(TimorPlugin.class);
         super.onCreate(state);
         overLockScreen(getIntent());
+        // кнопка и системный жест «назад» сначала закрывают открытый чат
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                getBridge().getWebView().evaluateJavascript(
+                    "!window.dispatchEvent(new Event('timor-back',{cancelable:true}))",
+                    handled -> { if (!"true".equals(handled)) moveTaskToBack(true); });
+            }
+        });
         requestPermissions(Build.VERSION.SDK_INT >= 33
             ? new String[] {Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
             : new String[] {Manifest.permission.RECORD_AUDIO}, 1);

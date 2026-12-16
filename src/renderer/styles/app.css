@@ -2700,3 +2700,17 @@ button.instance-picker {
 .att-circle { width: 220px; height: 220px; border-radius: 50%; object-fit: cover; align-self: center; }
 .att-media { display: block; max-width: min(320px, 100%); max-height: 320px; border-radius: 10px; }
 .att-audio { max-width: 100%; width: 240px; }
+
+/* редактор скина */
+.skin { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 16px; padding: 20px; overflow: auto; height: 100%; }
+.skin-tools, .skin-side { display: flex; flex-direction: column; gap: 8px; }
+.skin-side { width: 220px; }
+.skin button, .skin label.btn { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.skin-tools button, .skin-tabs button { padding: 10px 14px; border: 0; border-radius: 10px; background: #8882; color: inherit; }
+.skin .skin-tools .on, .skin .skin-tabs .on { background: #e8a33d; color: #1a1206; }
+.skin-stage { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.skin-tabs { display: flex; gap: 6px; }
+.skin-stage canvas { max-height: 64vh; max-width: min(100%, 560px); image-rendering: pixelated; touch-action: none; cursor: crosshair; border-radius: 8px; background: repeating-conic-gradient(#8883 0 25%, #8881 0 50%) 0 0 / 24px 24px; }
+.skin-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.skin-palette button { aspect-ratio: 1; border: 2px solid #8884; border-radius: 8px; }
+.skin-palette button.on { border-color: #fff; outline: 2px solid #e8a33d; }

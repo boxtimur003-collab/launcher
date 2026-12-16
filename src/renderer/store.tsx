@@ -26,7 +26,7 @@ export interface Toast {
 
 export type ModalName = 'create' | 'prism' | 'launchers' | 'mrpack' | null;
 
-export type Page = 'home' | 'library' | 'modrinth' | 'friends' | 'groups' | 'settings' | 'about';
+export type Page = 'home' | 'library' | 'modrinth' | 'friends' | 'groups' | 'skin' | 'settings' | 'about';
 
 export interface Launcher {
   settings: Settings | null;

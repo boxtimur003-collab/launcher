@@ -1,3 +1,4 @@
+import { OverlaySection } from '../components/CallOverlay';
 import { useEffect, useState } from 'react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import { useLauncher } from '../store';
@@ -5,7 +6,6 @@ import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audi
 import { resolveDevice, type DeviceInfo } from '../social/model';
 import { msgSoundOn, playPing, setMsgSound } from '../social/ringtone';
 import { SoundCheck } from '../components/SoundCheck';
-import { SkinSection } from '../components/SkinSection';
 import { FlipSetting } from '../components/FlipSetting';
 import { TurnSection } from '../components/TurnSection';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
@@ -248,7 +248,6 @@ export function SettingsPage(): JSX.Element | null {
           <small className="muted">Всего в системе: {(totalMem / 1024).toFixed(1)} ГБ.</small>
         </section>
 
-        <SkinSection />
         <AudioSection />
         <BackgroundSection />
         <TurnSection />
@@ -271,6 +270,7 @@ export function SettingsPage(): JSX.Element | null {
           <small className="muted">Существующие инстансы не переносятся автоматически.</small>
         </section>
 
+        <OverlaySection />
         <section className="card">
           <h2>Оформление</h2>
           <div className="seg" role="radiogroup" aria-label="Тема">

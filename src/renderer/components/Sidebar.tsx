@@ -3,6 +3,7 @@ import {
   House,
   Info,
   LayoutGrid,
+  Shirt,
   Settings as Cog,
   Users,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ export function Sidebar(): JSX.Element {
       icon: <img src={assets.iconModrinth} alt="" width={22} height={22} />,
     },
     { id: 'friends', label: 'Чаты', icon: <Users size={22} /> },
+    { id: 'skin', label: 'Редактор скина', icon: <Shirt size={22} /> },
     { id: 'settings', label: 'Настройки', icon: <Cog size={22} /> },
     { id: 'about', label: 'О лаунчере', icon: <Info size={22} /> },
   ];
