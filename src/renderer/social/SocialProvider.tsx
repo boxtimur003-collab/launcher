@@ -193,13 +193,33 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   useEffect(() => {
     if (!uid || status !== 'ready') return;
     const mine = ref(rtdb, `status/${uid}`);
-    return onValue(ref(rtdb, '.info/connected'), (snap) => {
+    const want = JSON.parse(statusJson) as Record<string, string>;
+    // один аккаунт на компьютере и телефоне: статус общий, главный в нём компьютер
+    const secondary = 'secondary' in L;
+    const fail = (e: unknown): void => setError(socialError(e));
+    const offConnected = onValue(ref(rtdb, '.info/connected'), (snap) => {
       if (snap.val() !== true) return;
       void onDisconnect(mine)
         .remove()
-        .then(() => set(mine, JSON.parse(statusJson) as Record<string, string>))
-        .catch((e) => setError(socialError(e)));
+        .then(() => (secondary ? undefined : set(mine, want)))
+        .catch(fail);
     });
+    // другое устройство отключилось и стёрло статус или перебило «играет» — ставим свой заново
+    const offMine = onValue(
+      mine,
+      (snap) => {
+        const now = snap.val() as { state?: string } | null;
+        if (!now || (!secondary && want['state'] === 'playing' && now.state === 'online')) {
+          void set(mine, want).catch(fail);
+        }
+      },
+      fail,
+    );
+    return () => {
+      offConnected();
+      offMine();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, status, statusJson]);
 
   const friendKey = friends

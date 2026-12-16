@@ -18,6 +18,8 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
@@ -73,4 +75,57 @@ jobs:
             release/*.exe
             release/*.blockmap
             release/latest.yml
+          fail_on_unmatched_files: true
+
+  # APK выходит в тот же релиз, что и .exe, с той же версией
+  android:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build web part
+        run: |
+          npm ci
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          npm run build:mobile
+
+      - name: Build APK
+        run: |
+          npx cap add android
+          node scripts/android-prepare.mjs
+          npx cap sync android
+          cd android && ./gradlew assembleRelease --no-daemon
+
+      # ключ лежит в репозитории (как в TeacherHelper), секреты не нужны
+      - name: Sign APK
+        run: |
+          TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$TOOLS/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$TOOLS/apksigner" sign --ks android-release.p12 --ks-pass pass:f0493c19e04868aa5510c8e37234c8a5 --out "TimorLauncher-$VERSION.apk" aligned.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TimorLauncher-android
+          path: TimorLauncher-*.apk
+          if-no-files-found: error
+
+      - name: Add APK to the release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          files: TimorLauncher-*.apk
           fail_on_unmatched_files: true
