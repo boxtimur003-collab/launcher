@@ -16,6 +16,8 @@ case $MC in
      sed -i 's/mc\.gui\.screen()/mc.screen/g; s/mc\.gui\.setScreen/mc.setScreen/g; s/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g' $P
      PLUGIN=net.fabricmc.fabric-loom-remap; DEP=modImplementation; MAP='mappings loom.officialMojangMappings()'; RELEASE=21 ;;
 esac
+# с 26.3 isKeyDown принимает только код клавиши
+case $MC in 26.3*|26.4*) sed -i 's/isKeyDown(mc\.getWindow(), /isKeyDown(/' $P ;; esac
 cat > work/settings.gradle <<G
 pluginManagement { repositories { maven { url = 'https://maven.fabricmc.net/' }; gradlePluginPortal() } }
 rootProject.name = 'timor-call'

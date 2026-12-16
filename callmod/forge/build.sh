@@ -17,5 +17,7 @@ if [[ $MC == 1.* ]]; then
   sed -i 's/mc\.gui\.screen()/mc.screen/g; s/mc\.gui\.setScreen/mc.setScreen/g; s/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g' src/main/java/timor/Panel.java
   export JAVA_HOME=$JAVA_HOME_21_X64
 fi
+# с 26.3 isKeyDown принимает только код клавиши
+case $MC in 26.3*|26.4*) sed -i 's/isKeyDown(mc\.getWindow(), /isKeyDown(/' src/main/java/timor/Panel.java ;; esac
 chmod +x gradlew && ./gradlew build --no-daemon
 cp "$(ls build/libs/*.jar | grep -v sources | head -1)" "$ROOT/dist/timor-call-forge-$MC.jar"
