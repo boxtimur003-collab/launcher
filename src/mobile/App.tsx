@@ -5,6 +5,7 @@ import { useVoice } from '../renderer/social/VoiceProvider';
 import { socialError } from '../renderer/social/errors';
 import { APP_VERSION } from '../shared/config';
 import { onToast } from './store';
+import { SettingsTab } from './SettingsTab';
 import { UpdateBar } from './update';
 import { googleLogin, useNative } from './native';
 
@@ -340,7 +341,7 @@ function FriendsTab(): JSX.Element {
 export function App(): JSX.Element {
   const S = useSocial();
   const G = useGroups();
-  const [tab, setTab] = useState<'groups' | 'friends'>('groups');
+  const [tab, setTab] = useState<'groups' | 'friends' | 'settings'>('groups');
   const [toast, setToast] = useState('');
   useNative();
 
@@ -363,9 +364,11 @@ export function App(): JSX.Element {
         <Login />
       ) : (
         <>
-          <main>{tab === 'groups' ? <GroupsTab /> : <FriendsTab />}</main>
-          <CallBar />
-          {!inside && (
+          <div className="shell">
+          <main>
+            {tab === 'groups' ? <GroupsTab /> : tab === 'friends' ? <FriendsTab /> : <SettingsTab />}
+          </main>
+          {(tab === 'settings' || !inside) && (
             <nav>
               <button className={tab === 'groups' ? 'on' : ''} onClick={() => setTab('groups')}>
                 Группы
@@ -373,8 +376,13 @@ export function App(): JSX.Element {
               <button className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>
                 Друзья
               </button>
+              <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>
+                Настройки
+              </button>
             </nav>
           )}
+          </div>
+          <CallBar />
           <Incoming />
         </>
       )}

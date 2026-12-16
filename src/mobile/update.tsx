@@ -9,6 +9,15 @@ interface Release {
   assets: { name: string; browser_download_url: string }[];
 }
 
+export async function latestApk(): Promise<{ version: string; url: string } | null> {
+  const r = await fetch(`https://api.github.com/repos/${BUILD_REPO}/releases/latest`).catch(() => null);
+  if (!r?.ok) throw new Error('Не удалось проверить. Проверьте интернет.');
+  const rel = (await r.json()) as Release;
+  const apk = rel.assets.find((a) => a.name.endsWith('.apk'));
+  const version = rel.tag_name.replace(/^v/, '');
+  return apk && isNewer(version, APP_VERSION) ? { version, url: apk.browser_download_url } : null;
+}
+
 export function UpdateBar(): JSX.Element | null {
   const [found, setFound] = useState<{ version: string; url: string } | null>(null);
 

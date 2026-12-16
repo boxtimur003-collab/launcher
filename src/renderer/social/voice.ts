@@ -322,6 +322,39 @@ export class VoiceSession {
     await remove(this.mine).catch(() => undefined);
   }
 
+  /** Считает звуковые байты за 2 секунды: видно, на каком участке пропадает голос. */
+  async check(): Promise<string> {
+    const bytes = async (p: Peer): Promise<[number, number]> => {
+      let out = 0;
+      let inc = 0;
+      (await p.pc.getStats()).forEach((r: { type: string; kind?: string; bytesSent?: number; bytesReceived?: number }) => {
+        if (r.kind !== 'audio') return;
+        if (r.type === 'outbound-rtp') out += r.bytesSent ?? 0;
+        if (r.type === 'inbound-rtp') inc += r.bytesReceived ?? 0;
+      });
+      return [out, inc];
+    };
+    const list = [...this.peers.values()];
+    const before = await Promise.all(list.map(bytes));
+    await new Promise((r) => window.setTimeout(r, 2000));
+    const after = await Promise.all(list.map(bytes));
+    const mic = this.local?.getAudioTracks()[0];
+    const head = !mic
+      ? 'Микрофон не открыт.'
+      : mic.muted
+        ? 'Система заглушила микрофон.'
+        : mic.enabled
+          ? `Микрофон: ${mic.label}.`
+          : 'Микрофон выключен кнопкой.';
+    return [
+      head,
+      ...list.map(
+        (p, i) =>
+          `${p.name}: отправка ${after[i]![0] > before[i]![0] ? 'идёт' : 'НЕТ'}, приём ${after[i]![1] > before[i]![1] ? 'идёт' : 'НЕТ'}`,
+      ),
+    ].join('\n');
+  }
+
   // ---------- внутреннее ----------
 
   private applyMic(): void {
@@ -387,11 +420,16 @@ export class VoiceSession {
         return this.emit();
       }
       const stream = e.streams[0] ?? new MediaStream([e.track]);
-      const audio = new Audio();
+      peer.audio?.remove();
+      // элемент в странице и повтор по касанию: WebView на телефоне может не запустить звук сам
+      const audio = document.body.appendChild(new Audio());
       audio.srcObject = stream;
       audio.muted = this.state.deafened;
       if (this.prefs.speaker) void setSink(audio, this.prefs.speaker);
-      void audio.play().catch(() => undefined);
+      void audio.play().catch(() => {
+        document.addEventListener('pointerdown', () => void audio.play(), { once: true });
+      });
+      void this.ctx?.resume();
       peer.audio = audio;
       peer.stopLevel?.();
       if (this.ctx) {
@@ -434,6 +472,7 @@ export class VoiceSession {
     if (p.audio) {
       p.audio.pause();
       p.audio.srcObject = null;
+      p.audio.remove();
     }
     this.peers.delete(uid);
     if (emit) this.emit();

@@ -61,6 +61,17 @@ export function About(): JSX.Element {
         >
           Проверить обновления
         </button>
+        <button
+          className="btn"
+          onClick={() =>
+            void window.timor.updates.cleanup().then(
+              (n) => window.alert(`Освобождено ${(n / 1048576).toFixed(1)} МБ`),
+              (e: Error) => window.alert(e.message),
+            )
+          }
+        >
+          Удалить лишнее
+        </button>
         {u && <UpdateButton update={u} />}
         {REPO_URL && (
           <>

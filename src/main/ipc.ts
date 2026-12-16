@@ -37,7 +37,7 @@ import {
   updateMods,
 } from './modrinth';
 import { log, logFile } from './logger';
-import { checkForUpdate, downloadUpdate, installUpdate, listCommits, updateState } from './updater';
+import { checkForUpdate, cleanupUpdates, downloadUpdate, installUpdate, listCommits, updateState } from './updater';
 import type {
   ContentKind,
   CreateInstanceInput,
@@ -117,6 +117,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   handle('auth:google', () => googleSignIn());
   handle('auth:googleCancel', () => cancelGoogleSignIn());
 
+  handle('update:cleanup', () => cleanupUpdates());
   handle('update:state', () => updateState());
   handle('update:check', () => checkForUpdate());
   handle('update:install', () => installUpdate());

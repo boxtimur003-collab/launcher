@@ -8,6 +8,7 @@ import { GOOGLE_LOGIN_URL } from '../shared/google';
 
 interface Timor {
   install(o: { url: string }): Promise<void>;
+  cleanup(): Promise<{ freed: number }>;
   google(o: { url: string }): Promise<{ idToken: string; accessToken?: string }>;
   setSession(o: {
     uid: string;
@@ -21,6 +22,8 @@ interface Timor {
 const native = registerPlugin<Timor>('Timor');
 
 export const installUpdate = (url: string): Promise<void> => native.install({ url });
+
+export const cleanupUpdates = (): Promise<{ freed: number }> => native.cleanup();
 
 export async function googleLogin(): Promise<void> {
   const t = await native.google({ url: GOOGLE_LOGIN_URL });

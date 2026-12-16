@@ -49,6 +49,16 @@ public class TimorPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Удаляет скачанный установщик обновления, остальное не трогает. */
+    @PluginMethod
+    public void cleanup(PluginCall call) {
+        File apk = new File(getContext().getCacheDir(), "update.apk");
+        long size = apk.length();
+        JSObject result = new JSObject();
+        result.put("freed", apk.delete() ? size : 0);
+        call.resolve(result);
+    }
+
     /** Скачивает APK обновления и открывает системное окно установки. */
     @PluginMethod
     public void install(PluginCall call) {

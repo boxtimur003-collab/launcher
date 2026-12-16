@@ -3,6 +3,8 @@
  * Проверка идёт при каждом запуске, скачивание — по кнопке.
  */
 import { app } from 'electron';
+import { readdir, rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { autoUpdater } from 'electron-updater';
 import { log } from './logger';
 import { runningIds } from './launch';
@@ -103,4 +105,32 @@ export function initUpdater(onChange: (s: UpdateState) => void): void {
     set({ status: 'error', message: 'Не удалось обновиться. Подробности в логе.' });
   });
   void checkForUpdate();
+}
+
+/** Удаляет только остатки обновлений: скачанные установщики и старые portable-версии. */
+export async function cleanupUpdates(): Promise<number> {
+  if (['downloading', 'ready'].includes(state.status)) throw new Error('Сначала установите обновление.');
+  let freed = 0;
+  const drop = async (path: string): Promise<void> => {
+    const s = await stat(path).catch(() => null);
+    if (!s) return;
+    if (s.isDirectory()) {
+      for (const n of await readdir(path)) await drop(join(path, n));
+      return;
+    }
+    await rm(path).then(
+      () => (freed += s.size),
+      () => undefined,
+    );
+  };
+  const local = process.env.LOCALAPPDATA;
+  if (local) await drop(join(local, 'timorlauncher-updater'));
+  const dir = process.env.PORTABLE_EXECUTABLE_DIR;
+  if (dir) {
+    for (const n of await readdir(dir)) {
+      const old = /^TimorLauncher\D*(\d+\.\d+\.\d+)[^\\/]*\.exe$/i.exec(n)?.[1];
+      if (old && isNewerVersion(app.getVersion(), old)) await drop(join(dir, n));
+    }
+  }
+  return freed;
 }

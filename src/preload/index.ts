@@ -113,6 +113,7 @@ const api: TimorApi = {
     latestLog: (id) => call('instance:latestLog', id),
   },
   updates: {
+    cleanup: () => call('update:cleanup'),
     state: () => call('update:state'),
     check: () => call('update:check'),
     install: () => call('update:install'),

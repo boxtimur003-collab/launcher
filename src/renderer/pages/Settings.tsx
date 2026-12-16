@@ -4,6 +4,7 @@ import { useLauncher } from '../store';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audioDevices';
 import { resolveDevice, type DeviceInfo } from '../social/model';
 import { msgSoundOn, playPing, setMsgSound } from '../social/ringtone';
+import { SoundCheck } from '../components/SoundCheck';
 import { TurnSection } from '../components/TurnSection';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
@@ -71,6 +72,7 @@ function AudioSection(): JSX.Element {
         </button>
       </div>
       <small className="muted">Действует сразу, в том числе во время звонка.</small>
+      <SoundCheck className="btn" />
       <label className="check">
         <input
           type="checkbox"

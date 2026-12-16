@@ -152,6 +152,7 @@ export interface TimorApi {
     latestLog(id: string): Promise<string>;
   };
   updates: {
+    cleanup(): Promise<number>;
     state(): Promise<UpdateState>;
     check(): Promise<UpdateState>;
     install(): Promise<void>;

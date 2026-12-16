@@ -193,3 +193,35 @@ nav .on {
   border-radius: 12px;
   background: #2f3542;
 }
+/* боковое меню, как в лаунчере на компьютере */
+.shell {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+main {
+  min-width: 0;
+}
+nav {
+  order: -1;
+  flex-direction: column;
+  width: 92px;
+  background: #1a1d24;
+}
+nav button {
+  flex: 0;
+  font-size: 12px;
+  padding: 14px 2px;
+  background: transparent;
+}
+nav .on {
+  background: #232730;
+}
+select {
+  font: inherit;
+  color: inherit;
+  background: #232730;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px;
+}

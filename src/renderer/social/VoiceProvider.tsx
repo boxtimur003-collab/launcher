@@ -47,6 +47,7 @@ interface Voice {
   join(room: Room): Promise<void>;
   leave(): Promise<void>;
   toggleMute(): void;
+  check(): Promise<string>;
   toggleDeafen(): void;
   setVideo(kind: VideoKind | null): Promise<void>;
   call(f: Friendship): Promise<void>;
@@ -285,6 +286,9 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       },
       join,
       leave,
+      check() {
+        return session.current?.check() ?? Promise.resolve('Сначала начните звонок.');
+      },
       toggleMute() {
         flags.current.muted = !flags.current.muted;
         session.current?.setMuted(flags.current.muted);
