@@ -243,7 +243,10 @@ export async function launchInstance(
   });
   // игра запустилась: лаунчер уходит в трей и возвращается после выхода
   child.on('spawn', () => {
-    for (const w of BrowserWindow.getAllWindows()) trayAvailable() ? w.hide() : w.minimize();
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (trayAvailable()) w.hide();
+      else w.minimize();
+    }
   });
   child.on('close', (code, signal) => {
     watcher.stop();
