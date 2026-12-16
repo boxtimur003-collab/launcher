@@ -9,6 +9,7 @@ import { LauncherProvider } from './store';
 import { SocialProvider } from './social/SocialProvider';
 import { GroupsProvider } from './social/GroupsProvider';
 import { TurnProvider } from './social/TurnProvider';
+import { TunnelProvider } from './social/TunnelProvider';
 import { VoiceProvider } from './social/VoiceProvider';
 
 createRoot(document.getElementById('root') as HTMLElement).render(
@@ -18,7 +19,9 @@ createRoot(document.getElementById('root') as HTMLElement).render(
         <TurnProvider>
           <GroupsProvider>
             <VoiceProvider>
-              <App />
+              <TunnelProvider>
+                <App />
+              </TunnelProvider>
             </VoiceProvider>
           </GroupsProvider>
         </TurnProvider>

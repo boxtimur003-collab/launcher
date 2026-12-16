@@ -16,6 +16,14 @@ function listen<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 const api: TimorApi = {
+  tunnel: {
+    listen: () => call('tunnel:listen'),
+    unlisten: () => call('tunnel:unlisten'),
+    connect: (id, port) => call('tunnel:connect', id, port),
+    write: (id, data) => call('tunnel:write', id, data),
+    flow: (id, flowing) => call('tunnel:flow', id, flowing),
+    close: (id) => call('tunnel:close', id),
+  },
   settings: {
     get: () => call('settings:get'),
     set: (patch) => call('settings:set', patch),
@@ -119,6 +127,7 @@ const api: TimorApi = {
     gameExit: (cb) => listen('game:exit', cb),
     gameActivity: (cb) => listen('game:activity', cb),
     instancesChanged: (cb) => listen('instances:changed', () => cb()),
+    tunnel: (cb) => listen('tunnel:event', cb),
   },
 };
 

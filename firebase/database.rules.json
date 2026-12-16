@@ -49,6 +49,19 @@
         }
       }
     },
+    "tunnel": {
+      "$host": {
+        ".read": "auth != null && auth.uid === $host",
+        "$guest": {
+          ".read": "auth != null && (auth.uid === $host || auth.uid === $guest)",
+          ".write": "auth != null && (auth.uid === $host || (auth.uid === $guest && (!newData.exists() || root.child('allow').child($host).child($guest).val() === true)))",
+          ".validate": "newData.hasChildren(['offer'])",
+          "offer": { ".validate": "newData.isString() && newData.val().length <= 20000" },
+          "answer": { ".validate": "newData.isString() && newData.val().length <= 20000" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
     "calls": {
       "$to": {
         ".read": "auth != null && auth.uid === $to",

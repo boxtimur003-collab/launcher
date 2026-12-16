@@ -59,6 +59,15 @@ import type {
 
 import { cancelGoogleSignIn, googleSignIn } from './googleAuth';
 import { localIps } from './gameWatch';
+import {
+  setTunnelEmitter,
+  tunnelClose,
+  tunnelConnect,
+  tunnelFlow,
+  tunnelListen,
+  tunnelUnlisten,
+  tunnelWrite,
+} from './tunnel';
 import { parseHostPort, type JoinTarget } from '../shared/activity';
 import { applyTraySettings, showMainWindow } from './tray';
 
@@ -163,6 +172,13 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     if (!w.isFocused()) w.flashFrame(true);
   });
   handle('system:localIps', () => localIps());
+  setTunnelEmitter((e) => emit('tunnel:event', e));
+  handle('tunnel:listen', tunnelListen);
+  handle('tunnel:unlisten', tunnelUnlisten);
+  handle('tunnel:connect', tunnelConnect);
+  handle('tunnel:write', tunnelWrite);
+  handle('tunnel:flow', tunnelFlow);
+  handle('tunnel:close', tunnelClose);
   handle('window:attention', () => {
     const w = getWin();
     if (w && !w.isFocused()) w.flashFrame(true);

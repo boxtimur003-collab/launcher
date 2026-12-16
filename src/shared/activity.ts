@@ -169,6 +169,7 @@ export function buildStatus(
   out['where'] = a.where;
   if (a.world) out['world'] = a.world.slice(0, 40);
   if (a.where === 'server' && a.server) out['server'] = a.server.slice(0, 130);
-  if (a.where === 'lan' && a.lanIp && a.lanPort) out['lan'] = `${a.lanIp}:${a.lanPort}`;
+  // без локальной сети тоже можно зайти (через туннель), поэтому IP не обязателен
+  if (a.where === 'lan' && a.lanPort) out['lan'] = `${a.lanIp ?? '127.0.0.1'}:${a.lanPort}`;
   return out;
 }

@@ -23,6 +23,7 @@ import type {
   ServerEntry,
   WorldInfo,
   UpdateState,
+  TunnelEvent,
   CommitPage,
   ExternalCandidate,
   LauncherKind,
@@ -64,6 +65,14 @@ export interface TimorApi {
     ring(): Promise<void>;
     /** Вернуть окно из трея и сфокусировать. */
     show(): Promise<void>;
+  };
+  tunnel: {
+    listen(): Promise<number>;
+    unlisten(): Promise<void>;
+    connect(id: string, port: number): Promise<void>;
+    write(id: string, data: Uint8Array): Promise<void>;
+    flow(id: string, flowing: boolean): Promise<void>;
+    close(id: string): Promise<void>;
   };
   java: {
     detect(): Promise<JavaInfo[]>;
@@ -157,5 +166,6 @@ export interface TimorApi {
     gameExit(cb: (e: GameExitEvent) => void): Unsubscribe;
     gameActivity(cb: (e: GameActivityEvent) => void): Unsubscribe;
     instancesChanged(cb: () => void): Unsubscribe;
+    tunnel(cb: (e: TunnelEvent) => void): Unsubscribe;
   };
 }

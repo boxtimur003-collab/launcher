@@ -1,18 +1,13 @@
 /** Друг играет на сервере или открыл мир по сети: выбрать свою сборку или скачать такую же. */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Download, Play, TriangleAlert } from 'lucide-react';
 import { Modal } from './ui';
 import { Avatar } from './Avatar';
 import { useLauncher } from '../store';
 import { loaderIcon } from '../assets';
+import { useJoinWorld } from '../social/TunnelProvider';
 import { LOADER_LABEL, type Instance } from '../../shared/types';
-import {
-  describePlaying,
-  joinTarget,
-  sameLan,
-  versionLabel,
-  type JoinTarget,
-} from '../../shared/activity';
+import { describePlaying, joinTarget, versionLabel, type JoinTarget } from '../../shared/activity';
 import type { Friendship, Presence } from '../social/model';
 
 export function matchesFriend(inst: Instance, p: Presence): 'same-pack' | 'same-version' | null {
@@ -32,16 +27,8 @@ export function JoinModal(props: {
   const { friend, presence: p } = props;
   const target = joinTarget(p);
   const [busy, setBusy] = useState(false);
-  const [myIps, setMyIps] = useState<string[] | null>(null);
   const isLan = p.where === 'lan';
-
-  useEffect(() => {
-    if (!isLan) return;
-    void window.timor.system
-      .localIps()
-      .then(setMyIps)
-      .catch(() => setMyIps([]));
-  }, [isLan]);
+  const joinWorld = useJoinWorld();
 
   if (!target) {
     return (
@@ -51,16 +38,20 @@ export function JoinModal(props: {
     );
   }
 
-  const friendIp = isLan ? (p.lan ?? '').split(':')[0]! : '';
-  const otherNetwork = isLan && myIps !== null && !myIps.some((ip) => sameLan(ip, friendIp));
   const matching = L.instances
     .map((i) => ({ i, kind: matchesFriend(i, p) }))
     .filter((x): x is { i: Instance; kind: 'same-pack' | 'same-version' } => x.kind !== null)
     .sort((a, b) => Number(b.kind === 'same-pack') - Number(a.kind === 'same-pack'));
 
+  /** Мир друга открывается через туннель: игра подключается к локальному порту. */
+  const enter = async (id: string, join: JoinTarget): Promise<void> => {
+    if (isLan) L.toast('info', 'Соединяюсь с миром друга…');
+    await L.play(id, isLan ? await joinWorld(friend.otherUid) : join);
+  };
+
   const go = (id: string, join: JoinTarget): void => {
     props.onClose();
-    void L.play(id, join);
+    void enter(id, join).catch((e) => L.toast('error', (e as Error).message));
   };
 
   /** Скачать сборку друга: модпак с Modrinth, а если он не оттуда — пустой инстанс той же версии. */
@@ -90,7 +81,7 @@ export function JoinModal(props: {
         });
       }
       await L.refresh();
-      await L.play(inst.id, join);
+      await enter(inst.id, join);
     } catch (e) {
       L.toast('error', (e as Error).message);
     }
@@ -117,11 +108,9 @@ export function JoinModal(props: {
       </div>
 
       {isLan && (
-        <p className={`join-note${otherNetwork ? ' warn' : ''}`}>
+        <p className="join-note">
           <TriangleAlert size={15} />
-          {otherNetwork
-            ? `Мир открыт для сети ${p.lan}. Он виден только компьютерам в той же сети (Wi-Fi или роутер), и похоже, вы в другой. Зайти может не получиться.`
-            : `Мир открыт для сети (${p.lan}). Работает, пока вы с другом в одной сети.`}
+          Подключение идёт через лаунчер, одна сеть не нужна. Друг не должен закрывать свой лаунчер.
         </p>
       )}
 

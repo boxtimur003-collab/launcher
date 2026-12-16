@@ -273,3 +273,9 @@ export interface ExternalCandidate {
   mods: number;
   servers: boolean;
 }
+
+/** События TCP-сокетов туннеля в мир друга. */
+export type TunnelEvent =
+  | { type: 'open'; id: string }
+  | { type: 'close'; id: string }
+  | { type: 'data'; id: string; data: Uint8Array };
