@@ -11,6 +11,7 @@ import { ChatInput, MessageRow, dayLabel, time } from '../renderer/components/ch
 import { previewText } from '../renderer/components/media';
 import { UpdateBar } from './update';
 import { googleLogin, useNative } from './native';
+import { ArrowLeft, MessageCircle, Phone, Plus, Search, Settings, Users, Volume2 } from 'lucide-react';
 
 /** Выполняет действие и показывает ошибку, если оно не удалось. */
 let showToast: (t: string) => void = () => undefined;
@@ -107,8 +108,12 @@ function Screen({
   title,
   back,
   action,
+  lead,
+  sub,
   children,
 }: {
+  lead?: ReactNode;
+  sub?: string;
   title: string;
   back(): void;
   action?: ReactNode;
@@ -159,8 +164,14 @@ function Screen({
       onTouchCancel={() => move(0, true)}
     >
       <header>
-        <button onClick={close}>←</button>
-        <h2>{title}</h2>
+        <button className="icon" aria-label="Назад" onClick={close}>
+          <ArrowLeft />
+        </button>
+        {lead}
+        <div className="head">
+          <h2>{title}</h2>
+          {sub && <small>{sub}</small>}
+        </div>
         {action}
       </header>
       {children}
@@ -259,7 +270,7 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
       (f) => f.state === 'friend' && !group.members.some((m) => m.uid === f.otherUid),
     );
     return (
-      <Screen key={group.id} title={group.name} back={() => setGid(null)}>
+      <Screen key={group.id} title={group.name} lead={<GroupTile id={group.id} size={40} />} back={() => setGid(null)}>
         <div className="scroll">
           {group.channels.map((c) => (
             <div key={c.id}>
@@ -272,7 +283,7 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
                 }
               >
                 <span>
-                  {c.type === 'text' ? '#' : '🔊'} {c.name}
+                  {c.type === 'text' ? '# ' : <Volume2 size={16} />} {c.name}
                 </span>
                 {G.unread.has(`${group.id}/${c.id}`) && <i />}
               </button>
@@ -293,42 +304,25 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
     );
   }
 
-  return (
-    <div className="scroll">
-      {G.invites.map((i) => (
-        <div key={i.gid} className="card">
-          {i.fromName} зовёт в «{i.name}»
-          <div className="row">
-            <button className="primary" onClick={() => run(G.accept(i))}>
-              Вступить
-            </button>
-            <button onClick={() => run(G.decline(i))}>Отклонить</button>
-          </div>
-        </div>
-      ))}
-      {G.groups.map((g) => (
-        <button key={g.id} className="item" onClick={() => setGid(g.id)}>
-          <GroupTile id={g.id} />
-          <span>{g.name}</span>
-          {g.channels.some((c) => G.unread.has(`${g.id}/${c.id}`)) && <i />}
-        </button>
-      ))}
-      <Line hint="Новая группа" button="Создать" onSend={(n) => G.createGroup(n)} />
-    </div>
-  );
+  return null;
 }
-
-function FriendsTab({ list }: { list?: boolean }): JSX.Element {
+function FriendChat(): JSX.Element | null {
   const S = useSocial();
   const V = useVoice();
-  const friend = list ? undefined : S.friends.find((f) => f.id === S.activeChat);
+  const friend = S.friends.find((f) => f.id === S.activeChat);
 
   if (friend) {
     return (
       <Screen
         title={friend.name}
+        sub={S.presence[friend.otherUid] ? 'в сети' : 'не в сети'}
+        lead={<Avatar uid={friend.otherUid} name={friend.name} size={40} />}
         back={() => S.setActiveChat(null)}
-        action={<button onClick={() => run(V.call(friend))}>📞</button>}
+        action={
+          <button className="icon" aria-label="Позвонить" onClick={() => run(V.call(friend))}>
+            <Phone />
+          </button>
+        }
       >
         <Messages list={S.messages} name={() => friend.name} />
         <ChatInput
@@ -344,54 +338,139 @@ function FriendsTab({ list }: { list?: boolean }): JSX.Element {
     );
   }
 
+  return null;
+}
+
+const FILTERS = { all: 'Все', friends: 'Личные', groups: 'Группы', unread: 'Новые' };
+
+/** Список чатов или контактов: заголовок, поиск, фильтры и строки. */
+function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string): void }): JSX.Element {
+  const S = useSocial();
+  const G = useGroups();
+  const V = useVoice();
+  const [filter, setFilter] = useState<keyof typeof FILTERS>('all');
+  const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
+
+  const friends = S.friends
+    .filter((f) => f.state === 'friend')
+    .map((f) => {
+      const last = S.last[f.id];
+      const online = !!S.presence[f.otherUid];
+      return {
+        key: f.id,
+        group: false,
+        name: f.name,
+        sub: !contacts && last ? previewText(last.text) : online ? 'в сети' : 'не в сети',
+        at: last?.at ?? 0,
+        unread: S.unread.has(f.id),
+        icon: <Avatar uid={f.otherUid} name={f.name} size={54} online={online} />,
+        open: () => S.setActiveChat(f.id),
+      };
+    });
+  const groups = G.groups.map((g) => ({
+    key: g.id,
+    group: true,
+    name: g.name,
+    sub: `Участников: ${g.members.length}`,
+    at: 0,
+    unread: g.channels.some((c) => G.unread.has(`${g.id}/${c.id}`)),
+    icon: <GroupTile id={g.id} size={54} />,
+    open: () => setGid(g.id),
+  }));
+  const rows = (contacts ? friends : [...friends, ...groups])
+    .filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .filter(
+      (r) =>
+        contacts ||
+        filter === 'all' ||
+        (filter === 'unread' ? r.unread : r.group === (filter === 'groups')),
+    )
+    .sort((a, b) => (contacts ? a.name.localeCompare(b.name) : b.at - a.at));
+  const fresh = [...friends, ...groups].filter((r) => r.unread).length;
+
   return (
-    <div className="scroll">
-      {V.missed.map((m) => (
-        <button key={m.from} className="card" onClick={() => run(V.dismissMissed(m.from))}>
-          Пропущенный звонок от {m.name} ✕
+    <>
+      <header className="top">
+        <h1>{contacts ? 'Контакты' : 'Чаты'}</h1>
+        <button className="icon add" aria-label="Добавить" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+          <Plus />
         </button>
-      ))}
-      {S.friends.map((f) =>
-        f.state === 'friend' ? (
-          <button key={f.id} className="item" onClick={() => S.setActiveChat(f.id)}>
-            <Avatar uid={f.otherUid} name={f.name} size={44} online={!!S.presence[f.otherUid]} />
-            <span className="who">
-              <b>{f.name}</b>
-              <small>
-                {S.last[f.id]
-                  ? previewText(S.last[f.id]!.text)
-                  : S.presence[f.otherUid]
-                    ? 'в сети'
-                    : 'не в сети'}
-              </small>
-            </span>
-            {S.last[f.id] && <small>{time(S.last[f.id]!.at)}</small>}
-            {S.unread.has(f.id) && <i />}
-          </button>
-        ) : (
-          <div key={f.id} className="card">
-            {f.name}: {f.state === 'incoming' ? 'хочет в друзья' : 'заявка отправлена'}
-            <div className="row">
-              {f.state === 'incoming' && (
-                <button className="primary" onClick={() => run(S.accept(f))}>
-                  Принять
-                </button>
-              )}
-              <button onClick={() => run(S.remove(f))}>
-                {f.state === 'incoming' ? 'Отклонить' : 'Отменить'}
+      </header>
+      <div className="scroll">
+        {adding && (
+          <>
+            <Line hint="Ник друга" button="Добавить" onSend={(n) => S.addFriend(n)} />
+            {!contacts && <Line hint="Новая группа" button="Создать" onSend={(n) => G.createGroup(n)} />}
+          </>
+        )}
+        <label className="search">
+          <Search size={20} />
+          <input type="search" placeholder="Поиск" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        {!contacts && (
+          <div className="chips">
+            {(Object.keys(FILTERS) as (keyof typeof FILTERS)[]).map((k) => (
+              <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>
+                {FILTERS[k]}
+                {k === 'unread' && fresh > 0 && <em>{fresh}</em>}
               </button>
+            ))}
+          </div>
+        )}
+        {V.missed.map((m) => (
+          <button key={m.from} className="card" onClick={() => run(V.dismissMissed(m.from))}>
+            Пропущенный звонок от {m.name} ✕
+          </button>
+        ))}
+        {G.invites.map((i) => (
+          <div key={i.gid} className="card">
+            {i.fromName} зовёт в «{i.name}»
+            <div className="row">
+              <button className="primary" onClick={() => run(G.accept(i))}>Вступить</button>
+              <button onClick={() => run(G.decline(i))}>Отклонить</button>
             </div>
           </div>
-        ),
-      )}
-      <Line hint="Ник друга" button="Добавить" onSend={(n) => S.addFriend(n)} />
-    </div>
+        ))}
+        {S.friends
+          .filter((f) => f.state !== 'friend')
+          .map((f) => (
+            <div key={f.id} className="card">
+              {f.name}: {f.state === 'incoming' ? 'хочет в друзья' : 'заявка отправлена'}
+              <div className="row">
+                {f.state === 'incoming' && (
+                  <button className="primary" onClick={() => run(S.accept(f))}>Принять</button>
+                )}
+                <button onClick={() => run(S.remove(f))}>
+                  {f.state === 'incoming' ? 'Отклонить' : 'Отменить'}
+                </button>
+              </div>
+            </div>
+          ))}
+        {rows.map((r) => (
+          <button key={r.key} className="item" onClick={r.open}>
+            {r.icon}
+            <span className="who">
+              <b>{r.name}</b>
+              <small>{r.sub}</small>
+            </span>
+            <span className="meta">
+              {r.at > 0 && <small>{time(r.at)}</small>}
+              {r.unread && <i />}
+            </span>
+          </button>
+        ))}
+        {!rows.length && (
+          <p className="empty">{query ? 'Ничего не нашлось.' : 'Пока пусто. Нажмите «+», чтобы добавить.'}</p>
+        )}
+      </div>
+    </>
   );
 }
 
 export function App(): JSX.Element {
   const S = useSocial();
-  const [tab, setTab] = useState<'chats' | 'settings'>('chats');
+  const [tab, setTab] = useState<'contacts' | 'chats' | 'settings'>('chats');
   const [gid, setGid] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   useNative();
@@ -414,29 +493,40 @@ export function App(): JSX.Element {
       ) : (
         <>
           <div className="shell">
-          <main>
-            {tab === 'settings' ? (
-              <SettingsTab />
-            ) : (
-              <>
-                {/* список не пересоздаётся: чат просто лежит поверх него */}
-                <div className="scroll chats">
-                  <GroupsTab gid={null} setGid={setGid} />
-                  <FriendsTab list />
-                </div>
-                {S.activeChat ? <FriendsTab /> : gid ? <GroupsTab gid={gid} setGid={setGid} /> : null}
-              </>
-            )}
-          </main>
-            <nav>
-              <button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>
-                Чаты
-              </button>
-              <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>
-                Настройки
-              </button>
-            </nav>
+            <main>
+              {tab === 'settings' ? (
+                <>
+                  <header className="top">
+                    <h1>Настройки</h1>
+                  </header>
+                  <SettingsTab />
+                </>
+              ) : (
+                <>
+                  {/* список не пересоздаётся: чат просто лежит поверх него */}
+                  <ChatList key={tab} contacts={tab === 'contacts'} setGid={setGid} />
+                  {S.activeChat ? <FriendChat /> : gid ? <GroupsTab gid={gid} setGid={setGid} /> : null}
+                </>
+              )}
+            </main>
           </div>
+          <nav>
+            {(
+              [
+                ['contacts', 'Контакты', Users],
+                ['chats', 'Чаты', MessageCircle],
+                ['settings', 'Настройки', Settings],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+                <span>
+                  <Icon />
+                  {id === 'chats' && S.unread.size > 0 && <em>{S.unread.size}</em>}
+                </span>
+                {label}
+              </button>
+            ))}
+          </nav>
           <CallBar run={run} />
           <Incoming />
         </>
