@@ -1,3 +1,4 @@
+import { withTimeout } from '../social/connection';
 /** Файлы, голосовые и кружки: содержимое лежит в files/{id}, в сообщении только метка. */
 import { useEffect, useRef, useState } from 'react';
 import { get, push, ref, set } from 'firebase/database';
@@ -22,7 +23,7 @@ export async function upload(blob: Blob, kind: Kind, name: string): Promise<stri
     r.readAsDataURL(blob);
   });
   const node = push(ref(rtdb, 'files'));
-  await set(node, { data });
+  await withTimeout(set(node, { data }), 30000);
   return `[[file:${node.key}:${kind}:${name.replace(/[\][:]/g, '_').slice(0, 60)}]]`;
 }
 

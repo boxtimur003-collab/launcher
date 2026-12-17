@@ -1,3 +1,4 @@
+import { ConnectionSection } from '../components/ConnectionSection';
 import { OverlaySection } from '../components/CallOverlay';
 import { useEffect, useState } from 'react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
@@ -251,6 +252,7 @@ export function SettingsPage(): JSX.Element | null {
         <AudioSection />
         <BackgroundSection />
         <TurnSection />
+        <ConnectionSection className="card" />
 
         <section className="card">
           <h2>Папка инстансов</h2>

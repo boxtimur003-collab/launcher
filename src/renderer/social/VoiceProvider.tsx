@@ -1,3 +1,4 @@
+import { withTimeout } from './connection';
 /** Текущая голосовая комната и звонки друзьям. Живёт, пока открыт лаунчер, поэтому звонок не прерывается при смене страницы. */
 import {
   createContext,
@@ -97,16 +98,16 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       setCalling(null);
       if (c && uid) {
         const node = ref(rtdb, `calls/${c.uid}/${uid}`);
-        await onDisconnect(node)
-          .cancel()
+        await withTimeout(onDisconnect(node)
+          .cancel(), 15000)
           .catch(() => undefined);
-        await remove(node).catch(() => undefined);
+        await withTimeout(remove(node), 15000).catch(() => undefined);
         // никто не ответил: оставляем пропущенный звонок, друг увидит его, когда откроет лаунчер
         if (unanswered) {
-          await set(ref(rtdb, `missed/${c.uid}/${uid}`), {
+          await withTimeout(set(ref(rtdb, `missed/${c.uid}/${uid}`), {
             name: S.name,
             at: serverTimestamp(),
-          }).catch(() => undefined);
+          }), 15000).catch(() => undefined);
         }
       }
     },
@@ -123,7 +124,7 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
     setRoom(null);
     setState(null);
     await clearRing(unanswered);
-    await s?.stop();
+    await withTimeout(s?.stop(), 15000);
   }, [clearRing]);
 
   const join = useCallback(
@@ -138,7 +139,7 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
         const s = new VoiceSession(r.gid, r.cid, uid, S.name, (st) => setState(st), net);
         session.current = s;
         setRoom(r);
-        await s.start();
+        await withTimeout(s.start(), 15000);
         s.setMuted(flags.current.muted);
         s.setDeafened(flags.current.deafened);
       } catch (e) {
@@ -282,7 +283,7 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       incoming,
       missed,
       async dismissMissed(from) {
-        if (uid) await remove(ref(rtdb, `missed/${uid}/${from}`)).catch(() => undefined);
+        if (uid) await withTimeout(remove(ref(rtdb, `missed/${uid}/${from}`)), 15000).catch(() => undefined);
       },
       join,
       leave,
@@ -309,8 +310,8 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
         void remove(ref(rtdb, `missed/${uid}/${f.otherUid}`)).catch(() => undefined);
         const node = ref(rtdb, `calls/${f.otherUid}/${uid}`);
         try {
-          await onDisconnect(node).remove();
-          await set(node, { room: f.id, name: S.name });
+          await withTimeout(onDisconnect(node).remove(), 15000);
+          await withTimeout(set(node, { room: f.id, name: S.name }), 15000);
         } catch (e) {
           L.toast('error', socialError(e));
           await leave();
@@ -334,11 +335,11 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       async accept(c) {
         if (!uid) return;
         await join({ gid: 'dm', cid: c.room, label: c.name });
-        await remove(ref(rtdb, `calls/${uid}/${c.from}`)).catch(() => undefined);
+        await withTimeout(remove(ref(rtdb, `calls/${uid}/${c.from}`)), 15000).catch(() => undefined);
       },
       async decline(c) {
         if (!uid) return;
-        await remove(ref(rtdb, `calls/${uid}/${c.from}`)).catch(() => undefined);
+        await withTimeout(remove(ref(rtdb, `calls/${uid}/${c.from}`)), 15000).catch(() => undefined);
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

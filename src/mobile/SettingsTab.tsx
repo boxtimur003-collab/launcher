@@ -1,3 +1,4 @@
+import { ConnectionSection } from '../renderer/components/ConnectionSection';
 import { useEffect, useState } from 'react';
 import { FlipSetting } from '../renderer/components/FlipSetting';
 import { SoundCheck } from '../renderer/components/SoundCheck';
@@ -33,6 +34,7 @@ export function SettingsTab(): JSX.Element {
 
   return (
     <div className="scroll">
+      <ConnectionSection className="card" />
       <div className="card">
         <h3>Звук</h3>
         <select

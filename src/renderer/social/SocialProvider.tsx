@@ -1,3 +1,4 @@
+import { withTimeout } from './connection';
 /** Аккаунт, друзья и статус «в сети». Живёт всё время, пока открыт лаунчер. */
 import {
   createContext,
@@ -400,13 +401,13 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
           throw new Error('Ник: 3–16 символов, латиница, цифры и «_».');
         }
         const lower = nick.toLowerCase();
-        if ((await getDoc(doc(db, 'usernames', lower))).exists()) {
+        if ((await withTimeout(getDoc(doc(db, 'usernames', lower)))).exists()) {
           throw new Error('Этот ник уже занят.');
         }
         const batch = writeBatch(db);
         batch.set(doc(db, 'usernames', lower), { uid });
         batch.set(doc(db, 'users', uid), { name: nick, lower });
-        await batch.commit();
+        await withTimeout(batch.commit());
         setName(nick);
         setError('');
         setStatus('ready');
@@ -414,11 +415,11 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       async saveProfile(p) {
         if (!uid) return;
         if (!isValidAvatar(p.avatar)) throw new Error('Этот аватар не подходит.');
-        await updateDoc(doc(db, 'users', uid), { avatar: p.avatar, about: cleanAbout(p.about) });
+        await withTimeout(updateDoc(doc(db, 'users', uid), { avatar: p.avatar, about: cleanAbout(p.about) }));
       },
       async logout() {
         leaving.current = true;
-        if (uid) await remove(ref(rtdb, `status/${uid}`)).catch(() => undefined);
+        if (uid) await withTimeout(remove(ref(rtdb, `status/${uid}`))).catch(() => undefined);
         await signOut(auth).catch((e: unknown) => {
           leaving.current = false;
           throw e;
@@ -426,14 +427,14 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       },
       async addFriend(raw) {
         if (!uid) return;
-        const taken = await getDoc(doc(db, 'usernames', raw.trim().toLowerCase() || '-'));
+        const taken = await withTimeout(getDoc(doc(db, 'usernames', raw.trim().toLowerCase() || '-')));
         const other = taken.data()?.['uid'] as string | undefined;
         if (!other) throw new Error('Пользователь с таким ником не найден.');
         if (other === uid) throw new Error('Это ваш собственный ник.');
         if (friends.some((f) => f.otherUid === other)) {
           throw new Error('Он уже в списке друзей или заявок.');
         }
-        const theirName = (await getDoc(doc(db, 'users', other))).data()?.['name'] as string;
+        const theirName = (await withTimeout(getDoc(doc(db, 'users', other)))).data()?.['name'] as string;
         await setDoc(doc(db, 'friendships', friendshipId(uid, other)), {
           users: [uid, other].sort(),
           from: uid,
@@ -442,7 +443,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         });
       },
       async accept(f) {
-        await updateDoc(doc(db, 'friendships', f.id), { status: 'accepted' });
+        await withTimeout(updateDoc(doc(db, 'friendships', f.id), { status: 'accepted' }));
       },
       async remove(f) {
         await deleteDoc(doc(db, 'friendships', f.id));
