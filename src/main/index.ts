@@ -6,6 +6,9 @@ import fs from 'node:fs';
 import { setFetch } from './download';
 import { registerIpc, isSafeExternal } from './ipc';
 import { log } from './logger';
+import { dataDir } from './paths';
+import { freshStart } from './freshStart';
+import { BUILD_SHA } from '../shared/config';
 import { initUpdater } from './updater';
 import { getSettings } from './store';
 import {
@@ -29,6 +32,13 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => showMainWindow());
   app.on('before-quit', markQuitting);
+
+  // до создания окна, пока Chromium ещё не открыл базу
+  if (app.isPackaged) {
+    const result = freshStart(dataDir, `${app.getVersion()} ${BUILD_SHA}`);
+    if (result === 'cleared') log.info('Новая сборка: хранилище входа Firebase очищено');
+    if (result === 'failed') log.warn('Не удалось очистить хранилище Firebase, повторим позже');
+  }
 
   void app.whenReady().then(() => {
     // без этого уведомления Windows подписаны не лаунчером (особенно в portable-версии)

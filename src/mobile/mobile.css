@@ -227,6 +227,10 @@ select {
 
 /* чаты как на компьютере */
 .scroll { gap: 4px; }
+/* всё над нижней панелью занимает экран целиком и листается внутри */
+.shell { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.scroll { min-height: 0; overscroll-behavior: contain; }
+.scroll > * { flex-shrink: 0; }
 button.item { background: transparent; padding: 8px; }
 .item .who { flex: 1; min-width: 0; }
 .who b, .who small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -293,3 +297,33 @@ nav button span { position: relative; display: flex; padding: 3px 16px; border-r
 nav .on { color: var(--accent); }
 nav .on span { background: #2ea6ff26; }
 nav em { position: absolute; top: -2px; right: 4px; }
+
+/* лента переписки: сообщения прижаты к полю ввода */
+.chat-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chat-inner { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+.chat-down { position: absolute; right: 12px; bottom: 8px; display: flex; padding: 10px; border-radius: 50%; box-shadow: 0 2px 10px #0008; }
+.screen > .composer { flex-shrink: 0; background: var(--bar); }
+/* в открытом чате нижнее меню не мешает, как в Telegram */
+.app:has(.screen) nav { display: none; }
+
+/* нажатия */
+button { -webkit-tap-highlight-color: transparent; transition: transform 0.15s ease, filter 0.15s ease, background-color 0.2s, color 0.2s; }
+button:active:not(:disabled) { transform: scale(0.93); filter: brightness(1.25); }
+button.item:active, button.card:active { transform: scale(0.97); background: var(--field); }
+nav button span { transition: background-color 0.25s, transform 0.25s; }
+
+/* заставка при запуске: сама исчезает и не перехватывает нажатия */
+.splash { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .splash { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); font-size: 22px; pointer-events: none; animation: splash-out 0.4s 0.8s ease-in forwards; }
+  .splash img { width: 112px; animation: splash-logo 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+  main { animation: rise 0.25s ease-out backwards; }
+  .msg { animation: rise 0.2s ease-out backwards; }
+  .toast, .att-menu, .incoming, .chat-down { animation: rise 0.2s ease-out backwards; }
+  nav .on span { animation: nav-pop 0.3s ease-out; }
+}
+@keyframes splash-out { to { opacity: 0; transform: scale(1.08); visibility: hidden; } }
+@keyframes splash-logo { from { opacity: 0; transform: scale(0.6); } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes nav-pop { from { transform: scaleX(0.6); } }

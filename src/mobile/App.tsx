@@ -7,6 +7,8 @@ import { onToast } from './store';
 import { SettingsTab } from './SettingsTab';
 import { Avatar, GroupTile } from '../renderer/components/Avatar';
 import { CallBar } from './CallBar';
+import { ChatScroll } from '../renderer/components/ChatScroll';
+import icon from '../renderer/assets/icon-app.png';
 import { ChatInput, MessageRow, dayLabel, time } from '../renderer/components/chatBits';
 import { previewText } from '../renderer/components/media';
 import { UpdateBar } from './update';
@@ -180,24 +182,21 @@ function Screen({
 }
 
 function Messages({
+  chat,
   list,
   name,
 }: {
+  chat: string;
   list: { id: string; from: string; text: string; at: number }[];
   name(uid: string): string;
 }): JSX.Element {
   const S = useSocial();
-  const end = useRef<HTMLDivElement>(null);
   // сразу рисуем только последние сообщения, иначе открытие и выход тормозят
   const [count, setCount] = useState(40);
   const shown = list.slice(-count);
-  const newest = list[list.length - 1]?.id;
-  useEffect(() => {
-    const box = end.current?.parentElement;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [newest]);
+  const last = list[list.length - 1];
   return (
-    <div className="scroll">
+    <ChatScroll className="scroll" chatKey={chat} newest={last?.id} mine={last?.from === S.uid}>
       {list.length > count && <button onClick={() => setCount(count + 40)}>Показать раньше</button>}
       {shown.map((m, i) => {
         const prev = shown[i - 1];
@@ -215,8 +214,7 @@ function Messages({
           />
         );
       })}
-      <div ref={end} />
-    </div>
+    </ChatScroll>
   );
 }
 
@@ -251,7 +249,7 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
   if (group && channel) {
     return (
       <Screen key={channel.id} title={`# ${channel.name}`} back={() => G.setOpen(null)}>
-        <Messages list={G.chat} name={(u) => group.members.find((m) => m.uid === u)?.name ?? '?'} />
+        <Messages chat={channel.id} list={G.chat} name={(u) => group.members.find((m) => m.uid === u)?.name ?? '?'} />
         <ChatInput
           placeholder="Сообщение"
           onSend={(t) =>
@@ -324,7 +322,7 @@ function FriendChat(): JSX.Element | null {
           </button>
         }
       >
-        <Messages list={S.messages} name={() => friend.name} />
+        <Messages chat={friend.id} list={S.messages} name={() => friend.name} />
         <ChatInput
           placeholder="Сообщение"
           onSend={(t) =>
@@ -487,13 +485,17 @@ export function App(): JSX.Element {
 
   return (
     <div className="app">
+      <div className="splash" aria-hidden="true">
+        <img src={icon} alt="" />
+        <b>TimorLauncher</b>
+      </div>
       <UpdateBar />
       {S.status !== 'ready' ? (
         <Login />
       ) : (
         <>
           <div className="shell">
-            <main>
+            <main key={tab}>
               {tab === 'settings' ? (
                 <>
                   <header className="top">

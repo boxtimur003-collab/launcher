@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Crown,
   Hash,
@@ -30,6 +30,7 @@ import {
 } from '../social/model';
 import { GroupManage } from '../components/GroupManage';
 import { Avatar, GroupTile } from '../components/Avatar';
+import { ChatScroll } from '../components/ChatScroll';
 import { ChatInput, MessageRow, dayLabel } from '../components/chatBits';
 
 const members = (n: number): string => `${n} ${plural(n, ['участник', 'участника', 'участников'])}`;
@@ -76,20 +77,11 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
   const S = useSocial();
   const G = useGroups();
   const L = useLauncher();
-  const listRef = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const names = new Map(group.members.map((m) => [m.uid, m.name]));
 
-  useLayoutEffect(() => {
-    stick.current = true;
-  }, [channel.id]);
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [G.chat, channel.id]);
+  const last = G.chat[G.chat.length - 1];
 
   const send = async (value: string): Promise<void> => {
-    stick.current = true;
     try {
       await G.send(group.id, channel.id, value);
     } catch (e) {
@@ -103,13 +95,11 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
   return (
     <section className="chat card g-chat" aria-label={`Канал ${channel.name}`}>
       <GroupHead group={group} channel={channel} onInfo={props.onInfo} />
-      <div
+      <ChatScroll
         className="chat-list"
-        ref={listRef}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-        }}
+        chatKey={channel.id}
+        newest={last?.id}
+        mine={last?.from === S.uid}
       >
         {G.chat.length === 0 && (
           <p className="muted chat-empty">Здесь пока тихо. Напишите первым.</p>
@@ -138,7 +128,7 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
             />
           );
         })}
-      </div>
+      </ChatScroll>
       {group.settings.membersSend || isAdmin(group, S.uid) ? (
         <ChatInput placeholder={`Написать в #${channel.name}`} onSend={send} />
       ) : (

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MoreVertical, Phone, Trash2, Users } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
@@ -11,6 +11,7 @@ import { useProfile } from '../social/profiles';
 import { socialError } from '../social/errors';
 import type { ChatMessage, Friendship } from '../social/model';
 import { Avatar } from './Avatar';
+import { ChatScroll } from './ChatScroll';
 import { ChatInput, MessageRow, dayLabel } from './chatBits';
 
 function FriendMenu(props: { friend: Friendship; close: () => void }): JSX.Element {
@@ -40,19 +41,11 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const V = useVoice();
   const [joining, setJoining] = useState(false);
   const [card, setCard] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
   const p = S.presence[friend.otherUid];
   const about = useProfile(friend.otherUid).about;
 
   // новый чат — вниз; новое сообщение — вниз, только если читали самый низ
-  useLayoutEffect(() => {
-    stick.current = true;
-  }, [friend.id]);
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [S.messages, friend.id]);
+  const last = S.messages[S.messages.length - 1];
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -63,7 +56,6 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   }, [S]);
 
   const send = async (value: string): Promise<void> => {
-    stick.current = true;
     try {
       await S.send(friend, value);
     } catch (e) {
@@ -124,13 +116,11 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
       )}
       {joining && p && <JoinModal friend={friend} presence={p} onClose={() => setJoining(false)} />}
 
-      <div
+      <ChatScroll
         className="chat-list"
-        ref={listRef}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-        }}
+        chatKey={friend.id}
+        newest={last?.id}
+        mine={last !== undefined && last.from !== friend.otherUid}
       >
         {S.messages.length === 0 && (
           <p className="muted chat-empty">Сообщений пока нет. Напишите первым.</p>
@@ -157,7 +147,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
             />
           );
         })}
-      </div>
+      </ChatScroll>
 
       <ChatInput placeholder="Написать сообщение…" autoFocus onSend={send} />
     </section>

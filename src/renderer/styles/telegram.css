@@ -604,3 +604,16 @@
 /* общие стили label и input сдвигали значок и поле друг под друга */
 label.tg-search { flex-direction: row; align-items: center; flex-shrink: 0; }
 label.tg-search input { width: auto; padding: 0; margin: 0; height: 100%; border: 0; background: none; }
+
+/* чат занимает всю высоту окна: поле ввода всегда внизу, листается только переписка */
+.main:has(> .tg-page) { display: flex; flex-direction: column; }
+.page.tg-page { flex: 1; min-height: 0; }
+.tg-layout { flex: 1; height: auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.tg-main, .tg-main > * { min-height: 0; }
+.tg-main .chat { height: 100%; min-height: 0; }
+.embedded .g-main:has(> .g-chat) { overflow: hidden; min-height: 0; }
+.embedded .g-main > .g-chat { flex: 1; }
+.chat-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chat-inner { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+.chat .composer { flex-shrink: 0; background: var(--bg-surface-sunken); }
+.chat-down { position: absolute; right: 16px; bottom: 10px; display: flex; padding: 9px; border: 1px solid var(--border-subtle); border-radius: 50%; background: var(--bg-surface); color: inherit; cursor: pointer; }

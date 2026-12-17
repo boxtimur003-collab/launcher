@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import AdmZip from 'adm-zip';
 import { sharedDir, versionsDir } from './paths';
 import {
   downloadFile,
@@ -112,9 +113,38 @@ function exclusive<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
+interface InstallerLibrary {
+  downloads?: { artifact?: { path?: string; url?: string; sha1?: string; size?: number } };
+}
+
+/**
+ * Качаем библиотеки установщика сами, с повторами: сам он сдаётся после первого сбоя сети,
+ * а уже лежащие на диске файлы пропускает.
+ */
+async function prefetchLibraries(jar: string, report: Report): Promise<void> {
+  const zip = new AdmZip(jar);
+  const libs = ['install_profile.json', 'version.json'].flatMap((name) => {
+    const text = zip.getEntry(name)?.getData().toString('utf8');
+    return text ? ((JSON.parse(text) as { libraries?: InstallerLibrary[] }).libraries ?? []) : [];
+  });
+  const root = path.join(sharedDir, 'libraries');
+  let done = 0;
+  for (const lib of libs) {
+    report(`Библиотеки установщика: ${++done} из ${libs.length}`, null);
+    const a = lib.downloads?.artifact;
+    if (!a?.url || !a.path) continue;
+    const dest = path.join(root, a.path);
+    if (!dest.startsWith(root + path.sep)) continue;
+    await downloadFile(a.url, dest, { sha1: a.sha1, size: a.size }).catch((e: unknown) => {
+      // не вышло: пусть попробует сам установщик
+      log.info(`Не скачалась библиотека ${a.url}: ${String(e)}`);
+    });
+  }
+}
+
 function runInstaller(javaPath: string, jar: string, label: string, report: Report): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(javaPath, ['-jar', jar, '--installClient', sharedDir], {
+    const child = spawn(javaPath, ['-Djava.net.useSystemProxies=true', '-jar', jar, '--installClient', sharedDir], {
       cwd: sharedDir,
       windowsHide: true,
     });
@@ -183,7 +213,16 @@ async function installViaInstaller(
     ensureLauncherProfiles();
     const before = snapshotVersions();
     report(`Установка ${label}…`, 10);
-    await runInstaller(java, jar, label, report);
+    await prefetchLibraries(jar, report);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await runInstaller(java, jar, label, report);
+        break;
+      } catch (e) {
+        if (attempt === 3) throw e;
+        report(`Повторная установка ${label}…`, 10);
+      }
+    }
 
     const after = [...snapshotVersions()].filter((v) => !before.has(v));
     const needle = loader === 'forge' ? 'forge' : 'neoforge';

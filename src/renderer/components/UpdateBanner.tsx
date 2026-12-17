@@ -28,7 +28,7 @@ export function UpdateButton({ update }: { update: UpdateState }): JSX.Element |
           ).catch(fail)
         }
       >
-        {update.manual ? 'Скачать' : 'Обновить'}
+        {update.manual ? 'Скачать' : 'Скачать обновление'}
       </button>
     );
   }
@@ -38,7 +38,7 @@ export function UpdateButton({ update }: { update: UpdateState }): JSX.Element |
         className="btn primary"
         onClick={() => void window.timor.updates.install().catch(fail)}
       >
-        Перезапустить и обновить
+        Обновить и перезапустить
       </button>
     );
   }
@@ -53,7 +53,9 @@ export function UpdateBanner(): JSX.Element | null {
       <span>
         {u.status === 'downloading'
           ? `Скачивается версия ${u.version}: ${u.percent ?? 0}%`
-          : `Доступна новая версия ${u.version}`}
+          : u.status === 'ready'
+            ? `Версия ${u.version} скачана. После обновления нужно будет войти в аккаунт заново`
+            : `Доступна новая версия ${u.version}`}
       </span>
       <UpdateButton update={u} />
     </div>

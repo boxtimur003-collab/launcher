@@ -88,7 +88,8 @@ export function initUpdater(onChange: (s: UpdateState) => void): void {
   notify = onChange;
   if (!app.isPackaged || !BUILD_REPO) return;
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // ставим только по кнопке
+  autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.on('checking-for-update', () => set({ status: 'checking' }));
   autoUpdater.on('update-not-available', () => set({ status: 'latest' }));
   autoUpdater.on('update-available', (i) => set({ status: 'available', version: i.version }));
@@ -97,8 +98,6 @@ export function initUpdater(onChange: (s: UpdateState) => void): void {
   );
   autoUpdater.on('update-downloaded', (i) => {
     set({ status: 'ready', version: i.version, percent: 100 });
-    // пользователь уже нажал «Обновить» — ставим сразу, если игра не запущена
-    if (runningIds().length === 0) installUpdate();
   });
   autoUpdater.on('error', (e) => {
     log.error('Автообновление', e);
