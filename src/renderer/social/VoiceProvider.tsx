@@ -124,7 +124,7 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
     setRoom(null);
     setState(null);
     await clearRing(unanswered);
-    await withTimeout(s?.stop(), 15000);
+    if (s) await withTimeout(s.stop(), 15000).catch(() => undefined);
   }, [clearRing]);
 
   const join = useCallback(

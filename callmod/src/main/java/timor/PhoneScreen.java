@@ -23,6 +23,12 @@ class PhoneScreen extends Screen {
         if (Minecraft.getInstance().level == null) panel.draw(g);
     }
 
+    // без этого игра размывает и затемняет всё под экраном, включая окно звонка в мире
+    @Override
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        if (Minecraft.getInstance().level == null) super.extractBackground(g, mouseX, mouseY, delta);
+    }
+
     @Override
     public void onClose() {
         Minecraft mc = Minecraft.getInstance();

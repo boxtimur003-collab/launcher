@@ -241,7 +241,7 @@ function Incoming(): JSX.Element | null {
   );
 }
 
-function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | null): void }): JSX.Element {
+function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | null): void }): JSX.Element | null {
   const S = useSocial();
   const G = useGroups();
   const V = useVoice();

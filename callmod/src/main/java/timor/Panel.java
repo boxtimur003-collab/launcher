@@ -55,14 +55,28 @@ class Panel {
         else if (since == 0) since = System.currentTimeMillis();
     }
 
+    private final boolean[] held = new boolean[3];
+
+    private boolean tapped(KeyMapping k, int i, boolean menu) {
+        int code = InputConstants.getKey(k.saveString()).getValue();
+        boolean down = code > 0 && InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), code);
+        boolean result = menu && down && !held[i];
+        held[i] = down;
+        return result;
+    }
+
     void tick() {
         read();
         Minecraft mc = Minecraft.getInstance();
         var screen = mc.gui.screen();
-        while (micKey.consumeClick()) send("mute", "");
-        while (camKey.consumeClick()) send("camera", "");
-        boolean pressed = false;
+        // в меню игра не считает нажатия клавиш, там опрашиваем клавиатуру сами
+        boolean menu = screen instanceof TitleScreen || screen instanceof PauseScreen || screen instanceof PhoneScreen;
+        boolean mic = tapped(micKey, 0, menu), cam = tapped(camKey, 1, menu), pressed = tapped(key, 2, menu);
+        while (micKey.consumeClick()) mic = true;
+        while (camKey.consumeClick()) cam = true;
         while (key.consumeClick()) pressed = true;
+        if (mic) send("mute", "");
+        if (cam) send("camera", "");
         if (pressed && (screen == null || screen instanceof TitleScreen || screen instanceof PauseScreen)) {
             open = true;
             mc.gui.setScreen(new PhoneScreen(this, screen));
