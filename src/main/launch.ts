@@ -1,7 +1,7 @@
 import { BrowserWindow } from 'electron';
 import { showMainWindow, trayAvailable } from './tray';
 import fs from 'node:fs';
-import { setupSkins } from './skins';
+import { dropSkinFallback, setupSkins } from './skins';
 import { setupLan } from './lanmod';
 import { setupCallMod } from './callmod';
 import path from 'node:path';
@@ -302,6 +302,7 @@ async function prepareAndSpawn(
       /* инстанс могли переместить */
     }
     const stopped = stopping.delete(id);
+    if (!stopped && code !== 0 && Date.now() - startedAt < 120_000) dropSkinFallback(gameDir);
     hooks.onExit(stopped ? { code: 0, signal: null, tail } : { code, signal, tail });
   };
   child.on('error', (e) => {

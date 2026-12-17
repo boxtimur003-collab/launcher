@@ -19,6 +19,8 @@ if [[ $MC == 1.* ]]; then
   export JAVA_HOME=$JAVA_HOME_21_X64
 fi
 # с 26.3 isKeyDown принимает только код клавиши
-case $MC in 26.3*|26.4*) sed -i 's/isKeyDown(mc\.getWindow(), /isKeyDown(/; s/Type\.KEYSYM/Type.KEYBOARD/' src/main/java/timor/Panel.java ;; esac
+case $MC in 26.3*|26.4*) sed -i 's/org\.lwjgl\.glfw\.GLFW\.glfwGetMouseButton(mc\.getWindow().handle(), 0) == 1/(org.lwjgl.sdl.SDLMouse.SDL_GetMouseState((java.nio.FloatBuffer) null, null) \& 1) != 0/; s/Type\.KEYSYM/Type.KEYBOARD/g' src/main/java/timor/Panel.java ;; esac
+# в 26.4 координаты мыши и delta переехали внутрь GuiGraphicsExtractor
+case $MC in 26.4*) sed -i 's/(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta)/(GuiGraphicsExtractor g)/; s/super\.extractRenderState(g, mouseX, mouseY, delta)/super.extractRenderState(g)/' src/main/java/timor/PhoneScreen.java ;; esac
 chmod +x gradlew && ./gradlew build --no-daemon
 cp "$(ls build/libs/*.jar | grep -v sources | head -1)" "$ROOT/dist/timor-call-forge-$MC.jar"

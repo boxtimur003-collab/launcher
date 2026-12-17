@@ -1,4 +1,6 @@
 {
+  "key.timorcall.mic": "Мікрофон увімк/вимк",
+  "key.timorcall.camera": "Камера увімк/вимк",
   "key.timorcall.menu": "Меню дзвінків",
   "key.category.timorcall.main": "TimorLauncher: дзвінки"
 }

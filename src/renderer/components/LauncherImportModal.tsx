@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal } from './ui';
 import { useLauncher } from '../store';
 import {
@@ -16,6 +16,9 @@ const SOURCES: [LauncherKind, string][] = [
   ['folder', 'Другая папка'],
 ];
 
+// импорт переживает закрытие окна: помним его, чтобы не запустить второй раз
+let pending: Promise<unknown> | null = null;
+
 export function LauncherImportModal(): JSX.Element {
   const L = useLauncher();
   const [kind, setKind] = useState<LauncherKind>('tlauncher');
@@ -24,6 +27,18 @@ export function LauncherImportModal(): JSX.Element {
   const [versions, setVersions] = useState<McVersionInfo[]>([]);
   const [busy, setBusy] = useState(false);
   const { toast } = L;
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    if (pending) {
+      setBusy(true);
+      void pending.catch(() => undefined).finally(() => setBusy(false));
+    }
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const scan = useCallback(
     async (next: LauncherKind) => {
@@ -56,16 +71,20 @@ export function LauncherImportModal(): JSX.Element {
   const run = async (): Promise<void> => {
     setBusy(true);
     try {
-      const r = await window.timor.launchers.importAll(selected);
+      const task = window.timor.launchers.importAll(selected);
+      pending = task;
+      const r = await task;
       await L.refresh();
       const done = r.imported.length + r.updated.length;
       if (done) toast('success', `Перенесено сборок: ${done}.`);
       const problems = [...r.failed.map((f) => `${f.name}: ${f.error}`), ...r.warnings];
       if (problems.length) toast('error', problems.slice(0, 3).join('; '));
-      else L.setModal(null);
+      // окно уже свернули в фон: чужое открытое окно не закрываем
+      else if (alive.current) L.setModal(null);
     } catch (e) {
       toast('error', (e as Error).message);
     }
+    pending = null;
     setBusy(false);
   };
 
@@ -165,6 +184,11 @@ export function LauncherImportModal(): JSX.Element {
         >
           {busy ? 'Перенос…' : `Импортировать (${selected.length})`}
         </button>
+        {busy && (
+          <button className="btn" onClick={() => L.setModal(null)}>
+            Продолжить в фоне
+          </button>
+        )}
       </div>
     </Modal>
   );

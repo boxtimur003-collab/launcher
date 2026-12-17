@@ -1,14 +1,29 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, FolderSearch } from 'lucide-react';
 import { Modal } from './ui';
 import { useLauncher } from '../store';
 import { LOADER_LABEL, type ImportResult } from '../../shared/types';
+
+// импорт переживает закрытие окна: помним его, чтобы не запустить второй раз
+let pending: Promise<ImportResult> | null = null;
 
 export function PrismModal(): JSX.Element {
   const L = useLauncher();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
   const scan = L.prism;
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    if (pending) {
+      setBusy(true);
+      void pending.then(setResult, () => undefined).finally(() => setBusy(false));
+    }
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const pick = async (): Promise<void> => {
     try {
@@ -23,15 +38,24 @@ export function PrismModal(): JSX.Element {
     if (!scan) return;
     setBusy(true);
     try {
-      const r = await window.timor.prism.importAll(scan);
+      pending = window.timor.prism.importAll(scan);
+      const r = await pending;
       setResult(r);
       await L.refresh();
+      if (!alive.current) {
+        const done = r.imported.length + r.updated.length;
+        L.toast(
+          r.failed.length ? 'error' : 'success',
+          `Импорт завершён: перенесено ${done}, ошибок ${r.failed.length}.`,
+        );
+      }
       if (r.imported.length + r.updated.length > 0) {
         await window.timor.settings.set({ prismBannerDismissed: true }).catch(() => undefined);
       }
     } catch (e) {
       L.toast('error', (e as Error).message);
     } finally {
+      pending = null;
       setBusy(false);
     }
   };
@@ -42,7 +66,7 @@ export function PrismModal(): JSX.Element {
     <Modal
       title="Импорт из Prism Launcher"
       wide
-      onClose={() => !busy && L.setModal(null)}
+      onClose={() => L.setModal(null)}
       footer={
         result ? (
           <button className="btn primary" onClick={() => L.setModal(null)}>
@@ -50,6 +74,11 @@ export function PrismModal(): JSX.Element {
           </button>
         ) : (
           <>
+            {busy && (
+              <button className="btn" onClick={() => L.setModal(null)}>
+                Продолжить в фоне
+              </button>
+            )}
             <button className="btn" disabled={busy} onClick={() => void pick()}>
               <FolderSearch size={16} /> Выбрать папку вручную
             </button>

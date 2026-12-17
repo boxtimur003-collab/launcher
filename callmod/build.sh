@@ -20,7 +20,9 @@ case $MC in
      PLUGIN=net.fabricmc.fabric-loom-remap; DEP=modImplementation; MAP='mappings loom.officialMojangMappings()'; RELEASE=21 ;;
 esac
 # с 26.3 ввод идёт через SDL: isKeyDown без окна, а тип клавиши называется KEYBOARD
-case $MC in 26.3*|26.4*) sed -i 's/isKeyDown(mc\.getWindow(), /isKeyDown(/; s/Type\.KEYSYM/Type.KEYBOARD/' $P ;; esac
+case $MC in 26.3*|26.4*) sed -i 's/org\.lwjgl\.glfw\.GLFW\.glfwGetMouseButton(mc\.getWindow().handle(), 0) == 1/(org.lwjgl.sdl.SDLMouse.SDL_GetMouseState((java.nio.FloatBuffer) null, null) \& 1) != 0/; s/Type\.KEYSYM/Type.KEYBOARD/g' $P ;; esac
+# в 26.4 координаты мыши и delta переехали внутрь GuiGraphicsExtractor
+case $MC in 26.4*) sed -i 's/(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta)/(GuiGraphicsExtractor g)/; s/super\.extractRenderState(g, mouseX, mouseY, delta)/super.extractRenderState(g)/' $S ;; esac
 cat > work/settings.gradle <<G
 pluginManagement { repositories { maven { url = 'https://maven.fabricmc.net/' }; gradlePluginPortal() } }
 rootProject.name = 'timor-call'

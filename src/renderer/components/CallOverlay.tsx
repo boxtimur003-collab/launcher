@@ -44,6 +44,7 @@ export function CallPublisher(): null {
         at: Date.now(),
         muted: V.state?.muted ?? false,
         deafened: V.state?.deafened ?? false,
+        camera: V.state?.video === 'camera',
         incoming: V.incoming[0]?.name,
         friends: S.friends
           .filter((f) => f.state === 'friend')
@@ -73,6 +74,8 @@ export function CallPublisher(): null {
           if (action === 'decline' && ring) await V.decline(ring);
           if (action === 'mute') V.toggleMute();
           if (action === 'deafen') V.toggleDeafen();
+          if (action === 'camera' && V.room)
+            await V.setVideo(V.state?.video === 'camera' ? null : 'camera');
           if (action === 'leave') await V.leave();
         })
         .catch(() => undefined);

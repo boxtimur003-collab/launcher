@@ -12,6 +12,8 @@ public class CallForge {
         Panel panel = new Panel();
         RegisterKeyMappingsEvent.BUS.addListener(event -> {
             event.register(panel.key);
+            event.register(panel.micKey);
+            event.register(panel.camKey);
         });
         TickEvent.ClientTickEvent.Post.BUS.addListener(event -> {
             panel.tick();

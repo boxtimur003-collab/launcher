@@ -11,6 +11,8 @@ public class CallHud implements ClientModInitializer {
     public void onInitializeClient() {
         Panel panel = new Panel();
         KeyMappingHelper.registerKeyMapping(panel.key);
+        KeyMappingHelper.registerKeyMapping(panel.micKey);
+        KeyMappingHelper.registerKeyMapping(panel.camKey);
         // тик идёт и в главном меню, а не только в мире
         ClientTickEvents.END_CLIENT_TICK.register(client -> panel.tick());
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("timorcall", "panel"), (g/*DELTA*/) -> panel.draw(g));

@@ -327,7 +327,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       const title = `Импорт: ${c.name}`;
       const failed = result.failed.find((f) => f.name === c.name);
       if (failed) finish('import', key, title, failed.error, 'error');
-      else if (result.imported.includes(c.name))
+      else if (result.imported.includes(c.name) || result.updated.includes(c.name))
         finish('import', key, title, 'Импортирован', 'done');
     }
     return result;
