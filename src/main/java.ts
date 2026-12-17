@@ -4,7 +4,8 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import AdmZip from 'adm-zip';
 import { runtimeDir } from './paths';
-import { downloadFile, type Report } from './download';
+import { downloadFile, fetchJson, pool, type Report } from './download';
+import { sharedTasks } from './shared-task';
 import { log } from './logger';
 import { getSettings } from './store';
 import type { JavaInfo } from '../shared/types';
@@ -89,7 +90,8 @@ function candidatePaths(): string[] {
     for (const j of childDirs(d)) add(path.join(j, 'bin', JAVA_EXE));
   }
   // Скачанные лаунчером
-  for (const d of childDirs(runtimeDir)) add(path.join(d, 'bin', JAVA_EXE));
+  for (const d of childDirs(runtimeDir).filter((d) => !path.basename(d).startsWith('tmp-')))
+    add(path.join(d, 'bin', JAVA_EXE));
   return [...out];
 }
 
@@ -122,15 +124,73 @@ function findJavaExe(root: string): string | null {
   return null;
 }
 
-const javaDownloads = new Map<number, Promise<string>>();
+const javaDownloads = sharedTasks<Parameters<Report>, string>();
 
 function downloadJava(major: number, report: Report): Promise<string> {
-  let job = javaDownloads.get(major);
-  if (!job) {
-    job = fetchJava(major, report).finally(() => javaDownloads.delete(major));
-    javaDownloads.set(major, job);
+  return javaDownloads.run(String(major), report, (shared) => fetchJava(major, shared));
+}
+
+const MOJANG_RUNTIMES =
+  'https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json';
+
+type Runtimes = Record<
+  string,
+  Record<string, { manifest: { url: string }; version: { name: string } }[]>
+>;
+interface RuntimeFiles {
+  files: Record<
+    string,
+    {
+      type: 'file' | 'directory' | 'link';
+      executable?: boolean;
+      downloads?: { raw: { url: string; sha1: string; size: number } };
+    }
+  >;
+}
+
+/** «8u202» → 8, «17.0.15» → 17 */
+const runtimeMajor = (name: string): number => Number(/^\d+/.exec(name)?.[0]);
+
+/** Та же Java и с тех же серверов, что у официального лаунчера. */
+async function fromMojang(major: number, dir: string, report: Report): Promise<void> {
+  const all = await fetchJson<Runtimes>(MOJANG_RUNTIMES);
+  const entry = Object.values(all['windows-x64'] ?? {})
+    .flat()
+    .find((r) => runtimeMajor(r.version.name) === major);
+  if (!entry) throw new Error(`у Mojang нет Java ${major}`);
+  const { files } = await fetchJson<RuntimeFiles>(entry.manifest.url);
+  const list = Object.entries(files).flatMap(([name, f]) =>
+    f.type === 'file' && f.downloads ? [{ name, ...f.downloads.raw, exec: f.executable }] : [],
+  );
+  const total = list.reduce((n, f) => n + f.size, 0) || 1;
+  let got = 0;
+  await pool(list, 8, async (f) => {
+    const dest = path.resolve(dir, f.name);
+    if (!dest.startsWith(path.resolve(dir) + path.sep)) throw new Error('небезопасный путь');
+    await downloadFile(f.url, dest, { sha1: f.sha1, size: f.size });
+    if (f.exec) fs.chmodSync(dest, 0o755);
+    got += f.size;
+    report(`Скачивание Java ${major}…`, Math.min(100, (got / total) * 100));
+  });
+}
+
+/** Запасной источник: Eclipse Temurin. */
+async function fromAdoptium(major: number, dir: string, report: Report): Promise<void> {
+  // JRE 16 у Temurin нет, 17 полностью её заменяет
+  const v = major === 16 ? 17 : major;
+  const url = `https://api.adoptium.net/v3/binary/latest/${v}/ga/windows/x64/jre/hotspot/normal/eclipse`;
+  const zipPath = `${dir}.zip`;
+  let bytes = 0;
+  await downloadFile(url, zipPath, {}, (n) => {
+    bytes += n;
+    report(`Скачивание Java ${v}: ${Math.round(bytes / 1048576)} МБ…`, null);
+  });
+  report(`Распаковка Java ${v}…`, 90);
+  try {
+    new AdmZip(zipPath).extractAllTo(dir, true);
+  } finally {
+    fs.rmSync(zipPath, { force: true });
   }
-  return job;
 }
 
 async function fetchJava(major: number, report: Report): Promise<string> {
@@ -138,26 +198,33 @@ async function fetchJava(major: number, report: Report): Promise<string> {
     throw new Error('Автозагрузка Java поддерживается только для Windows x64.');
   const target = path.join(runtimeDir, `java-${major}`);
   const existing = findJavaExe(target);
-  if (existing) return existing;
+  // недокачанную или повреждённую копию ставим заново
+  if (existing && (await probe(existing))) return existing;
 
   report(`Скачивание Java ${major}…`, 0);
-  const url = `https://api.adoptium.net/v3/binary/latest/${major}/ga/windows/x64/jre/hotspot/normal/eclipse`;
-  const zipPath = path.join(runtimeDir, `java-${major}.zip`);
-  await downloadFile(url, zipPath);
-  report(`Распаковка Java ${major}…`, 80);
   const tmp = path.join(runtimeDir, `tmp-${major}`);
+  const errors: string[] = [];
+  for (const source of [fromMojang, fromAdoptium]) {
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      fs.mkdirSync(tmp, { recursive: true });
+      await source(major, tmp, report);
+      const exe = findJavaExe(tmp);
+      if (!exe || !(await probe(exe))) throw new Error('скачанная Java не запускается');
+      fs.rmSync(target, { recursive: true, force: true });
+      fs.renameSync(path.dirname(path.dirname(exe)), target);
+      fs.rmSync(tmp, { recursive: true, force: true });
+      cache = null;
+      const done = path.join(target, 'bin', JAVA_EXE);
+      log.info(`Java ${major} установлена: ${done}`);
+      return done;
+    } catch (e) {
+      errors.push((e as Error).message);
+      log.warn(`Java ${major}, ${source.name}: ${(e as Error).message}`);
+    }
+  }
   fs.rmSync(tmp, { recursive: true, force: true });
-  new AdmZip(zipPath).extractAllTo(tmp, true);
-  fs.rmSync(target, { recursive: true, force: true });
-  const inner = childDirs(tmp)[0] ?? tmp;
-  fs.renameSync(inner, target);
-  fs.rmSync(tmp, { recursive: true, force: true });
-  fs.rmSync(zipPath, { force: true });
-  const exe = findJavaExe(target);
-  if (!exe) throw new Error(`Не удалось установить Java ${major}: java.exe не найден.`);
-  cache = null;
-  log.info(`Java ${major} установлена: ${exe}`);
-  return exe;
+  throw new Error(`Не удалось скачать Java ${major}: ${errors.join('; ')}`);
 }
 
 /**

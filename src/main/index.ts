@@ -1,8 +1,9 @@
 import './paths';
 import { initScreenCapture } from './screen';
-import { app, BrowserWindow, session, shell } from 'electron';
+import { app, BrowserWindow, net, session, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
+import { setFetch } from './download';
 import { registerIpc, isSafeExternal } from './ipc';
 import { log } from './logger';
 import { initUpdater } from './updater';
@@ -56,6 +57,7 @@ if (!app.requestSingleInstanceLock()) {
       cb(['media', 'display-capture', 'fullscreen'].includes(permission));
     });
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
+    setFetch((url, init) => net.fetch(url, init));
     registerIpc(() => mainWindow);
     createWindow();
     initTray(() => mainWindow, path.join(__dirname, '../../build/icon.png'));

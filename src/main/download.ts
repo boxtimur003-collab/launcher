@@ -20,8 +20,18 @@ async function sleep(ms: number): Promise<void> {
   await new Promise((r) => setTimeout(r, ms));
 }
 
+/** В приложении сюда ставится net.fetch: он, в отличие от fetch из Node, ходит через системный прокси/VPN. */
+let httpFetch: (url: string, init?: RequestInit) => Promise<Response> = (url, init) =>
+  fetch(url, init);
+export function setFetch(f: typeof httpFetch): void {
+  httpFetch = f;
+}
+
+/** Сколько ждать ответа или следующей порции данных, прежде чем считать загрузку зависшей. */
+const IDLE_MS = 60_000;
+
 async function request(url: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(url, {
+  const res = await httpFetch(url, {
     ...init,
     headers: { 'User-Agent': USER_AGENT, ...(init?.headers ?? {}) },
     redirect: 'follow',
@@ -34,7 +44,7 @@ export async function fetchJson<T>(url: string): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const res = await request(url);
+      const res = await request(url, { signal: AbortSignal.timeout(IDLE_MS) });
       return (await res.json()) as T;
     } catch (e) {
       lastErr = e;
@@ -60,7 +70,7 @@ export async function fetchText(url: string): Promise<string> {
 
 export async function urlExists(url: string): Promise<boolean> {
   try {
-    const res = await fetch(url, { method: 'HEAD', headers: { 'User-Agent': USER_AGENT } });
+    const res = await httpFetch(url, { method: 'HEAD', headers: { 'User-Agent': USER_AGENT } });
     return res.ok;
   } catch {
     return false;
@@ -123,12 +133,19 @@ async function fetchToFile(
   const tmp = dest + '.part';
   let lastErr: unknown;
   for (let attempt = 1; attempt <= 3; attempt++) {
+    const abort = new AbortController();
+    const stall = (): void => abort.abort(new Error('Сервер перестал отвечать'));
+    let timer = setTimeout(stall, IDLE_MS);
     try {
-      const res = await request(url);
+      const res = await request(url, { signal: abort.signal });
       if (!res.body) throw new Error('Пустой ответ сервера');
       const body = Readable.fromWeb(res.body as unknown as WebReadableStream);
-      if (onBytes) body.on('data', (c: Buffer) => onBytes(c.length));
-      await pipeline(body, fs.createWriteStream(tmp));
+      body.on('data', (c: Buffer) => {
+        clearTimeout(timer);
+        timer = setTimeout(stall, IDLE_MS);
+        onBytes?.(c.length);
+      });
+      await pipeline(body, fs.createWriteStream(tmp), { signal: abort.signal });
       if (opts.size !== undefined && opts.size > 0 && fs.statSync(tmp).size !== opts.size) {
         throw new Error('Размер файла не совпадает');
       }
@@ -149,6 +166,8 @@ async function fetchToFile(
         /* ignore */
       }
       await sleep(500 * attempt);
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw new Error(`Не удалось скачать ${path.basename(dest)}: ${(lastErr as Error).message}`);

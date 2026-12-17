@@ -4,8 +4,8 @@ import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { addServer, backupWorld, listServers, removeServer, safeChild } from './gamedata';
 import { getSettings, setSettings } from './store';
-import { detectJava } from './java';
-import { listVersions } from './mojang';
+import { detectJava, pickJava } from './java';
+import { listVersions, loadVersion } from './mojang';
 import { listLoaderVersions } from './loaders';
 import {
   createInstanceRecord,
@@ -207,7 +207,13 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     const key = `create:${inst.id}`;
     const title = `Инстанс ${inst.name}`;
     // Установка идёт в фоне, прогресс приходит событиями.
-    void ensureInstalled(inst, reporter('create', key, title))
+    const report = reporter('create', key, title);
+    void ensureInstalled(inst, report)
+      .then(async (done) => {
+        // Java качаем сразу вместе с игрой, а не при первом запуске
+        const v = await loadVersion(done.versionId!);
+        await pickJava(v.javaVersion?.majorVersion ?? 8, done.javaPath, report);
+      })
       .then(() => finish('create', key, title, 'Готово к запуску', 'done'))
       .catch((e: unknown) => {
         log.error(`Установка ${inst.id}`, e);

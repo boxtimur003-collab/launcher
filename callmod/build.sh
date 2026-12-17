@@ -9,15 +9,18 @@ P=work/src/main/java/timor/Panel.java
 sed -i "s/@MC@/$MC/" work/src/main/resources/fabric.mod.json
 API=$(curl -sfG https://api.modrinth.com/v2/project/fabric-api/version --data-urlencode "game_versions=[\"$MC\"]" | jq -r '[.[]|select(.loaders|index("fabric"))][0].version_number')
 PLUGIN=net.fabricmc.fabric-loom; DEP=implementation; MAP=""; RELEASE=25
+H=work/src/main/java/timor/CallHud.java
+S=work/src/main/java/timor/PhoneScreen.java
 case $MC in
   26.4*) ;;
-  26.*) sed -i 's|/\*DELTA\*/|, delta|' $J ;;
-  *) sed -i 's|/\*DELTA\*/|, delta|' $J
-     sed -i 's/mc\.gui\.screen()/mc.screen/g; s/mc\.gui\.setScreen/mc.setScreen/g; s/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g' $P
+  26.*) sed -i 's|/\*DELTA\*/|, delta|' $H ;;
+  *) sed -i 's|/\*DELTA\*/|, delta|' $H
+     sed -i 's/keymapping\.v1\.KeyMappingHelper/keybinding.v1.KeyBindingHelper/; s/KeyMappingHelper\.registerKeyMapping/KeyBindingHelper.registerKeyBinding/' $H
+     sed -i 's/mc\.gui\.screen()/mc.screen/g; s/mc\.gui\.setScreen/mc.setScreen/g; s/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g; s/extractRenderState(/render(/g' $P $S
      PLUGIN=net.fabricmc.fabric-loom-remap; DEP=modImplementation; MAP='mappings loom.officialMojangMappings()'; RELEASE=21 ;;
 esac
-# с 26.3 isKeyDown принимает только код клавиши
-case $MC in 26.3*|26.4*) sed -i 's/isKeyDown(mc\.getWindow(), /isKeyDown(/' $P ;; esac
+# с 26.3 ввод идёт через SDL: isKeyDown без окна, а тип клавиши называется KEYBOARD
+case $MC in 26.3*|26.4*) sed -i 's/isKeyDown(mc\.getWindow(), /isKeyDown(/; s/Type\.KEYSYM/Type.KEYBOARD/' $P ;; esac
 cat > work/settings.gradle <<G
 pluginManagement { repositories { maven { url = 'https://maven.fabricmc.net/' }; gradlePluginPortal() } }
 rootProject.name = 'timor-call'

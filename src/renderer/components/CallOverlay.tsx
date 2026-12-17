@@ -1,5 +1,6 @@
 /** Панель звонка в игре: передаёт состояние моду и даёт настроить вид и место. */
 import { useEffect, useRef, useState } from 'react';
+import { useGroups } from '../social/GroupsProvider';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
 
@@ -15,11 +16,24 @@ function saved(): typeof START {
 export function CallPublisher(): null {
   const S = useSocial();
   const V = useVoice();
-  const now = useRef({ S, V });
-  now.current = { S, V };
+  const G = useGroups();
+  const now = useRef({ S, V, G });
+  now.current = { S, V, G };
   useEffect(() => {
     const t = window.setInterval(() => {
-      const { S, V } = now.current;
+      const { S, V, G } = now.current;
+      // «конфы» — голосовые каналы всех групп
+      const rooms = G.groups.flatMap((g) =>
+        g.channels
+          .filter((c) => c.type === 'voice')
+          .map((c) => ({
+            id: `${g.id}/${c.id}`,
+            gid: g.id,
+            cid: c.id,
+            name: `${g.name} · ${c.name}`,
+            count: g.voice[c.id]?.length ?? 0,
+          })),
+      );
       const people = V.room
         ? [
             { name: S.name, speaking: V.state?.selfSpeaking ?? false },
@@ -35,6 +49,8 @@ export function CallPublisher(): null {
           .filter((f) => f.state === 'friend')
           .map((f) => ({ id: f.id, name: f.name, online: Boolean(S.presence[f.otherUid]) })),
         people,
+        rooms,
+        label: V.calling ? `Звоним: ${V.calling.name}…` : V.room?.label,
         ...saved(),
       };
       void window.timor.overlay
@@ -45,6 +61,14 @@ export function CallPublisher(): null {
           const friend = S.friends.find((f) => f.id === arg);
           const ring = V.incoming[0];
           if (action === 'call' && friend) await V.call(friend);
+          const room = rooms.find((r) => r.id === arg);
+          if (action === 'join' && room) {
+            await V.join({ gid: room.gid, cid: room.cid, label: room.name });
+          }
+          if (action === 'look') {
+            const [size, x, y] = arg.split(';');
+            localStorage.setItem('callOverlay', JSON.stringify({ size, x: Number(x), y: Number(y) }));
+          }
           if (action === 'accept' && ring) await V.accept(ring);
           if (action === 'decline' && ring) await V.decline(ring);
           if (action === 'mute') V.toggleMute();
@@ -73,6 +97,7 @@ export function OverlaySection(): JSX.Element {
         <select value={look.size} onChange={(e) => change({ size: e.target.value })}>
           <option value="medium">Средний</option>
           <option value="small">Маленький</option>
+          <option value="faces">Только участники</option>
           <option value="mini">Только говорящие</option>
         </select>
       </label>

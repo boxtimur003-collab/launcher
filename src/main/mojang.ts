@@ -109,14 +109,10 @@ async function ensureVanillaJson(id: string): Promise<VersionJson> {
 }
 
 function merge(child: VersionJson, parent: ResolvedVersion): ResolvedVersion {
-  const libs: Library[] = [];
-  const seen = new Set<string>();
-  for (const lib of [...child.libraries, ...parent.libraries]) {
-    const key = libraryKey(lib);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    libs.push(lib);
-  }
+  // загрузчик заменяет библиотеки игры своими версиями; повторы внутри самой игры
+  // не трогаем: в 1.14–1.18 вторая запись LWJGL несёт нативные файлы
+  const own = new Set(child.libraries.map(libraryKey));
+  const libs = [...child.libraries, ...parent.libraries.filter((l) => !own.has(libraryKey(l)))];
   return {
     ...parent,
     ...child,
