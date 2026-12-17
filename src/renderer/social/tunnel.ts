@@ -27,13 +27,24 @@ function subscribe(): void {
   });
 }
 
-function wire(id: string, ch: RTCDataChannel, onReady: () => void): void {
+/** Закрытие RTCPeerConnection не вызывает onclose у каналов, поэтому TCP-соединения закрываем сами. */
+function drop(own: Set<string>): void {
+  for (const id of own) {
+    channels.delete(id);
+    void window.timor.tunnel.close(id);
+  }
+  own.clear();
+}
+
+function wire(id: string, ch: RTCDataChannel, onReady: () => void, own: Set<string>): void {
+  own.add(id);
   channels.set(id, ch);
   ch.binaryType = 'arraybuffer';
   ch.bufferedAmountLowThreshold = HIGH / 4;
   ch.onbufferedamountlow = () => void window.timor.tunnel.flow(id, true);
   ch.onmessage = (m) => void window.timor.tunnel.write(id, new Uint8Array(m.data as ArrayBuffer));
   ch.onclose = () => {
+    own.delete(id);
     channels.delete(id);
     void window.timor.tunnel.close(id);
   };
@@ -68,12 +79,14 @@ export async function joinWorld(
   const node = ref(rtdb, `tunnel/${host}/${me}`);
   let off: () => void = () => undefined;
   let onTcp: ((id: string) => void) | null = null;
+  const own = new Set<string>();
   const close = (): void => {
     off();
     if (onTcp) {
       listeners.delete(onTcp);
       void window.timor.tunnel.unlisten();
     }
+    drop(own);
     pc.close();
     void remove(node).catch(() => undefined);
   };
@@ -106,7 +119,12 @@ export async function joinWorld(
     void remove(node);
     const port = await window.timor.tunnel.listen();
     onTcp = (id) =>
-      wire(id, pc.createDataChannel(`tcp:${id}`), () => void window.timor.tunnel.flow(id, true));
+      wire(
+        id,
+        pc.createDataChannel(`tcp:${id}`),
+        () => void window.timor.tunnel.flow(id, true),
+        own,
+      );
     listeners.add(onTcp);
     return { port, close };
   } catch (e) {
@@ -123,18 +141,23 @@ export function hostWorld(
   iceServers: IceServer[],
 ): Link {
   subscribe();
-  const guests = new Map<string, { offer: string; pc: RTCPeerConnection }>();
+  const guests = new Map<string, { offer: string; pc: RTCPeerConnection; own: Set<string> }>();
 
   const accept = async (guest: string, offer: string): Promise<void> => {
-    guests.get(guest)?.pc.close();
+    const old = guests.get(guest);
+    if (old) {
+      drop(old.own);
+      old.pc.close();
+    }
     const pc = new RTCPeerConnection({ iceServers });
-    guests.set(guest, { offer, pc });
+    const own = new Set<string>();
+    guests.set(guest, { offer, pc, own });
     pc.ondatachannel = ({ channel }) => {
       if (!channel.label.startsWith('tcp:')) return;
       const id = `${guest}:${channel.label.slice(4)}`;
       // порядок IPC сохраняется: connect дойдёт раньше первого write
       void window.timor.tunnel.connect(id, lanPort);
-      wire(id, channel, () => undefined);
+      wire(id, channel, () => undefined, own);
     };
     await pc.setRemoteDescription({ type: 'offer', sdp: offer });
     await pc.setLocalDescription(await pc.createAnswer());
@@ -153,7 +176,10 @@ export function hostWorld(
   return {
     close() {
       off();
-      guests.forEach((g) => g.pc.close());
+      guests.forEach((g) => {
+        drop(g.own);
+        g.pc.close();
+      });
       guests.clear();
     },
   };

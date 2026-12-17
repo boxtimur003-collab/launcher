@@ -14,6 +14,7 @@ import { installVersion, loadVersion, versionJsonPath } from './mojang';
 import { pickJava } from './java';
 import { log } from './logger';
 import type { Loader } from '../shared/types';
+import { neoForgePrefix } from './neoforge';
 
 const FABRIC_META = 'https://meta.fabricmc.net/v2';
 const QUILT_META = 'https://meta.quiltmc.org/v3';
@@ -49,8 +50,7 @@ export async function listLoaderVersions(loader: Loader, mc: string): Promise<st
     }
     case 'neoforge': {
       const xml = await fetchText(`${NEO_MAVEN}/neoforge/maven-metadata.xml`);
-      const parts = mc.replace(/^1\./, '').split('.');
-      const prefix = `${parts[0]}.${parts[1] ?? '0'}.`;
+      const prefix = neoForgePrefix(mc);
       const all = [...xml.matchAll(/<version>([^<]+)<\/version>/g)].map((m) => m[1] ?? '');
       const modern = all.filter((v) => v.startsWith(prefix));
       if (modern.length > 0) return modern.reverse();
@@ -101,6 +101,15 @@ function snapshotVersions(): Set<string> {
   } catch {
     return new Set();
   }
+}
+
+let installerQueue: Promise<unknown> = Promise.resolve();
+
+/** Установщики пишут в общую папку, а версию ищем по разнице «до/после»: по одному. */
+function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+  const run = installerQueue.then(fn);
+  installerQueue = run.catch(() => undefined);
+  return run;
 }
 
 function runInstaller(javaPath: string, jar: string, label: string, report: Report): Promise<void> {
@@ -170,22 +179,25 @@ async function installViaInstaller(
   await downloadFile(url, jar);
 
   const java = await pickJava(javaMajor, instanceJava, scaleReport(report, 0, 5));
-  ensureLauncherProfiles();
-  const before = snapshotVersions();
-  report(`Установка ${label}…`, 10);
-  await runInstaller(java, jar, label, report);
+  const id = await exclusive(async () => {
+    ensureLauncherProfiles();
+    const before = snapshotVersions();
+    report(`Установка ${label}…`, 10);
+    await runInstaller(java, jar, label, report);
 
-  const after = [...snapshotVersions()].filter((v) => !before.has(v));
-  const needle = loader === 'forge' ? 'forge' : 'neoforge';
-  let id =
-    after.find((v) => v.toLowerCase().includes(needle) && v.includes(loaderVersion)) ??
-    after.find((v) => v.toLowerCase().includes(needle));
-  if (!id) {
-    // Версия уже была установлена ранее — ищем среди существующих.
-    id = [...snapshotVersions()].find(
-      (v) => v.toLowerCase().includes(needle) && v.includes(loaderVersion),
-    );
-  }
+    const after = [...snapshotVersions()].filter((v) => !before.has(v));
+    const needle = loader === 'forge' ? 'forge' : 'neoforge';
+    let found =
+      after.find((v) => v.toLowerCase().includes(needle) && v.includes(loaderVersion)) ??
+      after.find((v) => v.toLowerCase().includes(needle));
+    if (!found) {
+      // Версия уже была установлена ранее — ищем среди существующих.
+      found = [...snapshotVersions()].find(
+        (v) => v.toLowerCase().includes(needle) && v.includes(loaderVersion),
+      );
+    }
+    return found;
+  });
   if (!id) throw new Error(`${label} установлен, но версия не найдена в папке versions.`);
   return id;
 }

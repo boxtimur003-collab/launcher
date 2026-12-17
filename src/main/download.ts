@@ -95,10 +95,27 @@ export async function fileIsValid(dest: string, opts: DownloadOpts): Promise<boo
   return st.size > 0;
 }
 
+const downloads = new Map<string, Promise<void>>();
+
+/** Один файл в один момент качает только один: иначе две установки портят общий `.part`. */
 export async function downloadFile(
   url: string,
   dest: string,
   opts: DownloadOpts = {},
+  onBytes?: (n: number) => void,
+): Promise<void> {
+  for (let other = downloads.get(dest); other; other = downloads.get(dest)) {
+    await other.catch(() => undefined);
+  }
+  const job = fetchToFile(url, dest, opts, onBytes).finally(() => downloads.delete(dest));
+  downloads.set(dest, job);
+  return job;
+}
+
+async function fetchToFile(
+  url: string,
+  dest: string,
+  opts: DownloadOpts,
   onBytes?: (n: number) => void,
 ): Promise<void> {
   if (await fileIsValid(dest, opts)) return;

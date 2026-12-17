@@ -21,7 +21,7 @@ import {
   openInstanceFolder,
   saveInstance,
 } from './instances';
-import { launchInstance, runningIds, stopGame } from './launch';
+import { isBusy, launchInstance, runningIds, stopGame } from './launch';
 import { createGroup, removeGroup, renameGroup, reorderGroups, setInstanceGroup } from './groups';
 import { importMrpack, inspectMrpack } from './mrpack';
 import { detectPrism, importPrism, scanPrism, syncFromPrism, importExternal } from './prism';
@@ -37,7 +37,14 @@ import {
   updateMods,
 } from './modrinth';
 import { log, logFile } from './logger';
-import { checkForUpdate, cleanupUpdates, downloadUpdate, installUpdate, listCommits, updateState } from './updater';
+import {
+  checkForUpdate,
+  cleanupUpdates,
+  downloadUpdate,
+  installUpdate,
+  listCommits,
+  updateState,
+} from './updater';
 import type {
   ContentKind,
   CreateInstanceInput,
@@ -209,7 +216,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     return inst;
   });
   handle('instances:remove', (id: string) => {
-    if (runningIds().includes(id)) throw new Error('Сначала закройте игру.');
+    if (isBusy(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
     deleteInstance(id);
   });
   handle('instances:openFolder', (id: string) => openInstanceFolder(id));
@@ -348,7 +355,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
 
   // ---------- окно инстанса ----------
   const stopped = (id: string): void => {
-    if (runningIds().includes(id)) throw new Error('Сначала закройте игру.');
+    if (isBusy(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
   };
   const pickOne = async (opts: Electron.OpenDialogOptions): Promise<string | null> => {
     const win = getWin();

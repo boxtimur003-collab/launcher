@@ -63,6 +63,11 @@ public class TimorPlugin extends Plugin {
     @PluginMethod
     public void install(PluginCall call) {
         String url = call.getString("url", "");
+        // обновления берём только из релизов на GitHub
+        if (!url.startsWith("https://github.com/")) {
+            call.reject("Недопустимый адрес обновления.");
+            return;
+        }
         if (!getContext().getPackageManager().canRequestPackageInstalls()) {
             getContext().startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + getContext().getPackageName()))

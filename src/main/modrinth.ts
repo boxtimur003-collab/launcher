@@ -79,6 +79,29 @@ async function bestVersion(
   return list[0] ?? null;
 }
 
+/** Какие проекты Modrinth уже лежат в папке (по SHA1). Отключённые моды не трогаем. */
+async function installedProjects(dir: string): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  try {
+    const byHash = new Map<string, string>();
+    for (const name of fs.readdirSync(dir)) {
+      if (/\.jar$/i.test(name)) byHash.set(await sha1File(path.join(dir, name)), name);
+    }
+    if (byHash.size === 0) return out;
+    const found = await postJson<Record<string, MrVersion>>(`${API}/version_files`, {
+      hashes: [...byHash.keys()],
+      algorithm: 'sha1',
+    });
+    for (const [hash, v] of Object.entries(found)) {
+      const name = byHash.get(hash);
+      if (name) out.set(v.project_id, [...(out.get(v.project_id) ?? []), name]);
+    }
+  } catch (e) {
+    log.warn(`Не удалось проверить установленные моды: ${(e as Error).message}`);
+  }
+  return out;
+}
+
 export async function installMod(
   instanceId: string,
   projectId: string,
@@ -94,6 +117,7 @@ export async function installMod(
   fs.mkdirSync(modsDir, { recursive: true });
 
   const result: ModrinthInstallResult = { installed: [], skipped: [] };
+  const present = kind === 'mod' ? await installedProjects(modsDir) : new Map<string, string[]>();
   const visited = new Set<string>();
 
   const visit = async (pid: string, isDependency: boolean): Promise<void> => {
@@ -117,6 +141,10 @@ export async function installMod(
       sha1: file.hashes.sha1,
       size: file.size,
     });
+    // прежнюю версию того же мода убираем только после успешной загрузки новой
+    for (const old of present.get(v.project_id) ?? []) {
+      if (old !== safeName) fs.rmSync(path.join(modsDir, old), { force: true });
+    }
     result.installed.push(safeName);
     log.info(`Modrinth: установлен ${safeName} в ${instanceId}`);
     for (const dep of v.dependencies) {

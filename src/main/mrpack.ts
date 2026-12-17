@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createInstanceRecord, deleteInstance, ensureInstalled, instanceDir } from './instances';
+import {
+  createInstanceRecord,
+  deleteInstance,
+  ensureInstalled,
+  instanceDir,
+  whileFilling,
+} from './instances';
 import { downloadFile, pool, scaleReport, type Report } from './download';
 import { canonicalGroup, ensureGroups, normalizeGroupName } from './groups';
 import {
@@ -68,53 +74,55 @@ export async function importMrpack(
   const report = makeReport(inst);
   const dest = instanceDir(inst.id);
 
-  try {
-    report(`Установка Minecraft ${pack.mcVersion}…`, 0);
-    const installed = await ensureInstalled(inst, scaleReport(report, 0, 40));
-
-    let done = 0;
-    await pool(files, 6, async (f) => {
-      const target = safeJoin(dest, f.path as string);
-      const url = pickDownloadUrl(f.downloads) as string;
-      await downloadFile(url, target, { sha1: f.hashes?.sha1, size: f.fileSize });
-      done++;
-      report(
-        `Скачивание файлов модпака: ${done}/${files.length}…`,
-        40 + (done / files.length) * 50,
-      );
-    });
-
-    const overrides = overrideEntries(zip);
-    let copied = 0;
-    for (const { prefix, entry } of overrides) {
-      const rel = entry.entryName.replace(/\\/g, '/').slice(prefix.length);
-      let target: string;
-      try {
-        target = safeJoin(dest, rel);
-      } catch (e) {
-        if (path.basename(rel).toLowerCase() === META_FILE_NAME) continue;
-        throw e;
-      }
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, entry.getData());
-      copied++;
-      if (copied % 25 === 0 || copied === overrides.length) {
-        report(
-          `Копирование конфигов и ресурсов: ${copied}/${overrides.length}…`,
-          90 + (copied / overrides.length) * 9,
-        );
-      }
-    }
-    log.info(`mrpack «${name}»: ${files.length} файлов, ${copied} из overrides → ${inst.id}`);
-    report('Готово', 100);
-    return installed;
-  } catch (e) {
-    log.error(`Импорт mrpack «${name}» не удался`, e);
+  return whileFilling(inst.id, async () => {
     try {
-      deleteInstance(inst.id);
-    } catch {
-      /* нечего чистить */
+      report(`Установка Minecraft ${pack.mcVersion}…`, 0);
+      const installed = await ensureInstalled(inst, scaleReport(report, 0, 40));
+
+      let done = 0;
+      await pool(files, 6, async (f) => {
+        const target = safeJoin(dest, f.path as string);
+        const url = pickDownloadUrl(f.downloads) as string;
+        await downloadFile(url, target, { sha1: f.hashes?.sha1, size: f.fileSize });
+        done++;
+        report(
+          `Скачивание файлов модпака: ${done}/${files.length}…`,
+          40 + (done / files.length) * 50,
+        );
+      });
+
+      const overrides = overrideEntries(zip);
+      let copied = 0;
+      for (const { prefix, entry } of overrides) {
+        const rel = entry.entryName.replace(/\\/g, '/').slice(prefix.length);
+        let target: string;
+        try {
+          target = safeJoin(dest, rel);
+        } catch (e) {
+          if (path.basename(rel).toLowerCase() === META_FILE_NAME) continue;
+          throw e;
+        }
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, entry.getData());
+        copied++;
+        if (copied % 25 === 0 || copied === overrides.length) {
+          report(
+            `Копирование конфигов и ресурсов: ${copied}/${overrides.length}…`,
+            90 + (copied / overrides.length) * 9,
+          );
+        }
+      }
+      log.info(`mrpack «${name}»: ${files.length} файлов, ${copied} из overrides → ${inst.id}`);
+      report('Готово', 100);
+      return installed;
+    } catch (e) {
+      log.error(`Импорт mrpack «${name}» не удался`, e);
+      try {
+        deleteInstance(inst.id);
+      } catch {
+        /* нечего чистить */
+      }
+      throw e;
     }
-    throw e;
-  }
+  });
 }

@@ -32,7 +32,10 @@ function load(id: string): Promise<string> {
   if (!p) {
     p = get(ref(rtdb, `files/${id}/data`)).then((s) => {
       if (!s.exists()) throw new Error('нет файла');
-      return String(s.val());
+      const data = String(s.val());
+      // файл присылает другой человек: ссылку вида javascript: или http: не открываем
+      if (!data.startsWith('data:')) throw new Error('недопустимый файл');
+      return data;
     });
     p.catch(() => cache.delete(id));
     cache.set(id, p);

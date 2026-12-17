@@ -1,5 +1,5 @@
 /** Профили людей (аватар и «о себе») из Firestore: users/{uid}. Одна подписка на человека, пока он где-то виден. */
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from './firebase';
 import { cleanAbout, isValidAvatar } from './avatars';
@@ -65,8 +65,13 @@ function subscribe(uid: string, cb: () => void): () => void {
 }
 
 export function useProfile(uid: string | null | undefined): Profile {
+  // постоянная функция: иначе подписка на Firestore пересоздаётся при каждой перерисовке
+  const watch = useCallback(
+    (cb: () => void) => (uid ? subscribe(uid, cb) : () => undefined),
+    [uid],
+  );
   return useSyncExternalStore(
-    (cb) => (uid ? subscribe(uid, cb) : () => undefined),
+    watch,
     () => (uid ? entryFor(uid).profile : EMPTY),
   );
 }

@@ -9,7 +9,15 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { assetsDir, librariesDir } from './paths';
 import { getSettings } from './store';
 import { pickJava } from './java';
-import { ensureInstalled, getInstance, instanceDir, saveInstance } from './instances';
+import {
+  ensureInstalled,
+  getInstance,
+  instanceDir,
+  isFilling,
+  isInstalling,
+  saveInstance,
+} from './instances';
+import { lineSplitter } from './lines';
 import {
   collectLibraries,
   loadVersion,
@@ -127,6 +135,8 @@ export function buildLaunchPlan(
 }
 
 const running = new Map<string, ChildProcess>();
+/** Инстансы, которые сейчас готовятся к запуску. */
+const preparing = new Set<string>();
 /** Игры, которые остановил пользователь: их выход — не краш. */
 const stopping = new Set<string>();
 
@@ -157,6 +167,11 @@ export function runningIds(): string[] {
   return [...running.keys()];
 }
 
+/** Запущен, готовится к запуску или устанавливается: менять и удалять такой нельзя. */
+export function isBusy(id: string): boolean {
+  return running.has(id) || preparing.has(id) || isInstalling(id);
+}
+
 export async function launchInstance(
   id: string,
   report: Report,
@@ -169,6 +184,22 @@ export async function launchInstance(
   join?: JoinTarget,
 ): Promise<void> {
   if (running.has(id)) throw new Error('Эта сборка уже запущена.');
+  if (isFilling(id)) throw new Error('Дождитесь, пока закончится импорт.');
+  if (preparing.has(id)) throw new Error('Эта сборка уже запускается.');
+  preparing.add(id);
+  try {
+    await prepareAndSpawn(id, report, hooks, join);
+  } finally {
+    preparing.delete(id);
+  }
+}
+
+async function prepareAndSpawn(
+  id: string,
+  report: Report,
+  hooks: Parameters<typeof launchInstance>[2],
+  join?: JoinTarget,
+): Promise<void> {
   const settings = getSettings();
   let inst = getInstance(id);
 
@@ -240,35 +271,25 @@ export async function launchInstance(
 
   const watcher = new ActivityWatcher(gameDir, startedAt, (a) => hooks.onActivity?.(a));
   const tail: string[] = [];
-  const onData = (buf: Buffer): void => {
-    for (const line of buf.toString('utf8').split(/\r?\n/)) {
-      if (!line) continue;
-      tail.push(line);
-      if (tail.length > 200) tail.shift();
-      hooks.onLog(line);
-      watcher.feed(line);
-    }
+  const onLine = (line: string): void => {
+    tail.push(line);
+    if (tail.length > 200) tail.shift();
+    hooks.onLog(line);
+    watcher.feed(line);
   };
-  child.stdout?.on('data', onData);
-  child.stderr?.on('data', onData);
-  child.on('error', (e) => {
-    watcher.stop();
-    running.delete(id);
-    log.error(`Ошибка процесса игры ${id}`, e);
-    hooks.onExit({
-      code: -1,
-      signal: null,
-      tail: [...tail, `Не удалось запустить Java: ${e.message}`],
-    });
-  });
-  // игра запустилась: лаунчер уходит в трей и возвращается после выхода
-  child.on('spawn', () => {
-    for (const w of BrowserWindow.getAllWindows()) {
-      if (trayAvailable()) w.hide();
-      else w.minimize();
-    }
-  });
-  child.on('close', (code, signal) => {
+  // stdout и stderr режутся на куски независимо: у каждого свой остаток строки
+  const out = lineSplitter(onLine);
+  const err = lineSplitter(onLine);
+  child.stdout?.on('data', out.push);
+  child.stderr?.on('data', err.push);
+
+  let finished = false;
+  const finishGame = (code: number | null, signal: NodeJS.Signals | null): void => {
+    // при ошибке запуска Node присылает и error, и close — выход сообщаем один раз
+    if (finished) return;
+    finished = true;
+    out.end();
+    err.end();
     watcher.stop();
     running.delete(id);
     if (running.size === 0) showMainWindow();
@@ -282,6 +303,21 @@ export async function launchInstance(
     }
     const stopped = stopping.delete(id);
     hooks.onExit(stopped ? { code: 0, signal: null, tail } : { code, signal, tail });
+  };
+  child.on('error', (e) => {
+    log.error(`Ошибка процесса игры ${id}`, e);
+    // error приходит и при неудачном kill: тогда игра ещё работает
+    if (child.pid !== undefined) return;
+    onLine(`Не удалось запустить Java: ${e.message}`);
+    finishGame(-1, null);
   });
+  // игра запустилась: лаунчер уходит в трей и возвращается после выхода
+  child.on('spawn', () => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (trayAvailable()) w.hide();
+      else w.minimize();
+    }
+  });
+  child.on('close', finishGame);
   report('Игра запущена', 100);
 }

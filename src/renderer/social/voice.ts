@@ -162,6 +162,8 @@ export class VoiceSession {
     } catch {
       this.state.micError = 'Микрофон недоступен. Вы слышите других, но вас не слышно.';
     }
+    // вышли из комнаты, пока открывался микрофон: stop() уже прошёл и его не видел
+    if (this.closed) return this.local?.getTracks().forEach((t) => t.stop());
     this.ctx = new AudioContext();
     if (this.local) {
       this.stopSelfLevel = watchLevel(this.ctx, this.local, (on) => {
@@ -177,12 +179,15 @@ export class VoiceSession {
       wipes.push(remove(c.ref));
     });
     await Promise.all(wipes);
+    if (this.closed) return;
 
     // сервер сам уберёт нас из комнаты, если лаунчер закроется или пропадёт сеть
     await onDisconnect(this.mine).remove();
+    if (this.closed) return;
     await set(this.mine, { name: this.name, at: serverTimestamp() });
     this.myAt = Number((await get(this.mine)).child('at').val() ?? Date.now());
-    if (this.closed) return;
+    // вышли, пока шла запись: убираем себя, иначе в комнате останется «призрак»
+    if (this.closed) return void (await remove(this.mine).catch(() => undefined));
 
     this.offs.push(
       onChildAdded(this.signals, (snap) => {

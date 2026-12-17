@@ -26,7 +26,8 @@ export interface Toast {
 
 export type ModalName = 'create' | 'prism' | 'launchers' | 'mrpack' | null;
 
-export type Page = 'home' | 'library' | 'modrinth' | 'friends' | 'groups' | 'skin' | 'settings' | 'about';
+export type Page =
+  'home' | 'library' | 'modrinth' | 'friends' | 'groups' | 'skin' | 'settings' | 'about';
 
 export interface Launcher {
   settings: Settings | null;
@@ -193,7 +194,23 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
         }
       }
     });
+    // игра пишет тысячи строк: копим и обновляем интерфейс пачками
+    let pending: Record<string, string[]> = {};
+    let flushTimer: number | null = null;
+    const flush = (): void => {
+      flushTimer = null;
+      const batch = pending;
+      pending = {};
+      setLogs((l) => {
+        const next = { ...l };
+        for (const [id, lines] of Object.entries(batch)) {
+          next[id] = [...(next[id] ?? []), ...lines].slice(-1000);
+        }
+        return next;
+      });
+    };
     const offStart = window.timor.on.gameStart((e) => {
+      delete pending[e.instanceId];
       setRunning((r) => new Set(r).add(e.instanceId));
       setLogs((l) => ({ ...l, [e.instanceId]: [] }));
       setActivity((a) => ({ ...a, [e.instanceId]: MENU }));
@@ -201,12 +218,10 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
     const offActivity = window.timor.on.gameActivity((e) =>
       setActivity((a) => ({ ...a, [e.instanceId]: e.activity })),
     );
-    const offLog = window.timor.on.gameLog((e) =>
-      setLogs((l) => ({
-        ...l,
-        [e.instanceId]: [...(l[e.instanceId] ?? []).slice(-999), e.line],
-      })),
-    );
+    const offLog = window.timor.on.gameLog((e) => {
+      (pending[e.instanceId] ??= []).push(e.line);
+      flushTimer ??= window.setTimeout(flush, 200);
+    });
     const offExit = window.timor.on.gameExit((e) => {
       setActivity((a) => {
         const rest = { ...a };
@@ -229,6 +244,8 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       offStart();
       offActivity();
       offLog();
+      if (flushTimer !== null) window.clearTimeout(flushTimer);
+      flush();
       offExit();
       offChanged();
     };

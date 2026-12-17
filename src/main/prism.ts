@@ -8,6 +8,7 @@ import {
   listInstances,
   saveInstance,
   setInstanceIcon,
+  whileFilling,
 } from './instances';
 import { adoptPlayerData, transferGameData } from './gamedata';
 import { offlineUuid } from './offline';
@@ -220,11 +221,13 @@ export async function syncFromPrism(
   if (!src || !fs.existsSync(src)) {
     throw new Error('В этой папке нет каталога minecraft — выберите папку инстанса Prism.');
   }
-  const stats = await transferGameData(
-    src,
-    instanceDir(id),
-    (item) => onStep(`копирование ${item}…`),
-    external ? (name) => isLauncherFile(path.basename(src), name) : undefined,
+  const stats = await whileFilling(id, () =>
+    transferGameData(
+      src,
+      instanceDir(id),
+      (item) => onStep(`копирование ${item}…`),
+      external ? (name) => isLauncherFile(path.basename(src), name) : undefined,
+    ),
   );
   adoptPlayerData(instanceDir(id), offlineUuid(getSettings().nickname));
   if (external) saveInstance({ ...getInstance(id), sourceDir: folder });

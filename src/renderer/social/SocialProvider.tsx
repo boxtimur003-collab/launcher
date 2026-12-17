@@ -132,6 +132,8 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   activeRef.current = activeChat;
   const friendsRef = useRef<Friendship[]>([]);
   friendsRef.current = friends;
+  /** Идёт выход из аккаунта: статус «в сети» обратно не выставляем. */
+  const leaving = useRef(false);
 
   // что публикуем для друзей: запущена ли игра и где игрок (меню, мир, сервер, мир по сети)
   const playing = L.instances.find((i) => L.running.has(i.id)) ?? null;
@@ -146,6 +148,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   useEffect(
     () =>
       onAuthStateChanged(auth, (user) => {
+        leaving.current = false;
         setUid(user?.uid ?? null);
         setName('');
         setFriends([]);
@@ -208,6 +211,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
     const offMine = onValue(
       mine,
       (snap) => {
+        if (leaving.current) return;
         const now = snap.val() as { state?: string } | null;
         if (!now || (!secondary && want['state'] === 'playing' && now.state === 'online')) {
           void set(mine, want).catch(fail);
@@ -413,8 +417,12 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         await updateDoc(doc(db, 'users', uid), { avatar: p.avatar, about: cleanAbout(p.about) });
       },
       async logout() {
+        leaving.current = true;
         if (uid) await remove(ref(rtdb, `status/${uid}`)).catch(() => undefined);
-        await signOut(auth);
+        await signOut(auth).catch((e: unknown) => {
+          leaving.current = false;
+          throw e;
+        });
       },
       async addFriend(raw) {
         if (!uid) return;

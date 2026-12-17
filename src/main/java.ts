@@ -122,7 +122,18 @@ function findJavaExe(root: string): string | null {
   return null;
 }
 
-async function downloadJava(major: number, report: Report): Promise<string> {
+const javaDownloads = new Map<number, Promise<string>>();
+
+function downloadJava(major: number, report: Report): Promise<string> {
+  let job = javaDownloads.get(major);
+  if (!job) {
+    job = fetchJava(major, report).finally(() => javaDownloads.delete(major));
+    javaDownloads.set(major, job);
+  }
+  return job;
+}
+
+async function fetchJava(major: number, report: Report): Promise<string> {
   if (os.arch() !== 'x64')
     throw new Error('Автозагрузка Java поддерживается только для Windows x64.');
   const target = path.join(runtimeDir, `java-${major}`);

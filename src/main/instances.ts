@@ -6,6 +6,9 @@ import { installLoader } from './loaders';
 import { versionJsonPath } from './mojang';
 import { log } from './logger';
 import type { Report } from './download';
+import { dropManagedMods } from './managed-mods';
+import { writeFileAtomic } from './atomic';
+import { sharedTasks } from './shared-task';
 import type { CreateInstanceInput, Instance, InstancePatch } from '../shared/types';
 
 const META_FILE = 'timor-instance.json';
@@ -79,11 +82,7 @@ export function getInstance(id: string): Instance {
 export function saveInstance(inst: Instance): void {
   const dir = instanceDir(inst.id);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(
-    path.join(dir, META_FILE),
-    JSON.stringify({ ...inst, icon: undefined }, null, 2),
-    'utf8',
-  );
+  writeFileAtomic(path.join(dir, META_FILE), JSON.stringify({ ...inst, icon: undefined }, null, 2));
 }
 
 export function createInstanceRecord(
@@ -116,24 +115,49 @@ export function createInstanceRecord(
   return inst;
 }
 
-/** Скачивает Minecraft и загрузчик, если ещё не установлены. */
-export async function ensureInstalled(inst: Instance, report: Report): Promise<Instance> {
-  if (inst.installed && inst.versionId && fs.existsSync(versionJsonPath(inst.versionId))) {
-    return inst;
+const installs = sharedTasks<Parameters<Report>, Instance>();
+
+const filling = new Set<string>();
+
+/** Пока в инстанс переносят файлы (импорт, модпак), запускать и менять его нельзя. */
+export async function whileFilling<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  filling.add(id);
+  try {
+    return await fn();
+  } finally {
+    filling.delete(id);
   }
-  log.info(
-    `Установка инстанса ${inst.id}: MC ${inst.mcVersion}, ${inst.loader} ${inst.loaderVersion}`,
-  );
-  const versionId = await installLoader(
-    inst.loader,
-    inst.mcVersion,
-    inst.loaderVersion,
-    inst.javaPath,
-    report,
-  );
-  const next: Instance = { ...inst, versionId, installed: true };
-  saveInstance(next);
-  return next;
+}
+
+export function isFilling(id: string): boolean {
+  return filling.has(id);
+}
+
+export function isInstalling(id: string): boolean {
+  return installs.has(id) || filling.has(id);
+}
+
+/** Скачивает Minecraft и загрузчик, если ещё не установлены. */
+export function ensureInstalled(inst: Instance, report: Report): Promise<Instance> {
+  if (inst.installed && inst.versionId && fs.existsSync(versionJsonPath(inst.versionId))) {
+    return Promise.resolve(inst);
+  }
+  return installs.run(inst.id, report, async (shared) => {
+    log.info(
+      `Установка инстанса ${inst.id}: MC ${inst.mcVersion}, ${inst.loader} ${inst.loaderVersion}`,
+    );
+    const versionId = await installLoader(
+      inst.loader,
+      inst.mcVersion,
+      inst.loaderVersion,
+      inst.javaPath,
+      shared,
+    );
+    // пока качали, название или группу могли изменить: берём свежую запись
+    const next: Instance = { ...getInstance(inst.id), versionId, installed: true };
+    saveInstance(next);
+    return next;
+  });
 }
 
 export function deleteInstance(id: string): void {
@@ -175,6 +199,9 @@ export function updateInstance(id: string, patch: InstancePatch): Instance {
     next.mcVersion !== cur.mcVersion ||
     next.loader !== cur.loader ||
     next.loaderVersion !== cur.loaderVersion;
+  if (next.mcVersion !== cur.mcVersion || next.loader !== cur.loader) {
+    dropManagedMods(instanceDir(id));
+  }
   if (versionChanged) {
     next.installed = false;
     next.versionId = null;
