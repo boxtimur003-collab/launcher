@@ -25,7 +25,8 @@ class PhoneScreen extends Screen {
 
     @Override
     public void onClose() {
-        Minecraft.getInstance().gui.setScreen(parent);
+        Minecraft mc = Minecraft.getInstance();
+        mc.gui.setScreen(parent);
     }
 
     @Override
