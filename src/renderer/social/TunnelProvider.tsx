@@ -210,7 +210,8 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
         {children}
         {current && inviter && (
           <WorldInviteBanner
-            invite={current}
+            // имя берём из списка друзей: в самом приглашении его пишет отправитель, там можно подписаться чужим
+            invite={{ ...current, name: inviter.name }}
             ready={current.kind === 'ask' || Boolean(joinTarget(S.presence[current.from]))}
             onAccept={() => accept(current)}
             onDecline={() => drop(current.from)}

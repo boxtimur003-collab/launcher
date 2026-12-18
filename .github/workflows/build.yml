@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # если запушили ещё раз, пока идёт сборка, старая отменяется
 concurrency:
@@ -22,6 +22,8 @@ jobs:
 
   build:
     needs: mods
+    permissions:
+      contents: write
     # если одна версия мода не собралась, exe всё равно выйдет с остальными
     if: ${{ !cancelled() }}
     runs-on: windows-latest
@@ -98,6 +100,8 @@ jobs:
   # APK выходит в тот же релиз, что и .exe, с той же версией
   android:
     needs: build
+    permissions:
+      contents: write
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     env:
@@ -128,20 +132,18 @@ jobs:
           npx cap sync android
           cd android && ./gradlew assembleRelease --no-daemon
 
-      # ключ берётся из секретов ANDROID_KEYSTORE_BASE64 и ANDROID_KEYSTORE_PASSWORD;
-      # пока их нет — из репозитория (это небезопасно)
+      # Ключ только из секретов репозитория: ANDROID_KEYSTORE_BASE64 и ANDROID_KEYSTORE_PASSWORD.
+      # Без них APK не собирается: ключ в репозитории или в workflow видят все.
       - name: Sign APK
         env:
           KEY_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEY_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEY_B64" ]; then
-            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
-          else
-            echo "::warning::APK подписан ключом из репозитория. Добавьте секреты ANDROID_KEYSTORE_*"
-            cp android-release.p12 "$RUNNER_TEMP/release.p12"
-            KEY_PASS=f0493c19e04868aa5510c8e37234c8a5
+          if [ -z "$KEY_B64" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Добавьте секреты ANDROID_KEYSTORE_BASE64 и ANDROID_KEYSTORE_PASSWORD (см. README)"
+            exit 1
           fi
+          echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
           export KEY_PASS
           TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           "$TOOLS/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk

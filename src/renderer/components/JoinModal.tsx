@@ -137,6 +137,21 @@ export function JoinModal(props: {
         </p>
       )}
 
+      {isLan && p.loader === 'vanilla' && (
+        <p className="join-note">
+          <TriangleAlert size={15} />
+          Друг играет на чистой Vanilla: его мир может не пускать игроков без лицензии. Если вход не
+          получится, пусть откроет мир из сборки Fabric, Forge, Quilt или NeoForge.
+        </p>
+      )}
+      {L.settings?.nickname.toLowerCase() === 'player' && (
+        <p className="join-note">
+          <TriangleAlert size={15} />
+          У вас стандартный ник «Player»: у друга может быть такой же, и игра не пустит двоих с одним
+          ником. Смените ник в меню вверху. Скин тоже привязан к нику.
+        </p>
+      )}
+
       <h4 className="join-sub">Выберите свою сборку</h4>
       {matching.length === 0 ? (
         <p className="muted small">

@@ -64,13 +64,16 @@ npm run dist       # release/TimorLauncher-Setup-x.y.z.exe и ...-portable.exe
 Приложение для телефона: группы (текст и голос), друзья, личный чат и звонки. Игры на телефоне нет.
 Код — `src/mobile/`, общая логика берётся из `src/renderer/social/`. Проект `android/` создаётся при сборке.
 
-Настраивать ничего не нужно: ключ подписи `android-release.p12` лежит в репозитории. Не удаляйте и не
-меняйте его, иначе обновление не установится поверх старой версии. В публичном репозитории этот ключ
-доступен всем, поэтому APK стоит ставить только из своих релизов.
+Ключ подписи в репозитории не хранится. Создайте его один раз и добавьте в секреты GitHub
+(Settings → Secrets and variables → Actions):
 
-Обновления: приложение проверяет последний релиз GitHub, само скачивает APK и открывает установку.
+```bash
+keytool -genkeypair -storetype PKCS12 -keystore release.p12 -alias timor -keyalg RSA -keysize 4096 -validity 36500
+base64 -w0 release.p12   # → секрет ANDROID_KEYSTORE_BASE64; пароль → ANDROID_KEYSTORE_PASSWORD
+```
 
-Вход через Google использует ту же страницу `desktop-login.html`, что и компьютер.
+Файл `release.p12` храните отдельно и не коммитьте. Сменить ключ можно только ценой переустановки:
+APK с новым ключом не встанет поверх старого, один раз приложение нужно удалить и поставить заново.
 
 Экран звонка сделан как в Telegram (`src/mobile/CallScreen.tsx`): синий фон (во время разговора плавно
 уходит в бирюзовый), большой аватар, имя и статус («Ожидание…», «Соединение…», таймер), снизу круглые
@@ -91,7 +94,7 @@ npm run dist       # release/TimorLauncher-Setup-x.y.z.exe и ...-portable.exe
 
 ## Ограничения
 
-- Только офлайн-режим (без Microsoft-аккаунта и без скинов).
+- Только офлайн-режим (без Microsoft-аккаунта). Скины TimorLauncher видны только в сборках с Fabric, Forge, Quilt и NeoForge, в чистом Vanilla их нет.
 - Только Windows x64.
 - Forge старше 1.7 не поддерживается (нет `--installClient`).
 - Иконки Quilt/NeoForge пока используют значки Fabric/Forge.

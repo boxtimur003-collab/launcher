@@ -53,6 +53,7 @@ export async function importMrpack(
   for (const f of files) {
     if (!f.path) throw new Error('В модпаке есть файл без пути (path).');
     safeJoin(tmpRoot, f.path);
+    if (!f.hashes?.sha1) throw new Error(`У файла «${f.path}» в модпаке нет контрольной суммы SHA1.`);
     if (!pickDownloadUrl(f.downloads)) {
       throw new Error(
         `Для файла «${f.path}» нет разрешённой ссылки на скачивание ` +

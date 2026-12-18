@@ -3,6 +3,7 @@
 set -euo pipefail
 MC=$1
 cd "$(dirname "$0")"
+source ./gradle-retry.sh
 rm -rf work && mkdir work && cp -r src work/
 J=work/src/main/java/timor/CallHud.java
 P=work/src/main/java/timor/Panel.java
@@ -43,7 +44,7 @@ dependencies {
 }
 tasks.withType(JavaCompile).configureEach { options.release = $RELEASE; options.encoding = 'UTF-8' }
 G
-(cd work && gradle build --no-daemon)
+(cd work && gradle_retry gradle build --no-daemon "${GR_OPTS[@]}")
 mkdir -p dist
 cp "$(ls work/build/libs/*.jar | grep -v sources | head -1)" "dist/timor-call-$MC.jar"
 curl -sfL -o "dist/timor-fabric-api-$MC.jar" "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/$API/fabric-api-$API.jar"

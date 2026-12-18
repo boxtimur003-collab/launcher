@@ -82,7 +82,7 @@
       "$id": {
         ".read": "auth != null",
         ".write": "auth != null && !data.exists()",
-        ".validate": "newData.child('data').isString() && newData.child('data').val().length < 4500000"
+        ".validate": "newData.child('data').isString() && newData.child('data').val().beginsWith('data:') && newData.child('data').val().length < 4500000"
       }
     },
     "calls": {

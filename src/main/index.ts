@@ -51,7 +51,8 @@ if (!app.requestSingleInstanceLock()) {
             ...details.responseHeaders,
             'Content-Security-Policy': [
               "default-src 'self'; img-src 'self' data: https://cdn.modrinth.com; " +
-                "style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; " +
+                "style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; media-src 'self' data: blob:; " +
+                "object-src 'none'; base-uri 'none'; form-action 'none'; " +
                 // только Firebase: вход, Firestore и Realtime Database
                 'connect-src https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com ' +
                 'https://*.firebasedatabase.app wss://*.firebasedatabase.app',

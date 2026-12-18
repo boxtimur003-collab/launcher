@@ -82,9 +82,17 @@ import { applyTraySettings, showMainWindow } from './tray';
 
 type Emit = (channel: string, payload: unknown) => void;
 
+/** Команды принимаем только от страницы самого лаунчера (файл или dev-сервер), не от чужого содержимого. */
+function trustedSender(url: string | undefined): boolean {
+  if (!url) return false;
+  const dev = process.env.VITE_DEV_SERVER_URL;
+  return url.startsWith('file://') || (!!dev && url.startsWith(dev));
+}
+
 function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R | Promise<R>): void {
-  ipcMain.handle(channel, async (_e, ...args) => {
+  ipcMain.handle(channel, async (e, ...args) => {
     try {
+      if (!trustedSender(e.senderFrame?.url)) throw new Error('Запрос не из окна лаунчера.');
       return { ok: true, data: await fn(...(args as A)) };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);

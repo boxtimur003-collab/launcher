@@ -1,10 +1,16 @@
 /** Мод LAN World Plug-n-Play: позволяет хозяину пускать в свой мир игроков без лицензии. */
 import { mkdirSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { downloadFile, fetchJson } from './download';
 
 interface Version {
-  files: { url: string; filename: string; primary: boolean }[];
+  files: {
+    url: string;
+    filename: string;
+    primary: boolean;
+    size?: number;
+    hashes?: { sha1?: string };
+  }[];
   dependencies?: { project_id: string | null; dependency_type: string }[];
 }
 
@@ -24,8 +30,9 @@ async function install(project: string, mods: string, loader: string, mc: string
       continue;
     await install(d.project_id, mods, loader, mc);
   }
-  if (!readdirSync(mods).includes(file.filename))
-    await downloadFile(file.url, join(mods, file.filename));
+  const name = basename(file.filename.replace(/\\/g, '/'));
+  if (!readdirSync(mods).includes(name))
+    await downloadFile(file.url, join(mods, name), { sha1: file.hashes?.sha1, size: file.size });
 }
 
 export async function setupLan(gameDir: string, loader: string, mc: string): Promise<void> {

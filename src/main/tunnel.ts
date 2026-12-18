@@ -50,8 +50,13 @@ export function tunnelUnlisten(): void {
 }
 
 /** Хозяин: соединение с собственным миром. Только 127.0.0.1. */
+const MAX_SOCKETS = 64;
+
 export function tunnelConnect(id: string, port: number): void {
   if (!isPort(port)) throw new Error('Неверный порт мира.');
+  // id приходит от гостя (имя канала): не даём подменить чужое соединение и забить хозяина соединениями
+  if (sockets.has(id)) throw new Error('Соединение уже открыто.');
+  if (sockets.size >= MAX_SOCKETS) throw new Error('Слишком много соединений.');
   track(id, net.createConnection({ host: '127.0.0.1', port }));
 }
 

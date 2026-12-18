@@ -4,6 +4,7 @@ set -euo pipefail
 MC=$1
 cd "$(dirname "$0")/.."
 ROOT=$PWD
+source "$ROOT/gradle-retry.sh"
 V=$(curl -sf https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json | jq -r --arg m "$MC" '.promos[$m+"-latest"] // empty')
 [ -n "$V" ] || { echo "Forge для $MC ещё не выпущен"; exit 1; }
 rm -rf work-forge && mkdir -p work-forge dist && cd work-forge
@@ -34,5 +35,5 @@ case $MC in 26.3*|26.4*) sed -i 's/org\.lwjgl\.glfw\.GLFW\.glfwGetMouseButton(mc
 case $MC in 26.4*) sed -i 's/(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta)/(GuiGraphicsExtractor g)/; s/super\.extractRenderState(g, mouseX, mouseY, delta)/super.extractRenderState(g)/; s/super\.extractBackground(g, mouseX, mouseY, delta)/super.extractBackground(g)/' src/main/java/timor/PhoneScreen.java ;; esac
 # в 26.4 у MouseHandler нет xpos/ypos: координаты берём из GuiGraphicsExtractor
 case $MC in 26.4*) sed -i 's/mx = (int) (mc\.mouseHandler\.xpos().*;/mx = g.mouseX();/; s/my = (int) (mc\.mouseHandler\.ypos().*;/my = g.mouseY();/' src/main/java/timor/Panel.java ;; esac
-chmod +x gradlew && ./gradlew build --no-daemon
+chmod +x gradlew && gradle_retry ./gradlew build --no-daemon "${GR_OPTS[@]}"
 cp "$(ls build/libs/*.jar | grep -v sources | head -1)" "$ROOT/dist/timor-call-forge-$MC.jar"
