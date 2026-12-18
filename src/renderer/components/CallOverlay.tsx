@@ -3,6 +3,17 @@ import { useEffect, useRef, useState } from 'react';
 import { useGroups } from '../social/GroupsProvider';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
+import { avatarSrc, defaultAvatar } from '../social/avatars';
+import { profileNow } from '../social/profiles';
+import { pixelsOf } from './callPixels';
+
+const FW = 80;
+const FH = 45;
+
+function avatarPixels(uid: string | null | undefined, name: string): string {
+  const p = uid ? profileNow(uid) : { avatar: '' };
+  return pixelsOf(avatarSrc(p.avatar) || avatarSrc(defaultAvatar(uid ?? name)));
+}
 
 const START = { size: 'medium', x: 0.5, y: 0.02 };
 function saved(): typeof START {
@@ -19,6 +30,57 @@ export function CallPublisher(): null {
   const G = useGroups();
   const now = useRef({ S, V, G });
   now.current = { S, V, G };
+  const videoOn = useRef(false);
+  // видео собеседника (или своя камера) уменьшаем до 80×45 и отдаём моду пять раз в секунду
+  useEffect(() => {
+    const el = document.createElement('video');
+    el.muted = true;
+    el.playsInline = true;
+    const canvas = document.createElement('canvas');
+    canvas.width = FW;
+    canvas.height = FH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    let current: MediaStream | null = null;
+    let sent = false;
+    const t = window.setInterval(() => {
+      const { V } = now.current;
+      const remote = V.state?.peers.find((p) => p.video && p.stream);
+      const stream = V.room ? (remote?.stream ?? (V.state?.video ? V.state.stream : null)) : null;
+      if (stream !== current) {
+        current = stream;
+        el.srcObject = stream;
+        if (stream) void el.play().catch(() => undefined);
+      }
+      if (!stream || el.readyState < 2 || !el.videoWidth) {
+        videoOn.current = false;
+        if (sent) void window.timor.overlay.frame(new Uint8Array(0));
+        sent = false;
+        return;
+      }
+      const k = Math.min(FW / el.videoWidth, FH / el.videoHeight);
+      const w = el.videoWidth * k;
+      const h = el.videoHeight * k;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, FW, FH);
+      ctx.drawImage(el, (FW - w) / 2, (FH - h) / 2, w, h);
+      const px = ctx.getImageData(0, 0, FW, FH).data;
+      const out = new Uint8Array(2 + FW * FH * 3);
+      out[0] = FW;
+      out[1] = FH;
+      for (let i = 0; i < FW * FH; i++) {
+        out[2 + i * 3] = px[i * 4]!;
+        out[3 + i * 3] = px[i * 4 + 1]!;
+        out[4 + i * 3] = px[i * 4 + 2]!;
+      }
+      videoOn.current = true;
+      sent = true;
+      void window.timor.overlay.frame(out);
+    }, 200);
+    return () => {
+      window.clearInterval(t);
+      void window.timor.overlay.frame(new Uint8Array(0));
+    };
+  }, []);
   useEffect(() => {
     const t = window.setInterval(() => {
       const { S, V, G } = now.current;
@@ -36,8 +98,16 @@ export function CallPublisher(): null {
       );
       const people = V.room
         ? [
-            { name: S.name, speaking: V.state?.selfSpeaking ?? false },
-            ...(V.state?.peers ?? []).map((p) => ({ name: p.name, speaking: p.speaking })),
+            {
+              name: S.name,
+              speaking: V.state?.selfSpeaking ?? false,
+              av: avatarPixels(S.status === 'ready' ? S.uid : null, S.name),
+            },
+            ...(V.state?.peers ?? []).map((p) => ({
+              name: p.name,
+              speaking: p.speaking,
+              av: avatarPixels(p.uid, p.name),
+            })),
           ]
         : null;
       const data = {
@@ -48,8 +118,14 @@ export function CallPublisher(): null {
         incoming: V.incoming[0]?.name,
         friends: S.friends
           .filter((f) => f.state === 'friend')
-          .map((f) => ({ id: f.id, name: f.name, online: Boolean(S.presence[f.otherUid]) })),
+          .map((f) => ({
+            id: f.id,
+            name: f.name,
+            online: Boolean(S.presence[f.otherUid]),
+            av: avatarPixels(f.otherUid, f.name),
+          })),
         people,
+        video: videoOn.current,
         rooms,
         label: V.calling ? `Звоним: ${V.calling.name}…` : V.room?.label,
         ...saved(),
@@ -98,9 +174,9 @@ export function OverlaySection(): JSX.Element {
       <label>
         Вид{' '}
         <select value={look.size} onChange={(e) => change({ size: e.target.value })}>
-          <option value="medium">Средний</option>
-          <option value="small">Маленький</option>
-          <option value="faces">Только участники</option>
+          <option value="medium">Иконки + кнопки</option>
+          <option value="small">Только кнопки</option>
+          <option value="faces">Только иконки</option>
           <option value="mini">Только говорящие</option>
         </select>
       </label>

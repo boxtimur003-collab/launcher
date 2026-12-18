@@ -15,6 +15,12 @@ export async function publishCall(json: string): Promise<string> {
   return text;
 }
 
+export async function publishFrame(bytes: Uint8Array): Promise<void> {
+  const file = path.join(os.homedir(), '.timorlauncher', 'frame.bin');
+  if (bytes.length === 0) await fs.rm(file, { force: true });
+  else if (bytes.length <= 2 + 160 * 90 * 3) await fs.writeFile(file, bytes);
+}
+
 export async function setupCallMod(gameDir: string, loader: string, mc: string): Promise<void> {
   const forge = loader === 'forge';
   if (!forge && loader !== 'fabric' && loader !== 'quilt') return;

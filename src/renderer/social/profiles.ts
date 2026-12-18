@@ -64,6 +64,18 @@ function subscribe(uid: string, cb: () => void): () => void {
   };
 }
 
+const watched = new Set<string>();
+/** Профиль без хука: подписка на человека держится, пока открыто приложение (людей немного). */
+export function profileNow(uid: string): Profile {
+  const e = entryFor(uid);
+  if (!watched.has(uid)) {
+    watched.add(uid);
+    e.subs.add(() => undefined);
+  }
+  attach(uid, e);
+  return e.profile;
+}
+
 export function useProfile(uid: string | null | undefined): Profile {
   // постоянная функция: иначе подписка на Firestore пересоздаётся при каждой перерисовке
   const watch = useCallback(
