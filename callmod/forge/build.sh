@@ -1,5 +1,5 @@
 #!/bin/bash
-# Сборка под Forge на основе официального MDK: ./forge/build.sh 26.4
+# Сборка под Forge на основе официального MDK: ./forge/build.sh 26.4 (или 1.21.11, 1.19.2)
 set -euo pipefail
 MC=$1
 cd "$(dirname "$0")/.."
@@ -10,11 +10,21 @@ rm -rf work-forge && mkdir -p work-forge dist && cd work-forge
 curl -sfL -o mdk.zip "https://maven.minecraftforge.net/net/minecraftforge/forge/$MC-$V/forge-$MC-$V-mdk.zip"
 unzip -q mdk.zip
 rm -rf src/main/java && mkdir -p src/main/java/timor src/main/resources/META-INF
-cp "$ROOT/forge/CallForge.java" "$ROOT/src/main/java/timor/Panel.java" "$ROOT/src/main/java/timor/PhoneScreen.java" src/main/java/timor/
-cp "$ROOT/forge/mods.toml" src/main/resources/META-INF/mods.toml
+if [[ $MC == 1.19* ]]; then
+  # 1.19.x: ещё нет GuiGraphics, свои CallForge, PhoneScreen, mods.toml и обёртка Gfx лежат в legacy/
+  cp "$ROOT/legacy/CallForge.java" "$ROOT/legacy/Gfx.java" "$ROOT/legacy/PhoneScreen.java" "$ROOT/src/main/java/timor/Panel.java" src/main/java/timor/
+  bash "$ROOT/legacy/patch-panel.sh" src/main/java/timor/Panel.java
+  cp "$ROOT/legacy/mods.toml" src/main/resources/META-INF/mods.toml
+else
+  cp "$ROOT/forge/CallForge.java" "$ROOT/src/main/java/timor/Panel.java" "$ROOT/src/main/java/timor/PhoneScreen.java" src/main/java/timor/
+  cp "$ROOT/forge/mods.toml" src/main/resources/META-INF/mods.toml
+fi
 cp -r "$ROOT/src/main/resources/assets" src/main/resources/
 sed -i 's/^mod_id=.*/mod_id=timorcall/; s/^mod_group_id=.*/mod_group_id=timor/' gradle.properties
-if [[ $MC == 1.* ]]; then
+if [[ $MC == 1.19* ]]; then
+  # ForgeGradle 5 из MDK для 1.19.2 работает только на Java 17
+  export JAVA_HOME=$JAVA_HOME_17_X64
+elif [[ $MC == 1.* ]]; then
   sed -i 's/mc\.gui\.screen()/mc.screen/g; s/mc\.gui\.setScreen/mc.setScreen/g; s/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g; s/extractRenderState(/render(/g; s/extractBackground(/renderBackground(/g' src/main/java/timor/Panel.java src/main/java/timor/PhoneScreen.java
   export JAVA_HOME=$JAVA_HOME_21_X64
 fi

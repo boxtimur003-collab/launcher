@@ -15,13 +15,15 @@ function AudioSection(): JSX.Element {
   const [prefs, setPrefs] = useState(loadAudioPrefs);
   const [mics, setMics] = useState<DeviceInfo[]>([]);
   const [speakers, setSpeakers] = useState<DeviceInfo[]>([]);
+  const [cameras, setCameras] = useState<DeviceInfo[]>([]);
   const [sound, setSound] = useState(msgSoundOn);
 
   const refresh = (ask: boolean): void => {
-    void listAudioDevices(ask)
+    void listAudioDevices(ask, true)
       .then((d) => {
         setMics(d.mics);
         setSpeakers(d.speakers);
+        setCameras(d.cameras);
       })
       .catch(() => undefined);
   };
@@ -32,7 +34,7 @@ function AudioSection(): JSX.Element {
     return () => navigator.mediaDevices.removeEventListener('devicechange', h);
   }, []);
 
-  const pick = (key: 'mic' | 'speaker', id: string): void => {
+  const pick = (key: 'mic' | 'speaker' | 'camera', id: string): void => {
     const next = { ...prefs, [key]: id };
     setPrefs(next);
     saveAudioPrefs(next);
@@ -63,6 +65,20 @@ function AudioSection(): JSX.Element {
         >
           <option value="">По умолчанию</option>
           {speakers.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Камера
+        <select
+          value={resolveDevice(prefs.camera, cameras)}
+          onChange={(e) => pick('camera', e.target.value)}
+        >
+          <option value="">По умолчанию</option>
+          {cameras.map((d) => (
             <option key={d.id} value={d.id}>
               {d.label}
             </option>

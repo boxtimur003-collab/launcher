@@ -9,6 +9,8 @@ import type { TunnelEvent } from '../../shared/types';
 
 const HIGH = 1_000_000;
 const CHUNK = 16_384;
+/** Сколько TCP-соединений с моим миром может держать один гость. */
+const MAX_CONNECTIONS = 8;
 const channels = new Map<string, RTCDataChannel>();
 const listeners = new Set<(id: string) => void>();
 let subscribed = false;
@@ -137,7 +139,7 @@ export async function joinWorld(
 export function hostWorld(
   me: string,
   lanPort: number,
-  friends: string[],
+  friends: () => string[],
   iceServers: IceServer[],
 ): Link {
   subscribe();
@@ -154,6 +156,8 @@ export function hostWorld(
     guests.set(guest, { offer, pc, own });
     pc.ondatachannel = ({ channel }) => {
       if (!channel.label.startsWith('tcp:')) return;
+      // Minecraft держит одно соединение (и ещё пару коротких для списка серверов)
+      if (own.size >= MAX_CONNECTIONS) return channel.close();
       const id = `${guest}:${channel.label.slice(4)}`;
       // порядок IPC сохраняется: connect дойдёт раньше первого write
       void window.timor.tunnel.connect(id, lanPort);
@@ -167,7 +171,7 @@ export function hostWorld(
   const off = onValue(ref(rtdb, `tunnel/${me}`), (snap) => {
     const all = (snap.val() ?? {}) as Record<string, { offer?: string; answer?: string }>;
     for (const [guest, v] of Object.entries(all)) {
-      if (!v.offer || v.answer || !friends.includes(guest)) continue;
+      if (!v.offer || v.answer || !friends().includes(guest)) continue;
       if (guests.get(guest)?.offer === v.offer) continue;
       void accept(guest, v.offer).catch((e) => console.warn('tunnel', e));
     }

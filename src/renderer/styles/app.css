@@ -2714,3 +2714,14 @@ button.instance-picker {
 .skin-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .skin-palette button { aspect-ratio: 1; border: 2px solid #8884; border-radius: 8px; }
 .skin-palette button.on { border-color: #fff; outline: 2px solid #e8a33d; }
+
+/* ---------- приглашение открыть мир: над окном входящего звонка ---------- */
+.incoming.invite {
+  bottom: calc(var(--space-5) + 96px);
+  animation: none;
+}
+.invite-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}

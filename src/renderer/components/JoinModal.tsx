@@ -1,6 +1,6 @@
 /** Друг играет на сервере или открыл мир по сети: выбрать свою сборку или скачать такую же. */
 import { useState } from 'react';
-import { Download, Play, TriangleAlert } from 'lucide-react';
+import { Copy, Download, Play, TriangleAlert } from 'lucide-react';
 import { Modal } from './ui';
 import { Avatar } from './Avatar';
 import { useLauncher } from '../store';
@@ -27,6 +27,8 @@ export function JoinModal(props: {
   const { friend, presence: p } = props;
   const target = joinTarget(p);
   const [busy, setBusy] = useState(false);
+  /** Адрес туннеля для ручного ввода в игре (только для мира по сети). */
+  const [addr, setAddr] = useState('');
   const isLan = p.where === 'lan';
   const joinWorld = useJoinWorld();
 
@@ -52,6 +54,27 @@ export function JoinModal(props: {
   const go = (id: string, join: JoinTarget): void => {
     props.onClose();
     void enter(id, join).catch((e) => L.toast('error', (e as Error).message));
+  };
+
+  /** Открывает туннель и показывает адрес: зайти можно любой своей сборкой через «Прямое подключение». */
+  const getAddress = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      const t = await joinWorld(friend.otherUid);
+      setAddr(`${t.host}:${t.port}`);
+    } catch (e) {
+      L.toast('error', (e as Error).message);
+    }
+    setBusy(false);
+  };
+
+  const copy = (): void => {
+    void navigator.clipboard
+      .writeText(addr)
+      .then(() => L.toast('success', 'Адрес скопирован.'))
+      .catch(() =>
+        L.toast('error', 'Не удалось скопировать. Выделите адрес и скопируйте вручную.'),
+      );
   };
 
   /** Скачать сборку друга: модпак с Modrinth, а если он не оттуда — пустой инстанс той же версии. */
@@ -142,6 +165,31 @@ export function JoinModal(props: {
             </li>
           ))}
         </ul>
+      )}
+
+      {isLan && (
+        <>
+          <h4 className="join-sub">Или зайти вручную по адресу</h4>
+          {addr ? (
+            <>
+              <div className="row">
+                <input value={addr} readOnly onFocus={(e) => e.target.select()} />
+                <button className="btn" onClick={copy}>
+                  <Copy size={15} /> Копировать
+                </button>
+              </div>
+              <p className="muted small">
+                В игре: Сетевая игра → Прямое подключение → вставьте адрес. Адрес работает, пока
+                открыт лаунчер, и пока вы не закроете игру. Если игру не запустить, он закроется
+                через 15 минут.
+              </p>
+            </>
+          ) : (
+            <button className="btn" disabled={busy} onClick={() => void getAddress()}>
+              <Copy size={15} /> Получить адрес для подключения
+            </button>
+          )}
+        </>
       )}
 
       <h4 className="join-sub">Или скачать такую же, как у друга</h4>

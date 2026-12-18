@@ -249,9 +249,9 @@ export interface DeviceInfo {
 /** Оставляет только реальные устройства и даёт безымянным понятные подписи. */
 export function normalizeDevices(
   list: { deviceId: string; label: string; kind: string }[],
-  kind: 'audioinput' | 'audiooutput',
+  kind: 'audioinput' | 'audiooutput' | 'videoinput',
 ): DeviceInfo[] {
-  const word = kind === 'audioinput' ? 'Микрофон' : 'Динамики';
+  const word = kind === 'audioinput' ? 'Микрофон' : kind === 'videoinput' ? 'Камера' : 'Динамики';
   const seen = new Set<string>();
   const out: DeviceInfo[] = [];
   for (const d of list) {

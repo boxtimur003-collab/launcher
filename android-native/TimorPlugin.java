@@ -1,7 +1,11 @@
 package io.github.timorlauncher.app;
 
+import android.content.Context;
 import android.content.Intent;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
 import java.io.File;
@@ -44,9 +48,42 @@ public class TimorPlugin extends Plugin {
 
     @PluginMethod
     public void setInCall(PluginCall call) {
-        CallService.inCall = Boolean.TRUE.equals(call.getBoolean("on", false));
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        CallService.inCall = on;
+        if (!on) route(false, true);
         if (!CallService.prefs(getContext()).getString("uid", "").isEmpty()) CallService.start(getContext());
         call.resolve();
+    }
+
+    /** Кнопка «Динамик» на экране звонка: громкая связь или разговорный динамик у уха. */
+    @PluginMethod
+    public void setSpeaker(PluginCall call) {
+        route(Boolean.TRUE.equals(call.getBoolean("on", true)), false);
+        call.resolve();
+    }
+
+    /** reset = после звонка вернуть выбор звука системе. */
+    private void route(boolean speaker, boolean reset) {
+        try {
+            AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (Build.VERSION.SDK_INT >= 31) {
+                if (reset) {
+                    am.clearCommunicationDevice();
+                    return;
+                }
+                int want = speaker ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+                for (AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
+                    if (d.getType() == want) {
+                        am.setCommunicationDevice(d);
+                        return;
+                    }
+                }
+            } else {
+                am.setSpeakerphoneOn(!reset && speaker);
+            }
+        } catch (Exception ignored) {
+            // звук просто останется там, куда его направила система
+        }
     }
 
     /** Удаляет скачанный установщик обновления, остальное не трогает. */

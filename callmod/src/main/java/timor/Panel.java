@@ -24,7 +24,7 @@ class Panel {
     private static final Path DIR = Path.of(System.getProperty("user.home"), ".timorlauncher");
     private static final int BG = 0xEE1C2030, CARD = 0xFF2A2F42, ACCENT = 0xFF6C5CE7, GREEN = 0xFF2EBD6B, RED = 0xFFE5484D, WHITE = 0xFFFFFFFF, GRAY = 0xFF9AA0B4;
     private static final int[] COLORS = {0xFF5B7CFA, 0xFFE0705A, 0xFF3BA776, 0xFFB565C9, 0xFFD89A2B, 0xFF2FA4B8};
-    private static final int W = 220, H = 170;
+    private static final int W = 220, H = 190;
     private static final KeyMapping.Category GROUP = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("timorcall", "main"));
 
     final KeyMapping key = new KeyMapping("key.timorcall.menu", InputConstants.Type.KEYSYM, InputConstants.KEY_P, GROUP);
@@ -32,7 +32,7 @@ class Panel {
     final KeyMapping camKey = new KeyMapping("key.timorcall.camera", InputConstants.Type.KEYSYM, InputConstants.KEY_B, GROUP);
 
     /** Настройки мода: хранятся рядом с остальными файлами лаунчера. */
-    static class Cfg { boolean on = true, bar = true; int theme = 0, scale = 100; }
+    static class Cfg { boolean on = true, bar = true; int theme = 0, scale = 100; float barX = -1, barY = -1, miniX = -1, miniY = -1; }
     private static final int[] BGS = {0xEE1C2030, 0xEE2E1A4A, 0xEE132A45, 0xEE1D3320};
     private static final int[] ACCENTS = {0xFF3D63F0, 0xFF8B4FE0, 0xFF2387C9, 0xFF4C9A3B};
     private final Cfg cfg = load();
@@ -44,6 +44,7 @@ class Panel {
             if (c != null) {
                 c.theme = Math.floorMod(c.theme, BGS.length);
                 c.scale = Math.max(50, Math.min(150, c.scale));
+                if (c.barX > 1 || c.barY > 1 || c.miniX > 1 || c.miniY > 1) c.barX = c.barY = c.miniX = c.miniY = -1;
                 return c;
             }
         } catch (Exception ignored) {
@@ -61,8 +62,8 @@ class Panel {
 
     private Call call;
     private long readAt, since;
-    private int tab, page, wx = -1, wy, grabX, grabY, mx, my;
-    private boolean open = true, wasDown, click, live, dragging;
+    private int tab, page, wx = -1, wy, grabX, grabY, mx, my, drag, dragDX, dragDY;
+    private boolean wasDown, click, live, dragging;
 
     private void send(String action, String arg) {
         try {
@@ -109,8 +110,9 @@ class Panel {
         if (cam && cfg.on) send("camera", "");
         if (pressed && screen instanceof PhoneScreen) screen.onClose();
         else if (pressed && (screen == null || menu)) {
-            open = true;
             ask = null;
+            tab = 0;
+            page = 0;
             mc.gui.setScreen(new PhoneScreen(this, screen));
         }
     }
@@ -238,7 +240,13 @@ class Panel {
         boolean down = live && org.lwjgl.glfw.GLFW.glfwGetMouseButton(mc.getWindow().handle(), 0) == 1;
         click = down && !wasDown;
         wasDown = down;
-        if (!down) dragging = false;
+        if (!down) {
+            dragging = false;
+            if (drag != 0) {
+                drag = 0;
+                save();
+            }
+        }
         var win = mc.getWindow();
         mx = (int) (mc.mouseHandler.xpos() * win.getGuiScaledWidth() / Math.max(1, win.getScreenWidth()));
         my = (int) (mc.mouseHandler.ypos() * win.getGuiScaledHeight() / Math.max(1, win.getScreenHeight()));
@@ -247,7 +255,7 @@ class Panel {
         if (cfg.on && cfg.bar && mc.level != null) bar(g);
         if (call == null) {
             if (phone) center(g, "Лаунчер не запущен", g.guiWidth() / 2, g.guiHeight() / 2, GRAY);
-        } else if (live && (phone || open || call.incoming != null)) window(g);
+        } else if (live && (phone || call.incoming != null)) window(g);
         else mini(g);
     }
 
@@ -271,9 +279,18 @@ class Panel {
         boolean in = call != null && call.people != null;
         int nw = mc.font.width(name), w = nw + mc.font.width(time) + 40 + (in ? 40 : 0);
         float k = cfg.scale / 100f;
-        int ox = mx, oy = my, x = (int) ((g.guiWidth() / k - w) / 2), y = 3;
+        int ox = mx, oy = my;
+        int gw = (int) (g.guiWidth() / k), gh = (int) (g.guiHeight() / k);
+        int x = cfg.barX < 0 ? (gw - w) / 2 : (int) (cfg.barX * Math.max(0, gw - w));
+        int y = cfg.barY < 0 ? 3 : (int) (cfg.barY * Math.max(0, gh - 20));
         mx = (int) (mx / k);
         my = (int) (my / k);
+        if (drag == 1) {
+            x = Math.max(0, Math.min(mx - dragDX, Math.max(0, gw - w)));
+            y = Math.max(0, Math.min(my - dragDY, Math.max(0, gh - 20)));
+            cfg.barX = gw > w ? x / (float) (gw - w) : 0;
+            cfg.barY = gh > 20 ? y / (float) (gh - 20) : 0;
+        }
         g.pose().pushMatrix();
         g.pose().scale(k, k);
         box(g, x, y, w, 20, 7, BGS[cfg.theme]);
@@ -285,6 +302,13 @@ class Panel {
             camIcon(g, x + w - 18, y + 4, call.camera ? GREEN : WHITE);
             if (hit(x + w - 40, y, 18, 20)) send("mute", "");
             if (hit(x + w - 21, y, 18, 20)) send("camera", "");
+        }
+        // за свободное место бара его можно двигать мышкой: кнопки выше уже забрали свой щелчок
+        if (click && over(x, y, w, 20)) {
+            drag = 1;
+            dragDX = mx - x;
+            dragDY = my - y;
+            click = false;
         }
         g.pose().popMatrix();
         mx = ox;
@@ -303,9 +327,17 @@ class Panel {
         if (w <= 12) return;
         float k = cfg.scale / 100f;
         int ox = mx, oy = my;
-        int x = (int) (call.x * (g.guiWidth() / k - w)), y = (int) (call.y * (g.guiHeight() / k - 28));
+        int gw = (int) (g.guiWidth() / k), gh = (int) (g.guiHeight() / k);
+        double fx = cfg.miniX >= 0 ? cfg.miniX : call.x, fy = cfg.miniY >= 0 ? cfg.miniY : call.y;
+        int x = (int) (fx * Math.max(0, gw - w)), y = (int) (fy * Math.max(0, gh - 28));
         mx = (int) (mx / k);
         my = (int) (my / k);
+        if (drag == 2) {
+            x = Math.max(0, Math.min(mx - dragDX, Math.max(0, gw - w)));
+            y = Math.max(0, Math.min(my - dragDY, Math.max(0, gh - 28)));
+            cfg.miniX = gw > w ? x / (float) (gw - w) : 0;
+            cfg.miniY = gh > 28 ? y / (float) (gh - 28) : 0;
+        }
         g.pose().pushMatrix();
         g.pose().scale(k, k);
         box(g, x, y, w, 28, 11, BGS[cfg.theme]);
@@ -319,7 +351,13 @@ class Panel {
             }
             if (tools) tools(g, at + 2, y + 5, 28);
         }
-        if (hit(x, y, w, 28)) open = true;
+        // кнопки выше уже забрали свой щелчок; всё остальное в панели просто двигается, ничего не открывая
+        if (click && over(x, y, w, 28)) {
+            drag = 2;
+            dragDX = mx - x;
+            dragDY = my - y;
+            click = false;
+        }
         g.pose().popMatrix();
         mx = ox;
         my = oy;
@@ -346,7 +384,6 @@ class Panel {
         box(g, x, y, W, H, 12, BGS[cfg.theme]);
         text(g, "Telegram Calls", x + 10, y + 8, WHITE);
         if (button(g, "×", x + W - 24, y + 3, 18, CARD)) {
-            open = false;
             Minecraft mc = Minecraft.getInstance();
             var s = mc.gui.screen();
             if (s instanceof PhoneScreen) s.onClose();
@@ -462,9 +499,11 @@ class Panel {
         String[] ids = {"medium", "small", "faces", "mini"}, names = {"Иконки + кнопки", "Только кнопки", "Только иконки", "Говорящие"};
         for (int i = 0; i < 4; i++)
             if (button(g, names[i], x + 8 + (i % 2) * 104, y + 108 + (i / 2) * 21, 100, ids[i].equals(call.size) ? on : CARD)) look(ids[i], call.x, call.y);
-        String[] spots = {"↖", "↗", "↙", "↘"};
-        for (int i = 0; i < 4; i++)
-            if (button(g, spots[i], x + 8 + i * 52, y + 150, 48, CARD)) look(call.size, i % 2, i / 2);
+        if (button(g, "Сбросить положение", x + 8, y + 150, W - 16, CARD)) {
+            cfg.barX = cfg.barY = cfg.miniX = cfg.miniY = -1;
+            save();
+        }
+        text(g, Minecraft.getInstance().font.plainSubstrByWidth("Тяните бар и панель мышкой в чате", W - 20), x + 10, y + 173, GRAY);
     }
 
     private void look(String size, double px, double py) {

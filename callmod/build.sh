@@ -1,5 +1,5 @@
 #!/bin/bash
-# Сборка мода под одну версию: ./build.sh 26.4
+# Сборка мода под одну версию: ./build.sh 26.4 (или 1.21.11, 1.19.2)
 set -euo pipefail
 MC=$1
 cd "$(dirname "$0")"
@@ -14,6 +14,10 @@ S=work/src/main/java/timor/PhoneScreen.java
 case $MC in
   26.4*) ;;
   26.*) sed -i 's|/\*DELTA\*/|, delta|' $H ;;
+  # 1.19.x: ещё нет GuiGraphics, рисуют через PoseStack. Свои CallHud, PhoneScreen и обёртка Gfx лежат в legacy/
+  1.19*) cp legacy/Gfx.java legacy/PhoneScreen.java legacy/CallHud.java work/src/main/java/timor/
+     bash legacy/patch-panel.sh $P
+     PLUGIN=net.fabricmc.fabric-loom-remap; DEP=modImplementation; MAP='mappings loom.officialMojangMappings()'; RELEASE=17 ;;
   *) sed -i 's|/\*DELTA\*/|, delta|' $H
      sed -i 's/keymapping\.v1\.KeyMappingHelper/keybinding.v1.KeyBindingHelper/; s/KeyMappingHelper\.registerKeyMapping/KeyBindingHelper.registerKeyBinding/' $H
      sed -i 's/mc\.gui\.screen()/mc.screen/g; s/mc\.gui\.setScreen/mc.setScreen/g; s/GuiGraphicsExtractor/GuiGraphics/g; s/g\.text(/g.drawString(/g; s/extractRenderState(/render(/g; s/extractBackground(/renderBackground(/g' $P $S

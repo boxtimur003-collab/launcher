@@ -1,9 +1,10 @@
 import { normalizeDevices, type DeviceInfo } from './model';
 
-/** Выбор микрофона и динамиков для звонков. Хранится в localStorage окна, '' = устройство по умолчанию. */
+/** Выбор микрофона, динамиков и камеры для звонков. Хранится в localStorage окна, '' = устройство по умолчанию. */
 export interface AudioPrefs {
   mic: string;
   speaker: string;
+  camera: string;
 }
 
 const KEY = 'timor.audio';
@@ -15,9 +16,10 @@ export function loadAudioPrefs(): AudioPrefs {
     return {
       mic: typeof v.mic === 'string' ? v.mic : '',
       speaker: typeof v.speaker === 'string' ? v.speaker : '',
+      camera: typeof v.camera === 'string' ? v.camera : '',
     };
   } catch {
-    return { mic: '', speaker: '' };
+    return { mic: '', speaker: '', camera: '' };
   }
 }
 
@@ -38,7 +40,9 @@ export function onAudioPrefs(cb: (p: AudioPrefs) => void): () => void {
 
 export async function listAudioDevices(
   ask = false,
-): Promise<{ mics: DeviceInfo[]; speakers: DeviceInfo[] }> {
+  /** Просить ли доступ к камере ради названий (на телефоне это лишний запрос). */
+  askCamera = false,
+): Promise<{ mics: DeviceInfo[]; speakers: DeviceInfo[]; cameras: DeviceInfo[] }> {
   if (ask) {
     // без доступа к микрофону система не отдаёт названия устройств
     try {
@@ -48,10 +52,22 @@ export async function listAudioDevices(
       /* покажем безымянные */
     }
   }
-  const all = await navigator.mediaDevices.enumerateDevices();
+  let all = await navigator.mediaDevices.enumerateDevices();
+  // у камер то же самое: пока доступа не было, подписей нет. Просим его только если без него не обойтись,
+  // чтобы индикатор камеры не мигал при каждом открытии настроек
+  if (ask && askCamera && all.some((d) => d.kind === 'videoinput' && !d.label)) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: true });
+      s.getTracks().forEach((t) => t.stop());
+      all = await navigator.mediaDevices.enumerateDevices();
+    } catch {
+      /* камеры нет или доступ запрещён: покажем безымянные */
+    }
+  }
   return {
     mics: normalizeDevices(all, 'audioinput'),
     speakers: normalizeDevices(all, 'audiooutput'),
+    cameras: normalizeDevices(all, 'videoinput'),
   };
 }
 

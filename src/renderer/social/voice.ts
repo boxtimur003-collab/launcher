@@ -266,7 +266,12 @@ export class VoiceSession {
       const media =
         kind === 'camera'
           ? await navigator.mediaDevices.getUserMedia({
-              video: { width: { ideal: 640 }, height: { ideal: 480 } },
+              video: {
+                width: { ideal: 640 },
+                height: { ideal: 480 },
+                // ideal: если выбранную камеру отключили, возьмётся камера по умолчанию
+                ...(this.prefs.camera ? { deviceId: { ideal: this.prefs.camera } } : {}),
+              },
             })
           : await navigator.mediaDevices.getDisplayMedia({
               video: { frameRate: { max: 30 } },
@@ -289,6 +294,12 @@ export class VoiceSession {
   private async sendVideo(pc: RTCPeerConnection): Promise<void> {
     const t = pc.getTransceivers().find((x) => x.receiver.track.kind === 'video');
     await t?.sender.replaceTrack(this.videoTrack).catch(() => undefined);
+  }
+
+  /** Меняет камеру. Если камера сейчас включена, переключает её на лету. */
+  async setCameraDevice(id: string): Promise<void> {
+    this.prefs = { ...this.prefs, camera: id };
+    if (this.state.video === 'camera' && !this.closed) await this.setVideo('camera');
   }
 
   setSpeakerDevice(id: string): void {
@@ -334,11 +345,13 @@ export class VoiceSession {
     const bytes = async (p: Peer): Promise<[number, number]> => {
       let out = 0;
       let inc = 0;
-      (await p.pc.getStats()).forEach((r: { type: string; kind?: string; bytesSent?: number; bytesReceived?: number }) => {
-        if (r.kind !== 'audio') return;
-        if (r.type === 'outbound-rtp') out += r.bytesSent ?? 0;
-        if (r.type === 'inbound-rtp') inc += r.bytesReceived ?? 0;
-      });
+      (await p.pc.getStats()).forEach(
+        (r: { type: string; kind?: string; bytesSent?: number; bytesReceived?: number }) => {
+          if (r.kind !== 'audio') return;
+          if (r.type === 'outbound-rtp') out += r.bytesSent ?? 0;
+          if (r.type === 'inbound-rtp') inc += r.bytesReceived ?? 0;
+        },
+      );
       return [out, inc];
     };
     const list = [...this.peers.values()];

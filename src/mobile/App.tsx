@@ -6,7 +6,7 @@ import { socialError } from '../renderer/social/errors';
 import { onToast } from './store';
 import { SettingsTab } from './SettingsTab';
 import { Avatar, GroupTile } from '../renderer/components/Avatar';
-import { CallBar } from './CallBar';
+import { CallScreen, IncomingScreen } from './CallScreen';
 import { ChatScroll } from '../renderer/components/ChatScroll';
 import icon from '../renderer/assets/icon-app.png';
 import { ChatInput, MessageRow, dayLabel, time } from '../renderer/components/chatBits';
@@ -215,27 +215,6 @@ function Messages({
         );
       })}
     </ChatScroll>
-  );
-}
-
-function Incoming(): JSX.Element | null {
-  const V = useVoice();
-  const c = V.incoming[0];
-  if (!c) return null;
-  return (
-    <div className="incoming">
-      <div className="pulse">
-        <Avatar uid={c.from} name={c.name} size={120} />
-      </div>
-      <h2>{c.name}</h2>
-      <p>Входящий звонок</p>
-      <button className="primary" onClick={() => run(V.accept(c))}>
-        Ответить
-      </button>
-      <button className="danger" onClick={() => run(V.decline(c))}>
-        Отклонить
-      </button>
-    </div>
   );
 }
 
@@ -529,8 +508,8 @@ export function App(): JSX.Element {
               </button>
             ))}
           </nav>
-          <CallBar run={run} />
-          <Incoming />
+          <CallScreen run={run} />
+          <IncomingScreen run={run} />
         </>
       )}
       {toast && <div className="toast">{toast}</div>}

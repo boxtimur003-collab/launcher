@@ -65,8 +65,17 @@
     "skins": {
       "$name": {
         ".read": true,
-        ".write": "auth != null && (!data.exists() || data.child('uid').val() === auth.uid)",
-        ".validate": "newData.child('uid').val() === auth.uid && newData.child('png').isString() && newData.child('png').val().length < 30000"
+        ".write": "auth != null && $name.matches(/^[a-z0-9_]{3,16}$/) && (!data.exists() || data.child('uid').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['uid', 'png'])",
+        "uid": {
+          ".validate": "newData.val() === auth.uid"
+        },
+        "png": {
+          ".validate": "newData.isString() && newData.val().length < 30000 && (newData.val().matches(/^iVBORw0KGgoAAAANSUhEUgAAAEAAAABA/) || newData.val().matches(/^iVBORw0KGgoAAAANSUhEUgAAAEAAAAAg/))"
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "files": {
@@ -252,6 +261,27 @@
                 ".validate": false
               }
             }
+          }
+        }
+      }
+    },
+    "worldInvites": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".write": "auth != null && ((auth.uid === $to && !newData.exists()) || (auth.uid === $from && !newData.exists()) || (auth.uid === $from && root.child('allow').child($to).child($from).val() === true))",
+          ".validate": "newData.hasChildren(['name', 'kind', 'at'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+          },
+          "kind": {
+            ".validate": "newData.val() === 'ask' || newData.val() === 'open'"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
           }
         }
       }

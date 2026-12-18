@@ -17,11 +17,15 @@ interface Timor {
     dbUrl: string;
   }): Promise<void>;
   setInCall(o: { on: boolean }): Promise<void>;
+  setSpeaker(o: { on: boolean }): Promise<void>;
 }
 
 const native = registerPlugin<Timor>('Timor');
 
 export const installUpdate = (url: string): Promise<void> => native.install({ url });
+
+/** Громкая связь или разговорный динамик. В старых версиях приложения метода нет, тогда ничего не меняется. */
+export const setSpeaker = (on: boolean): Promise<void> => native.setSpeaker({ on }).catch(() => undefined);
 
 export const cleanupUpdates = (): Promise<{ freed: number }> => native.cleanup();
 

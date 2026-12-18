@@ -144,7 +144,10 @@ export function CallPublisher(): null {
           }
           if (action === 'look') {
             const [size, x, y] = arg.split(';');
-            localStorage.setItem('callOverlay', JSON.stringify({ size, x: Number(x), y: Number(y) }));
+            localStorage.setItem(
+              'callOverlay',
+              JSON.stringify({ size, x: Number(x), y: Number(y) }),
+            );
           }
           if (action === 'accept' && ring) await V.accept(ring);
           if (action === 'decline' && ring) await V.decline(ring);
@@ -180,12 +183,9 @@ export function OverlaySection(): JSX.Element {
           <option value="mini">Только говорящие</option>
         </select>
       </label>
-      {(['x', 'y'] as const).map((k) => (
-        <label key={k}>
-          {k === 'x' ? 'Слева направо' : 'Сверху вниз'}{' '}
-          <input type="range" min={0} max={1} step={0.01} value={look[k]} onChange={(e) => change({ [k]: Number(e.target.value) })} />
-        </label>
-      ))}
+      <small className="muted">
+        Положение бара и панели меняется прямо в игре: откройте чат и перетащите их мышкой.
+      </small>
     </section>
   );
 }

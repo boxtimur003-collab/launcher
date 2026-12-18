@@ -162,11 +162,19 @@ export function SkinEditor(): JSX.Element {
 
   const save = (): void => {
     if (!uid) return L.toast('error', 'Сначала войдите в аккаунт.');
-    const png = skin.toDataURL('image/png').split(',')[1];
-    void set(ref(rtdb, `skins/${nick}`), { uid, png }).then(
-      () => L.toast('success', 'Скин сохранён'),
-      () => L.toast('error', 'Не сохранено: ник занят другим игроком или не обновлены правила базы.'),
+    const png = skin.toDataURL('image/png').split(',')[1]!;
+    if (png.length >= 30_000) return L.toast('error', 'Скин слишком тяжёлый. Уберите шум и мелкие детали.');
+    // скин привязан к нику, поэтому сохраняем его под всеми никами игрока
+    const nicks = [...new Set([nick, ...(L.settings?.nicknames ?? []).map((n) => n.toLowerCase())])].filter((n) =>
+      /^[a-z0-9_]{3,16}$/.test(n),
     );
+    if (!nicks.length) return L.toast('error', 'Ник должен состоять из 3–16 латинских букв, цифр или _.');
+    void Promise.allSettled(nicks.map((n) => set(ref(rtdb, `skins/${n}`), { uid, png }))).then((r) => {
+      const busy = nicks.filter((_, i) => r[i]!.status === 'rejected');
+      if (!busy.length) return L.toast('success', 'Скин сохранён');
+      const msg = `Не сохранено для: ${busy.join(', ')}. Ник занят другим игроком или не обновлены правила базы.`;
+      L.toast(busy.length === nicks.length ? 'error' : 'info', msg);
+    });
   };
 
   return (
@@ -244,7 +252,7 @@ export function SkinEditor(): JSX.Element {
           Сохранить скин
         </button>
         <small className="muted">
-          Виден в сборках с Fabric, Forge, Quilt и NeoForge у тех, кто играет через TimorLauncher.
+          Виден в сборках с Fabric, Forge, Quilt и NeoForge у тех, кто играет через TimorLauncher. В чистой (vanilla) сборке скины не работают.
         </small>
       </div>
     </div>

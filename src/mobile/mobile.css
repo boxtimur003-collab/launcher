@@ -155,21 +155,6 @@ nav button {
 nav .on {
   color: var(--accent);
 }
-.incoming {
-  position: fixed;
-  inset: 0;
-  background: var(--bg);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: stretch;
-  text-align: center;
-  gap: 16px;
-  padding: 32px;
-}
-.incoming h2 {
-  flex: 0;
-}
 .login {
   justify-content: center;
   gap: 12px;
@@ -211,8 +196,6 @@ select {
 .video-tile.flip video { transform: scaleX(-1); }
 .video-tile.full { position: fixed; inset: 0; z-index: 20; background: #000; }
 .video-tile.full video { height: 100%; max-height: none; }
-.pulse { align-self: center; border-radius: 50%; animation: pulse 1.4s infinite; }
-@keyframes pulse { from { box-shadow: 0 0 0 0 #3fbf5f99; } to { box-shadow: 0 0 0 36px #3fbf5f00; } }
 .chats > .scroll { flex: none; overflow: visible; padding: 0; }
 
 .composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
@@ -249,27 +232,81 @@ emoji-mart, em-emoji-picker { width: 100%; max-height: 40vh; }
 .shell { position: relative; overflow: hidden; }
 .screen { position: absolute; inset: 0; z-index: 10; background: var(--bg); touch-action: pan-y; animation: slide-in 0.2s ease-out; }
 @keyframes slide-in { from { transform: translateX(100%); } }
-.incoming { z-index: 30; }
 .toast { z-index: 40; }
 
-/* панель звонка */
-.hud { position: fixed; z-index: 20; width: calc(100% - 16px); max-width: 420px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px; background: #1b1c23f2; border: 2px solid #2c2e38; touch-action: none; user-select: none; }
-.hud.small { width: 300px; gap: 6px; padding: 8px; }
-.hud.mini { width: auto; max-width: calc(100% - 16px); padding: 6px; }
-.hud-title b, .hud-title small { display: block; }
-.hud-faces, .hud-tools, .hud-setup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.hud-tools { justify-content: space-between; gap: 4px; }
-.hud button { display: flex; padding: 10px; background: #272933; }
-.hud.small button { padding: 7px; }
-.hud.small svg { width: 18px; height: 18px; }
-.hud button.off { color: #ff6b70; }
-.hud button.end { background: #e5383f; color: #fff; }
-.hud-setup button { font-size: 13px; }
-.hud-setup .on { background: var(--accent); color: #fff; }
-.hud-face { display: flex; padding-bottom: 3px; border-bottom: 3px solid #2ecc40; }
-.hud-face.connecting { border-color: var(--accent); }
-.hud-face.failed { border-color: #e5383f; }
-.hud .av.speaking img { box-shadow: 0 0 0 3px #2ecc40; }
+/* экран звонка как в Telegram */
+.call { position: fixed; inset: 0; z-index: 25; display: flex; flex-direction: column; overflow: hidden; color: #fff; background: linear-gradient(180deg, #2f8fe9 0%, #1d9fe4 100%); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); user-select: none; }
+/* когда собеседник на связи, фон плавно уходит из синего в бирюзовый */
+.call::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s ease; background: linear-gradient(180deg, #2b86d6 0%, #1fae9c 100%); }
+.call.live::before { opacity: 1; }
+.call > * { position: relative; }
+.incoming-call { z-index: 30; }
+.call-top { display: flex; min-height: 56px; padding: 8px 8px 0; }
+.call-top button.icon { color: #fff; }
+.call-top button.icon svg { width: 26px; height: 26px; }
+.call-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 0 20px; overflow-y: auto; overscroll-behavior: contain; }
+.call-body > :first-child { margin-top: auto; }
+.call-body > :last-child { margin-bottom: auto; }
+.call-hero { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; text-align: center; }
+.call-hero h1 { margin-top: 18px; max-width: 100%; font-size: 30px; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
+.call-status { min-height: 24px; color: #ffffffd9; font-size: 17px; font-variant-numeric: tabular-nums; }
+.call-avatar { position: relative; display: flex; border-radius: 50%; }
+.call-avatar .av img { box-shadow: 0 6px 24px #0003; }
+.call-avatar::before, .call-avatar::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #fff9; opacity: 0; pointer-events: none; }
+.call-group-icon { opacity: 0.9; }
+.dots { display: inline-flex; gap: 3px; margin-left: 2px; vertical-align: middle; }
+.dots i { width: 4px; height: 4px; border-radius: 50%; background: #fff; opacity: 0.3; }
+
+.call-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 14px; width: 100%; }
+.call-member { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 84px; transition: opacity 0.3s; }
+.call-member small { max-width: 100%; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-member .av img { transition: box-shadow 0.15s; }
+.call-member.speaking .av img { box-shadow: 0 0 0 3px #fff, 0 0 0 7px #ffffff59; }
+.call-member.connecting { opacity: 0.55; }
+.call-member.failed { opacity: 0.4; }
+
+.call-video { width: 100%; flex: 0 0 auto; }
+.call-video .video-stage { display: flex; flex-direction: column; gap: 8px; }
+.call-video video { max-height: 45vh; }
+.call-video figcaption { padding-top: 4px; font-size: 13px; text-align: center; }
+.call.has-video .call-hero h1 { margin-top: 8px; font-size: 20px; }
+.call.has-video .call-status { font-size: 15px; }
+
+.call-actions { display: flex; justify-content: space-around; align-items: flex-start; gap: 8px; padding: 12px 8px 28px; }
+.call-actions.two { justify-content: center; gap: 72px; }
+.ctl { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 64px; }
+.ctl span { color: #ffffffeb; font-size: 12.5px; text-align: center; white-space: nowrap; }
+button.round { display: flex; align-items: center; justify-content: center; width: 62px; height: 62px; padding: 0; border-radius: 50%; background: #ffffff33; color: #fff; }
+button.round svg { width: 28px; height: 28px; }
+button.round.white { background: #fff; color: #2a7fd0; }
+button.round.end { background: #f0394b; color: #fff; }
+button.round.accept { background: #34c759; color: #fff; }
+/* в голосовом канале кнопок пять: делаем их чуть меньше, чтобы влезли на узкий экран */
+.call-actions:has(.ctl:nth-child(5)) { padding-inline: 4px; gap: 4px; }
+.call-actions:has(.ctl:nth-child(5)) .ctl { min-width: 56px; }
+.call-actions:has(.ctl:nth-child(5)) button.round { width: 54px; height: 54px; }
+.call-actions:has(.ctl:nth-child(5)) button.round svg { width: 24px; height: 24px; }
+
+/* свёрнутый звонок: полоска над приложением, нажатие возвращает на экран звонка */
+.call-pill { order: -1; flex-shrink: 0; display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 14px; border-radius: 0; color: #fff; font-size: 14px; background: linear-gradient(90deg, #2f8fe9, #1d9fe4); }
+.call-pill.live { background: linear-gradient(90deg, #2b86d6, #1fae9c); }
+.call-pill b { flex: 1; min-width: 0; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-pill span { font-variant-numeric: tabular-nums; opacity: 0.9; }
+.call-pill:active:not(:disabled) { transform: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .call { animation: call-in 0.25s ease-out backwards; }
+  .call-hero.ring .call-avatar::before { animation: call-ring 2s ease-out infinite; }
+  .call-hero.ring .call-avatar::after { animation: call-ring 2s 1s ease-out infinite; }
+  .call-hero.talk .call-avatar::before { animation: call-ring 1.1s ease-out infinite; border-color: #fffd; }
+  .dots i { animation: dot 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: 0.2s; }
+  .dots i:nth-child(3) { animation-delay: 0.4s; }
+}
+@keyframes call-in { from { opacity: 0; transform: scale(1.04); } }
+@keyframes call-ring { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(1.5); } }
+@keyframes dot { 30% { opacity: 1; } }
+
 
 /* вид как в мессенджерах */
 button.icon { display: flex; flex-shrink: 0; padding: 10px; background: none; }
@@ -320,7 +357,7 @@ nav button span { transition: background-color 0.25s, transform 0.25s; }
   .splash img { width: 112px; animation: splash-logo 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
   main { animation: rise 0.25s ease-out backwards; }
   .msg { animation: rise 0.2s ease-out backwards; }
-  .toast, .att-menu, .incoming, .chat-down { animation: rise 0.2s ease-out backwards; }
+  .toast, .att-menu, .chat-down { animation: rise 0.2s ease-out backwards; }
   nav .on span { animation: nav-pop 0.3s ease-out; }
 }
 @keyframes splash-out { to { opacity: 0; transform: scale(1.08); visibility: hidden; } }

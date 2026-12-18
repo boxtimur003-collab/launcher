@@ -98,16 +98,17 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       setCalling(null);
       if (c && uid) {
         const node = ref(rtdb, `calls/${c.uid}/${uid}`);
-        await withTimeout(onDisconnect(node)
-          .cancel(), 15000)
-          .catch(() => undefined);
+        await withTimeout(onDisconnect(node).cancel(), 15000).catch(() => undefined);
         await withTimeout(remove(node), 15000).catch(() => undefined);
         // никто не ответил: оставляем пропущенный звонок, друг увидит его, когда откроет лаунчер
         if (unanswered) {
-          await withTimeout(set(ref(rtdb, `missed/${c.uid}/${uid}`), {
-            name: S.name,
-            at: serverTimestamp(),
-          }), 15000).catch(() => undefined);
+          await withTimeout(
+            set(ref(rtdb, `missed/${c.uid}/${uid}`), {
+              name: S.name,
+              at: serverTimestamp(),
+            }),
+            15000,
+          ).catch(() => undefined);
         }
       }
     },
@@ -168,6 +169,11 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       const s = session.current;
       if (!s) return;
       if (p.speaker !== old.speaker) s.setSpeakerDevice(p.speaker);
+      if (p.camera !== old.camera) {
+        s.setCameraDevice(p.camera).catch(() =>
+          L.toast('error', 'Не удалось включить выбранную камеру.'),
+        );
+      }
       if (p.mic !== old.mic) {
         s.setMicDevice(p.mic).then(
           (ok) => !ok && L.toast('info', 'Микрофон сменится при следующем входе в канал.'),
@@ -283,7 +289,10 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       incoming,
       missed,
       async dismissMissed(from) {
-        if (uid) await withTimeout(remove(ref(rtdb, `missed/${uid}/${from}`)), 15000).catch(() => undefined);
+        if (uid)
+          await withTimeout(remove(ref(rtdb, `missed/${uid}/${from}`)), 15000).catch(
+            () => undefined,
+          );
       },
       join,
       leave,
@@ -335,11 +344,15 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       async accept(c) {
         if (!uid) return;
         await join({ gid: 'dm', cid: c.room, label: c.name });
-        await withTimeout(remove(ref(rtdb, `calls/${uid}/${c.from}`)), 15000).catch(() => undefined);
+        await withTimeout(remove(ref(rtdb, `calls/${uid}/${c.from}`)), 15000).catch(
+          () => undefined,
+        );
       },
       async decline(c) {
         if (!uid) return;
-        await withTimeout(remove(ref(rtdb, `calls/${uid}/${c.from}`)), 15000).catch(() => undefined);
+        await withTimeout(remove(ref(rtdb, `calls/${uid}/${c.from}`)), 15000).catch(
+          () => undefined,
+        );
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
