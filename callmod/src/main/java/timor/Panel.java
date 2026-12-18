@@ -347,7 +347,8 @@ class Panel {
         text(g, "Telegram Calls", x + 10, y + 8, WHITE);
         if (button(g, "×", x + W - 24, y + 3, 18, CARD)) {
             open = false;
-            var s = Minecraft.getInstance().gui.screen();
+            Minecraft mc = Minecraft.getInstance();
+            var s = mc.gui.screen();
             if (s instanceof PhoneScreen) s.onClose();
         }
         if (click && over(x, y, W - 26, 22)) {
