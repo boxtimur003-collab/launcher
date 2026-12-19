@@ -702,3 +702,22 @@
 :root[data-style='minimal'][data-theme='light'] .card {
   border-color: var(--border-subtle);
 }
+
+/* стеклянный стиль: полоски прокрутки тонкие и видны только при наведении (раньше торчали «палками» у краёв) */
+:root[data-style='glass'] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+:root[data-style='glass'] ::-webkit-scrollbar-track,
+:root[data-style='glass'] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+:root[data-style='glass'] ::-webkit-scrollbar-thumb {
+  background: transparent;
+  background-clip: content-box;
+}
+:root[data-style='glass'] *:hover::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  background-clip: content-box;
+}

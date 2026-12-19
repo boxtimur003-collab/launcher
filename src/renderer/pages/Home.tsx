@@ -96,7 +96,7 @@ export function Home(): JSX.Element {
               onDoubleClick={() => void L.play(i.id)}
               title="Двойной щелчок — запустить"
             >
-              <img src={loaderIcon[i.loader]} alt="" width={44} height={44} />
+              <img src={i.icon ?? loaderIcon[i.loader]} alt="" width={44} height={44} />
               <span>
                 <b>{i.name}</b>
                 <small>

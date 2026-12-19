@@ -53,7 +53,7 @@ export function SkinEditor(): JSX.Element {
   });
   const view = useRef<HTMLCanvasElement>(null);
   const undo = useRef<ImageData[]>([]);
-  const [tab, setTab] = useState<Tab>('front');
+  const [tab, setTab] = useState<Tab>('view3d');
   const [cape, setCape] = useState<HTMLCanvasElement | null>(null);
   const side: keyof typeof VIEWS = tab === 'view3d' ? 'front' : tab;
   const [outer, setOuter] = useState(false);
