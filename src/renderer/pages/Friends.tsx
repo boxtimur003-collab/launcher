@@ -187,7 +187,9 @@ function Side({
         <button className="tg-me" title="Мой профиль" onClick={() => setProfile(true)}>
           <Avatar uid={S.uid} name={S.name} size={40} online={!L.settings?.ownerHidden} />
           <span className="grow tg-me-text">
-            <OwnerName uid={S.uid ?? ''} name={S.name} />
+            <span className="tg-me-name">
+              <OwnerName uid={S.uid ?? ''} name={S.name} />
+            </span>
             <small className="muted me-status">
               {L.settings?.ownerHidden && <Ghost size={13} aria-label="Скрытый режим" />}{' '}
               {mine.about || (L.settings?.ownerHidden ? 'Скрыт' : 'В сети')}

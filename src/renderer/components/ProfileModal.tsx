@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Ghost, ImagePlus, RotateCcw } from 'lucide-react';
+import { Ghost, ImagePlus, RotateCcw, Smile } from 'lucide-react';
 import { Modal } from './ui';
 import { Avatar } from './Avatar';
 import { OwnerName } from './OwnerName';
@@ -29,6 +29,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
   const [cat, setCat] = useState(AVATAR_CATEGORIES[0]!.id);
   const [busy, setBusy] = useState(false);
   const [asFriend, setAsFriend] = useState(false);
+  const [picking, setPicking] = useState(false);
   const hidden = L.settings?.ownerHidden === true;
   const file = useRef<HTMLInputElement>(null);
 
@@ -127,39 +128,12 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
           </div>
         )}
 
-        <div className="avatar-tabs" role="tablist" aria-label="Категории аватаров">
-          {AVATAR_CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              role="tab"
-              aria-selected={cat === c.id}
-              className={cat === c.id ? 'on' : ''}
-              onClick={() => setCat(c.id)}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-        <div className="avatar-grid">
-          {range.map((n) => {
-            const id = avatarId(cat, n);
-            return (
-              <button
-                key={id}
-                className={avatar === id ? 'on' : ''}
-                onClick={() => setAvatar(id)}
-                aria-label={`Аватар ${n + 1}`}
-                aria-pressed={avatar === id}
-              >
-                <img src={avatarSrc(id)} alt="" draggable={false} />
-              </button>
-            );
-          })}
-        </div>
-
         <div className="row">
           <button className="btn" onClick={() => file.current?.click()}>
             <ImagePlus size={16} /> Своё фото
+          </button>
+          <button className="btn" onClick={() => setPicking((v) => !v)} aria-expanded={picking}>
+            <Smile size={16} /> {picking ? 'Скрыть аватары' : 'Выбрать из имеющихся'}
           </button>
           <button className="btn" onClick={() => setAvatar('')} disabled={avatar === ''}>
             <RotateCcw size={16} /> По умолчанию
@@ -175,6 +149,40 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
             }}
           />
         </div>
+        {picking && (
+          <>
+            <div className="avatar-tabs" role="tablist" aria-label="Категории аватаров">
+              {AVATAR_CATEGORIES.map((c) => (
+                <button
+                  key={c.id}
+                  role="tab"
+                  aria-selected={cat === c.id}
+                  className={cat === c.id ? 'on' : ''}
+                  onClick={() => setCat(c.id)}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <div className="avatar-grid">
+              {range.map((n) => {
+                const id = avatarId(cat, n);
+                return (
+                  <button
+                    key={id}
+                    className={avatar === id ? 'on' : ''}
+                    onClick={() => setAvatar(id)}
+                    aria-label={`Аватар ${n + 1}`}
+                    aria-pressed={avatar === id}
+                  >
+                    <img src={avatarSrc(id)} alt="" draggable={false} />
+                  </button>
+                );
+              })}
+            </div>
+
+          </>
+        )}
       </div>
     </Modal>
   );

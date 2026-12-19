@@ -617,3 +617,34 @@ label.tg-search input { width: auto; padding: 0; margin: 0; height: 100%; border
 .chat-inner { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
 .chat .composer { flex-shrink: 0; background: var(--bg-surface-sunken); }
 .chat-down { position: absolute; right: 16px; bottom: 10px; display: flex; padding: 9px; border: 1px solid var(--border-subtle); border-radius: 50%; background: var(--bg-surface); color: inherit; cursor: pointer; }
+
+/* шапка: корона, ник и значок «создатель» в одну строку */
+.tg-me-name {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.tg-me-name b {
+  min-width: 0;
+}
+.tg-me-name .owner-tag {
+  flex: none;
+  padding: 1px 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+/* поиск: один тон, без вложенной тёмной плашки */
+.tg-search,
+label.tg-search {
+  background: var(--bg-surface-sunken);
+}
+.tg-search input,
+label.tg-search input {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}

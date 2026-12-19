@@ -313,7 +313,7 @@ export function SettingsPage(): JSX.Element | null {
           <small className="muted">Существующие инстансы не переносятся автоматически.</small>
         </Fold>
 
-        <Fold title="Оформление">
+        <Fold title="Оформление" hint="Тема — для любого стиля, акцент — только для классики">
           <div className="seg" role="radiogroup" aria-label="Тема">
             {(['dark', 'light'] as ThemeName[]).map((t) => (
               <button
@@ -341,19 +341,21 @@ export function SettingsPage(): JSX.Element | null {
               </button>
             ))}
           </div>
-          <div className="seg" role="radiogroup" aria-label="Акцент">
-            {(['amber', 'blue'] as AccentName[]).map((a) => (
-              <button
-                key={a}
-                role="radio"
-                aria-checked={s.accent === a}
-                className={s.accent === a ? 'on' : ''}
-                onClick={() => void L.updateSettings({ accent: a })}
-              >
-                <i className={`swatch ${a}`} /> {a === 'amber' ? 'Янтарный' : 'Синий'}
-              </button>
-            ))}
-          </div>
+          {s.style === 'classic' && (
+            <div className="seg" role="radiogroup" aria-label="Акцент">
+              {(['amber', 'blue'] as AccentName[]).map((a) => (
+                <button
+                  key={a}
+                  role="radio"
+                  aria-checked={s.accent === a}
+                  className={s.accent === a ? 'on' : ''}
+                  onClick={() => void L.updateSettings({ accent: a })}
+                >
+                  <i className={`swatch ${a}`} /> {a === 'amber' ? 'Янтарный' : 'Синий'}
+                </button>
+              ))}
+            </div>
+          )}
         </Fold>
       </div>
     </div>

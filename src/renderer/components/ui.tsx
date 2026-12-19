@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export function Modal(props: {
@@ -15,7 +16,8 @@ export function Modal(props: {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [props]);
-  return (
+  // в body, а не внутри панели: у панелей размытие фона, из-за него окно «прилипало» к ним
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={props.onClose}>
       <div
         className={`modal${props.wide ? ' modal-wide' : ''}`}
@@ -33,7 +35,8 @@ export function Modal(props: {
         <div className="modal-body">{props.children}</div>
         {props.footer && <footer className="modal-foot">{props.footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -42,6 +42,25 @@ const Ctx = createContext<OwnerCtx>({
 export const useOwner = (): OwnerCtx => useContext(Ctx);
 
 const DISMISSED_KEY = 'timor.owner.announce';
+const NICK_KEY = 'timor.owner.nick';
+
+/** Последний стиль ника создателя: показываем сразу, не дожидаясь базы и не завися от того, кто в сети. */
+function readNick(): OwnerData['nickStyle'] {
+  try {
+    const v = parseOwner({ nickStyle: JSON.parse(localStorage.getItem(NICK_KEY) ?? 'null') });
+    return v.nickStyle;
+  } catch {
+    return null;
+  }
+}
+function saveNick(n: OwnerData['nickStyle']): void {
+  try {
+    if (n) localStorage.setItem(NICK_KEY, JSON.stringify(n));
+    else localStorage.removeItem(NICK_KEY);
+  } catch {
+    // без хранилища просто ждём базу
+  }
+}
 
 function readDismissed(): number {
   try {
@@ -59,7 +78,7 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
   const isAdmin = T.isAdmin;
   const on = Boolean(uid);
 
-  const [data, setData] = useState<OwnerData>(emptyOwner);
+  const [data, setData] = useState<OwnerData>(() => ({ ...emptyOwner(), nickStyle: readNick() }));
   const [fx, setFx] = useState<{ kind: EventKind; id: number } | null>(null);
   const [dismissed, setDismissed] = useState(readDismissed);
   const offset = useRef(0);
@@ -67,7 +86,7 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
 
   useEffect(() => {
     if (!on) {
-      setData(emptyOwner());
+      setData({ ...emptyOwner(), nickStyle: readNick() });
       handled.current = null;
       return;
     }
@@ -82,6 +101,7 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
       ref(rtdb, 'owner'),
       (snap) => {
         const next = parseOwner(snap.val());
+        saveNick(next.nickStyle);
         setData(next);
         const e = next.event;
         if (!e || handled.current === e.at) return;
