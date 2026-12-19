@@ -246,7 +246,10 @@ async function prepareAndSpawn(
   }
 
   try {
-    await setupSkins(gameDir, inst.loader, inst.mcVersion);
+    await setupSkins(gameDir, inst.loader, inst.mcVersion, [
+      settings.nickname,
+      ...(settings.nicknames ?? []),
+    ]);
   } catch (e) {
     log.warn(`Скины не подключены: ${(e as Error).message}`);
   }

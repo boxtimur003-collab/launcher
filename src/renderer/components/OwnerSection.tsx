@@ -17,9 +17,6 @@ import {
   ANNOUNCE_MAX,
   EVENT_KINDS,
   EVENT_LABEL,
-  NICK_ANIMS,
-  NICK_ANIM_LABEL,
-  type NickAnim,
   TITLE_MAX,
   cleanTitle,
   type EventKind,
@@ -43,8 +40,6 @@ export function OwnerSection(): JSX.Element | null {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [cool, setCool] = useState(false);
-  const [color, setColor] = useState(O.data.nickStyle?.color ?? '#ffc94d');
-  const [anim, setAnim] = useState<NickAnim>(O.data.nickStyle?.anim ?? 'rainbow');
 
   const friends = S.friends.filter((f) => f.state === 'friend');
   const target = friend || S.uid || '';
@@ -103,29 +98,9 @@ export function OwnerSection(): JSX.Element | null {
         })}
       </div>
 
-      <h3 className="owner-h">Мой ник</h3>
-      <div className="row wrap">
-        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
-        <select value={anim} onChange={(e) => setAnim(e.target.value as NickAnim)}>
-          {NICK_ANIMS.map((a) => (
-            <option key={a} value={a}>
-              {NICK_ANIM_LABEL[a]}
-            </option>
-          ))}
-        </select>
-        <button
-          className="btn primary"
-          disabled={busy}
-          onClick={() =>
-            void run(
-              () => set(ref(rtdb, 'owner/nickStyle'), { color, anim }),
-              'Ник обновлён у всех.',
-            )
-          }
-        >
-          Применить
-        </button>
-      </div>
+      <p className="muted small">
+        Цвет и анимация ника теперь в «Настройки → Мой ник»: их выбирает любой игрок.
+      </p>
 
       <h3 className="owner-h">Скрытый режим</h3>
       <label className="check">

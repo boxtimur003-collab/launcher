@@ -80,12 +80,15 @@ async function bestVersion(
 }
 
 /** Какие проекты Modrinth уже лежат в папке (по SHA1). Отключённые моды не трогаем. */
-async function installedProjects(dir: string): Promise<Map<string, string[]>> {
+async function installedProjects(
+  dir: string,
+  ext: RegExp = /\.jar$/i,
+): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   try {
     const byHash = new Map<string, string>();
     for (const name of fs.readdirSync(dir)) {
-      if (/\.jar$/i.test(name)) byHash.set(await sha1File(path.join(dir, name)), name);
+      if (ext.test(name)) byHash.set(await sha1File(path.join(dir, name)), name);
     }
     if (byHash.size === 0) return out;
     const found = await postJson<Record<string, MrVersion>>(`${API}/version_files`, {
@@ -100,6 +103,91 @@ async function installedProjects(dir: string): Promise<Map<string, string[]>> {
     log.warn(`Не удалось проверить установленные моды: ${(e as Error).message}`);
   }
   return out;
+}
+
+
+// ---------- какие проекты Modrinth уже установлены ----------
+
+const FOLDERS = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' } as const;
+const PROJECT_FILE = '.timor-projects.json';
+
+function readProjects(instanceId: string): Record<string, string> {
+  try {
+    const v: unknown = JSON.parse(
+      fs.readFileSync(path.join(instanceDir(instanceId), PROJECT_FILE), 'utf8'),
+    );
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      return Object.fromEntries(
+        Object.entries(v as Record<string, unknown>).filter(
+          (e): e is [string, string] => typeof e[1] === 'string',
+        ),
+      );
+    }
+  } catch {
+    // файла ещё нет или он испорчен: просто начнём заново
+  }
+  return {};
+}
+
+function writeProjects(instanceId: string, map: Record<string, string>): void {
+  try {
+    fs.writeFileSync(path.join(instanceDir(instanceId), PROJECT_FILE), JSON.stringify(map));
+  } catch (e) {
+    log.warn(`Не удалось записать список установленных проектов: ${(e as Error).message}`);
+  }
+}
+
+/** Запоминаем, какой файл принадлежит какому проекту: «Установлено» видно сразу, без сети. */
+function rememberProject(instanceId: string, folder: string, file: string, projectId: string): void {
+  const map = readProjects(instanceId);
+  map[`${folder}/${file}`] = projectId;
+  writeProjects(instanceId, map);
+}
+
+/**
+ * ID всех проектов Modrinth, которые лежат в папке инстанса. Свои записи берём из списка,
+ * файлы, которых там нет (скачанные раньше или руками), опознаём по SHA1.
+ */
+export async function installedProjectIds(
+  instanceId: string,
+  kind: Exclude<ContentKind, 'modpack'>,
+): Promise<string[]> {
+  const folder = FOLDERS[kind];
+  const dir = path.join(instanceDir(instanceId), folder);
+  if (!fs.existsSync(dir)) return [];
+  const ext = kind === 'mod' ? /\.jar(\.disabled)?$/i : /\.(zip|jar)(\.disabled)?$/i;
+  const files = fs.readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile() && ext.test(f.name));
+  const map = readProjects(instanceId);
+  const ids = new Set<string>();
+  const unknown: string[] = [];
+  for (const f of files) {
+    const id = map[`${folder}/${f.name}`];
+    if (id) ids.add(id);
+    else unknown.push(f.name);
+  }
+  if (unknown.length > 0) {
+    try {
+      const byHash = new Map<string, string>();
+      for (const name of unknown) byHash.set(await sha1File(path.join(dir, name)), name);
+      const found = await postJson<Record<string, MrVersion>>(`${API}/version_files`, {
+        hashes: [...byHash.keys()],
+        algorithm: 'sha1',
+      });
+      let changed = false;
+      for (const [hash, v] of Object.entries(found)) {
+        const name = byHash.get(hash);
+        if (!name) continue;
+        map[`${folder}/${name}`] = v.project_id;
+        ids.add(v.project_id);
+        changed = true;
+      }
+      if (changed) writeProjects(instanceId, map);
+    } catch (e) {
+      // без сети показываем то, что знаем по своему списку
+      log.warn(`Не удалось опознать установленные файлы: ${(e as Error).message}`);
+    }
+  }
+  return [...ids];
 }
 
 export async function installMod(
@@ -146,6 +234,7 @@ export async function installMod(
       if (old !== safeName) fs.rmSync(path.join(modsDir, old), { force: true });
     }
     result.installed.push(safeName);
+    rememberProject(instanceId, folder, safeName, v.project_id);
     log.info(`Modrinth: установлен ${safeName} в ${instanceId}`);
     for (const dep of v.dependencies) {
       if (dep.dependency_type === 'required' && dep.project_id) await visit(dep.project_id, true);

@@ -82,6 +82,25 @@ export function isEventKind(v: unknown): v is EventKind {
   return typeof v === 'string' && (EVENT_KINDS as readonly string[]).includes(v);
 }
 
+/** Один стиль ника `{color, anim}`: всё, что не подходит, отбрасываем. */
+export function parseNickStyle(val: unknown): OwnerNickStyle | null {
+  const n = val as { color?: unknown; anim?: unknown } | null | undefined;
+  if (!n || typeof n.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(n.color)) return null;
+  const anim = (NICK_ANIMS as readonly unknown[]).includes(n.anim) ? (n.anim as NickAnim) : 'none';
+  return { color: n.color, anim };
+}
+
+/** Узел `nickStyles`: у каждого игрока свой стиль ника, пишет его только сам игрок. */
+export function parseNickStyles(val: unknown): Record<string, OwnerNickStyle> {
+  const out: Record<string, OwnerNickStyle> = {};
+  if (!val || typeof val !== 'object') return out;
+  for (const [uid, raw] of Object.entries(val as Record<string, unknown>)) {
+    const st = parseNickStyle(raw);
+    if (st) out[uid] = st;
+  }
+  return out;
+}
+
 /** Разбор узла `owner` из базы: всё, что не подходит, молча отбрасываем (запись могла быть кривой). */
 export function parseOwner(val: unknown): OwnerData {
   const out = emptyOwner();
@@ -103,13 +122,7 @@ export function parseOwner(val: unknown): OwnerData {
   if (e && isEventKind(e.kind) && Number.isFinite(Number(e.at))) {
     out.event = { kind: e.kind, at: Number(e.at) };
   }
-  const n = v['nickStyle'] as { color?: unknown; anim?: unknown } | undefined;
-  if (n && typeof n.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(n.color)) {
-    const anim = (NICK_ANIMS as readonly unknown[]).includes(n.anim)
-      ? (n.anim as NickAnim)
-      : 'none';
-    out.nickStyle = { color: n.color, anim };
-  }
+  out.nickStyle = parseNickStyle(v['nickStyle']);
   const t = v['theme'] as { style?: unknown; until?: unknown; at?: unknown } | undefined;
   if (
     t &&

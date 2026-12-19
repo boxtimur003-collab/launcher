@@ -3,7 +3,7 @@
  * Всё это только картинка на экране: ничего не запускается и не меняется на компьютере.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onValue, ref, set } from 'firebase/database';
+import { onValue, ref, remove, set } from 'firebase/database';
 import { Megaphone, X } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from './SocialProvider';
@@ -16,7 +16,10 @@ import {
   emptyOwner,
   isAnnounceFresh,
   isEventFresh,
+  parseNickStyle,
+  parseNickStyles,
   parseOwner,
+  type OwnerNickStyle,
   type EventKind,
   type OwnerData,
 } from '../../shared/owner';
@@ -31,18 +34,44 @@ interface OwnerCtx {
   tagOf(uid: string): OwnerTagInfo | null;
   /** Показать событие у себя (для предпросмотра в панели создателя). */
   preview(kind: EventKind): void;
+  /** Стиль ника игрока: свой выбор, а у создателя ещё и прежний общий стиль. */
+  styleOf(uid: string): OwnerNickStyle | null;
+  /**
+   * Применить свой стиль ника. Сразу виден у вас, а друзьям уходит через базу. Если правила базы
+   * не обновлены, стиль остаётся у вас и возвращается `'local'`.
+   */
+  setMyStyle(style: OwnerNickStyle | null): Promise<'saved' | 'local'>;
 }
 
 const Ctx = createContext<OwnerCtx>({
   data: emptyOwner(),
   tagOf: () => null,
   preview: () => undefined,
+  styleOf: () => null,
+  setMyStyle: () => Promise.resolve('local'),
 });
 
 export const useOwner = (): OwnerCtx => useContext(Ctx);
 
 const DISMISSED_KEY = 'timor.owner.announce';
 const NICK_KEY = 'timor.owner.nick';
+const MY_NICK_KEY = 'timor.nick.self';
+
+function readMine(): OwnerNickStyle | null {
+  try {
+    return parseNickStyle(JSON.parse(localStorage.getItem(MY_NICK_KEY) ?? 'null'));
+  } catch {
+    return null;
+  }
+}
+function saveMine(n: OwnerNickStyle | null): void {
+  try {
+    if (n) localStorage.setItem(MY_NICK_KEY, JSON.stringify(n));
+    else localStorage.removeItem(MY_NICK_KEY);
+  } catch {
+    // без хранилища стиль просто не переживёт перезапуск
+  }
+}
 
 /** Последний стиль ника создателя: показываем сразу, не дожидаясь базы и не завися от того, кто в сети. */
 function readNick(): OwnerData['nickStyle'] {
@@ -79,6 +108,8 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
   const on = Boolean(uid);
 
   const [data, setData] = useState<OwnerData>(() => ({ ...emptyOwner(), nickStyle: readNick() }));
+  const [styles, setStyles] = useState<Record<string, OwnerNickStyle>>({});
+  const [mine, setMine] = useState<OwnerNickStyle | null>(readMine);
   const [fx, setFx] = useState<{ kind: EventKind; id: number } | null>(null);
   const [dismissed, setDismissed] = useState(readDismissed);
   const offset = useRef(0);
@@ -95,6 +126,11 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
       (s) => {
         offset.current = Number(s.val() ?? 0) || 0;
       },
+      () => undefined,
+    );
+    const unsubStyles = onValue(
+      ref(rtdb, 'nickStyles'),
+      (snap) => setStyles(parseNickStyles(snap.val())),
       () => undefined,
     );
     const unsub = onValue(
@@ -114,6 +150,7 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
     );
     return () => {
       offUnsub();
+      unsubStyles();
       unsub();
     };
   }, [on]);
@@ -138,8 +175,33 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
       preview(kind) {
         setFx({ kind, id: Date.now() });
       },
+      styleOf(id) {
+        if (!id) return null;
+        // свой стиль берём с диска: он виден сразу, даже если база ещё не ответила или не пускает запись
+        if (id === uid && mine) return mine;
+        const own = styles[id];
+        if (own) return own;
+        return data.uid === id ? data.nickStyle : null;
+      },
+      async setMyStyle(style) {
+        saveMine(style);
+        setMine(style);
+        if (!uid) return 'local';
+        try {
+          if (style) await set(ref(rtdb, `nickStyles/${uid}`), style);
+          else await remove(ref(rtdb, `nickStyles/${uid}`));
+          // у создателя дублируем в прежний узел: у друзей на старых версиях лаунчера цвет тоже виден
+          if (isAdmin) {
+            if (style) await set(ref(rtdb, 'owner/nickStyle'), style).catch(() => undefined);
+            else await remove(ref(rtdb, 'owner/nickStyle')).catch(() => undefined);
+          }
+          return 'saved';
+        } catch {
+          return 'local';
+        }
+      },
     }),
-    [data, on, isAdmin, uid],
+    [data, on, isAdmin, uid, styles, mine],
   );
 
   // «тема для всех» отключена: оформление каждый выбирает себе сам

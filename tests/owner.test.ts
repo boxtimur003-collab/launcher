@@ -79,3 +79,35 @@ test('счётчик часов: сумма и подписи', () => {
   assert.equal(formatHours(90), '1 мин');
   assert.equal(formatDuration(95 * 60_000), '1 ч 35 мин');
 });
+
+test('ник для всех: стили игроков читаются, кривые отбрасываются', async () => {
+  const { parseNickStyle, parseNickStyles } = await import('../src/shared/owner');
+  assert.deepEqual(parseNickStyle({ color: '#ff0000', anim: 'glow' }), {
+    color: '#ff0000',
+    anim: 'glow',
+  });
+  // неизвестная анимация не ломает цвет
+  assert.deepEqual(parseNickStyle({ color: '#00ff00', anim: 'explode' }), {
+    color: '#00ff00',
+    anim: 'none',
+  });
+  assert.equal(parseNickStyle({ color: 'red', anim: 'none' }), null);
+  assert.equal(parseNickStyle(null), null);
+  const all = parseNickStyles({
+    a: { color: '#112233', anim: 'pulse' },
+    b: { color: 'nope', anim: 'pulse' },
+    c: 5,
+  });
+  assert.deepEqual(Object.keys(all), ['a']);
+});
+
+test('правила базы: любой игрок пишет только свой стиль ника', async () => {
+  const { readFileSync } = await import('node:fs');
+  const rules = JSON.parse(readFileSync('firebase/database.rules.json', 'utf8')).rules;
+  const node = rules.nickStyles;
+  assert.ok(node, 'в правилах есть узел nickStyles');
+  assert.equal(node['.read'], 'auth != null');
+  assert.equal(node.$uid['.write'], 'auth != null && auth.uid === $uid');
+  // почта создателя для этого больше не нужна
+  assert.ok(!JSON.stringify(node).includes('@'));
+});

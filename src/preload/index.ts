@@ -89,6 +89,10 @@ const api: TimorApi = {
     pick: () => call('prism:pick'),
     importAll: (scan) => call('prism:importAll', scan),
   },
+  skins: {
+    cached: (nick) => call('skins:cached', nick),
+    store: (nick, png, cape) => call('skins:store', nick, png, cape),
+  },
   modrinth: {
     search: (p) => call('modrinth:search', p),
     install: (instanceId, projectId, kind) => call('modrinth:install', instanceId, projectId, kind),
@@ -97,6 +101,7 @@ const api: TimorApi = {
     checkUpdates: (id) => call('mods:checkUpdates', id),
     updateAll: (id) => call('mods:updateAll', id),
     listMods: (id) => call('modrinth:listMods', id),
+    installedIds: (id, kind) => call('modrinth:installedIds', id, kind),
     removeMod: (id, file) => call('modrinth:removeMod', id, file),
   },
   instance: {

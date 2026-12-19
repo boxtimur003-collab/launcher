@@ -30,6 +30,7 @@ import {
   checkUpdates,
   installMod,
   installModpack,
+  installedProjectIds,
   listMods,
   removeMod,
   searchMods,
@@ -77,6 +78,7 @@ import {
   tunnelUnlisten,
   tunnelWrite,
 } from './tunnel';
+import { cachedSkin, storeSkin } from './skins';
 import { parseHostPort, type JoinTarget } from '../shared/activity';
 import { applyTraySettings, showMainWindow } from './tray';
 
@@ -365,7 +367,14 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       throw e;
     }
   });
+  handle('skins:cached', (nick: string) => cachedSkin(nick));
+  handle('skins:store', (nick: string, png: string | null, cape: string | null) =>
+    storeSkin(nick, png, cape),
+  );
   handle('modrinth:listMods', (id: string) => listMods(id));
+  handle('modrinth:installedIds', (id: string, kind: Exclude<ContentKind, 'modpack'>) =>
+    installedProjectIds(id, kind),
+  );
   handle('modrinth:removeMod', (id: string, file: string) => removeMod(id, file));
 
   // ---------- окно инстанса ----------

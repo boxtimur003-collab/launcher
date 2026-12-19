@@ -11,6 +11,7 @@ import { SoundCheck } from '../components/SoundCheck';
 import { FlipSetting } from '../components/FlipSetting';
 import { TurnSection } from '../components/TurnSection';
 import { OwnerSection } from '../components/OwnerSection';
+import { NickStyleSection } from '../components/NickStyleSection';
 import { STYLES } from '../../shared/styles';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
@@ -274,6 +275,10 @@ export function SettingsPage(): JSX.Element | null {
 
         <Fold title="Звонки и сообщения">
           <AudioSection />
+        </Fold>
+
+        <Fold title="Мой ник">
+          <NickStyleSection />
         </Fold>
 
         <Fold title="Друзья и фон">

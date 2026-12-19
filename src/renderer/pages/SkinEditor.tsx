@@ -101,14 +101,32 @@ export function SkinEditor(): JSX.Element {
   };
 
   useEffect(() => {
-    if (!uid || !nick) return;
-    void get(ref(rtdb, `skins/${nick}`))
-      .then((s) => {
-        const v = s.val() as { png?: string; cape?: string } | null;
-        if (v?.png) open(`data:image/png;base64,${v.png}`);
-        if (v?.cape) openCape(`data:image/png;base64,${v.cape}`);
+    if (!nick) return;
+    let alive = true;
+    const apply = (png: string | null, capePng: string | null): void => {
+      if (!alive) return;
+      if (png) open(`data:image/png;base64,${png}`);
+      if (capePng) openCape(`data:image/png;base64,${capePng}`);
+    };
+    // Сначала кэш на диске: он обновляется при входе в игру, поэтому редактор не ходит в базу
+    // при каждом открытии. В базу идём только один раз, если в кэше этого ника ещё ничего нет.
+    void window.timor.skins
+      .cached(nick)
+      .then((c) => {
+        if (c) return apply(c.png, c.cape);
+        if (!uid) return;
+        return get(ref(rtdb, `skins/${nick}`))
+          .then((snap) => {
+            const v = snap.val() as { png?: string; cape?: string } | null;
+            apply(v?.png ?? null, v?.cape ?? null);
+            if (v?.png) void window.timor.skins.store(nick, v.png, v.cape ?? null);
+          })
+          .catch(() => L.toast('error', 'Не удалось загрузить сохранённый скин.'));
       })
-      .catch(() => L.toast('error', 'Не удалось загрузить сохранённый скин.'));
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, nick]);
 
@@ -195,6 +213,10 @@ export function SkinEditor(): JSX.Element {
     if (!nicks.length) return L.toast('error', 'Ник должен состоять из 3–16 латинских букв, цифр или _.');
     void Promise.allSettled(nicks.map((n) => set(ref(rtdb, `skins/${n}`), capePng ? { uid, png, cape: capePng } : { uid, png }))).then((r) => {
       const busy = nicks.filter((_, i) => r[i]!.status === 'rejected');
+      // то, что записалось в базу, сразу кладём в кэш: игра и редактор возьмут это без скачивания
+      nicks.forEach((n, i) => {
+        if (r[i]!.status === 'fulfilled') void window.timor.skins.store(n, png, capePng);
+      });
       if (!busy.length) return L.toast('success', 'Скин сохранён');
       const msg = `Не сохранено для: ${busy.join(', ')}. Ник занят другим игроком или не обновлены правила базы (для плаща их нужно опубликовать заново).`;
       L.toast(busy.length === nicks.length ? 'error' : 'info', msg);

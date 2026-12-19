@@ -6,7 +6,8 @@ import { OwnerTag } from './OwnerTag';
 export function OwnerName(props: { uid: string; name: string; tag?: boolean }): JSX.Element {
   const O = useOwner();
   const mine = Boolean(O.tagOf(props.uid)?.crown);
-  const st = mine ? O.data.nickStyle : null;
+  // цвет и анимацию может выбрать любой игрок, корона только у создателя
+  const st = O.styleOf(props.uid);
   return (
     <>
       {mine && <Crown size={13} className="owner-crown" />}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Loader2, Search, Trash2 } from 'lucide-react';
+import { Check, Download, Loader2, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { assets } from '../assets';
 import { useLauncher } from '../store';
 import { formatBytes } from '../components/ui';
@@ -22,19 +22,35 @@ export function Modrinth(): JSX.Element {
   const [error, setError] = useState('');
   const [installing, setInstalling] = useState<string | null>(null);
   const [mods, setMods] = useState<ModFile[]>([]);
+  /** Проекты Modrinth, которые уже скачаны в выбранный инстанс: у них на карточке видна отметка. */
+  const [have, setHave] = useState<Set<string>>(new Set());
 
   const [kind, setKind] = useState<ContentKind>('mod');
 
   const inst = L.instances.find((i) => i.id === target) ?? null;
 
   const loadMods = useCallback(async () => {
-    if (!inst) return setMods([]);
+    if (!inst) {
+      setMods([]);
+      setHave(new Set());
+      return;
+    }
     try {
       setMods(await window.timor.modrinth.listMods(inst.id));
     } catch {
       setMods([]);
     }
-  }, [inst]);
+    try {
+      if (kind === 'modpack') {
+        // модпак ставится отдельным инстансом: отмечаем те, из которых уже сделан инстанс
+        setHave(new Set(L.instances.map((i) => i.packProject).filter((x): x is string => !!x)));
+      } else {
+        setHave(new Set(await window.timor.modrinth.installedIds(inst.id, kind)));
+      }
+    } catch {
+      setHave(new Set());
+    }
+  }, [inst, kind, L.instances]);
 
   const search = useCallback(
     async (offset: number, append: boolean) => {
@@ -76,6 +92,7 @@ export function Modrinth(): JSX.Element {
       if (kind === 'modpack') {
         const created = await window.timor.modrinth.installModpack(h.project_id);
         await L.refresh();
+        setHave((x) => new Set(x).add(h.project_id));
         L.toast('success', `Модпак «${created.name}» установлен.`);
         return;
       }
@@ -85,6 +102,7 @@ export function Modrinth(): JSX.Element {
         'success',
         `Установлено файлов: ${r.installed.length}${r.skipped.length ? `, пропущено зависимостей: ${r.skipped.length}` : ''}`,
       );
+      setHave((x) => new Set(x).add(h.project_id));
       await loadMods();
     } catch (e) {
       L.toast('error', (e as Error).message);
@@ -167,30 +185,39 @@ export function Modrinth(): JSX.Element {
             {error && <p className="error-text">{error}</p>}
             <ul className="hits">
               {hits.map((h) => (
-                <li key={h.project_id} className="card">
+                <li key={h.project_id} className={`card${have.has(h.project_id) ? " is-installed" : ""}`}>
                   {h.icon_url ? (
                     <img src={h.icon_url} alt="" width={52} height={52} />
                   ) : (
                     <div className="noicon" />
                   )}
                   <div className="hit-text">
-                    <b>{h.title}</b>
+                    <b>
+                      {h.title}
+                      {have.has(h.project_id) && (
+                        <span className="badge-installed" title="Уже скачано в этот инстанс">
+                          <Check size={12} /> Установлено
+                        </span>
+                      )}
+                    </b>
                     <span>{h.description}</span>
                     <small>
                       {h.author} · {h.downloads.toLocaleString('ru-RU')} загрузок
                     </small>
                   </div>
                   <button
-                    className="btn primary"
+                    className={`btn${have.has(h.project_id) ? '' : ' primary'}`}
                     disabled={installing !== null}
                     onClick={() => void install(h)}
                   >
                     {installing === h.project_id ? (
                       <Loader2 size={16} className="spin" />
+                    ) : have.has(h.project_id) ? (
+                      <RefreshCw size={16} />
                     ) : (
                       <Download size={16} />
                     )}
-                    Установить
+                    {have.has(h.project_id) ? 'Переустановить' : 'Установить'}
                   </button>
                 </li>
               ))}

@@ -500,6 +500,22 @@
           }
         }
       }
+    },
+    "nickStyles": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['color', 'anim'])",
+        "color": {
+          ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+        },
+        "anim": {
+          ".validate": "newData.val() === 'none' || newData.val() === 'rainbow' || newData.val() === 'pulse' || newData.val() === 'glow' || newData.val() === 'shimmer'"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

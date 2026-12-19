@@ -118,6 +118,12 @@ export interface TimorApi {
     pick(): Promise<PrismScan | null>;
     importAll(scan: PrismScan): Promise<ImportResult>;
   };
+  skins: {
+    /** Скин и плащ из кэша на диске (без сети); null — в кэше ещё ничего нет. */
+    cached(nick: string): Promise<{ png: string | null; cape: string | null } | null>;
+    /** Положить сохранённый скин и плащ в кэш. */
+    store(nick: string, png: string, cape: string | null): Promise<void>;
+  };
   modrinth: {
     search(params: {
       query: string;
@@ -136,6 +142,8 @@ export interface TimorApi {
     checkUpdates(instanceId: string): Promise<ModUpdate[]>;
     updateAll(instanceId: string): Promise<number>;
     listMods(instanceId: string): Promise<ModFile[]>;
+    /** ID проектов Modrinth, уже лежащих в папке инстанса (моды, ресурспаки, шейдеры). */
+    installedIds(instanceId: string, kind: Exclude<ContentKind, 'modpack'>): Promise<string[]>;
     removeMod(instanceId: string, fileName: string): Promise<void>;
   };
   instance: {
