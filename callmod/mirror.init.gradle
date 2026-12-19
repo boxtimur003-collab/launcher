@@ -1,11 +1,9 @@
 // Зеркало Maven Central от Google: не упирается в лимит запросов repo.maven.apache.org.
-// Стоит первым, остальные репозитории (Mojang, Fabric, Forge) остаются как были.
+// Добавляем его только к обычным зависимостям проекта. Репозитории плагинов (pluginManagement)
+// НЕ трогаем: если добавить туда своё зеркало, Gradle перестаёт искать плагины на
+// портале плагинов и ForgeGradle не находится.
 def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
 
 allprojects {
-  buildscript.repositories { maven { url = mirror } }
   repositories { maven { url = mirror } }
-}
-settingsEvaluated { settings ->
-  settings.pluginManagement.repositories { maven { url = mirror } }
 }
