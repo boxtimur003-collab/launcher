@@ -1,5 +1,7 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronDown, LogOut, Mic, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
+import { Avatar } from '../renderer/components/Avatar';
 import { ConnectionSection } from '../renderer/components/ConnectionSection';
-import { useEffect, useState } from 'react';
 import { FlipSetting } from '../renderer/components/FlipSetting';
 import { SoundCheck } from '../renderer/components/SoundCheck';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../renderer/social/audioDevices';
@@ -8,6 +10,49 @@ import { useSocial } from '../renderer/social/SocialProvider';
 import { APP_VERSION, BUILD_REPO } from '../shared/config';
 import { cleanupUpdates, installUpdate } from './native';
 import { latestApk } from './update';
+
+/** Цветной значок слева от пункта. */
+function Chip({ icon: Icon, tint }: { icon: LucideIcon; tint: string }): JSX.Element {
+  return (
+    <span className="chip" style={{ background: `${tint}29`, color: tint }}>
+      <Icon size={20} />
+    </span>
+  );
+}
+
+function Section(props: { title: string; hint?: string; children: ReactNode }): JSX.Element {
+  return (
+    <section>
+      <h3>{props.title}</h3>
+      <div className="gcard">{props.children}</div>
+      {props.hint && <p className="sect-hint">{props.hint}</p>}
+    </section>
+  );
+}
+
+function Action(props: {
+  icon: LucideIcon;
+  tint: string;
+  title: string;
+  hint?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onClick(): void;
+}): JSX.Element {
+  return (
+    <button
+      className={`srow${props.danger ? ' danger-row' : ''}`}
+      disabled={props.disabled}
+      onClick={props.onClick}
+    >
+      <Chip icon={props.icon} tint={props.tint} />
+      <span className="row-main">
+        <b>{props.title}</b>
+        {props.hint && <small>{props.hint}</small>}
+      </span>
+    </button>
+  );
+}
 
 export function SettingsTab(): JSX.Element {
   const S = useSocial();
@@ -33,46 +78,80 @@ export function SettingsTab(): JSX.Element {
   };
 
   return (
-    <div className="scroll">
-      <ConnectionSection className="card" />
-      <div className="card">
-        <h3>Звук</h3>
-        <select
-          value={mic}
-          onChange={(e) => {
-            setMic(e.target.value);
-            saveAudioPrefs({ ...loadAudioPrefs(), mic: e.target.value });
-          }}
-        >
-          <option value="">Микрофон по умолчанию</option>
-          {mics.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.label}
-            </option>
-          ))}
-        </select>
-        <SoundCheck />
-        <FlipSetting />
+    <div className="scroll settings">
+      <div className="profile">
+        <Avatar uid={S.uid} name={S.name ?? ''} size={88} />
+        <h2>{S.name}</h2>
+        <small>TimorLauncher {APP_VERSION}</small>
       </div>
-      <div className="card">
-        <h3>Обновления</h3>
-        <small>Версия {APP_VERSION}</small>
-        <button disabled={!BUILD_REPO} onClick={() => void update()}>
-          Проверить обновления
-        </button>
-        <button
+
+      <Section title="Звук и камера">
+        <label className="srow">
+          <Chip icon={Mic} tint="#2ea6ff" />
+          <span className="row-main">
+            <b>Микрофон</b>
+            <small className="accent">{mics.find((d) => d.id === mic)?.label ?? 'По умолчанию'}</small>
+            <select
+              aria-label="Микрофон"
+              value={mic}
+              onChange={(e) => {
+                setMic(e.target.value);
+                saveAudioPrefs({ ...loadAudioPrefs(), mic: e.target.value });
+              }}
+            >
+              <option value="">По умолчанию</option>
+              {mics.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          </span>
+          <ChevronDown size={18} className="row-end" />
+        </label>
+        <div className="sound">
+          <SoundCheck className="rowbtn" />
+        </div>
+        <FlipSetting />
+      </Section>
+
+      <Section title="Подключение">
+        <ConnectionSection className="conn" />
+      </Section>
+
+      <Section title="Обновления" hint={note || undefined}>
+        <Action
+          icon={RefreshCw}
+          tint="#34c759"
+          title="Проверить обновления"
+          hint={`Сейчас установлена ${APP_VERSION}`}
+          disabled={!BUILD_REPO}
+          onClick={() => void update()}
+        />
+        <Action
+          icon={Trash2}
+          tint="#ff9f0a"
+          title="Удалить скачанные файлы"
+          hint="Освободит место после обновления"
           onClick={() =>
             void cleanupUpdates().then(
               (r) => setNote(`Освобождено ${(r.freed / 1048576).toFixed(1)} МБ`),
               () => setNote('Не удалось удалить.'),
             )
           }
-        >
-          Удалить лишнее
-        </button>
-        <small>{note}</small>
-      </div>
-      <button onClick={() => void S.logout()}>Выйти ({S.name})</button>
+        />
+      </Section>
+
+      <Section title="Аккаунт">
+        <Action
+          icon={LogOut}
+          tint="#ff453a"
+          title="Выйти из аккаунта"
+          hint={S.name ? `Вы вошли как ${S.name}` : undefined}
+          danger
+          onClick={() => void S.logout()}
+        />
+      </Section>
     </div>
   );
 }

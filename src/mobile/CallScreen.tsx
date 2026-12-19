@@ -20,10 +20,8 @@ import { useVoice, type IncomingCall } from '../renderer/social/VoiceProvider';
 import { Avatar } from '../renderer/components/Avatar';
 import { VideoStage } from '../renderer/components/VideoStage';
 import { setSpeaker } from './native';
-import { clockText } from './clock';
-
-const people = (n: number): string =>
-  `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'участник' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'участника' : 'участников'}`;
+import { clockText, people } from './clock';
+import { VideoSetup } from './VideoSetup';
 
 /** Три точки, которые по очереди загораются, как у статуса «Ожидание» в Telegram. */
 function Dots(): JSX.Element {
@@ -74,11 +72,13 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
   // в личном звонке открываем экран сразу, в голосовом канале он сворачивается: из канала удобно писать в чат
   const [min, setMin] = useState(false);
   const [speaker, setSpeakerOn] = useState(true);
+  const [setup, setSetup] = useState(false);
   const [since, setSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     setMin(Boolean(roomKey) && !isDm);
+    setSetup(false);
     setSince(null);
     setSpeakerOn(true);
     if (roomKey) void setSpeaker(true);
@@ -96,7 +96,7 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
   }, [since]);
 
   // кнопка «назад» на телефоне сворачивает звонок, а не закрывает чат под ним
-  const open = Boolean(roomKey) && !min;
+  const open = Boolean(roomKey) && !min && !setup;
   useEffect(() => {
     if (!open) return;
     const onBack = (e: Event): void => {
@@ -120,7 +120,7 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
   else if (V.calling && peers.length === 0)
     status = (
       <>
-        Ожидание <Dots />
+        Вызов <Dots />
       </>
     );
   else if (!st || (V.joining && peers.length === 0))
@@ -221,6 +221,8 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
         )}
       </div>
 
+      {setup && <VideoSetup onClose={() => setSetup(false)} />}
+
       <div className="call-actions">
         <Ctl
           label="Динамик"
@@ -233,7 +235,7 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
           label={st?.video ? 'Выкл. видео' : 'Вкл. видео'}
           icon={st?.video ? <Video /> : <VideoOff />}
           white={!st?.video}
-          onClick={() => run(V.setVideo(st?.video ? null : 'camera'))}
+          onClick={() => (st?.video ? run(V.setVideo(null)) : setSetup(true))}
         />
         <Ctl
           label={st?.muted ? 'Вкл. звук' : 'Выкл. звук'}

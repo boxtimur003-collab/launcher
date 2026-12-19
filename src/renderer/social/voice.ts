@@ -58,6 +58,9 @@ export interface VoiceState {
 
 export type VideoKind = 'camera' | 'screen';
 
+/** Какой камерой снимать: передней (к себе) или задней. На компьютере не используется. */
+export type CameraFacing = 'user' | 'environment';
+
 interface Signal {
   from: string;
   kind: 'offer' | 'answer' | 'ice';
@@ -260,7 +263,7 @@ export class VoiceSession {
   }
 
   /** Включает камеру или демонстрацию экрана; null — выключает. Соединение не пересоздаётся. */
-  async setVideo(kind: VideoKind | null): Promise<void> {
+  async setVideo(kind: VideoKind | null, facing?: CameraFacing): Promise<void> {
     let track: MediaStreamTrack | null = null;
     if (kind) {
       const media =
@@ -270,7 +273,11 @@ export class VoiceSession {
                 width: { ideal: 640 },
                 height: { ideal: 480 },
                 // ideal: если выбранную камеру отключили, возьмётся камера по умолчанию
-                ...(this.prefs.camera ? { deviceId: { ideal: this.prefs.camera } } : {}),
+                ...(facing
+                  ? { facingMode: { ideal: facing } }
+                  : this.prefs.camera
+                    ? { deviceId: { ideal: this.prefs.camera } }
+                    : {}),
               },
             })
           : await navigator.mediaDevices.getDisplayMedia({

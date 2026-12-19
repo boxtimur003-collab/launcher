@@ -8,12 +8,24 @@ import { SettingsTab } from './SettingsTab';
 import { Avatar, GroupTile } from '../renderer/components/Avatar';
 import { CallScreen, IncomingScreen } from './CallScreen';
 import { ChatScroll } from '../renderer/components/ChatScroll';
-import icon from '../renderer/assets/icon-app.png';
 import { ChatInput, MessageRow, dayLabel, time } from '../renderer/components/chatBits';
 import { previewText } from '../renderer/components/media';
 import { UpdateBar } from './update';
+import { Pickaxe, Splash } from './Splash';
+import { people } from './clock';
 import { googleLogin, useNative } from './native';
-import { ArrowLeft, MessageCircle, Phone, Plus, Search, Settings, Users, Volume2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Hash,
+  MessageCircle,
+  Phone,
+  Plus,
+  Search,
+  Settings,
+  UserPlus,
+  Users,
+  Volume2,
+} from 'lucide-react';
 
 /** Выполняет действие и показывает ошибку, если оно не удалось. */
 let showToast: (t: string) => void = () => undefined;
@@ -63,10 +75,12 @@ function Login(): JSX.Element {
     else if (password.length < 6) showToast('Пароль должен быть не короче 6 символов.');
     else run(action());
   };
+  // пока идёт загрузка, поверх экрана крутится кирка (Splash), отдельного текста не нужно
+  if (S.status === 'loading') return <div className="login" />;
   return (
     <div className="login">
+      <Pickaxe size={88} />
       <h1>TimorLauncher</h1>
-      {S.status === 'loading' && <p>Загрузка…</p>}
       {S.status === 'needName' && (
         <Line hint="Придумайте ник" button="Готово" onSend={(n) => S.chooseName(n)} />
       )}
@@ -246,36 +260,120 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
     const free = S.friends.filter(
       (f) => f.state === 'friend' && !group.members.some((m) => m.uid === f.otherUid),
     );
+    const text = group.channels.filter((c) => c.type === 'text');
+    const voice = group.channels.filter((c) => c.type === 'voice');
+    const members = [...group.members].sort(
+      (a, b) =>
+        Number(b.uid === group.owner) - Number(a.uid === group.owner) ||
+        Number(Boolean(S.presence[b.uid])) - Number(Boolean(S.presence[a.uid])),
+    );
+    const role = (uid: string): string =>
+      uid === group.owner ? 'Владелец' : (group.admins.find((a) => a.uid === uid)?.title ?? '');
     return (
-      <Screen key={group.id} title={group.name} lead={<GroupTile id={group.id} size={40} />} back={() => setGid(null)}>
-        <div className="scroll">
-          {group.channels.map((c) => (
-            <div key={c.id}>
-              <button
-                className="item"
-                onClick={() =>
-                  c.type === 'text'
-                    ? G.setOpen({ gid: group.id, cid: c.id })
-                    : run(V.join({ gid: group.id, cid: c.id, label: `${group.name} · ${c.name}` }))
-                }
-              >
-                <span>
-                  {c.type === 'text' ? '# ' : <Volume2 size={16} />} {c.name}
-                </span>
-                {G.unread.has(`${group.id}/${c.id}`) && <i />}
-              </button>
-              {c.type === 'voice' && group.voice[c.id] && (
-                <small>{group.voice[c.id]!.map((m) => m.name).join(', ')}</small>
-              )}
+      <Screen
+        key={group.id}
+        title={group.name}
+        sub={people(group.members.length)}
+        lead={<GroupTile id={group.id} icon={group.icon} size={40} />}
+        back={() => setGid(null)}
+      >
+        <div className="scroll group">
+          {text.length > 0 && (
+            <section>
+              <h3>Текстовые каналы</h3>
+              <div className="gcard">
+                {text.map((c) => (
+                  <button
+                    key={c.id}
+                    className="srow"
+                    onClick={() => G.setOpen({ gid: group.id, cid: c.id })}
+                  >
+                    <span className="chip" style={{ background: '#2ea6ff26', color: '#4db4ff' }}>
+                      <Hash size={20} />
+                    </span>
+                    <span className="row-main">
+                      <b>{c.name}</b>
+                    </span>
+                    {G.unread.has(`${group.id}/${c.id}`) && <i className="dot" />}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {voice.length > 0 && (
+            <section>
+              <h3>Голосовые каналы</h3>
+              {voice.map((c) => {
+                const here = group.voice[c.id] ?? [];
+                const mine = V.room?.gid === group.id && V.room.cid === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    className={`vc${here.length ? ' busy' : ''}${mine ? ' mine' : ''}`}
+                    disabled={mine}
+                    onClick={() =>
+                      run(V.join({ gid: group.id, cid: c.id, label: `${group.name} · ${c.name}` }))
+                    }
+                  >
+                    <span className="vc-icon">
+                      <Volume2 size={22} />
+                    </span>
+                    <span className="vc-main">
+                      <b>{c.name}</b>
+                      <small>{here.length ? people(here.length) : 'Пока никого'}</small>
+                    </span>
+                    <span className="vc-join">{mine ? 'Вы здесь' : 'Войти'}</span>
+                    {here.length > 0 && (
+                      <span className="vc-faces">
+                        {here.map((m) => (
+                          <span key={m.uid} className="vc-face">
+                            <Avatar uid={m.uid} name={m.name} size={30} />
+                            {m.name}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </section>
+          )}
+
+          <section>
+            <h3>Участники · {group.members.length}</h3>
+            <div className="gcard">
+              {members.map((m) => (
+                <div key={m.uid} className="srow">
+                  <Avatar uid={m.uid} name={m.name} size={40} online={Boolean(S.presence[m.uid])} />
+                  <span className="row-main">
+                    <b>{m.uid === S.uid ? `${m.name} (вы)` : m.name}</b>
+                    <small>{S.presence[m.uid] ? 'в сети' : 'не в сети'}</small>
+                  </span>
+                  {role(m.uid) && <span className="tag">{role(m.uid)}</span>}
+                </div>
+              ))}
             </div>
-          ))}
-          <h3>Участники: {group.members.length}</h3>
-          <p>{group.members.map((m) => m.name).join(', ')}</p>
-          {free.map((f) => (
-            <button key={f.id} className="item" onClick={() => run(G.invite(group.id, f))}>
-              Пригласить {f.name}
-            </button>
-          ))}
+          </section>
+
+          {free.length > 0 && (
+            <section>
+              <h3>Пригласить друзей</h3>
+              <div className="gcard">
+                {free.map((f) => (
+                  <button key={f.id} className="srow" onClick={() => run(G.invite(group.id, f))}>
+                    <Avatar uid={f.otherUid} name={f.name} size={40} />
+                    <span className="row-main">
+                      <b>{f.name}</b>
+                    </span>
+                    <span className="pill">
+                      <UserPlus size={16} /> Позвать
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </Screen>
     );
@@ -464,10 +562,7 @@ export function App(): JSX.Element {
 
   return (
     <div className="app">
-      <div className="splash" aria-hidden="true">
-        <img src={icon} alt="" />
-        <b>TimorLauncher</b>
-      </div>
+      <Splash ready={S.status !== 'loading'} />
       <UpdateBar />
       {S.status !== 'ready' ? (
         <Login />

@@ -31,6 +31,8 @@ const permissions = [
   'REQUEST_INSTALL_PACKAGES',
 ];
 edit(manifest, /android:allowBackup="true"/, 'android:allowBackup="false"');
+// клавиатура уменьшает окно, а не закрывает поле ввода
+edit(manifest, /<activity\b/, '<activity android:windowSoftInputMode="adjustResize"');
 edit(
   manifest,
   /<\/activity>/,
