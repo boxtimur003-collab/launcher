@@ -1,0 +1,9 @@
+// Зеркало Maven Central от Google для сборки APK: repo.maven.apache.org отвечает 429
+// (Too Many Requests) на общие адреса GitHub-раннеров и роняет сборку ещё до компиляции.
+// Зеркало ставим первым и для плагина Android (buildscript), и для обычных зависимостей.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+allprojects {
+  buildscript { repositories { maven { url = mirror } } }
+  repositories { maven { url = mirror } }
+}

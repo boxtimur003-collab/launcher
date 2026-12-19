@@ -1,5 +1,7 @@
 /** Дописывает в созданный Capacitor проект android/ наш Java-код, права и номер версии. */
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 function edit(file, from, to) {
   const text = readFileSync(file, 'utf8');
@@ -74,3 +76,16 @@ for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
     cpSync('build/icon.png', `${res}/mipmap-${d}/${name}.png`);
   }
 }
+
+// Maven Central отвечает 429 (Too Many Requests) на общие адреса GitHub-раннеров, и сборка падает
+// на скачивании плагина Android. Ставим зеркало Maven Central от Google первым в списке:
+// в корневой build.gradle (плагин Android и зависимости) и в общий init-скрипт Gradle
+// (подключаемые модули Capacitor).
+const MIRROR = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }";
+const root = 'android/build.gradle';
+const gradle = readFileSync(root, 'utf8');
+if (!/google\(\)/.test(gradle)) throw new Error(`${root}: не найдено google()`);
+writeFileSync(root, gradle.replace(/^(\s*)google\(\)/gm, `$1${MIRROR}\n$1google()`));
+const initDir = join(process.env.GRADLE_USER_HOME || join(homedir(), '.gradle'), 'init.d');
+mkdirSync(initDir, { recursive: true });
+cpSync('scripts/android-mirror.init.gradle', join(initDir, 'android-mirror.init.gradle'));

@@ -130,7 +130,14 @@ jobs:
           npx cap add android
           node scripts/android-prepare.mjs
           npx cap sync android
-          cd android && ./gradlew assembleRelease --no-daemon
+          # Maven Central иногда отвечает 429 на адреса GitHub: зеркало Google и повторы сборки
+          source callmod/gradle-retry.sh
+          cd android
+          gradle_retry ./gradlew assembleRelease --no-daemon \
+            -Dorg.gradle.internal.repository.max.retries=8 \
+            -Dorg.gradle.internal.repository.initial.backoff=2000 \
+            -Dorg.gradle.internal.http.connectionTimeout=60000 \
+            -Dorg.gradle.internal.http.socketTimeout=60000
 
       # ключ берётся из секретов ANDROID_KEYSTORE_BASE64 и ANDROID_KEYSTORE_PASSWORD;
       # пока их нет — из репозитория (это небезопасно)
