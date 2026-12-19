@@ -2,30 +2,36 @@
  * Раздел настроек «Шутки создателя». Виден только создателю с подтверждённой почтой; запись в базу
  * всё равно разрешают только правила Realtime Database, так что это лишь удобство.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Bomb, Gem, PartyPopper, Skull, Snowflake } from 'lucide-react';
 import { get, limitToLast, query, ref, remove, serverTimestamp, set } from 'firebase/database';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useTurn } from '../social/TurnProvider';
 import { useOwner } from '../social/OwnerProvider';
 import { useStats } from '../social/StatsProvider';
-import { STYLES } from '../../shared/styles';
 import { formatDuration, formatHours } from '../../shared/stats';
 import { rtdb } from '../social/firebase';
 import { socialError } from '../social/errors';
-import type { StyleName } from '../../shared/types';
 import {
   ANNOUNCE_MAX,
   EVENT_KINDS,
   EVENT_LABEL,
   NICK_ANIMS,
   NICK_ANIM_LABEL,
-  THEME_MAX_MS,
   type NickAnim,
   TITLE_MAX,
   cleanTitle,
   type EventKind,
 } from '../../shared/owner';
+
+const EVENT_ICON = {
+  creeper: Skull,
+  confetti: PartyPopper,
+  diamonds: Gem,
+  snow: Snowflake,
+  tnt: Bomb,
+} as const;
 
 export function OwnerSection(): JSX.Element | null {
   const L = useLauncher();
@@ -39,20 +45,11 @@ export function OwnerSection(): JSX.Element | null {
   const [cool, setCool] = useState(false);
   const [color, setColor] = useState(O.data.nickStyle?.color ?? '#ffc94d');
   const [anim, setAnim] = useState<NickAnim>(O.data.nickStyle?.anim ?? 'rainbow');
-  const [themeStyle, setThemeStyle] = useState<StyleName>('neon');
-  const [hours, setHours] = useState(3);
 
   const friends = S.friends.filter((f) => f.state === 'friend');
   const target = friend || S.uid || '';
   const uid = S.uid;
   const isAdmin = T.isAdmin;
-
-  // корона рисуется по uid, записанному в базе: создатель записывает его сам
-  useEffect(() => {
-    if (isAdmin && uid && O.data.uid !== uid) {
-      void set(ref(rtdb, 'owner/uid'), uid).catch(() => undefined);
-    }
-  }, [isAdmin, uid, O.data.uid]);
 
   if (!isAdmin || !uid) return null;
 
@@ -67,42 +64,6 @@ export function OwnerSection(): JSX.Element | null {
     setBusy(false);
   };
 
-  const pickCape = async (slot: 'all' | 'owner'): Promise<void> => {
-    const nick = L.settings?.nickname ?? '';
-    if (slot === 'owner' && !/^[A-Za-z0-9_]{3,16}$/.test(nick)) {
-      return void L.toast('error', 'Ник должен быть из 3–16 латинских букв, цифр и «_».');
-    }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/png';
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const rd = new FileReader();
-      rd.onload = () => {
-        const url = String(rd.result);
-        const img = new Image();
-        img.onload = () => {
-          const b64 = url.slice(url.indexOf(',') + 1);
-          if (img.naturalWidth !== 64 || img.naturalHeight !== 32 || b64.length > 29_000) {
-            return L.toast('error', 'Нужен PNG ровно 64×32 и не больше ~20 КБ.');
-          }
-          void run(
-            () =>
-              set(ref(rtdb, `capes/${slot}`), slot === 'all' ? { png: b64 } : { png: b64, nick }),
-            slot === 'all'
-              ? 'Общий плащ загружен: у игроков появится при следующем запуске игры.'
-              : 'Ваш плащ загружен.',
-          );
-        };
-        img.onerror = () => L.toast('error', 'Не удалось прочитать PNG.');
-        img.src = url;
-      };
-      rd.readAsDataURL(file);
-    };
-    input.click();
-  };
-
   const fire = (kind: EventKind): void => {
     setCool(true);
     setTimeout(() => setCool(false), 6_000);
@@ -113,27 +74,33 @@ export function OwnerSection(): JSX.Element | null {
   };
 
   return (
-    <section className="card">
-      <h2>Шутки создателя</h2>
+    <>
       <p className="muted small">
         Видят только те, у кого включён тумблер «Шутки и объявления создателя». Ничего не
         запускается на чужом компьютере: это только картинка и короткий звук.
       </p>
 
       <h3 className="owner-h">События на экране</h3>
-      <div className="row wrap">
-        {EVENT_KINDS.map((k) => (
-          <button key={k} className="btn" disabled={busy || cool} onClick={() => fire(k)}>
-            {EVENT_LABEL[k]}
-          </button>
-        ))}
-      </div>
-      <div className="row wrap">
-        {EVENT_KINDS.map((k) => (
-          <button key={k} className="btn ghost small" onClick={() => O.preview(k)}>
-            Показать у себя: {EVENT_LABEL[k]}
-          </button>
-        ))}
+      <div className="owner-events">
+        {EVENT_KINDS.map((k) => {
+          const Icon = EVENT_ICON[k];
+          return (
+            <div key={k} className={`owner-event ev-${k}`}>
+              <span className="owner-event-icon">
+                <Icon size={22} />
+              </span>
+              <b>{EVENT_LABEL[k]}</b>
+              <div className="row">
+                <button className="btn small" disabled={busy || cool} onClick={() => fire(k)}>
+                  Всем
+                </button>
+                <button className="btn ghost small" onClick={() => O.preview(k)}>
+                  У себя
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       <h3 className="owner-h">Мой ник</h3>
@@ -160,81 +127,6 @@ export function OwnerSection(): JSX.Element | null {
         </button>
       </div>
 
-      <h3 className="owner-h">Тема для всех</h3>
-      <div className="row wrap">
-        <select value={themeStyle} onChange={(e) => setThemeStyle(e.target.value as StyleName)}>
-          {STYLES.filter((x) => x.id !== 'classic').map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.label}
-            </option>
-          ))}
-        </select>
-        <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
-          {[1, 3, 12, 24, 72].map((h) => (
-            <option key={h} value={h}>
-              {h} ч
-            </option>
-          ))}
-        </select>
-        <button
-          className="btn primary"
-          disabled={busy}
-          onClick={() =>
-            void run(
-              () =>
-                set(ref(rtdb, 'owner/theme'), {
-                  style: themeStyle,
-                  until: Math.min(
-                    Date.now() + hours * 3_600_000,
-                    Date.now() + THEME_MAX_MS - 60_000,
-                  ),
-                  at: serverTimestamp(),
-                }),
-              'Тема включена у всех. Каждый может вернуть свою кнопкой.',
-            )
-          }
-        >
-          Включить
-        </button>
-        <button
-          className="btn"
-          disabled={busy || !O.data.theme}
-          onClick={() =>
-            void run(() => remove(ref(rtdb, 'owner/theme')), 'Тема от создателя снята.')
-          }
-        >
-          Снять
-        </button>
-      </div>
-
-      <h3 className="owner-h">Плащ</h3>
-      <p className="muted small">
-        PNG 64×32. «Общий» получают все, у кого есть лаунчер; «мой» только вы (по нику «
-        {L.settings?.nickname}»). Виден в игре со сборками на Fabric, Forge, Quilt и NeoForge.
-      </p>
-      <div className="row wrap">
-        <button className="btn" disabled={busy} onClick={() => void pickCape('all')}>
-          Загрузить общий
-        </button>
-        <button className="btn" disabled={busy} onClick={() => void pickCape('owner')}>
-          Загрузить мой
-        </button>
-        <button
-          className="btn ghost"
-          disabled={busy}
-          onClick={() => void run(() => remove(ref(rtdb, 'capes/all')), 'Общий плащ убран.')}
-        >
-          Убрать общий
-        </button>
-        <button
-          className="btn ghost"
-          disabled={busy}
-          onClick={() => void run(() => remove(ref(rtdb, 'capes/owner')), 'Мой плащ убран.')}
-        >
-          Убрать мой
-        </button>
-      </div>
-
       <h3 className="owner-h">Скрытый режим</h3>
       <label className="check">
         <input
@@ -242,7 +134,7 @@ export function OwnerSection(): JSX.Element | null {
           checked={L.settings?.ownerHidden === true}
           onChange={(e) => void L.updateSettings({ ownerHidden: e.target.checked })}
         />
-        Друзья видят меня не в сети (я их вижу как обычно)
+        Друзья видят меня не в сети (я их вижу как обычно, рядом со своим статусом у меня значок призрака)
       </label>
 
       <Report />
@@ -318,7 +210,7 @@ export function OwnerSection(): JSX.Element | null {
           Убрать
         </button>
       </div>
-    </section>
+    </>
   );
 }
 

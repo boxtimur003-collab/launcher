@@ -42,34 +42,65 @@ function noise(ctx: AudioContext, sec: number, from: number, to: number, freq: n
   src.start();
 }
 
-function Rain(props: { glyphs: string[]; count: number }): JSX.Element {
+const GEM_COLORS = ['#5df0ff', '#9af7ff', '#34c9e6', '#c8fbff'];
+
+/** Алмаз: голубой огранённый камень, совсем не похож на цветные кусочки конфетти. */
+function Gem(props: { color: string }): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden>
+      <polygon points="12,2 21,9 12,22 3,9" fill={props.color} stroke="#0b6f86" strokeWidth="1" />
+      <polygon points="12,2 16,9 12,22 8,9" fill="#ffffff55" />
+      <polyline points="3,9 21,9" stroke="#0b6f86" strokeWidth="0.8" fill="none" />
+    </svg>
+  );
+}
+
+function Rain(props: {
+  glyphs: string[];
+  count: number;
+  /** confetti — мелкие разноцветные бумажки, diamonds — крупные голубые алмазы, glyph — символы как есть. */
+  look?: 'glyph' | 'confetti' | 'diamonds';
+}): JSX.Element {
+  const look = props.look ?? 'glyph';
   const items = useMemo(
     () =>
       Array.from({ length: props.count }, (_, i) => ({
         g: props.glyphs[i % props.glyphs.length] as string,
         left: Math.random() * 100,
         delay: Math.random() * 2.5,
-        dur: 2.8 + Math.random() * 2.4,
-        size: 16 + Math.random() * 22,
-        color: COLORS[i % COLORS.length] as string,
+        dur: look === 'diamonds' ? 3.6 + Math.random() * 2 : 2.4 + Math.random() * 2,
+        size:
+          look === 'confetti'
+            ? 8 + Math.random() * 8
+            : look === 'diamonds'
+              ? 26 + Math.random() * 20
+              : 16 + Math.random() * 22,
+        color:
+          look === 'diamonds'
+            ? (GEM_COLORS[i % GEM_COLORS.length] as string)
+            : (COLORS[i % COLORS.length] as string),
+        wide: Math.random() > 0.5,
       })),
-    [props.glyphs, props.count],
+    [props.glyphs, props.count, look],
   );
   return (
     <>
       {items.map((p, i) => (
         <span
           key={i}
-          className="owner-drop"
+          className={`owner-drop ${look}`}
           style={{
             left: `${p.left}%`,
             animationDelay: `${p.delay}s`,
             animationDuration: `${p.dur}s`,
             fontSize: p.size,
             color: p.color,
+            ...(look === 'confetti'
+              ? { background: p.color, width: p.wide ? p.size * 0.5 : p.size, height: p.wide ? p.size : p.size * 0.5 }
+              : null),
           }}
         >
-          {p.g}
+          {look === 'diamonds' ? <Gem color={p.color} /> : look === 'confetti' ? null : p.g}
         </span>
       ))}
     </>
@@ -137,8 +168,8 @@ export function OwnerFx(props: { kind: EventKind; onDone: () => void }): JSX.Ele
 
   return (
     <div className="owner-fx" aria-hidden>
-      {kind === 'confetti' && <Rain glyphs={['■', '●', '▲', '◆']} count={70} />}
-      {kind === 'diamonds' && <Rain glyphs={['◆']} count={36} />}
+      {kind === 'confetti' && <Rain glyphs={['']} count={90} look="confetti" />}
+      {kind === 'diamonds' && <Rain glyphs={['']} count={30} look="diamonds" />}
       {kind === 'snow' && <Rain glyphs={['❄', '❅', '•']} count={50} />}
       {bomb && phase !== 'boom' && (
         <button

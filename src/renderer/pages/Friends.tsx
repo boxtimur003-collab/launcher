@@ -1,7 +1,7 @@
 import { GroupTile } from '../components/Avatar';
 import { useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
-import { Check, LogOut, Pencil, PhoneMissed, Search, UserPlus, Users, X } from 'lucide-react';
+import { Check, Ghost, LogOut, Pencil, PhoneMissed, Search, UserPlus, Users, X } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
@@ -185,10 +185,13 @@ function Side({
     <aside className="tg-side card">
       <header className="tg-side-head">
         <button className="tg-me" title="Мой профиль" onClick={() => setProfile(true)}>
-          <Avatar uid={S.uid} name={S.name} size={40} online />
+          <Avatar uid={S.uid} name={S.name} size={40} online={!L.settings?.ownerHidden} />
           <span className="grow tg-me-text">
             <OwnerName uid={S.uid ?? ''} name={S.name} />
-            <small className="muted">{mine.about || 'В сети'}</small>
+            <small className="muted me-status">
+              {L.settings?.ownerHidden && <Ghost size={13} aria-label="Скрытый режим" />}{' '}
+              {mine.about || (L.settings?.ownerHidden ? 'Скрыт' : 'В сети')}
+            </small>
           </span>
           <Pencil size={14} className="muted" />
         </button>

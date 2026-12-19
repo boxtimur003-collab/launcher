@@ -79,6 +79,9 @@
         "png": {
           ".validate": "newData.isString() && newData.val().length < 30000 && (newData.val().matches(/^iVBORw0KGgoAAAANSUhEUgAAAEAAAABA/) || newData.val().matches(/^iVBORw0KGgoAAAANSUhEUgAAAEAAAAAg/))"
         },
+        "cape": {
+          ".validate": "newData.isString() && newData.val().length < 30000 && newData.val().matches(/^iVBORw0KGgoAAAANSUhEUgAAAEAAAAAg/)"
+        },
         "$other": {
           ".validate": false
         }

@@ -3,10 +3,11 @@
  * Всё это только картинка на экране: ничего не запускается и не меняется на компьютере.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onValue, ref } from 'firebase/database';
+import { onValue, ref, set } from 'firebase/database';
 import { Megaphone, X } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from './SocialProvider';
+import { useTurn } from './TurnProvider';
 import { rtdb } from './firebase';
 import { OwnerFx } from '../components/OwnerFx';
 import { StyleFx } from '../components/StyleFx';
@@ -14,7 +15,6 @@ import { styleFx } from '../../shared/styles';
 import {
   emptyOwner,
   isAnnounceFresh,
-  isThemeActive,
   isEventFresh,
   parseOwner,
   type EventKind,
@@ -54,7 +54,9 @@ function readDismissed(): number {
 export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element {
   const L = useLauncher();
   const S = useSocial();
+  const T = useTurn();
   const uid = S.uid;
+  const isAdmin = T.isAdmin;
   const on = Boolean(uid);
 
   const [data, setData] = useState<OwnerData>(emptyOwner);
@@ -62,9 +64,6 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
   const [dismissed, setDismissed] = useState(readDismissed);
   const offset = useRef(0);
   const handled = useRef<number | null>(null);
-  /** Тему от создателя можно вернуть на свою: запоминаем, какую именно отключили. */
-  const [themeOff, setThemeOff] = useState<number | null>(null);
-  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!on) {
@@ -99,12 +98,20 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
     };
   }, [on]);
 
+  // корона рисуется по uid из базы: создатель записывает его сам, как только вошёл (не только из настроек)
+  useEffect(() => {
+    if (isAdmin && uid && data.uid !== uid) {
+      void set(ref(rtdb, 'owner/uid'), uid).catch(() => undefined);
+    }
+  }, [isAdmin, uid, data.uid]);
+
   const value = useMemo<OwnerCtx>(
     () => ({
       data,
       tagOf(id) {
         if (!on) return null;
-        const crown = data.uid === id;
+        // у самого создателя корона есть всегда, даже пока uid ещё не записался в базу
+        const crown = data.uid === id || (isAdmin && uid === id);
         const title = data.titles[id] ?? null;
         return crown || title ? { crown, title } : null;
       },
@@ -112,28 +119,11 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
         setFx({ kind, id: Date.now() });
       },
     }),
-    [data, on],
+    [data, on, isAdmin, uid],
   );
 
-  // тема от создателя истекает сама: перерисовываем в нужный момент
-  useEffect(() => {
-    const t = data.theme;
-    if (!on || !t) return;
-    const left = t.until - (Date.now() + offset.current);
-    if (left <= 0) return;
-    const id = window.setTimeout(() => setTick((n) => n + 1), Math.min(left + 500, 2_000_000_000));
-    return () => clearTimeout(id);
-  }, [data.theme, on]);
-
-  const forced =
-    on &&
-    data.theme &&
-    themeOff !== data.theme.at &&
-    isThemeActive(data.theme, Date.now(), offset.current)
-      ? data.theme
-      : null;
-  void tick;
-  const style = forced?.style ?? L.settings?.style ?? 'classic';
+  // «тема для всех» отключена: оформление каждый выбирает себе сам
+  const style = L.settings?.style ?? 'classic';
   useEffect(() => {
     document.documentElement.dataset.style = style;
   }, [style]);
@@ -161,20 +151,6 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
             }}
           >
             <X size={15} />
-          </button>
-        </div>
-      )}
-      {forced && (
-        <div className="owner-announce theme-note" role="status">
-          <span className="grow">
-            Тема от создателя до{' '}
-            {new Date(forced.until).toLocaleTimeString('ru-RU', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </span>
-          <button className="btn small" onClick={() => setThemeOff(forced.at)}>
-            Вернуть свою
           </button>
         </div>
       )}

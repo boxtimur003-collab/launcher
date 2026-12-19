@@ -28,19 +28,21 @@ export function parseCapePng(b64: unknown): Buffer | null {
 }
 
 /**
- * Какой плащ у игрока: у создателя свой, у остальных общий (если задан). Узел `capes` в базе
- * пишет только создатель (правила), поэтому «общий плащ для всех» нельзя подсунуть со стороны.
+ * Какой плащ у игрока: свой, загруженный вместе со скином (`skins/<ник>/cape`). У создателя ещё
+ * работает прежний личный плащ из узла `capes/owner`. «Общего плаща для всех» больше нет.
  */
 export function pickCape(
-  capes: { all?: { png?: unknown }; owner?: { png?: unknown; nick?: unknown } } | null | undefined,
+  own: unknown,
+  legacy: { owner?: { png?: unknown; nick?: unknown } } | null | undefined,
   name: string,
 ): Buffer | null {
-  const own = capes?.owner;
-  if (own && typeof own.nick === 'string' && own.nick.toLowerCase() === name) {
-    const png = parseCapePng(own.png);
-    if (png) return png;
+  const mine = parseCapePng(own);
+  if (mine) return mine;
+  const old = legacy?.owner;
+  if (old && typeof old.nick === 'string' && old.nick.toLowerCase() === name) {
+    return parseCapePng(old.png);
   }
-  return parseCapePng(capes?.all?.png);
+  return null;
 }
 
 /** «1.21.4» → [1,21,4]; снапшоты и прочее — null. */

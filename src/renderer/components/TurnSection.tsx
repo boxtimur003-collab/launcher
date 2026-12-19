@@ -44,8 +44,7 @@ function VerifyHint(): JSX.Element {
   };
 
   return (
-    <section className="card">
-      <h2>Сеть звонков (TURN)</h2>
+    <>
       <p className="muted small">
         Чтобы управлять сетью звонков, подтвердите почту аккаунта. Отправьте письмо, перейдите по
         ссылке в нём (загляните и в «Спам»), затем нажмите «Я подтвердил почту». Проще всего войти
@@ -80,7 +79,7 @@ function VerifyHint(): JSX.Element {
           Я подтвердил почту
         </button>
       </div>
-    </section>
+    </>
   );
 }
 
@@ -173,8 +172,7 @@ export function TurnSection(): JSX.Element | null {
   const failed = fresh?.filter((r) => r.status !== 'ok') ?? [];
 
   return (
-    <section className="card turn-card">
-      <h2>Сеть звонков (TURN)</h2>
+    <div className="turn-card stack">
       <small className="muted">
         {SOURCE_TEXT[T.source]}
         {T.cloud && ` Изменено: ${dateText(T.cloud.updatedAt)}.`}
@@ -342,6 +340,6 @@ export function TurnSection(): JSX.Element | null {
           )}
         </Modal>
       )}
-    </section>
+    </div>
   );
 }

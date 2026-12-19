@@ -755,15 +755,137 @@ label.check {
   margin-right: auto;
 }
 .settings {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-  gap: var(--space-4);
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 760px;
 }
 .settings .card {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+/* сворачивающиеся разделы: плавно через высоту строки сетки 0fr → 1fr */
+.fold {
+  padding: 0;
+  gap: 0 !important;
+}
+.fold-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  text-align: left;
+  cursor: pointer;
+}
+.fold-title {
+  flex: 1;
+}
+.fold-hint {
+  font-weight: 400;
+}
+.fold-chevron {
+  flex: none;
+  transition: transform 0.3s var(--ease-out);
+}
+.fold.open .fold-chevron {
+  transform: rotate(180deg);
+}
+.fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.32s var(--ease-out),
+    opacity 0.25s ease;
+}
+.fold.open .fold-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.fold-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
+}
+.fold-content .btn {
+  align-self: flex-start;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold-body,
+  .fold-chevron {
+    transition: none;
+  }
+}
+/* события создателя: у каждого своя иконка */
+.owner-events {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-2);
+}
+.owner-event {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  text-align: center;
+}
+.owner-event-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: #fff;
+}
+.ev-creeper .owner-event-icon {
+  background: #4caf50;
+}
+.ev-confetti .owner-event-icon {
+  background: linear-gradient(135deg, #ff5d5d, #ffd34d, #7dff6a, #c77dff);
+}
+.ev-diamonds .owner-event-icon {
+  background: #1fb6d6;
+}
+.ev-snow .owner-event-icon {
+  background: #7aa7ff;
+}
+.ev-tnt .owner-event-icon {
+  background: #d83a2f;
+}
+.me-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.me-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.profile-ghost {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
 }
 .settings .card .btn {
   align-self: flex-start;
@@ -2784,6 +2906,33 @@ button.instance-picker {
     transform: translateY(110vh) rotate(540deg);
   }
 }
+.owner-drop.confetti {
+  border-radius: 2px;
+  animation-name: owner-fall-fast;
+}
+.owner-drop.diamonds {
+  filter: drop-shadow(0 0 6px #5df0ffaa);
+  animation-name: owner-fall-sway;
+}
+@keyframes owner-fall-fast {
+  to {
+    transform: translateY(110vh) rotate(1080deg) rotateY(720deg);
+  }
+}
+@keyframes owner-fall-sway {
+  25% {
+    transform: translate(18px, 28vh) rotate(-10deg);
+  }
+  50% {
+    transform: translate(-18px, 55vh) rotate(10deg);
+  }
+  75% {
+    transform: translate(18px, 82vh) rotate(-10deg);
+  }
+  to {
+    transform: translate(0, 110vh) rotate(0);
+  }
+}
 .owner-bomb {
   position: absolute;
   right: 6%;
@@ -2882,4 +3031,23 @@ button.instance-picker {
   .owner-bomb.warn {
     animation-duration: 0.01s;
   }
+}
+
+/* 3D-просмотр скина */
+.skin3d {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.skin3d-canvas {
+  max-width: 100%;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  cursor: grab;
+  touch-action: none;
+}
+.skin3d-canvas:active {
+  cursor: grabbing;
 }

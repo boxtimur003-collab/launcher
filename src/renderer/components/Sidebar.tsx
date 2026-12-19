@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   House,
+  Ghost,
   Info,
   LayoutGrid,
   Shirt,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Avatar } from './Avatar';
+import { OwnerName } from './OwnerName';
 import { ProfileModal } from './ProfileModal';
 import { useSocial } from '../social/SocialProvider';
 import { useGroups } from '../social/GroupsProvider';
@@ -27,7 +29,8 @@ export function Sidebar(): JSX.Element {
   const voice = useVoice();
   const [profile, setProfile] = useState(false);
   const me = social.status === 'ready' ? social : null;
-  const myPresence = me?.uid ? 'В сети' : '';
+  const hidden = L.settings?.ownerHidden === true;
+  const myPresence = hidden ? 'Скрыт' : 'В сети';
   const requests =
     social.friends.filter((f) => f.state === 'incoming').length +
     social.unread.size +
@@ -68,10 +71,14 @@ export function Sidebar(): JSX.Element {
       <div className="sidebar-foot">
         {me && (
           <button className="me-box" title="Мой профиль" onClick={() => setProfile(true)}>
-            <Avatar uid={me.uid} name={me.name} size={38} online />
+            <Avatar uid={me.uid} name={me.name} size={38} online={!hidden} />
             <span className="me-text">
-              <b>{me.name}</b>
-              <small className="muted">{myPresence}</small>
+              <span className="me-name">
+                <OwnerName uid={me.uid ?? ''} name={me.name} tag={false} />
+              </span>
+              <small className="muted me-status">
+                {hidden && <Ghost size={13} aria-label="Скрытый режим" />} {myPresence}
+              </small>
             </span>
             <Cog size={16} />
           </button>

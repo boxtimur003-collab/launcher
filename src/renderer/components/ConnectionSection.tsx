@@ -13,7 +13,6 @@ export function ConnectionSection({ className }: { className: string }): JSX.Ele
   };
   return (
     <div className={className}>
-      <h2>Подключение к Firebase</h2>
       <button className="btn" disabled={busy} onClick={() => void run(false)}>
         Проверить подключение
       </button>

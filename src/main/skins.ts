@@ -15,7 +15,7 @@ import { basename, join } from 'node:path';
 import { writeFileAtomic } from './atomic';
 import { downloadFile, fetchJson } from './download';
 import { log } from './logger';
-import { NAME_RE, nearestLower, parseSkinPng, pickCape } from './skins-core';
+import { NAME_RE, nearestLower, parseCapePng, parseSkinPng, pickCape } from './skins-core';
 
 const DB = 'https://launcher-timor-default-rtdb.asia-southeast1.firebasedatabase.app';
 const FETCH_TIMEOUT = 6_000;
@@ -49,18 +49,24 @@ async function loadAsset(kind: 'skin' | 'cape', nick: string): Promise<Entry> {
   if (!job) {
     job = (async () => {
       try {
-        const data = await Promise.race([
-          fetchJson<{ png?: unknown } | null>(
-            kind === 'skin' ? `${DB}/skins/${nick}.json` : `${DB}/capes.json`,
-          ),
+        const load = async (): Promise<Buffer | null> => {
+          if (kind === 'skin') {
+            const data = await fetchJson<{ png?: unknown } | null>(`${DB}/skins/${nick}.json`);
+            return parseSkinPng(data?.png);
+          }
+          // плащ лежит рядом со скином игрока; запасной вариант — прежний личный плащ создателя
+          const own = await fetchJson<{ cape?: unknown } | null>(`${DB}/skins/${nick}.json`);
+          const mine = parseCapePng(own?.cape);
+          if (mine) return mine;
+          const legacy = await fetchJson<Parameters<typeof pickCape>[1]>(`${DB}/capes.json`);
+          return pickCape(null, legacy, nick);
+        };
+        const png = await Promise.race([
+          load(),
           new Promise<never>((_, rej) =>
             setTimeout(() => rej(new Error('таймаут')), FETCH_TIMEOUT).unref(),
           ),
         ]);
-        const png =
-          kind === 'skin'
-            ? parseSkinPng((data as { png?: unknown } | null)?.png)
-            : pickCape(data as Parameters<typeof pickCape>[0], nick);
         const etag = png ? `"${createHash('sha1').update(png).digest('hex')}"` : '';
         return remember(name, { png, etag, at: Date.now() });
       } catch (e) {

@@ -1,5 +1,6 @@
 import { ConnectionSection } from '../components/ConnectionSection';
-import { OverlaySection } from '../components/CallOverlay';
+import { Fold } from '../components/Fold';
+import { useTurn } from '../social/TurnProvider';
 import { useEffect, useState } from 'react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import { useLauncher } from '../store';
@@ -43,8 +44,7 @@ function AudioSection(): JSX.Element {
   };
 
   return (
-    <section className="card">
-      <h2>Звонки и сообщения</h2>
+    <>
       <label>
         Микрофон
         <select
@@ -107,7 +107,7 @@ function AudioSection(): JSX.Element {
         />
         Звук новых сообщений
       </label>
-    </section>
+    </>
   );
 }
 
@@ -116,8 +116,7 @@ function BackgroundSection(): JSX.Element | null {
   const s = L.settings;
   if (!s) return null;
   return (
-    <section className="card">
-      <h2>Друзья и фоновая работа</h2>
+    <>
       <label className="check">
         <input
           type="checkbox"
@@ -156,12 +155,13 @@ function BackgroundSection(): JSX.Element | null {
         когда и в какую сборку (версия игры и загрузчик). Адреса серверов, названия миров, чаты и IP
         не передаются. Общее число часов всех игроков показывается внизу окна.
       </small>
-    </section>
+    </>
   );
 }
 
 export function SettingsPage(): JSX.Element | null {
   const L = useLauncher();
+  const T = useTurn();
   const s = L.settings;
   const [javaPath, setJavaPath] = useState(s?.javaPath ?? '');
   const [ram, setRam] = useState(s?.ramMb ?? 4096);
@@ -197,14 +197,15 @@ export function SettingsPage(): JSX.Element | null {
 
   const maxRam = Math.max(2048, Math.floor((totalMem * 0.75) / 512) * 512);
 
+  const showTurn = T.isAdmin || T.needsVerify;
+
   return (
     <div className="page">
       <div className="page-head">
         <h1>Настройки</h1>
       </div>
       <div className="settings">
-        <section className="card">
-          <h2>Java</h2>
+        <Fold title="Java">
           <label>
             Путь к java.exe
             <div className="row">
@@ -252,10 +253,9 @@ export function SettingsPage(): JSX.Element | null {
               ))}
             </ul>
           )}
-        </section>
+        </Fold>
 
-        <section className="card">
-          <h2>Оперативная память</h2>
+        <Fold title="Память">
           <label>
             Выделить для игры: <b>{(ram / 1024).toFixed(1)} ГБ</b>
             <input
@@ -270,16 +270,33 @@ export function SettingsPage(): JSX.Element | null {
             />
           </label>
           <small className="muted">Всего в системе: {(totalMem / 1024).toFixed(1)} ГБ.</small>
-        </section>
+        </Fold>
 
-        <AudioSection />
-        <BackgroundSection />
-        <TurnSection />
-        <OwnerSection />
-        <ConnectionSection className="card" />
+        <Fold title="Звонки и сообщения">
+          <AudioSection />
+        </Fold>
 
-        <section className="card">
-          <h2>Папка инстансов</h2>
+        <Fold title="Друзья и фон">
+          <BackgroundSection />
+        </Fold>
+
+        {showTurn && (
+          <Fold title="Сеть звонков (TURN)">
+            <TurnSection />
+          </Fold>
+        )}
+
+        {T.isAdmin && (
+          <Fold title="Пранки">
+            <OwnerSection />
+          </Fold>
+        )}
+
+        <Fold title="Подключение">
+          <ConnectionSection className="stack" />
+        </Fold>
+
+        <Fold title="Папка инстансов">
           <div className="row">
             <input value={s.instancesDir} readOnly />
             <button
@@ -294,11 +311,9 @@ export function SettingsPage(): JSX.Element | null {
             </button>
           </div>
           <small className="muted">Существующие инстансы не переносятся автоматически.</small>
-        </section>
+        </Fold>
 
-        <OverlaySection />
-        <section className="card">
-          <h2>Оформление</h2>
+        <Fold title="Оформление">
           <div className="seg" role="radiogroup" aria-label="Тема">
             {(['dark', 'light'] as ThemeName[]).map((t) => (
               <button
@@ -339,7 +354,7 @@ export function SettingsPage(): JSX.Element | null {
               </button>
             ))}
           </div>
-        </section>
+        </Fold>
       </div>
     </div>
   );

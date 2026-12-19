@@ -5,7 +5,7 @@ import { OwnerTag } from './OwnerTag';
 /** Ник игрока: у создателя корона, свой цвет и анимация, у остальных, если есть, титул. */
 export function OwnerName(props: { uid: string; name: string; tag?: boolean }): JSX.Element {
   const O = useOwner();
-  const mine = O.data.uid !== null && O.data.uid === props.uid;
+  const mine = Boolean(O.tagOf(props.uid)?.crown);
   const st = mine ? O.data.nickStyle : null;
   return (
     <>

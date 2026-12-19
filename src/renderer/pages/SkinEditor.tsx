@@ -1,7 +1,8 @@
 /** Редактор скина: рисуем прямо на персонаже спереди и сзади или на развёртке. */
 import { useEffect, useRef, useState, type PointerEvent as Press } from 'react';
 import { get, ref, set } from 'firebase/database';
-import { Brush, Download, Eraser, PaintBucket, Pipette, Undo2, Upload } from 'lucide-react';
+import { Brush, Download, Eraser, PaintBucket, Pipette, Trash2, Undo2, Upload } from 'lucide-react';
+import { SkinViewer3D } from '../components/SkinViewer3D';
 import { rtdb } from '../social/firebase';
 import { useSocial } from '../social/SocialProvider';
 import { useLauncher } from '../store';
@@ -27,6 +28,8 @@ const VIEWS = {
   },
   sheet: { label: 'Развёртка', w: 64, h: 64, base: at([[0, 0, 64, 64, 0, 0]]), outer: at([[0, 0, 64, 64, 0, 0]]) },
 };
+/** Вкладки редактора: три вида для рисования и просмотр в 3D. */
+type Tab = keyof typeof VIEWS | 'view3d';
 const TOOLS = { brush: ['Кисть', Brush], erase: ['Ластик', Eraser], fill: ['Заливка', PaintBucket], pick: ['Пипетка', Pipette] } as const;
 const PALETTE = ['#f1c7a3', '#c68642', '#8d5524', '#3b2414', '#ffffff', '#9aa0a6', '#202124', '#e5484d', '#f28c28', '#f5d547', '#3fbf5f', '#2a9d8f', '#3b82f6', '#27408b', '#8b5cf6', '#ec4899'];
 const SCALE = 16;
@@ -50,7 +53,9 @@ export function SkinEditor(): JSX.Element {
   });
   const view = useRef<HTMLCanvasElement>(null);
   const undo = useRef<ImageData[]>([]);
-  const [side, setSide] = useState<keyof typeof VIEWS>('front');
+  const [tab, setTab] = useState<Tab>('front');
+  const [cape, setCape] = useState<HTMLCanvasElement | null>(null);
+  const side: keyof typeof VIEWS = tab === 'view3d' ? 'front' : tab;
   const [outer, setOuter] = useState(false);
   const [tool, setTool] = useState<keyof typeof TOOLS>('brush');
   const [color, setColor] = useState('#e5484d');
@@ -62,6 +67,19 @@ export function SkinEditor(): JSX.Element {
 
   const remember = (): void => {
     undo.current = [...undo.current.slice(-49), g.getImageData(0, 0, 64, 64)];
+  };
+
+  const openCape = (src: string): void => {
+    const img = new Image();
+    img.onload = () => {
+      if (img.width !== 64 || img.height !== 32) return L.toast('error', 'Плащ должен быть PNG ровно 64×32.');
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 32;
+      c.getContext('2d', { willReadFrequently: true })!.drawImage(img, 0, 0);
+      setCape(c);
+    };
+    img.src = src;
   };
 
   const open = (src: string): void => {
@@ -84,8 +102,12 @@ export function SkinEditor(): JSX.Element {
 
   useEffect(() => {
     if (!uid || !nick) return;
-    void get(ref(rtdb, `skins/${nick}/png`))
-      .then((s) => s.exists() && open(`data:image/png;base64,${String(s.val())}`))
+    void get(ref(rtdb, `skins/${nick}`))
+      .then((s) => {
+        const v = s.val() as { png?: string; cape?: string } | null;
+        if (v?.png) open(`data:image/png;base64,${v.png}`);
+        if (v?.cape) openCape(`data:image/png;base64,${v.cape}`);
+      })
       .catch(() => L.toast('error', 'Не удалось загрузить сохранённый скин.'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, nick]);
@@ -110,7 +132,7 @@ export function SkinEditor(): JSX.Element {
         for (let j = 0; j < h; j += step)
           out.strokeRect((dx + i) * SCALE + 0.5, (dy + j) * SCALE + 0.5, step * SCALE, step * SCALE);
     });
-  }, [skin, shape, parts, outer, side, version]);
+  }, [skin, shape, parts, outer, side, version, tab]);
 
   const paint = (e: Press<HTMLCanvasElement>, first: boolean): void => {
     if (!(e.buttons & 1)) return;
@@ -164,15 +186,17 @@ export function SkinEditor(): JSX.Element {
     if (!uid) return L.toast('error', 'Сначала войдите в аккаунт.');
     const png = skin.toDataURL('image/png').split(',')[1]!;
     if (png.length >= 30_000) return L.toast('error', 'Скин слишком тяжёлый. Уберите шум и мелкие детали.');
+    const capePng = cape ? cape.toDataURL('image/png').split(',')[1]! : null;
+    if (capePng && capePng.length >= 30_000) return L.toast('error', 'Плащ слишком тяжёлый.');
     // скин привязан к нику, поэтому сохраняем его под всеми никами игрока
     const nicks = [...new Set([nick, ...(L.settings?.nicknames ?? []).map((n) => n.toLowerCase())])].filter((n) =>
       /^[a-z0-9_]{3,16}$/.test(n),
     );
     if (!nicks.length) return L.toast('error', 'Ник должен состоять из 3–16 латинских букв, цифр или _.');
-    void Promise.allSettled(nicks.map((n) => set(ref(rtdb, `skins/${n}`), { uid, png }))).then((r) => {
+    void Promise.allSettled(nicks.map((n) => set(ref(rtdb, `skins/${n}`), capePng ? { uid, png, cape: capePng } : { uid, png }))).then((r) => {
       const busy = nicks.filter((_, i) => r[i]!.status === 'rejected');
       if (!busy.length) return L.toast('success', 'Скин сохранён');
-      const msg = `Не сохранено для: ${busy.join(', ')}. Ник занят другим игроком или не обновлены правила базы.`;
+      const msg = `Не сохранено для: ${busy.join(', ')}. Ник занят другим игроком или не обновлены правила базы (для плаща их нужно опубликовать заново).`;
       L.toast(busy.length === nicks.length ? 'error' : 'info', msg);
     });
   };
@@ -195,17 +219,24 @@ export function SkinEditor(): JSX.Element {
       <div className="skin-stage">
         <div className="skin-tabs">
           {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((k) => (
-            <button key={k} className={side === k ? 'on' : ''} onClick={() => setSide(k)}>
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
               {VIEWS[k].label}
             </button>
           ))}
+          <button className={tab === 'view3d' ? 'on' : ''} onClick={() => setTab('view3d')}>
+            3D
+          </button>
         </div>
-        <canvas
-          ref={view}
-          onPointerDown={(e) => paint(e, true)}
-          onPointerMove={(e) => paint(e, false)}
-        />
-        {side !== 'sheet' && (
+        {tab === 'view3d' ? (
+          <SkinViewer3D skin={skin} cape={cape} version={version} />
+        ) : (
+          <canvas
+            ref={view}
+            onPointerDown={(e) => paint(e, true)}
+            onPointerMove={(e) => paint(e, false)}
+          />
+        )}
+        {tab !== 'view3d' && side !== 'sheet' && (
           <label>
             <input type="checkbox" checked={outer} onChange={(e) => setOuter(e.target.checked)} /> Рисовать
             на втором слое (одежда, шлем)
@@ -237,6 +268,27 @@ export function SkinEditor(): JSX.Element {
             }}
           />
         </label>
+        <label className="btn">
+          <Upload size={16} /> {cape ? 'Заменить плащ' : 'Загрузить плащ'}
+          <input
+            type="file"
+            accept="image/png"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              const r = new FileReader();
+              r.onload = () => openCape(String(r.result));
+              r.readAsDataURL(f);
+            }}
+          />
+        </label>
+        {cape && (
+          <button className="btn" onClick={() => setCape(null)}>
+            <Trash2 size={16} /> Убрать плащ
+          </button>
+        )}
         <button
           className="btn"
           onClick={() => {
@@ -252,7 +304,7 @@ export function SkinEditor(): JSX.Element {
           Сохранить скин
         </button>
         <small className="muted">
-          Виден в сборках с Fabric, Forge, Quilt и NeoForge у тех, кто играет через TimorLauncher. В чистой (vanilla) сборке скины не работают.
+          Скин и плащ сохраняются вместе и видны в сборках с Fabric, Forge, Quilt и NeoForge у тех, кто играет через TimorLauncher. Плащ: PNG ровно 64×32. В чистой (vanilla) сборке скины не работают.
         </small>
       </div>
     </div>

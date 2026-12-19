@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { ImagePlus, RotateCcw } from 'lucide-react';
+import { Ghost, ImagePlus, RotateCcw } from 'lucide-react';
 import { Modal } from './ui';
 import { Avatar } from './Avatar';
+import { OwnerName } from './OwnerName';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useProfile } from '../social/profiles';
@@ -27,6 +28,8 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
   const [about, setAbout] = useState(current.about);
   const [cat, setCat] = useState(AVATAR_CATEGORIES[0]!.id);
   const [busy, setBusy] = useState(false);
+  const [asFriend, setAsFriend] = useState(false);
+  const hidden = L.settings?.ownerHidden === true;
   const file = useRef<HTMLInputElement>(null);
 
   const preview = avatarSrc(avatar);
@@ -79,7 +82,9 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
             <Avatar uid={S.uid} name={S.name} size={96} />
           )}
           <div className="stack grow">
-            <b className="profile-name">{S.name}</b>
+            <b className="profile-name">
+              <OwnerName uid={S.uid ?? ''} name={S.name} />
+            </b>
             <label className="field">
               О себе
               <input
@@ -94,6 +99,33 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
             </small>
           </div>
         </div>
+
+        {hidden && (
+          <div className="profile-ghost">
+            <div className="row">
+              <Ghost size={16} />
+              <span className="grow">Скрытый режим: друзья видят вас не в сети.</span>
+              <button className="btn small" onClick={() => setAsFriend((v) => !v)}>
+                {asFriend ? 'Скрыть предпросмотр' : 'Как видят друзья'}
+              </button>
+            </div>
+            {asFriend && (
+              <div className="profile-card">
+                {preview ? (
+                  <span className="av" style={{ width: 48, height: 48 }}>
+                    <img src={preview} alt="" />
+                  </span>
+                ) : (
+                  <Avatar uid={S.uid} name={S.name} size={48} online={false} />
+                )}
+                <span className="profile-card-text">
+                  <OwnerName uid={S.uid ?? ''} name={S.name} />
+                  <small className="muted">{cleanAbout(about) || 'не в сети'}</small>
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="avatar-tabs" role="tablist" aria-label="Категории аватаров">
           {AVATAR_CATEGORIES.map((c) => (
