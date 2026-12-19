@@ -1,6 +1,7 @@
+/* global self, caches, URL, location, fetch */
 // Оболочка сайта кэшируется, чтобы он открывался мгновенно и работал как приложение.
 // Данные (Firebase, Modrinth) всегда идут по сети.
-const CACHE = 'timor-web-v1';
+const CACHE = 'timurcalls-web-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', (e) => {

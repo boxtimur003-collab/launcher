@@ -1,4 +1,4 @@
-# TimorLauncher Web (концепт сайта)
+# TimurCalls (концепт сайта)
 
 Сайт-версия лаунчера для **iOS, Android и Windows**: открывается в браузере и ставится как приложение (PWA).
 Игра в браузере запуститься не может, поэтому запуск Minecraft остаётся в приложении для Windows. На сайте есть:
@@ -21,8 +21,9 @@ firebase login
 firebase deploy --config firebase.web.json --only hosting
 ```
 
-Сайт откроется на `https://ИМЯ-ПРОЕКТА.web.app`. Существующая папка `hosting/` (страница входа через Google для
-лаунчера) не затрагивается: у неё свой `firebase.json`.
+Сайт откроется на `https://ИМЯ-ПРОЕКТА.web.app`. Страница входа через Google для лаунчера (`desktop-login.html`) уже лежит в `web/`: сайт и она работают на одном
+хостинге проекта, поэтому после деплоя сайта вход через Google в лаунчере продолжает работать. Если менялась
+папка `hosting/`, скопируйте `hosting/desktop-login.html` в `web/` заново.
 
 Один раз проверьте в консоли: Authentication → Settings → Authorized domains содержит домен сайта
 (`.web.app` и `.firebaseapp.com` добавлены сами).
@@ -38,3 +39,5 @@ firebase deploy --config firebase.web.json --only hosting
 
 Важно: если сайт и лаунчер должны видеть друг друга, у них должен быть **один** проект Firebase (один `config.js` и
 `src/renderer/social/firebase.ts`).
+
+Макет звонка открывается со страницы входа и из личного чата. Кнопки переключают состояния локально. Микрофон, камера и захват экрана не используются.

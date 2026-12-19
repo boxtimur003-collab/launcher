@@ -458,7 +458,7 @@
         ".read": "auth != null",
         "$uid": {
           ".write": "(auth != null && auth.uid === $uid) || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
-          ".validate": "newData.hasChildren(['seconds', 'name', 'last']) && newData.child('seconds').isNumber() && newData.child('seconds').val() >= 0 && ((auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || (newData.child('seconds').val() >= (data.child('seconds').val() || 0) && newData.child('seconds').val() - (data.child('seconds').val() || 0) <= 21600))",
+          ".validate": "newData.hasChildren(['seconds', 'name', 'last']) && newData.child('seconds').isNumber() && newData.child('seconds').val() >= 0 && ((auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || (newData.child('seconds').val() >= (data.child('seconds').exists() ? data.child('seconds').val() : 0) && newData.child('seconds').val() - (data.child('seconds').exists() ? data.child('seconds').val() : 0) <= 21600))",
           "seconds": {
             ".validate": "newData.isNumber()"
           },

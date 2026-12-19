@@ -1,4 +1,5 @@
-// TimorLauncher Web: друзья, чат, скины, ник и Modrinth в браузере (iOS, Android, Windows).
+/* global document, window, navigator, localStorage, Image, URL, fetch, confirm, clearTimeout, setTimeout, setInterval, clearInterval */
+// TimurCalls: друзья, чат, скины, ник и Modrinth в браузере (iOS, Android, Windows).
 // Это концепт: игра запускается только в приложении для компьютера, остальное работает здесь.
 import { firebaseConfig } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
@@ -72,15 +73,17 @@ function authScreen(mode = 'login') {
   root.innerHTML = `
     <form class="auth" id="authForm">
       <img src="icon-192.png" alt="" />
-      <h1>TimorLauncher</h1>
+      <h1>TimurCalls</h1>
       <p class="muted small" style="text-align:center">Друзья, чат, скины и Modrinth. На любом устройстве.</p>
       ${reg ? '<input id="aNick" placeholder="Ник (3–16: латиница, цифры, _)" autocomplete="username" maxlength="16" />' : ''}
       <input id="aMail" type="email" placeholder="Почта" autocomplete="email" required />
       <input id="aPass" type="password" placeholder="Пароль" autocomplete="${reg ? 'new-password' : 'current-password'}" required />
       <button class="btn primary" type="submit">${reg ? 'Зарегистрироваться' : 'Войти'}</button>
       <button class="btn" type="button" id="aGoogle">Войти через Google</button>
+      <button class="btn" type="button" id="demo">Посмотреть макет звонка</button>
       <button class="btn" type="button" id="aSwitch" style="background:none;border:0">${reg ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Регистрация'}</button>
     </form>`;
+  $('#demo').onclick=()=>callPreview();
   $('#aSwitch').onclick = () => authScreen(reg ? 'login' : 'register');
   $('#aGoogle').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => toast('error', errText(e)));
   $('#authForm').onsubmit = async (e) => {
@@ -149,7 +152,7 @@ function shell() {
   root.innerHTML = `
     <div class="shell">
       <nav class="side">
-        <div class="brand"><img src="icon-192.png" alt="" /> Timor</div>
+        <div class="brand"><img src="icon-192.png" alt="" /> TimurCalls</div>
         ${TABS.map(([id, label, ic]) => `<button class="tab${S.tab === id ? ' on' : ''}" data-tab="${id}"><span>${ic}</span>${label}</button>`).join('')}
         <div class="me small muted">${nickHtml(S.user.uid, S.name)}</div>
       </nav>
@@ -244,9 +247,10 @@ function chatPage(f) {
   S.chatWith = f;
   const page = $('#page');
   page.innerHTML = `
-    <div class="row"><button class="btn" id="back">←</button><h2 style="margin:0">${nickHtml(f.other, f.name)}</h2></div>
+    <div class="row"><button class="btn" id="back">←</button><h2 style="margin:0">${nickHtml(f.other, f.name)}</h2><button class="btn primary" id="demo">Макет звонка</button></div>
     <div class="chat"><div class="msgs" id="msgs"></div>
       <form class="row" id="sendForm"><input id="msgText" placeholder="Сообщение" maxlength="1000" autocomplete="off" /><button class="btn primary" type="submit">➤</button></form></div>`;
+  $('#demo').onclick=()=>callPreview(f.name);
   $('#back').onclick = () => { stops(); shell(); };
   $('#sendForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -283,7 +287,7 @@ function modrinthPage() {
     <div class="row wrap">${Object.entries(KINDS).map(([k, l]) => `<button class="btn${k === mrKind ? ' primary' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
     <form class="row" id="mrForm"><input id="mrQ" placeholder="Поиск" /><button class="btn primary" type="submit">Найти</button></form>
     <ul class="list" id="mrList"></ul>
-    <p class="muted small">Установка в игру делается в приложении TimorLauncher для Windows: там у модов видна отметка «Установлено». Здесь можно искать и сохранять в избранное.</p>`;
+    <p class="muted small">Установка в игру делается в приложении TimurCalls для Windows: там у модов видна отметка «Установлено». Здесь можно искать и сохранять в избранное.</p>`;
   document.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { mrKind = b.dataset.k; modrinthPage(); }));
   $('#mrForm').onsubmit = (e) => { e.preventDefault(); mrSearch(); };
   mrSearch();
@@ -313,7 +317,7 @@ async function mrSearch() {
       </li>`).join('') : '<li class="muted">Ничего не найдено.</li>';
     el.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => {
       const s = new Set(favs());
-      s.has(b.dataset.fav) ? s.delete(b.dataset.fav) : s.add(b.dataset.fav);
+      if (s.has(b.dataset.fav)) s.delete(b.dataset.fav); else s.add(b.dataset.fav);
       try { localStorage.setItem('timor.fav', JSON.stringify([...s])); } catch { /* без хранилища отметка не сохранится */ }
       mrSearch();
     }));
@@ -342,9 +346,9 @@ function drawSkin(canvas, b64) {
     part(8, 8, 8, 8, 4, 0);
     part(20, 20, 8, 12, 4, 8);
     part(44, 20, 4, 12, 0, 8);
-    modern ? part(36, 52, 4, 12, 12, 8) : part(44, 20, 4, 12, 12, 8, true);
+    if (modern) part(36, 52, 4, 12, 12, 8); else part(44, 20, 4, 12, 12, 8, true);
     part(4, 20, 4, 12, 4, 20);
-    modern ? part(20, 52, 4, 12, 8, 20) : part(4, 20, 4, 12, 8, 20, true);
+    if (modern) part(20, 52, 4, 12, 8, 20); else part(4, 20, 4, 12, 8, 20, true);
     part(40, 8, 8, 8, 4, 0); // второй слой головы
   };
   img.src = `data:image/png;base64,${b64}`;
@@ -388,7 +392,7 @@ function skinPage() {
       const c = document.createElement('canvas'); c.width = 64; c.height = img.height;
       c.getContext('2d').drawImage(img, 0, 0);
       const b64 = c.toDataURL('image/png').split(',')[1];
-      b64.length >= 30000 ? rej(new Error('Файл слишком тяжёлый.')) : res(b64);
+      if (b64.length >= 30000) rej(new Error('Файл слишком тяжёлый.')); else res(b64);
     };
     img.onerror = () => rej(new Error('Не удалось прочитать картинку.'));
     img.src = URL.createObjectURL(file);
@@ -458,3 +462,51 @@ onAuthStateChanged(auth, async (u) => {
     toast('error', errText(e));
   }
 });
+
+
+// Только интерфейс. Демонстрация не запрашивает доступ к устройствам.
+function callPreview(name='Тимур') {
+ const dialog=document.createElement('dialog');
+ dialog.className='call-demo';
+ dialog.setAttribute('aria-label','Макет звонка');
+ const paths=[
+ 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 10v2a7 7 0 0 0 14 0v-2 M12 19v3',
+ 'M2 5h13v14H2z M15 10l7-4v12l-7-4',
+ 'M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',
+ 'M3 16V4h18v12H3z M12 20v-4 M7 20h10 M9 10l3-3 3 3 M12 7v6',
+ 'M3 16l-1-4Q12 3 22 12l-1 4-5-2v-3H8v3z'
+ ];
+ const labels=['Микрофон','Камера','Динамик','Экран','Завершить'];
+ const initials=n=>esc(Array.from(n||'Я')[0].toUpperCase());
+ dialog.innerHTML=`<header><strong>Макет звонка</strong><time>00:00</time><button aria-label="Закрыть">×</button></header>
+ <main><section><b>${initials(name)}</b><small>${esc(name)}</small></section>
+ <section><b>${initials(S.name)}</b><span hidden>Предпросмотр камеры</span><small>Вы</small></section></main>
+ <p aria-live="polite">Демонстрация интерфейса без подключения</p>
+ <footer>${labels.map((label,i)=>`<button ${i<4?'aria-pressed="'+(i===0||i===2)+'"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i]}"/></svg>${label}</button>`).join('')}</footer>`;
+ document.body.append(dialog);
+ const buttons=dialog.querySelectorAll('footer button');
+ const toggle=(i,on)=>buttons[i].setAttribute('aria-pressed',String(on));
+ dialog.querySelector('header button').onclick=()=>dialog.close();
+ buttons.forEach((b,i)=>b.onclick=()=>{
+ if(i===4)return dialog.close();
+ const on=b.getAttribute('aria-pressed')!=='true';
+ toggle(i,on);
+ if(i===1&&on)toggle(3,false);
+ if(i===3&&on)toggle(1,false);
+ const camera=buttons[1].getAttribute('aria-pressed')==='true';
+ const screen=buttons[3].getAttribute('aria-pressed')==='true';
+ dialog.classList.toggle('sharing',screen);
+ const preview=dialog.querySelector('section span');
+ preview.hidden=!camera&&!screen;
+ preview.textContent=screen?'Демонстрация экрана':'Предпросмотр камеры';
+ dialog.querySelector('section:last-child b').hidden=camera||screen;
+ dialog.querySelector('p').textContent='Макет · '+labels[i]+' '+(on?(i===1?'включена':'включён'):(i===1?'выключена':'выключен'));
+ });
+ const start=Date.now();
+ const timer=setInterval(()=>{
+ const elapsed=Math.floor((Date.now()-start)/1000);
+ dialog.querySelector('time').textContent=[Math.floor(elapsed/60),elapsed%60].map(n=>String(n).padStart(2,'0')).join(':');
+ },1000);
+ dialog.onclose=()=>{clearInterval(timer);dialog.remove()};
+ dialog.showModal();
+}
