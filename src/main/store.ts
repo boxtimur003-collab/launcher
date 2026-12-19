@@ -1,3 +1,4 @@
+import { isStyleName } from '../shared/styles';
 import Store from 'electron-store';
 import os from 'node:os';
 import { defaultInstancesDir } from './paths';
@@ -25,6 +26,8 @@ const defaults: Settings = {
   closeToTray: true,
   autostart: false,
   shareActivity: true,
+  style: 'classic',
+  ownerHidden: false,
 };
 
 const store = new Store<{ settings: Partial<Settings> }>({
@@ -49,6 +52,8 @@ export function getSettings(): Settings {
   merged.closeToTray = merged.closeToTray !== false;
   merged.autostart = merged.autostart === true;
   merged.shareActivity = merged.shareActivity !== false;
+  if (!isStyleName(merged.style)) merged.style = 'classic';
+  merged.ownerHidden = merged.ownerHidden === true;
   return merged;
 }
 

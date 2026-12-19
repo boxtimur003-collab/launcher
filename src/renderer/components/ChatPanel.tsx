@@ -11,6 +11,7 @@ import { useProfile } from '../social/profiles';
 import { socialError } from '../social/errors';
 import type { ChatMessage, Friendship } from '../social/model';
 import { Avatar } from './Avatar';
+import { OwnerName } from './OwnerName';
 import { ChatScroll } from './ChatScroll';
 import { ChatInput, MessageRow, dayLabel } from './chatBits';
 
@@ -75,7 +76,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
       <header className="chat-head tg-chat-head">
         <Avatar uid={friend.otherUid} name={friend.name} size={42} online={Boolean(p)} />
         <div className="grow chat-title">
-          <b>{friend.name}</b>
+          <OwnerName uid={friend.otherUid} name={friend.name} />
           <small className={p ? 'tg-status on' : 'muted'}>
             {p ? (p.state === 'playing' ? describePlaying(p) : 'в сети') : 'не в сети'}
             {about ? ` · ${about}` : ''}

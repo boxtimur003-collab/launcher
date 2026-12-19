@@ -56,9 +56,15 @@
           ".read": "auth != null && (auth.uid === $host || auth.uid === $guest)",
           ".write": "auth != null && (auth.uid === $host || (auth.uid === $guest && (!newData.exists() || root.child('allow').child($host).child($guest).val() === true)))",
           ".validate": "newData.hasChildren(['offer'])",
-          "offer": { ".validate": "newData.isString() && newData.val().length <= 20000" },
-          "answer": { ".validate": "newData.isString() && newData.val().length <= 20000" },
-          "$other": { ".validate": false }
+          "offer": {
+            ".validate": "newData.isString() && newData.val().length <= 20000"
+          },
+          "answer": {
+            ".validate": "newData.isString() && newData.val().length <= 20000"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     },
@@ -347,6 +353,148 @@
         },
         "$other": {
           ".validate": false
+        }
+      }
+    },
+    "owner": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true",
+      "uid": {
+        ".validate": "newData.isString() && newData.val().length <= 64"
+      },
+      "titles": {
+        "$uid": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+        }
+      },
+      "announce": {
+        ".validate": "newData.hasChildren(['text', 'at'])",
+        "text": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      },
+      "event": {
+        ".validate": "newData.hasChildren(['kind', 'at'])",
+        "kind": {
+          ".validate": "newData.val() === 'creeper' || newData.val() === 'confetti' || newData.val() === 'diamonds' || newData.val() === 'snow' || newData.val() === 'tnt'"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      },
+      "$other": {
+        ".validate": false
+      },
+      "nickStyle": {
+        ".validate": "newData.hasChildren(['color', 'anim'])",
+        "color": {
+          ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+        },
+        "anim": {
+          ".validate": "newData.val() === 'none' || newData.val() === 'rainbow' || newData.val() === 'pulse' || newData.val() === 'glow' || newData.val() === 'shimmer'"
+        },
+        "$other": {
+          ".validate": false
+        }
+      },
+      "theme": {
+        ".validate": "newData.hasChildren(['style', 'until', 'at'])",
+        "style": {
+          ".validate": "newData.val() === 'classic' || newData.val() === 'neon' || newData.val() === 'glass' || newData.val() === 'cyber' || newData.val() === 'autumn' || newData.val() === 'matrix' || newData.val() === 'winter' || newData.val() === 'anime' || newData.val() === 'minimal' || newData.val() === 'gradient'"
+        },
+        "until": {
+          ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 259200000"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "capes": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true",
+      "all": {
+        ".validate": "newData.hasChildren(['png'])",
+        "png": {
+          ".validate": "newData.isString() && newData.val().length < 30000 && newData.val().matches(/^iVBORw0KGgo[A-Za-z0-9+\\/=]+$/)"
+        },
+        "$other": {
+          ".validate": false
+        }
+      },
+      "owner": {
+        ".validate": "newData.hasChildren(['png', 'nick'])",
+        "png": {
+          ".validate": "newData.isString() && newData.val().length < 30000 && newData.val().matches(/^iVBORw0KGgo[A-Za-z0-9+\\/=]+$/)"
+        },
+        "nick": {
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_]{3,16}$/)"
+        },
+        "$other": {
+          ".validate": false
+        }
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
+    "stats": {
+      "users": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "(auth != null && auth.uid === $uid) || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
+          ".validate": "newData.hasChildren(['seconds', 'name', 'last']) && newData.child('seconds').isNumber() && newData.child('seconds').val() >= 0 && ((auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || (newData.child('seconds').val() >= (data.child('seconds').val() || 0) && newData.child('seconds').val() - (data.child('seconds').val() || 0) <= 21600))",
+          "seconds": {
+            ".validate": "newData.isNumber()"
+          },
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 32"
+          },
+          "last": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "sessions": {
+      ".read": "auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true",
+      "$uid": {
+        ".write": "(auth != null && auth.uid === $uid) || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
+        "$sid": {
+          ".validate": "newData.hasChildren(['start', 'end', 'name', 'game']) && newData.child('end').val() >= newData.child('start').val() && newData.child('end').val() - newData.child('start').val() <= 86400000 && newData.child('start').val() <= now + 600000 && (!data.exists() || data.child('start').val() === newData.child('start').val())",
+          "start": {
+            ".validate": "newData.isNumber()"
+          },
+          "end": {
+            ".validate": "newData.isNumber()"
+          },
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 32"
+          },
+          "nick": {
+            ".validate": "newData.isString() && newData.val().length <= 16"
+          },
+          "game": {
+            ".validate": "newData.isString() && newData.val().length <= 80"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     }

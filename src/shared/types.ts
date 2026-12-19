@@ -12,6 +12,17 @@ export const LOADER_LABEL: Record<Loader, string> = {
 
 export type ThemeName = 'dark' | 'light';
 export type AccentName = 'amber' | 'blue';
+export type StyleName =
+  | 'classic'
+  | 'neon'
+  | 'glass'
+  | 'cyber'
+  | 'autumn'
+  | 'matrix'
+  | 'winter'
+  | 'anime'
+  | 'minimal'
+  | 'gradient';
 
 export type LibSort = 'name' | 'lastPlayed' | 'version' | 'created';
 export type LibSortDir = 'asc' | 'desc';
@@ -45,6 +56,10 @@ export interface Settings {
   autostart: boolean;
   /** Показывать друзьям, где вы играете: сервер, мир, возможность присоединиться. */
   shareActivity: boolean;
+  /** Визуальный стиль лаунчера (поверх тёмной/светлой темы и акцента). */
+  style: StyleName;
+  /** Скрытый режим создателя: друзья видят его не в сети. Включается только в разделе создателя. */
+  ownerHidden: boolean;
 }
 
 export interface Instance {

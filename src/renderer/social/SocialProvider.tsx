@@ -193,10 +193,17 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
     );
   }, [uid, status]);
 
+  const hidden = L.settings?.ownerHidden === true;
+
   // свой статус; сервер сам удалит его, если лаунчер закрылся или пропала сеть
   useEffect(() => {
     if (!uid || status !== 'ready') return;
     const mine = ref(rtdb, `status/${uid}`);
+    // скрытый режим создателя: статус не публикуем, друзья видят «не в сети»
+    if (hidden) {
+      void remove(mine).catch(() => undefined);
+      return;
+    }
     const want = JSON.parse(statusJson) as Record<string, string>;
     // один аккаунт на компьютере и телефоне: статус общий, главный в нём компьютер
     const secondary = 'secondary' in L;
@@ -225,7 +232,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       offMine();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid, status, statusJson]);
+  }, [uid, status, statusJson, hidden]);
 
   const friendKey = friends
     .filter((f) => f.state === 'friend')
@@ -415,7 +422,9 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       async saveProfile(p) {
         if (!uid) return;
         if (!isValidAvatar(p.avatar)) throw new Error('Этот аватар не подходит.');
-        await withTimeout(updateDoc(doc(db, 'users', uid), { avatar: p.avatar, about: cleanAbout(p.about) }));
+        await withTimeout(
+          updateDoc(doc(db, 'users', uid), { avatar: p.avatar, about: cleanAbout(p.about) }),
+        );
       },
       async logout() {
         leaving.current = true;
@@ -427,14 +436,18 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       },
       async addFriend(raw) {
         if (!uid) return;
-        const taken = await withTimeout(getDoc(doc(db, 'usernames', raw.trim().toLowerCase() || '-')));
+        const taken = await withTimeout(
+          getDoc(doc(db, 'usernames', raw.trim().toLowerCase() || '-')),
+        );
         const other = taken.data()?.['uid'] as string | undefined;
         if (!other) throw new Error('Пользователь с таким ником не найден.');
         if (other === uid) throw new Error('Это ваш собственный ник.');
         if (friends.some((f) => f.otherUid === other)) {
           throw new Error('Он уже в списке друзей или заявок.');
         }
-        const theirName = (await withTimeout(getDoc(doc(db, 'users', other)))).data()?.['name'] as string;
+        const theirName = (await withTimeout(getDoc(doc(db, 'users', other)))).data()?.[
+          'name'
+        ] as string;
         await setDoc(doc(db, 'friendships', friendshipId(uid, other)), {
           users: [uid, other].sort(),
           from: uid,

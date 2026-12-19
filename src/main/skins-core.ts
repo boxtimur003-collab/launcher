@@ -21,6 +21,28 @@ export function parseSkinPng(b64: unknown): Buffer | null {
   return w === 64 && (h === 64 || h === 32) ? buf : null;
 }
 
+/** Плащ: PNG ровно 64×32 (классический размер), до 30 КБ в base64. */
+export function parseCapePng(b64: unknown): Buffer | null {
+  const buf = parseSkinPng(b64);
+  return buf && buf.readUInt32BE(20) === 32 ? buf : null;
+}
+
+/**
+ * Какой плащ у игрока: у создателя свой, у остальных общий (если задан). Узел `capes` в базе
+ * пишет только создатель (правила), поэтому «общий плащ для всех» нельзя подсунуть со стороны.
+ */
+export function pickCape(
+  capes: { all?: { png?: unknown }; owner?: { png?: unknown; nick?: unknown } } | null | undefined,
+  name: string,
+): Buffer | null {
+  const own = capes?.owner;
+  if (own && typeof own.nick === 'string' && own.nick.toLowerCase() === name) {
+    const png = parseCapePng(own.png);
+    if (png) return png;
+  }
+  return parseCapePng(capes?.all?.png);
+}
+
 /** «1.21.4» → [1,21,4]; снапшоты и прочее — null. */
 export function parseMc(v: string): number[] | null {
   return /^\d+(\.\d+){1,3}$/.test(v) ? v.split('.').map(Number) : null;

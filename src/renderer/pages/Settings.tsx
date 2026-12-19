@@ -9,6 +9,8 @@ import { msgSoundOn, playPing, setMsgSound } from '../social/ringtone';
 import { SoundCheck } from '../components/SoundCheck';
 import { FlipSetting } from '../components/FlipSetting';
 import { TurnSection } from '../components/TurnSection';
+import { OwnerSection } from '../components/OwnerSection';
+import { STYLES } from '../../shared/styles';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
 function AudioSection(): JSX.Element {
@@ -149,6 +151,11 @@ function BackgroundSection(): JSX.Element | null {
         Версия игры, мир, сервер и кнопка «Присоединиться». Если выключить, друзья увидят только
         «играет».
       </small>
+      <small className="muted">
+        Статистика игры: пока вы вошли в аккаунт, лаунчер сообщает создателю, сколько вы играли,
+        когда и в какую сборку (версия игры и загрузчик). Адреса серверов, названия миров, чаты и IP
+        не передаются. Общее число часов всех игроков показывается внизу окна.
+      </small>
     </section>
   );
 }
@@ -268,6 +275,7 @@ export function SettingsPage(): JSX.Element | null {
         <AudioSection />
         <BackgroundSection />
         <TurnSection />
+        <OwnerSection />
         <ConnectionSection className="card" />
 
         <section className="card">
@@ -301,6 +309,20 @@ export function SettingsPage(): JSX.Element | null {
                 onClick={() => void L.updateSettings({ theme: t })}
               >
                 {t === 'dark' ? 'Тёмная' : 'Светлая'}
+              </button>
+            ))}
+          </div>
+          <div className="style-grid" role="radiogroup" aria-label="Стиль">
+            {STYLES.map((st) => (
+              <button
+                key={st.id}
+                role="radio"
+                aria-checked={s.style === st.id}
+                className={`style-tile${s.style === st.id ? ' on' : ''}`}
+                onClick={() => void L.updateSettings({ style: st.id })}
+              >
+                <i style={{ background: st.swatch }} />
+                {st.label}
               </button>
             ))}
           </div>

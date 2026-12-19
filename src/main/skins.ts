@@ -15,7 +15,7 @@ import { basename, join } from 'node:path';
 import { writeFileAtomic } from './atomic';
 import { downloadFile, fetchJson } from './download';
 import { log } from './logger';
-import { NAME_RE, nearestLower, parseSkinPng } from './skins-core';
+import { NAME_RE, nearestLower, parseSkinPng, pickCape } from './skins-core';
 
 const DB = 'https://launcher-timor-default-rtdb.asia-southeast1.firebasedatabase.app';
 const FETCH_TIMEOUT = 6_000;
@@ -41,7 +41,8 @@ function remember(name: string, e: Entry): Entry {
   return e;
 }
 
-async function loadSkin(name: string): Promise<Entry> {
+async function loadAsset(kind: 'skin' | 'cape', nick: string): Promise<Entry> {
+  const name = `${kind}:${nick}`;
   const old = cache.get(name);
   if (old && Date.now() - old.at < (old.png ? HIT_TTL : MISS_TTL)) return old;
   let job = inflight.get(name);
@@ -49,16 +50,21 @@ async function loadSkin(name: string): Promise<Entry> {
     job = (async () => {
       try {
         const data = await Promise.race([
-          fetchJson<{ png?: unknown } | null>(`${DB}/skins/${name}.json`),
+          fetchJson<{ png?: unknown } | null>(
+            kind === 'skin' ? `${DB}/skins/${nick}.json` : `${DB}/capes.json`,
+          ),
           new Promise<never>((_, rej) =>
             setTimeout(() => rej(new Error('таймаут')), FETCH_TIMEOUT).unref(),
           ),
         ]);
-        const png = parseSkinPng(data?.png);
+        const png =
+          kind === 'skin'
+            ? parseSkinPng((data as { png?: unknown } | null)?.png)
+            : pickCape(data as Parameters<typeof pickCape>[0], nick);
         const etag = png ? `"${createHash('sha1').update(png).digest('hex')}"` : '';
         return remember(name, { png, etag, at: Date.now() });
       } catch (e) {
-        log.warn(`Скин ${name}: ${(e as Error).message}`);
+        log.warn(`${kind === 'skin' ? 'Скин' : 'Плащ'} ${nick}: ${(e as Error).message}`);
         // нет связи с базой — лучше показать прежний скин, чем ничего
         return old
           ? remember(name, { ...old, at: Date.now() - HIT_TTL + 5_000 })
@@ -85,9 +91,10 @@ function serve(): Promise<number> {
       // игра (Java) не шлёт эти заголовки, а страница в браузере шлёт; чужой Host — подмена DNS
       if (req.headers.origin || req.headers['sec-fetch-site']) return refuse(403);
       if (req.headers.host !== `127.0.0.1:${own}`) return refuse(403);
-      const name = /^\/([A-Za-z0-9_]{3,16})\.png$/.exec(req.url ?? '')?.[1]?.toLowerCase();
+      const m = /^\/(cape\/)?([A-Za-z0-9_]{3,16})\.png$/.exec(req.url ?? '');
+      const name = m?.[2]?.toLowerCase();
       if (!name || !NAME_RE.test(name)) return refuse(404);
-      void loadSkin(name).then((e) => {
+      void loadAsset(m?.[1] ? 'cape' : 'skin', name).then((e) => {
         if (!e.png) return refuse(404);
         const head = {
           ETag: e.etag,
@@ -227,10 +234,12 @@ export async function setupSkins(gameDir: string, loader: string, mc: string): P
   mkdirSync(dir, { recursive: true });
   const cfg = join(dir, 'CustomSkinLoader.json');
   const old = readConfig(cfg);
+  const listen = await serve();
   const ours = {
     name: 'TimorLauncher',
     type: 'Legacy',
-    skin: `http://127.0.0.1:${await serve()}/{USERNAME}.png`,
+    skin: `http://127.0.0.1:${listen}/{USERNAME}.png`,
+    cape: `http://127.0.0.1:${listen}/cape/{USERNAME}.png`,
     checkPNG: false,
     model: 'auto',
   };

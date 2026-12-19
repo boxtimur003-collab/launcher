@@ -2725,3 +2725,161 @@ button.instance-picker {
   place-items: center;
   border-radius: 50%;
 }
+
+/* ---------- Шутки создателя ---------- */
+.owner-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: var(--space-2);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent, inherit);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.owner-tag.crown {
+  background: linear-gradient(90deg, #ffe08a, #ffb84d);
+  color: #4a3200;
+}
+.owner-h {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--font-size-sm);
+}
+.owner-announce {
+  position: fixed;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: min(640px, 92vw);
+  padding: var(--space-2) var(--space-4);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 35%);
+  font-size: var(--font-size-sm);
+}
+.owner-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  overflow: hidden;
+  pointer-events: none;
+}
+.owner-drop {
+  position: absolute;
+  top: -40px;
+  animation-name: owner-fall;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+@keyframes owner-fall {
+  to {
+    transform: translateY(110vh) rotate(540deg);
+  }
+}
+.owner-bomb {
+  position: absolute;
+  right: 6%;
+  bottom: 6%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: owner-sneak 1.6s ease-out both;
+}
+.owner-bomb.warn {
+  animation: owner-puff 0.9s ease-in-out infinite alternate;
+}
+.owner-bomb svg,
+.owner-tnt {
+  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 50%));
+}
+.owner-tnt {
+  display: grid;
+  place-items: center;
+  width: 150px;
+  height: 150px;
+  background: repeating-linear-gradient(#d83a2f 0 38px, #f1eee6 38px 70px);
+  color: #111;
+  font: 800 34px/1 monospace;
+  letter-spacing: 4px;
+}
+.owner-say {
+  position: absolute;
+  top: -34px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: #fff;
+  color: #111;
+  font: 800 20px/1.2 monospace;
+  white-space: nowrap;
+}
+@keyframes owner-sneak {
+  from {
+    transform: translate(60vw, 20px) scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes owner-puff {
+  from {
+    transform: scale(1) rotate(-2deg);
+  }
+  to {
+    transform: scale(1.35) rotate(2deg);
+  }
+}
+.owner-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  animation: owner-flash 0.9s ease-out both;
+}
+@keyframes owner-flash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.owner-boom {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font: 900 96px/1 monospace;
+  color: #ff5d3a;
+  text-shadow: 0 6px 0 #7a1d0d;
+  animation: owner-pop 1.4s ease-out both;
+}
+@keyframes owner-pop {
+  from {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1.4);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .owner-drop,
+  .owner-bomb,
+  .owner-bomb.warn {
+    animation-duration: 0.01s;
+  }
+}

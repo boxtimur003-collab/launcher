@@ -12,6 +12,7 @@ import { dayLabel, time } from '../components/chatBits';
 import type { Friendship } from '../social/model';
 import { ChatPanel } from '../components/ChatPanel';
 import { Avatar } from '../components/Avatar';
+import { OwnerName } from '../components/OwnerName';
 import { ProfileModal } from '../components/ProfileModal';
 import { useProfile } from '../social/profiles';
 import { previewText } from '../components/media';
@@ -146,7 +147,13 @@ function shortWhen(ms: number): string {
       : new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 }
 
-function Side({ group, onGroup }: { group: string | null; onGroup(id: string | null): void }): JSX.Element {
+function Side({
+  group,
+  onGroup,
+}: {
+  group: string | null;
+  onGroup(id: string | null): void;
+}): JSX.Element {
   const G = useGroups();
   const S = useSocial();
   const V = useVoice();
@@ -180,7 +187,7 @@ function Side({ group, onGroup }: { group: string | null; onGroup(id: string | n
         <button className="tg-me" title="Мой профиль" onClick={() => setProfile(true)}>
           <Avatar uid={S.uid} name={S.name} size={40} online />
           <span className="grow tg-me-text">
-            <b>{S.name}</b>
+            <OwnerName uid={S.uid ?? ''} name={S.name} />
             <small className="muted">{mine.about || 'В сети'}</small>
           </span>
           <Pencil size={14} className="muted" />
@@ -250,7 +257,9 @@ function Side({ group, onGroup }: { group: string | null; onGroup(id: string | n
                         <b>{g.name}</b>
                       </span>
                       <span className="tg-chat-bottom">
-                        <small className="tg-sub muted">Группа, участников: {g.members.length}</small>
+                        <small className="tg-sub muted">
+                          Группа, участников: {g.members.length}
+                        </small>
                         {unread && <i className="tg-unread" aria-label="Новое сообщение" />}
                       </span>
                     </span>
@@ -274,7 +283,7 @@ function Side({ group, onGroup }: { group: string | null; onGroup(id: string | n
           <div key={f.id} className="tg-request">
             <Avatar uid={f.otherUid} name={f.name} size={44} />
             <span className="grow">
-              <b>{f.name}</b>
+              <OwnerName uid={f.otherUid} name={f.name} />
               <small className="muted">хочет добавить вас в друзья</small>
             </span>
             <button
@@ -301,7 +310,9 @@ function Side({ group, onGroup }: { group: string | null; onGroup(id: string | n
             const lastMsg = S.last[f.id];
             const missed = V.missed.find((m) => m.from === f.otherUid);
             const unread = S.unread.has(f.id);
-            const preview = lastMsg ? `${lastMsg.from === S.uid ? 'Вы: ' : ''}${previewText(lastMsg.text)}` : '';
+            const preview = lastMsg
+              ? `${lastMsg.from === S.uid ? 'Вы: ' : ''}${previewText(lastMsg.text)}`
+              : '';
             let sub: string;
             let tone: 'new' | 'missed' | 'playing' | 'muted';
             if (missed) {
@@ -336,7 +347,7 @@ function Side({ group, onGroup }: { group: string | null; onGroup(id: string | n
                   <Avatar uid={f.otherUid} name={f.name} size={52} online={Boolean(p)} />
                   <span className="grow tg-chat-text">
                     <span className="tg-chat-top">
-                      <b>{f.name}</b>
+                      <OwnerName uid={f.otherUid} name={f.name} />
                       <small className={missed ? 'tg-missed' : 'muted'}>{when}</small>
                     </span>
                     <span className="tg-chat-bottom">
@@ -373,7 +384,7 @@ function Side({ group, onGroup }: { group: string | null; onGroup(id: string | n
           <div key={f.id} className="tg-request">
             <Avatar uid={f.otherUid} name={f.name} size={44} />
             <span className="grow">
-              <b>{f.name}</b>
+              <OwnerName uid={f.otherUid} name={f.name} />
               <small className="muted">ожидает ответа</small>
             </span>
             <button

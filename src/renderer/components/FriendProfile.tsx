@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Globe, Users } from 'lucide-react';
 import { Modal } from './ui';
 import { Avatar } from './Avatar';
+import { OwnerName } from './OwnerName';
 import { useLauncher } from '../store';
 import { useProfile } from '../social/profiles';
 import { useWorldInvites } from '../social/TunnelProvider';
@@ -74,7 +75,7 @@ export function FriendProfile(props: {
       <div className="join-head">
         <Avatar uid={friend.otherUid} name={friend.name} size={72} online={Boolean(p)} />
         <div className="grow">
-          <b>{friend.name}</b>
+          <OwnerName uid={friend.otherUid} name={friend.name} />
           <p className="muted">{about}</p>
         </div>
       </div>
