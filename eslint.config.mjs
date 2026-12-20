@@ -15,6 +15,17 @@ export default tseslint.config(
     rules: { ...reactHooks.configs.recommended.rules },
   },
   {
+    // сайт (web/) — обычный браузерный JavaScript без сборки, sw.js — service worker
+    files: ['web/**/*.js'],
+    languageOptions: { globals: { ...globals.browser, ...globals.serviceworker } },
+    rules: {
+      '@typescript-eslint/no-unused-expressions': [
+        'error',
+        { allowShortCircuit: true, allowTernary: true },
+      ],
+    },
+  },
+  {
     files: ['src/main/**/*.ts', 'src/preload/**/*.ts', 'vite.config.ts'],
     languageOptions: { globals: globals.node },
   },
