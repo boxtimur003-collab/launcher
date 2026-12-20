@@ -82,7 +82,7 @@ export function SettingsTab(): JSX.Element {
       <div className="profile">
         <Avatar uid={S.uid} name={S.name ?? ''} size={88} />
         <h2>{S.name}</h2>
-        <small>TimorLauncher {APP_VERSION}</small>
+        <small>TimurCalls {APP_VERSION}</small>
       </div>
 
       <Section title="Звук и камера">

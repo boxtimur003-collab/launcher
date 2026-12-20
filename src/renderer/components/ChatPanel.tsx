@@ -91,7 +91,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
           </button>
         )}
         <button
-          className="icon-btn"
+          className="icon-btn call-start"
           title={
             p ? 'Позвонить' : 'Позвонить: друг не в сети, звонок останется у него в пропущенных'
           }

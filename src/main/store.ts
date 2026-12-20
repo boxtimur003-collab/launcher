@@ -16,7 +16,7 @@ const defaults: Settings = {
   ramMb: defaultRam(),
   instancesDir: defaultInstancesDir,
   theme: 'dark',
-  accent: 'amber',
+  accent: 'green',
   lastInstanceId: null,
   prismBannerDismissed: false,
   groups: [],

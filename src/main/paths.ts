@@ -2,7 +2,8 @@ import { app } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 
-// Единая папка данных: %APPDATA%/TimorLauncher (и для portable-сборки тоже)
+// Единая папка данных: %APPDATA%/TimorLauncher (и для portable-сборки тоже).
+// Имя папки НЕ менялось при переименовании в TimurCalls: иначе пропали бы настройки и инстансы.
 app.setPath('userData', path.join(app.getPath('appData'), 'TimorLauncher'));
 
 export const dataDir = app.getPath('userData');

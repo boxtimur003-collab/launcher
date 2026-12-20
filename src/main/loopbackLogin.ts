@@ -23,9 +23,9 @@ export interface LoopbackOptions {
 const MAX_BODY = 64 * 1024;
 
 const PAGE = (text: string): string =>
-  `<!doctype html><meta charset="utf-8"><title>TimorLauncher</title>` +
+  `<!doctype html><meta charset="utf-8"><title>TimurCalls</title>` +
   `<body style="font-family:system-ui,sans-serif;background:#121216;color:#eee;display:grid;place-items:center;height:100vh;margin:0">` +
-  `<div style="text-align:center"><h2>TimorLauncher</h2><p>${text}</p></div></body>`;
+  `<div style="text-align:center"><h2>TimurCalls</h2><p>${text}</p></div></body>`;
 
 export function sameState(a: string, b: string): boolean {
   const x = Buffer.from(a);

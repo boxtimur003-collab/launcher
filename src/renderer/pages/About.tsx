@@ -49,8 +49,8 @@ export function About(): JSX.Element {
 
   return (
     <div className="page about">
-      <img src={assets.splash} alt="TimorLauncher" className="splash" />
-      <h1>TimorLauncher {APP_VERSION}</h1>
+      <img src={assets.splash} alt="TimurCalls" className="splash" />
+      <h1>TimurCalls {APP_VERSION}</h1>
       <div className="row">
         <button
           className="btn"
@@ -115,7 +115,7 @@ export function About(): JSX.Element {
       )}
 
       <p className="muted small">
-        TimorLauncher не связан с Mojang AB и Microsoft. Minecraft — торговая марка Mojang AB.
+        TimurCalls не связан с Mojang AB и Microsoft. Minecraft — торговая марка Mojang AB.
         Лаунчер работает в офлайн-режиме; для игры на лицензионных серверах нужен официальный
         клиент.
       </p>

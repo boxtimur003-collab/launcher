@@ -1,14 +1,15 @@
 /**
- * Экран звонка как в Telegram: синий фон, большой аватар, имя и статус по центру,
- * снизу круглые кнопки с подписями. Свернуть звонок можно в полоску вверху экрана.
+ * Экран звонка TimurCalls: тёмный фон, большой аватар, имя и статус по центру,
+ * снизу крупные кнопки с подписями (их легко достать большим пальцем) и широкая
+ * красная «Завершить». Свернуть звонок можно кнопкой или свайпом вниз.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   HeadphoneOff,
   Headphones,
   Mic,
   MicOff,
-  Minimize2,
+  ChevronDown,
   Phone,
   PhoneOff,
   Video,
@@ -75,6 +76,8 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
   const [setup, setSetup] = useState(false);
   const [since, setSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // свайп вниз по верхней части сворачивает звонок
+  const swipe = useRef<number | null>(null);
 
   useEffect(() => {
     setMin(Boolean(roomKey) && !isDm);
@@ -182,10 +185,23 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
       role="dialog"
       aria-label="Звонок"
     >
-      <div className="call-top">
+      <div
+        className="call-top"
+        onTouchStart={(e) => {
+          swipe.current = e.touches[0]?.clientY ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const from = swipe.current;
+          swipe.current = null;
+          const to = e.changedTouches[0]?.clientY;
+          if (from !== null && to !== undefined && to - from > 60) setMin(true);
+        }}
+      >
         <button className="icon" aria-label="Свернуть" onClick={() => setMin(true)}>
-          <Minimize2 />
+          <ChevronDown />
         </button>
+        <span className="call-grab" aria-hidden="true" />
+        <span className="call-top-gap" />
       </div>
 
       <div className="call-body">
@@ -224,36 +240,42 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
       {setup && <VideoSetup onClose={() => setSetup(false)} />}
 
       <div className="call-actions">
-        <Ctl
-          label="Динамик"
-          icon={<Volume2 />}
-          white={speaker}
-          pressed={speaker}
-          onClick={toggleSpeaker}
-        />
-        <Ctl
-          label={st?.video ? 'Выкл. видео' : 'Вкл. видео'}
-          icon={st?.video ? <Video /> : <VideoOff />}
-          white={!st?.video}
-          onClick={() => (st?.video ? run(V.setVideo(null)) : setSetup(true))}
-        />
-        <Ctl
-          label={st?.muted ? 'Вкл. звук' : 'Выкл. звук'}
-          icon={st?.muted ? <MicOff /> : <Mic />}
-          white={Boolean(st?.muted)}
-          pressed={Boolean(st?.muted)}
-          onClick={V.toggleMute}
-        />
-        {!isDm && (
+        <div className="call-row">
           <Ctl
-            label={st?.deafened ? 'Слушать' : 'Не слышу'}
-            icon={st?.deafened ? <HeadphoneOff /> : <Headphones />}
-            white={Boolean(st?.deafened)}
-            pressed={Boolean(st?.deafened)}
-            onClick={V.toggleDeafen}
+            label="Динамик"
+            icon={<Volume2 />}
+            white={speaker}
+            pressed={speaker}
+            onClick={toggleSpeaker}
           />
-        )}
-        <Ctl label="Завершить" icon={<PhoneOff />} end onClick={() => run(V.leave())} />
+          <Ctl
+            label={st?.video ? 'Выкл. видео' : 'Вкл. видео'}
+            icon={st?.video ? <Video /> : <VideoOff />}
+            white={Boolean(st?.video)}
+            pressed={Boolean(st?.video)}
+            onClick={() => (st?.video ? run(V.setVideo(null)) : setSetup(true))}
+          />
+          <Ctl
+            label={st?.muted ? 'Вкл. звук' : 'Выкл. звук'}
+            icon={st?.muted ? <MicOff /> : <Mic />}
+            white={Boolean(st?.muted)}
+            pressed={Boolean(st?.muted)}
+            onClick={V.toggleMute}
+          />
+          {!isDm && (
+            <Ctl
+              label={st?.deafened ? 'Слушать' : 'Не слышу'}
+              icon={st?.deafened ? <HeadphoneOff /> : <Headphones />}
+              white={Boolean(st?.deafened)}
+              pressed={Boolean(st?.deafened)}
+              onClick={V.toggleDeafen}
+            />
+          )}
+        </div>
+        <button className="call-end" aria-label="Завершить звонок" onClick={() => run(V.leave())}>
+          <PhoneOff />
+          <span>Завершить</span>
+        </button>
       </div>
     </div>
   );
@@ -277,8 +299,10 @@ export function IncomingScreen({ run }: { run(p: Promise<unknown>): void }): JSX
         </div>
       </div>
       <div className="call-actions two">
-        <Ctl label="Отклонить" icon={<PhoneOff />} end onClick={() => run(V.decline(c))} />
-        <Ctl label="Ответить" icon={<Phone />} accept onClick={() => run(V.accept(c))} />
+        <div className="call-row">
+          <Ctl label="Отклонить" icon={<PhoneOff />} end onClick={() => run(V.decline(c))} />
+          <Ctl label="Ответить" icon={<Phone />} accept onClick={() => run(V.accept(c))} />
+        </div>
       </div>
     </div>
   );

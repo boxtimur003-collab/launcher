@@ -1,0 +1,754 @@
+/* ============================================================
+   TimurCalls — экраны звонков (десктоп).
+   Тёмный нейтральный фон, плитки участников, зелёный акцент,
+   нижняя панель с крупными кнопками. Работает в обеих темах.
+   Подключается последним, поэтому перекрывает старые правила.
+   ============================================================ */
+
+:root {
+  --call-bg: #151517;
+  --call-surface: #1f1f23;
+  --call-tile: #2a2a2f;
+  --call-btn: #36363c;
+  --call-btn-hover: #43434a;
+  --call-text: #f5f5f7;
+  --call-muted: #9b9ba4;
+  --call-line: rgba(255, 255, 255, 0.08);
+  --call-green: #1fd15c;
+  --call-green-ink: #04200e;
+  --call-red: #ea5f59;
+  --call-red-hover: #f27a74;
+  --call-radius: 18px;
+  --call-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+}
+:root[data-theme='light'] {
+  --call-bg: #e9ebef;
+  --call-surface: #ffffff;
+  --call-tile: #ffffff;
+  --call-btn: #dfe2e8;
+  --call-btn-hover: #d1d5dc;
+  --call-text: #17181c;
+  --call-muted: #6b6f79;
+  --call-line: rgba(0, 0, 0, 0.08);
+  --call-green: #12b24a;
+  --call-green-ink: #ffffff;
+  --call-red: #e04a44;
+  --call-red-hover: #d03a34;
+  --call-shadow: 0 12px 36px rgba(30, 36, 50, 0.22);
+}
+
+/* ---------- полноэкранный звонок ---------- */
+.call-view {
+  position: fixed;
+  top: var(--titlebar-height);
+  left: var(--sidebar-width);
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  border-top-left-radius: var(--radius-window);
+  background: var(--call-bg);
+  color: var(--call-text);
+}
+.cv-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 12px 0;
+}
+.cv-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 4px 8px;
+}
+.cv-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.cv-title b {
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-title small {
+  color: var(--call-green);
+  font-variant-numeric: tabular-nums;
+}
+.cv-title small.bad {
+  color: var(--call-red);
+}
+.cv-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--call-btn);
+  color: var(--call-text);
+  cursor: pointer;
+}
+.cv-icon:hover {
+  background: var(--call-btn-hover);
+}
+
+/* сетка плиток; контейнерные запросы решают, класть две плитки рядом или друг под другом */
+.cv-stage {
+  container-type: size;
+  display: grid;
+  flex: 1;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+.cv-stage.n1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cv-stage.n2 {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (min-aspect-ratio: 5/4) {
+  .cv-stage.n2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.cv-stage.n3,
+.cv-stage.n4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cv-stage.many {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+.cv-stage.spot {
+  grid-template-columns: minmax(0, 1fr) 210px;
+  grid-auto-rows: auto;
+}
+.cv-spot {
+  min-height: 0;
+}
+.cv-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.cv-strip .cv-tile {
+  flex: none;
+  aspect-ratio: 16 / 10;
+}
+
+.cv-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--call-radius);
+  background: var(--call-tile);
+  box-shadow: inset 0 0 0 0 var(--call-green);
+  transition: box-shadow 0.18s ease;
+}
+.cv-tile.speaking {
+  box-shadow: inset 0 0 0 3px var(--call-green);
+}
+.cv-tile video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cv-tile.screen video {
+  background: #000;
+  object-fit: contain;
+}
+.cv-tile.flip video {
+  transform: scaleX(-1);
+}
+.cv-tile > .av {
+  width: min(44%, 220px) !important;
+  height: auto !important;
+  aspect-ratio: 1;
+}
+.cv-tile > .av img {
+  width: 100%;
+  height: 100%;
+}
+.cv-strip .cv-tile > .av {
+  width: 46px !important;
+}
+.cv-name {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(18, 18, 20, 0.62);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  transform: translateX(-50%);
+  backdrop-filter: blur(8px);
+}
+.cv-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-name svg {
+  flex: none;
+  color: var(--call-red);
+}
+.cv-state {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(18, 18, 20, 0.62);
+  color: #fff;
+  font-size: 12px;
+}
+.cv-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+.cv-tile:hover .cv-tools,
+.cv-tile:focus-within .cv-tools {
+  opacity: 1;
+}
+.cv-tools button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(18, 18, 20, 0.7);
+  color: #fff;
+  cursor: pointer;
+}
+.cv-tools button:hover {
+  background: rgba(18, 18, 20, 0.9);
+}
+.cv-tile.full {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  border-radius: 0;
+}
+
+/* ---------- нижняя панель ---------- */
+.cv-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 12px;
+}
+.cv-group {
+  display: flex;
+  gap: 8px;
+}
+.cv-center {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.cv-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 52px;
+  height: 52px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--call-btn);
+  color: var(--call-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    transform 0.16s var(--ease-out, ease),
+    color 0.16s ease;
+}
+.cv-btn:hover {
+  background: var(--call-btn-hover);
+}
+.cv-btn:active {
+  transform: scale(0.95);
+}
+.cv-btn:focus-visible,
+.cv-icon:focus-visible,
+.cm-btn:focus-visible {
+  outline: 2px solid var(--call-green);
+  outline-offset: 2px;
+}
+.cv-btn.round {
+  padding: 0;
+}
+.cv-btn.live svg {
+  color: var(--call-green);
+}
+.cv-btn.off svg {
+  color: var(--call-red);
+}
+.cv-btn.share {
+  background: var(--call-green);
+  color: var(--call-green-ink);
+}
+.cv-btn.share:hover {
+  background: var(--call-green);
+  filter: brightness(1.08);
+}
+.cv-btn.hang {
+  min-width: 64px;
+  background: var(--call-red);
+  color: #fff;
+}
+.cv-btn.hang:hover {
+  background: var(--call-red-hover);
+}
+.cv-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: var(--call-line);
+  font-size: 12px;
+}
+.cv-more {
+  position: relative;
+}
+.cv-menu-back {
+  position: fixed;
+  inset: 0;
+  z-index: 91;
+}
+.cv-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 92;
+  display: flex;
+  flex-direction: column;
+  min-width: 230px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--call-surface);
+  box-shadow: var(--call-shadow);
+}
+.cv-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--call-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cv-menu button:hover {
+  background: var(--call-btn);
+}
+
+/* ---------- панель «Участники» ---------- */
+.cv-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 320px;
+  padding: 16px;
+  border-left: 1px solid var(--call-line);
+  background: var(--call-surface);
+}
+.cv-panel header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cv-panel h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+}
+.cv-people {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.cv-people li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 12px;
+}
+.cv-people li:hover {
+  background: var(--call-btn);
+}
+.cv-people .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.cv-people b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-people small {
+  color: var(--call-muted);
+}
+.cv-people small.talk {
+  color: var(--call-green);
+}
+.cv-people small.bad {
+  color: var(--call-red);
+}
+.cv-people svg {
+  color: var(--call-red);
+}
+
+/* ---------- свёрнутый звонок ---------- */
+.call-mini {
+  position: fixed;
+  bottom: 16px;
+  left: calc(var(--sidebar-width) + (100vw - var(--sidebar-width)) / 2);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(640px, calc(100vw - var(--sidebar-width) - 32px));
+  padding: 10px 12px;
+  border: 1px solid var(--call-line);
+  border-radius: 20px;
+  background: var(--call-surface);
+  box-shadow: var(--call-shadow);
+  color: var(--call-text);
+  transform: translateX(-50%);
+}
+.cm-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.cm-info b,
+.cm-info small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-info small {
+  color: var(--call-green);
+  font-variant-numeric: tabular-nums;
+}
+.cm-info small.bad {
+  color: var(--call-red);
+}
+.cm-faces {
+  display: flex;
+  align-items: center;
+}
+.cm-faces .av {
+  margin-left: -8px;
+  box-shadow: 0 0 0 2px var(--call-surface);
+}
+.cm-faces .av:first-child {
+  margin-left: 0;
+}
+.cm-faces .av.speaking {
+  box-shadow:
+    0 0 0 2px var(--call-surface),
+    0 0 0 4px var(--call-green);
+}
+.cm-btns {
+  display: flex;
+  gap: 8px;
+}
+.cm-btn {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--call-btn);
+  color: var(--call-text);
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    transform 0.16s var(--ease-out, ease);
+}
+.cm-btn:hover {
+  background: var(--call-btn-hover);
+}
+.cm-btn:active {
+  transform: scale(0.94);
+}
+.cm-btn.live svg {
+  color: var(--call-green);
+}
+.cm-btn.off svg {
+  color: var(--call-red);
+}
+.cm-btn.hang {
+  background: var(--call-red);
+  color: #fff;
+}
+.cm-btn.hang:hover {
+  background: var(--call-red-hover);
+}
+.has-dock .main {
+  padding-bottom: 96px;
+}
+
+/* ---------- входящий звонок ---------- */
+.incoming.in-call {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  width: 340px;
+  padding: 20px;
+  border: 1px solid var(--call-line);
+  border-radius: 24px;
+  background: var(--call-surface);
+  box-shadow: var(--call-shadow);
+  color: var(--call-text);
+  text-align: center;
+}
+.in-who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.in-who .ring {
+  margin-bottom: 8px;
+}
+.in-who b {
+  font-size: 18px;
+}
+.in-who small {
+  color: var(--call-green);
+}
+.in-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.in-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  border: 0;
+  border-radius: 16px;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    filter 0.16s ease,
+    transform 0.16s var(--ease-out, ease);
+}
+.in-btn:hover {
+  filter: brightness(1.1);
+}
+.in-btn:active {
+  transform: scale(0.96);
+}
+.in-btn.accept {
+  background: var(--call-green);
+  color: var(--call-green-ink);
+}
+.in-btn.decline {
+  background: var(--call-red);
+}
+.incoming.invite {
+  bottom: calc(var(--space-5) + 190px);
+}
+.ring {
+  --accent-soft: rgba(31, 209, 92, 0.35);
+}
+
+/* ---------- плавающие плитки в свёрнутом режиме ---------- */
+.video-stage {
+  bottom: 100px;
+}
+.video-tile {
+  border-radius: 16px;
+}
+.video-tools button {
+  background: rgba(18, 18, 20, 0.7);
+  backdrop-filter: blur(6px);
+}
+
+/* ---------- чат: свои сообщения спокойным зелёным, как в макете ---------- */
+.bubble.mine,
+.chat .bubble.mine {
+  border: 0;
+  background: color-mix(in srgb, var(--accent) 26%, var(--bg-surface-raised));
+  color: var(--text-primary);
+}
+.bubble.mine .bubble-meta,
+.bubble.mine .bubble-del {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+/* ---------- адаптивность ---------- */
+@media (max-width: 1180px) {
+  .cv-btn .lbl {
+    display: none;
+  }
+  .cv-btn {
+    padding: 0 14px;
+  }
+}
+@media (max-width: 1060px) {
+  .cv-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    box-shadow: var(--call-shadow);
+  }
+  .cm-faces {
+    display: none;
+  }
+}
+
+/* ---------- анимации (лёгкие, отключаются у тех, кто просил меньше движения) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .call-view {
+    animation: cv-in 0.22s var(--ease-out, ease) both;
+  }
+  .cv-panel {
+    animation: cv-panel-in 0.24s var(--ease-out, ease) both;
+  }
+  .cv-menu {
+    animation: cv-pop 0.16s var(--ease-out, ease) both;
+  }
+  .call-mini {
+    animation: cm-in 0.3s var(--ease-out, ease) both;
+  }
+  .incoming.in-call {
+    animation: cv-pop 0.28s var(--ease-out, ease) both;
+  }
+  .cv-tile {
+    animation: cv-tile-in 0.22s ease both;
+  }
+}
+@keyframes cv-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+@keyframes cv-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes cv-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes cm-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+}
+@keyframes cv-tile-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- кнопка «Позвонить» в шапке чата ---------- */
+.icon-btn.call-start {
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.icon-btn.call-start:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+/* ---------- голосовой канал группы: «комната» с плитками и большой кнопкой ---------- */
+.g-voice-body .vtiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.g-voice-body .vtile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 10px;
+  border-radius: var(--call-radius);
+  background: var(--call-tile);
+  box-shadow: inset 0 0 0 0 var(--call-green);
+  transition: box-shadow 0.18s ease;
+}
+.g-voice-body .vtile.speaking {
+  box-shadow: inset 0 0 0 3px var(--call-green);
+}
+.btn.primary.g-join {
+  height: 52px;
+  border-radius: 16px;
+  font-size: 15px;
+}

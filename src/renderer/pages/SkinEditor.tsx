@@ -326,7 +326,7 @@ export function SkinEditor(): JSX.Element {
           Сохранить скин
         </button>
         <small className="muted">
-          Скин и плащ сохраняются вместе и видны в сборках с Fabric, Forge, Quilt и NeoForge у тех, кто играет через TimorLauncher. Плащ: PNG ровно 64×32. В чистой (vanilla) сборке скины не работают.
+          Скин и плащ сохраняются вместе и видны в сборках с Fabric, Forge, Quilt и NeoForge у тех, кто играет через TimurCalls. Плащ: PNG ровно 64×32. В чистой (vanilla) сборке скины не работают.
         </small>
       </div>
     </div>

@@ -7,7 +7,7 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { log } from './logger';
 import { APP_VERSION } from '../shared/config';
 
-export const USER_AGENT = `TimorLauncher/${APP_VERSION}`;
+export const USER_AGENT = `TimurCalls/${APP_VERSION}`;
 
 export type Report = (message: string, percent: number | null) => void;
 

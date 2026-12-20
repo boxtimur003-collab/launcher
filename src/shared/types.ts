@@ -11,7 +11,7 @@ export const LOADER_LABEL: Record<Loader, string> = {
 };
 
 export type ThemeName = 'dark' | 'light';
-export type AccentName = 'amber' | 'blue';
+export type AccentName = 'green' | 'amber' | 'blue';
 export type StyleName =
   | 'classic'
   | 'neon'

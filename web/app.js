@@ -1,5 +1,4 @@
-/* global document, window, navigator, localStorage, Image, URL, fetch, confirm, clearTimeout, setTimeout, setInterval, clearInterval */
-// TimurCalls: друзья, чат, скины, ник и Modrinth в браузере (iOS, Android, Windows).
+// TimurCalls Web: друзья, чат, скины, ник и Modrinth в браузере (iOS, Android, Windows).
 // Это концепт: игра запускается только в приложении для компьютера, остальное работает здесь.
 import { firebaseConfig } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
@@ -80,10 +79,8 @@ function authScreen(mode = 'login') {
       <input id="aPass" type="password" placeholder="Пароль" autocomplete="${reg ? 'new-password' : 'current-password'}" required />
       <button class="btn primary" type="submit">${reg ? 'Зарегистрироваться' : 'Войти'}</button>
       <button class="btn" type="button" id="aGoogle">Войти через Google</button>
-      <button class="btn" type="button" id="demo">Посмотреть макет звонка</button>
       <button class="btn" type="button" id="aSwitch" style="background:none;border:0">${reg ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Регистрация'}</button>
     </form>`;
-  $('#demo').onclick=()=>callPreview();
   $('#aSwitch').onclick = () => authScreen(reg ? 'login' : 'register');
   $('#aGoogle').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => toast('error', errText(e)));
   $('#authForm').onsubmit = async (e) => {
@@ -247,11 +244,11 @@ function chatPage(f) {
   S.chatWith = f;
   const page = $('#page');
   page.innerHTML = `
-    <div class="row"><button class="btn" id="back">←</button><h2 style="margin:0">${nickHtml(f.other, f.name)}</h2><button class="btn primary" id="demo">Макет звонка</button></div>
+    <div class="chat-head"><button class="btn" id="back" aria-label="Назад">←</button><h2 style="margin:0">${nickHtml(f.other, f.name)}</h2><button class="btn call-start" id="callBtn" aria-label="Позвонить" title="Позвонить">${ICON.phone}</button></div>
     <div class="chat"><div class="msgs" id="msgs"></div>
       <form class="row" id="sendForm"><input id="msgText" placeholder="Сообщение" maxlength="1000" autocomplete="off" /><button class="btn primary" type="submit">➤</button></form></div>`;
-  $('#demo').onclick=()=>callPreview(f.name);
   $('#back').onclick = () => { stops(); shell(); };
+  $('#callBtn').onclick = () => callScreen(f);
   $('#sendForm').onsubmit = async (e) => {
     e.preventDefault();
     const text = $('#msgText').value.trim();
@@ -275,6 +272,69 @@ function chatPage(f) {
     (e) => toast('error', errText(e)),
   );
   S.stops.push(off);
+}
+
+/* ---------- экран звонка ---------- */
+// Макет: на сайте звонков пока нет, но экран сделан в том же стиле, что в приложении,
+// чтобы потом подключить к нему WebRTC без переделки вёрстки.
+const ICON = {
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>',
+  hang: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 13.3a16 16 0 0 1-2.6-3.4l1.3-1.3a2 2 0 0 0 .5-2.1c-.3-.9-.6-1.8-.7-2.8A2 2 0 0 0 7.2 2.1h-3A2 2 0 0 0 2.1 4.3a19.8 19.8 0 0 0 3.1 8.6M16.5 16.5l1.1-1.1a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2v3M22 2 2 22"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>',
+  micOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M9 9v2a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.4 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v4"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>',
+  camOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M16 16v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5 0h3a2 2 0 0 1 2 2v3.5l6-4v11"/></svg>',
+  spk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>',
+  screen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M12 13V8m-3 3 3-3 3 3"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+};
+
+function callScreen(f) {
+  stops();
+  const st = { mic: true, cam: false, spk: true, scr: false };
+  const initial = esc((f.name || '?').slice(0, 1).toUpperCase());
+  const ctl = (id, label) => `<div class="callscr-ctl"><button class="callscr-round" data-ctl="${id}" aria-label="${label}"></button><span data-label="${id}">${label}</span></div>`;
+  root.innerHTML = `
+    <section class="callscr" role="dialog" aria-label="Звонок">
+      <header class="callscr-top">
+        <button class="callscr-icon" id="cBack" aria-label="Свернуть">${ICON.down}</button>
+        <span class="callscr-grab" aria-hidden="true"></span><span class="callscr-gap"></span>
+      </header>
+      <div class="callscr-body">
+        <div class="callscr-hero">
+          <span class="callscr-avatar" aria-hidden="true">${initial}</span>
+          <h1>${nickHtml(f.other, f.name)}</h1>
+          <p class="callscr-status">Вызов<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
+        </div>
+        <p class="callscr-note">Это макет экрана: звонки в браузере пока не работают. Позвонить можно из приложения TimurCalls для Windows или Android.</p>
+      </div>
+      <div class="callscr-actions">
+        <div class="callscr-row">${ctl('spk', 'Динамик')}${ctl('cam', 'Видео')}${ctl('scr', 'Экран')}${ctl('mic', 'Микрофон')}</div>
+        <button class="callscr-end" id="cEnd">${ICON.hang}<span>Завершить</span></button>
+      </div>
+    </section>`;
+  const paint = () => {
+    const set = (id, icon, label, on) => {
+      const b = $(`[data-ctl="${id}"]`);
+      b.innerHTML = icon;
+      b.classList.toggle('white', on);
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', label);
+      $(`[data-label="${id}"]`).textContent = label;
+    };
+    set('spk', ICON.spk, 'Динамик', st.spk);
+    set('cam', st.cam ? ICON.cam : ICON.camOff, st.cam ? 'Выкл. видео' : 'Вкл. видео', st.cam);
+    set('scr', ICON.screen, st.scr ? 'Не показывать' : 'Экран', st.scr);
+    set('mic', st.mic ? ICON.mic : ICON.micOff, st.mic ? 'Выкл. звук' : 'Вкл. звук', !st.mic);
+  };
+  root.querySelectorAll('[data-ctl]').forEach((b) => (b.onclick = () => { st[b.dataset.ctl] = !st[b.dataset.ctl]; paint(); }));
+  paint();
+  const leave = () => { stops(); shell(); chatPage(f); };
+  $('#cEnd').onclick = leave;
+  $('#cBack').onclick = leave;
+  const onKey = (e) => { if (e.key === 'Escape') leave(); };
+  globalThis.addEventListener('keydown', onKey);
+  S.stops.push(() => globalThis.removeEventListener('keydown', onKey));
 }
 
 /* ---------- Modrinth ---------- */
@@ -317,7 +377,7 @@ async function mrSearch() {
       </li>`).join('') : '<li class="muted">Ничего не найдено.</li>';
     el.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => {
       const s = new Set(favs());
-      if (s.has(b.dataset.fav)) s.delete(b.dataset.fav); else s.add(b.dataset.fav);
+      s.has(b.dataset.fav) ? s.delete(b.dataset.fav) : s.add(b.dataset.fav);
       try { localStorage.setItem('timor.fav', JSON.stringify([...s])); } catch { /* без хранилища отметка не сохранится */ }
       mrSearch();
     }));
@@ -346,9 +406,9 @@ function drawSkin(canvas, b64) {
     part(8, 8, 8, 8, 4, 0);
     part(20, 20, 8, 12, 4, 8);
     part(44, 20, 4, 12, 0, 8);
-    if (modern) part(36, 52, 4, 12, 12, 8); else part(44, 20, 4, 12, 12, 8, true);
+    modern ? part(36, 52, 4, 12, 12, 8) : part(44, 20, 4, 12, 12, 8, true);
     part(4, 20, 4, 12, 4, 20);
-    if (modern) part(20, 52, 4, 12, 8, 20); else part(4, 20, 4, 12, 8, 20, true);
+    modern ? part(20, 52, 4, 12, 8, 20) : part(4, 20, 4, 12, 8, 20, true);
     part(40, 8, 8, 8, 4, 0); // второй слой головы
   };
   img.src = `data:image/png;base64,${b64}`;
@@ -392,7 +452,7 @@ function skinPage() {
       const c = document.createElement('canvas'); c.width = 64; c.height = img.height;
       c.getContext('2d').drawImage(img, 0, 0);
       const b64 = c.toDataURL('image/png').split(',')[1];
-      if (b64.length >= 30000) rej(new Error('Файл слишком тяжёлый.')); else res(b64);
+      b64.length >= 30000 ? rej(new Error('Файл слишком тяжёлый.')) : res(b64);
     };
     img.onerror = () => rej(new Error('Не удалось прочитать картинку.'));
     img.src = URL.createObjectURL(file);
@@ -462,51 +522,3 @@ onAuthStateChanged(auth, async (u) => {
     toast('error', errText(e));
   }
 });
-
-
-// Только интерфейс. Демонстрация не запрашивает доступ к устройствам.
-function callPreview(name='Тимур') {
- const dialog=document.createElement('dialog');
- dialog.className='call-demo';
- dialog.setAttribute('aria-label','Макет звонка');
- const paths=[
- 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 10v2a7 7 0 0 0 14 0v-2 M12 19v3',
- 'M2 5h13v14H2z M15 10l7-4v12l-7-4',
- 'M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',
- 'M3 16V4h18v12H3z M12 20v-4 M7 20h10 M9 10l3-3 3 3 M12 7v6',
- 'M3 16l-1-4Q12 3 22 12l-1 4-5-2v-3H8v3z'
- ];
- const labels=['Микрофон','Камера','Динамик','Экран','Завершить'];
- const initials=n=>esc(Array.from(n||'Я')[0].toUpperCase());
- dialog.innerHTML=`<header><strong>Макет звонка</strong><time>00:00</time><button aria-label="Закрыть">×</button></header>
- <main><section><b>${initials(name)}</b><small>${esc(name)}</small></section>
- <section><b>${initials(S.name)}</b><span hidden>Предпросмотр камеры</span><small>Вы</small></section></main>
- <p aria-live="polite">Демонстрация интерфейса без подключения</p>
- <footer>${labels.map((label,i)=>`<button ${i<4?'aria-pressed="'+(i===0||i===2)+'"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i]}"/></svg>${label}</button>`).join('')}</footer>`;
- document.body.append(dialog);
- const buttons=dialog.querySelectorAll('footer button');
- const toggle=(i,on)=>buttons[i].setAttribute('aria-pressed',String(on));
- dialog.querySelector('header button').onclick=()=>dialog.close();
- buttons.forEach((b,i)=>b.onclick=()=>{
- if(i===4)return dialog.close();
- const on=b.getAttribute('aria-pressed')!=='true';
- toggle(i,on);
- if(i===1&&on)toggle(3,false);
- if(i===3&&on)toggle(1,false);
- const camera=buttons[1].getAttribute('aria-pressed')==='true';
- const screen=buttons[3].getAttribute('aria-pressed')==='true';
- dialog.classList.toggle('sharing',screen);
- const preview=dialog.querySelector('section span');
- preview.hidden=!camera&&!screen;
- preview.textContent=screen?'Демонстрация экрана':'Предпросмотр камеры';
- dialog.querySelector('section:last-child b').hidden=camera||screen;
- dialog.querySelector('p').textContent='Макет · '+labels[i]+' '+(on?(i===1?'включена':'включён'):(i===1?'выключена':'выключен'));
- });
- const start=Date.now();
- const timer=setInterval(()=>{
- const elapsed=Math.floor((Date.now()-start)/1000);
- dialog.querySelector('time').textContent=[Math.floor(elapsed/60),elapsed%60].map(n=>String(n).padStart(2,'0')).join(':');
- },1000);
- dialog.onclose=()=>{clearInterval(timer);dialog.remove()};
- dialog.showModal();
-}

@@ -1,4 +1,4 @@
-# TimorLauncher
+# TimurCalls
 
 Десктопный лаунчер Minecraft для Windows: Electron + React + TypeScript + Vite.
 
@@ -51,12 +51,12 @@ npm test           # тесты разбора .mrpack, групп Prism, сор
 Локально (на Windows):
 
 ```bash
-npm run dist       # release/TimorLauncher-Setup-x.y.z.exe и ...-portable.exe
+npm run dist       # release/TimurCalls-Setup-x.y.z.exe и ...-portable.exe
 ```
 
 В GitHub Actions:
 
-1. Залейте проект в репозиторий (`git push` в `main`) — workflow `Build TimorLauncher` соберёт `.exe` и приложит их как artifact.
+1. Залейте проект в репозиторий (`git push` в `main`) — workflow `Build TimurCalls` соберёт `.exe` и приложит их как artifact.
 2. Для релиза создайте тег: `git tag v1.0.0 && git push --tags` — `.exe` автоматически попадут в GitHub Release.
 
 ## Android (APK)
@@ -91,7 +91,7 @@ npm run dist       # release/TimorLauncher-Setup-x.y.z.exe и ...-portable.exe
 
 ## Ограничения
 
-- Только офлайн-режим (без Microsoft-аккаунта). Скины TimorLauncher видны только в сборках с Fabric, Forge, Quilt и NeoForge, в чистом Vanilla их нет.
+- Только офлайн-режим (без Microsoft-аккаунта). Скины TimurCalls видны только в сборках с Fabric, Forge, Quilt и NeoForge, в чистом Vanilla их нет.
 - Только Windows x64.
 - Forge старше 1.7 не поддерживается (нет `--installClient`).
 - Иконки Quilt/NeoForge пока используют значки Fabric/Forge.
@@ -107,7 +107,7 @@ git commit -m "любое название"
 git push
 ```
 
-Лаунчер проверяет обновления при каждом запуске и показывает сверху «Доступна новая версия». Список коммитов — в разделе «О лаунчере». Репозиторий должен быть публичным. Автообновление работает в версии из `TimorLauncher-Setup-*.exe`; portable предлагает скачать новую вручную. Чтобы push не выпускал версию, добавьте в название коммита `[skip ci]`.
+Лаунчер проверяет обновления при каждом запуске и показывает сверху «Доступна новая версия». Список коммитов — в разделе «О лаунчере». Репозиторий должен быть публичным. Автообновление работает в версии из `TimurCalls-Setup-*.exe`; portable предлагает скачать новую вручную. Чтобы push не выпускал версию, добавьте в название коммита `[skip ci]`.
 
 ## Друзья
 

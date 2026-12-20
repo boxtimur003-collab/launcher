@@ -401,6 +401,9 @@ label.check {
   height: 12px;
   border-radius: 50%;
 }
+.swatch.green {
+  background: #1fd15c;
+}
 .swatch.amber {
   background: #e8a33d;
 }
@@ -2427,106 +2430,12 @@ button.instance-picker {
   }
 }
 
-/* ---------- панель звонка ---------- */
-.voice-dock {
-  position: fixed;
-  bottom: 16px;
-  left: calc(var(--sidebar-width) + (100vw - var(--sidebar-width)) / 2);
-  transform: translateX(-50%);
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  width: min(900px, calc(100vw - var(--sidebar-width) - 32px));
-  padding: 10px var(--space-4);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-float);
-}
+/* панель звонка: см. calls.css */
 .has-dock .main {
   padding-bottom: 112px;
 }
 .has-dock .groups {
   height: calc(100vh - var(--titlebar-height) - 140px);
-}
-.voice-dock-info {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-.voice-dock-info b,
-.voice-dock-info small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.vd-btns {
-  display: flex;
-  gap: 10px;
-}
-.vd-btn {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border: 1px solid var(--border-strong);
-  border-radius: 50%;
-  background: var(--bg-surface-raised);
-  color: var(--text-primary);
-  cursor: pointer;
-}
-.vd-btn.live {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-  color: var(--accent);
-}
-.vd-btn.off {
-  color: var(--color-danger);
-}
-.vd-btn.hang {
-  border-color: transparent;
-  background: var(--color-danger);
-  color: #fff;
-}
-.vd-state {
-  display: flex;
-  gap: 8px;
-}
-.vd-state span {
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 6px;
-  align-items: center;
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  background: var(--bg-surface-sunken);
-  line-height: 1.2;
-}
-.vd-state svg {
-  grid-row: span 2;
-}
-.vd-state small {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-}
-.vd-state b {
-  font-size: var(--font-size-xs);
-}
-.vd-state .good svg,
-.vd-state .good b {
-  color: var(--color-success);
-}
-.vd-state .bad svg,
-.vd-state .bad b {
-  color: var(--color-danger);
-}
-@media (max-width: 1100px) {
-  .vd-state {
-    display: none;
-  }
 }
 
 /* ---------- входящий звонок ---------- */
@@ -2635,7 +2544,6 @@ button.instance-picker {
 .g-item,
 .g-act,
 .me-box,
-.vd-btn,
 .send-btn,
 .call-btn,
 .avatar-tabs button,
@@ -2654,14 +2562,12 @@ button.instance-picker {
     transform 0.18s var(--ease-out);
 }
 .icon-btn:active:not(:disabled),
-.vd-btn:active,
 .send-btn:active:not(:disabled),
 .call-btn:active,
 .avatar-grid button:active,
 .g-item:active {
   transform: scale(0.95);
 }
-.vd-btn:hover,
 .call-btn:hover,
 .send-btn:hover:not(:disabled) {
   transform: translateY(-1px);
@@ -2689,9 +2595,6 @@ button.instance-picker {
   }
   .toast {
     animation: toast-in 0.3s var(--ease-out) both;
-  }
-  .voice-dock {
-    animation: dock-in 0.36s var(--ease-out) both;
   }
   .incoming {
     animation: slide-in-right 0.34s var(--ease-out) both;

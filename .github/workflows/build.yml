@@ -1,4 +1,4 @@
-name: Build TimorLauncher
+name: Build TimurCalls
 
 # Каждый push в main = новая версия лаунчера. Коммит можно называть как угодно.
 on:
@@ -76,7 +76,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TimorLauncher-windows
+          name: TimurCalls-windows
           path: |
             release/*.exe
           if-no-files-found: error
@@ -86,7 +86,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
-          name: TimorLauncher ${{ steps.ver.outputs.version }}
+          name: TimurCalls ${{ steps.ver.outputs.version }}
           target_commitish: ${{ github.sha }}
           body_path: release-notes.md
           make_latest: 'true'
@@ -156,12 +156,12 @@ jobs:
           export KEY_PASS
           TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           "$TOOLS/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass env:KEY_PASS --out "TimorLauncher-$VERSION.apk" aligned.apk
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass env:KEY_PASS --out "TimurCalls-$VERSION.apk" aligned.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TimorLauncher-android
-          path: TimorLauncher-*.apk
+          name: TimurCalls-android
+          path: TimurCalls-*.apk
           if-no-files-found: error
 
       - name: Add APK to the release
@@ -169,5 +169,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
-          files: TimorLauncher-*.apk
+          files: TimurCalls-*.apk
           fail_on_unmatched_files: true

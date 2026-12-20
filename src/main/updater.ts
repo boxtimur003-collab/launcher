@@ -108,7 +108,8 @@ export function initUpdater(onChange: (s: UpdateState) => void): void {
 
 /** Удаляет только остатки обновлений: скачанные установщики и старые portable-версии. */
 export async function cleanupUpdates(): Promise<number> {
-  if (['downloading', 'ready'].includes(state.status)) throw new Error('Сначала установите обновление.');
+  if (['downloading', 'ready'].includes(state.status))
+    throw new Error('Сначала установите обновление.');
   let freed = 0;
   const drop = async (path: string): Promise<void> => {
     const s = await stat(path).catch(() => null);
@@ -123,11 +124,15 @@ export async function cleanupUpdates(): Promise<number> {
     );
   };
   const local = process.env.LOCALAPPDATA;
-  if (local) await drop(join(local, 'timorlauncher-updater'));
+  // кэш обновлений называется по имени пакета: старый (timorlauncher) и новый (timurcalls)
+  if (local) {
+    await drop(join(local, 'timorlauncher-updater'));
+    await drop(join(local, 'timurcalls-updater'));
+  }
   const dir = process.env.PORTABLE_EXECUTABLE_DIR;
   if (dir) {
     for (const n of await readdir(dir)) {
-      const old = /^TimorLauncher\D*(\d+\.\d+\.\d+)[^\\/]*\.exe$/i.exec(n)?.[1];
+      const old = /^(?:TimorLauncher|TimurCalls)\D*(\d+\.\d+\.\d+)[^\\/]*\.exe$/i.exec(n)?.[1];
       if (old && isNewerVersion(app.getVersion(), old)) await drop(join(dir, n));
     }
   }

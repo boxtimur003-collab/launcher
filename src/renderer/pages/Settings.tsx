@@ -348,7 +348,7 @@ export function SettingsPage(): JSX.Element | null {
           </div>
           {s.style === 'classic' && (
             <div className="seg" role="radiogroup" aria-label="Акцент">
-              {(['amber', 'blue'] as AccentName[]).map((a) => (
+              {(['green', 'amber', 'blue'] as AccentName[]).map((a) => (
                 <button
                   key={a}
                   role="radio"
@@ -356,7 +356,7 @@ export function SettingsPage(): JSX.Element | null {
                   className={s.accent === a ? 'on' : ''}
                   onClick={() => void L.updateSettings({ accent: a })}
                 >
-                  <i className={`swatch ${a}`} /> {a === 'amber' ? 'Янтарный' : 'Синий'}
+                  <i className={`swatch ${a}`} /> {a === 'green' ? 'Зелёный' : a === 'amber' ? 'Янтарный' : 'Синий'}
                 </button>
               ))}
             </div>

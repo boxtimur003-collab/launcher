@@ -36,7 +36,7 @@ export function Home(): JSX.Element {
 
       <section className="hero">
         <div className="hero-text">
-          <h1>Добро пожаловать в TimorLauncher!</h1>
+          <h1>Добро пожаловать в TimurCalls!</h1>
           <p>
             {sel
               ? `Выбрано: ${sel.name} — ${LOADER_LABEL[sel.loader]} ${sel.mcVersion}`
@@ -65,7 +65,7 @@ export function Home(): JSX.Element {
         <article>
           <img src={assets.news1} alt="" />
           <div>
-            <b>TimorLauncher 1.0.0</b>
+            <b>TimurCalls 1.0.0</b>
             <span>Новая эра лаунчера.</span>
             <small>Первый релиз</small>
           </div>

@@ -69,7 +69,7 @@ public class CallService extends Service {
 
         Notification n = new Notification.Builder(this, "service")
             .setSmallIcon(android.R.drawable.sym_action_call)
-            .setContentTitle(inCall ? "Идёт разговор" : "TimorLauncher ждёт звонки")
+            .setContentTitle(inCall ? "Идёт разговор" : "TimurCalls ждёт звонки")
             .setContentIntent(open(false))
             .build();
         int type = Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0;

@@ -189,13 +189,14 @@ function VoicePanel(props: { group: Group; channel: Channel; onInfo(): void }): 
               </p>
             ))}
         {!here && (
-          <button className="btn primary" disabled={V.joining} onClick={join}>
+          <button className="btn primary g-join" disabled={V.joining} onClick={join}>
             Подключиться
           </button>
         )}
         {here && (
           <p className="muted small">
-            Микрофон, звук и выход — в панели звонка внизу, она видна на любой странице.
+            Микрофон, звук и выход — в панели звонка внизу, она видна на любой странице. Кнопка
+            «Развернуть» открывает звонок на весь экран.
           </p>
         )}
       </div>
