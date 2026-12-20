@@ -5,7 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import prettier from 'eslint-config-prettier';
 
 export default tseslint.config(
-  { ignores: ['android', 'dist', 'release', 'node_modules', 'scripts'] },
+  { ignores: ['android', 'dist', 'release', 'node_modules', 'scripts', 'web/assets'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

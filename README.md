@@ -87,6 +87,19 @@ npm run dist       # release/TimorLauncher-Setup-x.y.z.exe и ...-portable.exe
 После «Остановить» в настройках Android звонки не приходят, пока приложение не открыть снова.
 
 
+## Сайт TimurCalls (папка `web/`)
+
+Готовый сайт лежит в `web/` и выкладывается на `https://timurcall.web.app/` одной командой из корня репозитория:
+
+```bash
+npm i -g firebase-tools
+firebase login
+firebase hosting:sites:create timurcall   # один раз
+firebase deploy --config firebase.web.json --only hosting
+```
+
+Потом добавьте `timurcall.web.app` в Authentication → Settings → Authorized domains. Подробности: `web/README.md`.
+
 ## Настройка ссылок
 
 Замените заглушки в `src/shared/config.ts` (`SUPPORT_URL`, `DISCORD_URL`, `NEWS_URL`, `REPO_URL`).

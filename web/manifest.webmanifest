@@ -1,7 +1,7 @@
 {
   "name": "TimurCalls",
   "short_name": "TimurCalls",
-  "description": "Друзья, чат, скины и Modrinth из браузера: iOS, Android и Windows",
+  "description": "Звонки, чаты, друзья и скины TimurCalls в браузере",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
