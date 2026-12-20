@@ -2722,9 +2722,46 @@ button.instance-picker {
 .composer-bar textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: none; color: inherit; font: inherit; padding: 8px 4px; field-sizing: content; max-height: 120px; }
 .att-menu { position: absolute; bottom: 100%; left: 8px; z-index: 5; display: flex; flex-direction: column; padding: 6px; border-radius: 14px; background: var(--bg-surface); }
 .att-menu button { border: 0; background: none; color: inherit; text-align: left; padding: 12px 18px; }
-.att-circle { width: 220px; height: 220px; border-radius: 50%; object-fit: cover; align-self: center; }
-.att-media { display: block; max-width: min(320px, 100%); max-height: 320px; border-radius: 10px; }
-.att-audio { max-width: 100%; width: 240px; }
+.att-circle-box { position: relative; width: 220px; height: 220px; align-self: center; cursor: pointer; transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+.att-circle-box.playing { transform: scale(1.04); }
+.att-circle { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; align-self: center; display: block; background: var(--bg-surface); }
+.att-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; }
+.att-ring circle { fill: none; stroke: var(--accent, #4ea4f6); stroke-width: 2.5; stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+.att-circle-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.28); border-radius: 50%; }
+.att-circle-time { position: absolute; left: 10px; bottom: 10px; padding: 1px 7px; border-radius: 10px; background: rgba(0,0,0,.55); color: #fff; }
+.att-media { display: block; max-width: min(320px, 100%); max-height: 320px; border-radius: 10px; cursor: zoom-in; opacity: 0; transform: scale(.98); transition: opacity .3s, transform .3s; }
+.att-media.ready { opacity: 1; transform: none; }
+.att-voice { display: flex; align-items: center; gap: 10px; min-width: 230px; max-width: 100%; }
+.att-play { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--accent, #4ea4f6); color: #fff; transition: transform .15s; }
+.att-play:active { transform: scale(.9); }
+.att-wave-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.att-wave { display: flex; align-items: center; gap: 2px; height: 26px; cursor: pointer; }
+.att-wave i { flex: 1; min-width: 2px; border-radius: 2px; background: currentColor; opacity: .3; transition: opacity .15s; }
+.att-wave i.on { opacity: .95; }
+.att-rate { flex: none; border: 0; border-radius: 10px; padding: 2px 7px; background: rgba(127,127,127,.22); color: inherit; font-size: 11px; font-weight: 600; }
+.att-file { display: flex; align-items: center; gap: 12px; min-width: 220px; color: inherit; text-decoration: none; }
+.att-file-ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent, #4ea4f6); color: #fff; }
+.att-file-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.att-file-txt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.att-skel { position: relative; display: grid; place-items: center; overflow: hidden; border: 0; color: inherit; background: rgba(127,127,127,.16); border-radius: 12px; }
+.att-skel.voice, .att-skel.file { width: 230px; height: 44px; }
+.att-skel.circle { width: 220px; height: 220px; border-radius: 50%; }
+.att-skel.media { width: 240px; height: 160px; }
+.att-skel.manual { gap: 6px; grid-auto-flow: column; cursor: pointer; }
+.att-skel i { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,.18) 50%, transparent 80%); animation: skel 1.2s infinite; }
+@keyframes skel { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.chat-skel { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.chat-skel i { height: 38px; border-radius: 16px; background: rgba(127,127,127,.16); animation: pulse 1.2s infinite ease-in-out; }
+.chat-skel i.mine { align-self: flex-end; }
+@keyframes pulse { 50% { opacity: .45; } }
+.lightbox { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: rgba(0,0,0,.88); animation: fade .2s; }
+.lightbox img { max-width: 96vw; max-height: 92vh; border-radius: 8px; animation: pop .25s cubic-bezier(.2,.8,.2,1); }
+.lightbox-x, .lightbox-save { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; }
+.lightbox-x { right: 14px; } .lightbox-save { right: 66px; }
+@keyframes fade { from { opacity: 0; } } @keyframes pop { from { transform: scale(.92); opacity: 0; } }
+.chat-row, .msg { animation: msgin .22s cubic-bezier(.2,.8,.2,1); }
+@keyframes msgin { from { opacity: 0; transform: translateY(8px); } }
+[data-motion="off"] *, [data-motion="off"] *::before { animation: none !important; transition: none !important; }
 
 /* редактор скина */
 .skin { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 16px; padding: 20px; overflow: auto; height: 100%; }
@@ -2973,3 +3010,31 @@ button.instance-picker {
 .hits li.is-installed {
   border-color: rgba(61, 220, 132, 0.45);
 }
+
+/* ответы, реакции, меню сообщения */
+.msg-menu-back { position: fixed; inset: 0; z-index: 9998; }
+.msg-menu { position: fixed; min-width: 210px; padding: 6px; border-radius: 16px; background: var(--bg-surface, #2a2f3a); box-shadow: 0 10px 40px rgba(0,0,0,.45); animation: pop .16s cubic-bezier(.2,.8,.2,1); }
+.msg-react-row { display: flex; justify-content: space-between; padding: 4px 4px 8px; border-bottom: 1px solid rgba(127,127,127,.2); margin-bottom: 4px; }
+.msg-react-row button { border: 0; background: none; font-size: 22px; padding: 2px 5px; border-radius: 50%; transition: transform .12s; }
+.msg-react-row button:hover { transform: scale(1.25); }
+.msg-react-row button.on { background: rgba(127,127,127,.28); }
+.msg-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: inherit; text-align: left; }
+.msg-menu-item:hover { background: rgba(127,127,127,.18); }
+.msg-menu-item.danger { color: #ff6b6b; }
+.bubble-quote { display: flex; flex-direction: column; width: 100%; margin-bottom: 4px; padding: 3px 8px; border: 0; border-left: 3px solid var(--accent, #4ea4f6); border-radius: 4px; background: rgba(127,127,127,.18); color: inherit; text-align: left; }
+.bubble-quote b { font-size: 12px; color: var(--accent, #4ea4f6); }
+.bubble-quote span { font-size: 13px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.bubble-meta em { font-style: normal; opacity: .7; margin-right: 4px; }
+.bubble.big-emoji { background: none !important; font-size: 44px; line-height: 1.1; padding: 0 4px; }
+.bubble-text a { color: inherit; text-decoration: underline; word-break: break-all; }
+.msg-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.msg-reactions button { display: flex; align-items: center; gap: 3px; padding: 1px 8px; border: 0; border-radius: 12px; background: rgba(127,127,127,.22); color: inherit; animation: pop .18s; }
+.msg-reactions button.mine { background: var(--accent, #4ea4f6); color: #fff; }
+.msg.flash .bubble, .msg .bubble.flash { animation: flashmsg 1.2s; }
+.msg.flash .bubble { animation: flashmsg 1.2s; }
+@keyframes flashmsg { 20%, 60% { filter: brightness(1.5); } }
+.composer-banner { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-left: 3px solid var(--accent, #4ea4f6); border-radius: 8px; background: var(--bg-surface); animation: msgin .18s; }
+.composer-banner div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.composer-banner b { font-size: 12px; color: var(--accent, #4ea4f6); }
+.composer-banner span { font-size: 13px; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-banner button { border: 0; background: none; color: inherit; display: flex; padding: 4px; }

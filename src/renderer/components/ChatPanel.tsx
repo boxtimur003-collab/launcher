@@ -14,6 +14,7 @@ import { Avatar } from './Avatar';
 import { OwnerName } from './OwnerName';
 import { ChatScroll } from './ChatScroll';
 import { ChatInput, MessageRow, dayLabel } from './chatBits';
+import { previewText } from './media';
 
 function FriendMenu(props: { friend: Friendship; close: () => void }): JSX.Element {
   const S = useSocial();
@@ -42,6 +43,14 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const V = useVoice();
   const [joining, setJoining] = useState(false);
   const [card, setCard] = useState(false);
+  const [shown, setShown] = useState(40);
+  const [compose, setCompose] = useState<{ kind: 'reply' | 'edit'; msg: ChatMessage } | null>(null);
+  const [fill, setFill] = useState({ text: '', n: 0 });
+  useEffect(() => {
+    setShown(40);
+    setCompose(null);
+  }, [friend.id]);
+  const visible = S.messages.slice(-shown);
   const p = S.presence[friend.otherUid];
   const about = useProfile(friend.otherUid).about;
 
@@ -57,12 +66,34 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   }, [S]);
 
   const send = async (value: string): Promise<void> => {
+    const c = compose;
     try {
-      await S.send(friend, value);
+      if (c?.kind === 'edit') {
+        setCompose(null);
+        if (value.trim() !== c.msg.text) await S.editMessage(friend, c.msg.id, value);
+        return;
+      }
+      setCompose(null);
+      const quote = c
+        ? {
+            id: c.msg.id,
+            name: c.msg.from === friend.otherUid ? friend.name : 'Вы',
+            text: previewText(c.msg.text).slice(0, 200),
+          }
+        : undefined;
+      await S.send(friend, value, quote);
     } catch (e) {
       L.toast('error', socialError(e));
       throw e;
     }
+  };
+
+  const jump = (id: string): void => {
+    const el = document.getElementById(`m-${id}`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('flash');
+    window.setTimeout(() => el.classList.remove('flash'), 1200);
   };
 
   const remove = (m: ChatMessage): void => {
@@ -122,11 +153,19 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
         chatKey={friend.id}
         newest={last?.id}
         mine={last !== undefined && last.from !== friend.otherUid}
+        onTop={S.messages.length > shown ? () => setShown((n) => n + 40) : undefined}
       >
-        {S.messages.length === 0 && (
+        {S.messagesLoading && (
+          <div className="chat-skel">
+            {[70, 45, 80, 55, 65].map((w, i) => (
+              <i key={i} className={i % 2 ? 'mine' : ''} style={{ width: `${w}%` }} />
+            ))}
+          </div>
+        )}
+        {!S.messagesLoading && S.messages.length === 0 && (
           <p className="muted chat-empty">Сообщений пока нет. Напишите первым.</p>
         )}
-        {S.messages.map((m) => {
+        {visible.map((m) => {
           const day = dayLabel(m.at);
           const newDay = day !== prevDay;
           prevDay = day;
@@ -145,12 +184,50 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
               head={head}
               day={newDay ? day : undefined}
               onDelete={mine ? () => remove(m) : undefined}
+              id={m.id}
+              me={S.uid ?? undefined}
+              reply={m.reply}
+              edited={m.edited}
+              reactions={m.reactions}
+              onReply={() => setCompose({ kind: 'reply', msg: m })}
+              onEdit={
+                mine
+                  ? () => {
+                      setCompose({ kind: 'edit', msg: m });
+                      setFill((f) => ({ text: m.text, n: f.n + 1 }));
+                    }
+                  : undefined
+              }
+              onReact={(e) => void S.react(friend, m, e).catch((err) => L.toast('error', socialError(err)))}
+              onJump={jump}
             />
           );
         })}
       </ChatScroll>
 
-      <ChatInput placeholder="Написать сообщение…" autoFocus onSend={send} />
+      <ChatInput
+        placeholder="Написать сообщение…"
+        autoFocus
+        onSend={send}
+        draftKey={friend.id}
+        prefill={fill}
+        banner={
+          compose
+            ? {
+                kind: compose.kind,
+                title:
+                  compose.kind === 'edit'
+                    ? 'Изменить сообщение'
+                    : `Ответ: ${compose.msg.from === friend.otherUid ? friend.name : 'Вы'}`,
+                text: previewText(compose.msg.text),
+              }
+            : undefined
+        }
+        onCancelBanner={() => {
+          if (compose?.kind === 'edit') setFill((f) => ({ text: '', n: f.n + 1 }));
+          setCompose(null);
+        }}
+      />
     </section>
   );
 }

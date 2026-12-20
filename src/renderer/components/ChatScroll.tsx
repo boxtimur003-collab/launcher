@@ -12,12 +12,15 @@ export function ChatScroll(props: {
   /** id последнего сообщения и моё ли оно. */
   newest?: string;
   mine: boolean;
+  /** Долистали до верха: показать более ранние сообщения. */
+  onTop?: () => void;
   children: ReactNode;
 }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [away, setAway] = useState(false);
+  const prevH = useRef(0);
 
   const down = (): void => {
     const el = box.current;
@@ -32,6 +35,14 @@ export function ChatScroll(props: {
     if (props.mine) stick.current = true;
     if (stick.current) down();
   }, [props.newest, props.mine]);
+  // после подгрузки сверху остаёмся на том же сообщении
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el && prevH.current && el.scrollHeight > prevH.current) {
+      el.scrollTop += el.scrollHeight - prevH.current;
+      prevH.current = 0;
+    }
+  });
   useEffect(() => {
     const watch = new ResizeObserver(() => stick.current && down());
     if (box.current) watch.observe(box.current);
@@ -48,6 +59,10 @@ export function ChatScroll(props: {
           const el = e.currentTarget;
           const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
           stick.current = gap < 40;
+          if (el.scrollTop < 80 && props.onTop) {
+            prevH.current = el.scrollHeight;
+            props.onTop();
+          }
           setAway(gap > 200);
         }}
       >

@@ -112,12 +112,32 @@ service cloud.firestore {
       }
       allow read: if signedIn() && isFriend();
       allow create: if signedIn() && isFriend()
-        && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+        && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'reply'])
         && request.resource.data.from == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() >= 1
         && request.resource.data.text.size() <= 1000
-        && request.resource.data.at == request.time;
+        && request.resource.data.at == request.time
+        && (!('reply' in request.resource.data)
+            || (request.resource.data.reply is map
+                && request.resource.data.reply.keys().hasOnly(['id', 'name', 'text'])
+                && request.resource.data.reply.id is string
+                && request.resource.data.reply.name is string && request.resource.data.reply.name.size() <= 60
+                && request.resource.data.reply.text is string && request.resource.data.reply.text.size() <= 200));
+      // правка: автор меняет только текст и метку «изменено»; реакцию ставит любой из друзей чата,
+      // в карте реакций могут быть только ключи-UID участников, значение — один эмодзи (до 16 символов)
+      allow update: if signedIn() && isFriend()
+        && ((resource.data.from == request.auth.uid
+             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited'])
+             && request.resource.data.text is string
+             && request.resource.data.text.size() >= 1
+             && request.resource.data.text.size() <= 1000
+             && request.resource.data.edited == true)
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+                && request.resource.data.reactions is map
+                && request.resource.data.reactions.size() <= 2
+                && request.resource.data.reactions.keys().hasOnly(
+                     get(/databases/$(database)/documents/friendships/$(chatId)).data.users)));
       // удалить можно только своё сообщение
       allow delete: if signedIn() && isFriend() && resource.data.from == request.auth.uid;
     }

@@ -37,3 +37,5 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     </LauncherProvider>
   </React.StrictMode>,
 );
+
+document.documentElement.dataset.motion = localStorage.getItem('timor.motion') === 'off' ? 'off' : 'on';

@@ -1,6 +1,8 @@
 import { withTimeout } from '../social/connection';
 /** Файлы, голосовые и кружки: содержимое лежит в files/{id}, в сообщении только метка. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { Download, FileText, Pause, Play, X } from 'lucide-react';
 import { get, push, ref, set } from 'firebase/database';
 import { rtdb } from '../social/firebase';
 
@@ -27,26 +29,263 @@ export async function upload(blob: Blob, kind: Kind, name: string): Promise<stri
   return `[[file:${node.key}:${kind}:${name.replace(/[\][:]/g, '_').slice(0, 60)}]]`;
 }
 
-const cache = new Map<string, Promise<string>>();
+
+/* ---------- кэш на устройстве: память + IndexedDB (браузер, APK, .exe) ---------- */
+const mem = new Map<string, Promise<string>>();
+let idb: Promise<IDBDatabase | null> | null = null;
+function openDb(): Promise<IDBDatabase | null> {
+  idb ??= new Promise((resolve) => {
+    try {
+      const r = indexedDB.open('timor-media', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('files');
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return idb;
+}
+async function idbGet(id: string): Promise<string | null> {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    const q = db.transaction('files').objectStore('files').get(id);
+    q.onsuccess = () => resolve(typeof q.result === 'string' ? q.result : null);
+    q.onerror = () => resolve(null);
+  });
+}
+async function idbPut(id: string, data: string): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  try {
+    db.transaction('files', 'readwrite').objectStore('files').put(data, id);
+  } catch {
+    /* кэш необязателен */
+  }
+}
 function load(id: string): Promise<string> {
-  let p = cache.get(id);
+  let p = mem.get(id);
   if (!p) {
-    p = get(ref(rtdb, `files/${id}/data`)).then((s) => {
+    p = idbGet(id).then(async (hit) => {
+      if (hit?.startsWith('data:')) return hit;
+      const s = await get(ref(rtdb, `files/${id}/data`));
       if (!s.exists()) throw new Error('нет файла');
       const data = String(s.val());
       // файл присылает другой человек: ссылку вида javascript: или http: не открываем
       if (!data.startsWith('data:')) throw new Error('недопустимый файл');
+      void idbPut(id, data);
       return data;
     });
-    p.catch(() => cache.delete(id));
-    cache.set(id, p);
+    p.catch(() => mem.delete(id));
+    mem.set(id, p);
   }
   return p;
+}
+
+export const autoMedia = (): boolean => localStorage.getItem('timor.autoMedia') !== '0';
+/** Стирает файлы и сообщения, сохранённые на устройстве. */
+export async function clearChatCache(): Promise<void> {
+  mem.clear();
+  const db = await openDb();
+  if (db) db.transaction('files', 'readwrite').objectStore('files').clear();
+  Object.keys(localStorage)
+    .filter((k) => k.startsWith('timor.msgs.'))
+    .forEach((k) => localStorage.removeItem(k));
+}
+
+const fmt = (t: number): string =>
+  Number.isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '0:00';
+const sizeOf = (src: string): string => {
+  const b = Math.round(((src.length - src.indexOf(',') - 1) * 3) / 4);
+  return b > 1048576 ? `${(b / 1048576).toFixed(1)} МБ` : `${Math.max(1, Math.round(b / 1024))} КБ`;
+};
+
+/** MediaRecorder пишет webm без длительности: заставляем браузер её досчитать. */
+function fixDuration(el: HTMLMediaElement, set: (d: number) => void): void {
+  const done = (): void => set(el.duration);
+  if (Number.isFinite(el.duration)) return done();
+  el.addEventListener(
+    'durationchange',
+    () => {
+      if (!Number.isFinite(el.duration)) return;
+      el.currentTime = 0;
+      done();
+    },
+    { once: true },
+  );
+  el.currentTime = 1e101;
+}
+
+let playing: HTMLMediaElement | null = null;
+function only(el: HTMLMediaElement): void {
+  if (playing && playing !== el) playing.pause();
+  playing = el;
+}
+
+/** Голосовое как в Телеграме: кнопка, волна, длительность, скорость 1× / 1.5× / 2×. */
+function Voice({ id, src }: { id: string; src: string }): JSX.Element {
+  const a = useRef<HTMLAudioElement>(null);
+  const [on, setOn] = useState(false);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(0);
+  const [rate, setRate] = useState(1);
+  const bars = useMemo(() => {
+    let h = 0;
+    for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return Array.from({ length: 34 }, () => {
+      h = (h * 1664525 + 1013904223) >>> 0;
+      return 20 + (h % 80);
+    });
+  }, [id]);
+  const pct = dur ? t / dur : 0;
+  const seek = (e: MouseEvent<HTMLDivElement>): void => {
+    const el = a.current;
+    if (!el || !dur) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    el.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * dur;
+  };
+  return (
+    <div className="att-voice">
+      <audio
+        ref={a}
+        src={src}
+        preload="metadata"
+        onLoadedMetadata={(e) => fixDuration(e.currentTarget, setDur)}
+        onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+        onPlay={(e) => {
+          only(e.currentTarget);
+          setOn(true);
+        }}
+        onPause={() => setOn(false)}
+        onEnded={() => {
+          setOn(false);
+          setT(0);
+        }}
+      />
+      <button
+        className="att-play"
+        aria-label={on ? 'Пауза' : 'Воспроизвести'}
+        onClick={() => (on ? a.current?.pause() : void a.current?.play())}
+      >
+        {on ? <Pause size={18} /> : <Play size={18} />}
+      </button>
+      <div className="att-wave-col">
+        <div className="att-wave" onClick={seek}>
+          {bars.map((h, i) => (
+            <i key={i} className={i / bars.length < pct ? 'on' : ''} style={{ height: `${h}%` }} />
+          ))}
+        </div>
+        <small>{fmt(on || t ? t : dur)}</small>
+      </div>
+      <button
+        className="att-rate"
+        title="Скорость"
+        onClick={() => {
+          const n = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1;
+          setRate(n);
+          if (a.current) a.current.playbackRate = n;
+        }}
+      >
+        {rate}×
+      </button>
+    </div>
+  );
+}
+
+/** Кружок: нажатие запускает со звуком, кольцо показывает прогресс. */
+function Circle({ src }: { src: string }): JSX.Element {
+  const v = useRef<HTMLVideoElement>(null);
+  const [on, setOn] = useState(false);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(0);
+  const C = 2 * Math.PI * 48;
+  return (
+    <div
+      className={`att-circle-box${on ? ' playing' : ''}`}
+      onClick={() => {
+        const el = v.current;
+        if (!el) return;
+        if (el.paused) void el.play();
+        else el.pause();
+      }}
+    >
+      <video
+        ref={v}
+        className="att-circle"
+        playsInline
+        preload="metadata"
+        src={src}
+        onLoadedMetadata={(e) => fixDuration(e.currentTarget, setDur)}
+        onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+        onPlay={(e) => {
+          only(e.currentTarget);
+          setOn(true);
+        }}
+        onPause={() => setOn(false)}
+        onEnded={() => {
+          setOn(false);
+          setT(0);
+        }}
+      />
+      <svg viewBox="0 0 100 100" className="att-ring">
+        <circle
+          cx="50"
+          cy="50"
+          r="48"
+          strokeDasharray={C}
+          strokeDashoffset={C * (1 - (dur ? t / dur : 0))}
+        />
+      </svg>
+      {!on && (
+        <span className="att-circle-play">
+          <Play size={26} />
+        </span>
+      )}
+      <small className="att-circle-time">{fmt(on || t ? t : dur)}</small>
+    </div>
+  );
+}
+
+/** Фото открывается во весь экран, закрыть — клик или Esc. */
+function Lightbox({ src, name, onClose }: { src: string; name: string; onClose: () => void }): JSX.Element {
+  useEffect(() => {
+    const key = (e: globalThis.KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [onClose]);
+  return createPortal(
+    <div className="lightbox" onClick={onClose}>
+      <img src={src} alt={name} onClick={(e) => e.stopPropagation()} />
+      <a className="lightbox-save" href={src} download={name} onClick={(e) => e.stopPropagation()}>
+        <Download size={18} />
+      </a>
+      <button className="lightbox-x" aria-label="Закрыть" onClick={onClose}>
+        <X size={22} />
+      </button>
+    </div>,
+    document.body,
+  );
+}
+
+function Skeleton({ kind, error }: { kind: Kind; error: boolean }): JSX.Element {
+  return (
+    <span className={`att-skel ${kind}${error ? ' bad' : ''}`}>
+      {error ? 'Файл недоступен' : <i />}
+    </span>
+  );
 }
 
 function Attachment({ id, kind, name }: { id: string; kind: Kind; name: string }): JSX.Element {
   const [src, setSrc] = useState('');
   const [error, setError] = useState(false);
+  const [big, setBig] = useState(false);
+  const [shown, setShown] = useState(false);
+  const [manual, setManual] = useState(false);
   const holder = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     // грузим только то, что скоро окажется на экране
@@ -54,22 +293,58 @@ function Attachment({ id, kind, name }: { id: string; kind: Kind; name: string }
       ([entry]) => {
         if (!entry?.isIntersecting) return;
         seen.disconnect();
+        if (!autoMedia() && kind !== 'voice') return setManual(true);
         load(id).then(setSrc, () => setError(true));
       },
-      { rootMargin: '300px' },
+      { rootMargin: '400px' },
     );
     if (holder.current) seen.observe(holder.current);
     return () => seen.disconnect();
-  }, [id]);
-  if (!src) return <span ref={holder}>{error ? 'Файл недоступен' : 'Загрузка…'}</span>;
-  if (kind === 'voice') return <audio className="att-audio" controls src={src} />;
-  if (kind === 'circle') return <video className="att-circle" controls playsInline preload="metadata" src={src} />;
+  }, [id, kind]);
+  if (!src)
+    return (
+      <span ref={holder}>
+        {manual && !error ? (
+          <button
+            className={`att-skel ${kind} manual`}
+            onClick={() => {
+              setManual(false);
+              load(id).then(setSrc, () => setError(true));
+            }}
+          >
+            <Download size={18} /> Загрузить
+          </button>
+        ) : (
+          <Skeleton kind={kind} error={error} />
+        )}
+      </span>
+    );
+  if (kind === 'voice') return <Voice id={id} src={src} />;
+  if (kind === 'circle') return <Circle src={src} />;
   if (kind === 'media' && src.startsWith('data:image/'))
-    return <img className="att-media" src={src} alt={name} />;
-  if (kind === 'media') return <video className="att-media" controls playsInline preload="metadata" src={src} />;
+    return (
+      <>
+        <img
+          className={`att-media${shown ? ' ready' : ''}`}
+          src={src}
+          alt={name}
+          onLoad={() => setShown(true)}
+          onClick={() => setBig(true)}
+        />
+        {big && <Lightbox src={src} name={name} onClose={() => setBig(false)} />}
+      </>
+    );
+  if (kind === 'media') return <video className="att-media ready" controls playsInline preload="metadata" src={src} />;
   return (
-    <a href={src} download={name}>
-      📄 {name}
+    <a className="att-file" href={src} download={name}>
+      <span className="att-file-ico">
+        <FileText size={22} />
+      </span>
+      <span className="att-file-txt">
+        <b>{name}</b>
+        <small>{sizeOf(src)}</small>
+      </span>
+      <Download size={18} />
     </a>
   );
 }

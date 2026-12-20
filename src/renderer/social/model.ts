@@ -55,6 +55,11 @@ export interface ChatMessage {
   /** время сервера, мс; у ещё не отправленного сообщения — оценка по часам компьютера */
   at: number;
   pending: boolean;
+  /** Ответ на сообщение: цитата. */
+  reply?: { id: string; name: string; text: string };
+  edited?: boolean;
+  /** uid -> эмодзи */
+  reactions?: Record<string, string>;
 }
 
 /** Текст для отправки: без пробелов по краям, не длиннее лимита. Пустая строка — отправлять нечего. */

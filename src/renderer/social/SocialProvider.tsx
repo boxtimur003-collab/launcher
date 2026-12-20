@@ -66,11 +66,16 @@ interface Social {
   setActiveChat(id: string | null): void;
   /** Сообщения открытого чата. */
   messages: ChatMessage[];
+  /** Сообщений в кэше нет и сервер ещё не ответил: показываем заглушки. */
+  messagesLoading: boolean;
   /** ID дружб, где есть непрочитанное. */
   unread: Set<string>;
   /** Последнее сообщение каждого чата (ID дружбы → сообщение). */
   last: Record<string, ChatMessage>;
-  send(f: Friendship, text: string): Promise<void>;
+  send(f: Friendship, text: string, reply?: ChatMessage['reply']): Promise<void>;
+  editMessage(f: Friendship, id: string, text: string): Promise<void>;
+  /** Ставит реакцию; та же реакция второй раз снимает её. */
+  react(f: Friendship, m: ChatMessage, emoji: string): Promise<void>;
   deleteMessage(f: Friendship, id: string): Promise<void>;
   login(email: string, password: string): Promise<void>;
   register(email: string, password: string): Promise<void>;
@@ -87,7 +92,14 @@ interface Social {
 
 const Ctx = createContext<Social | null>(null);
 
-type ChatDoc = { from: string; text: string; at: Timestamp | null };
+type ChatDoc = {
+  from: string;
+  text: string;
+  at: Timestamp | null;
+  reply?: ChatMessage['reply'];
+  edited?: boolean;
+  reactions?: Record<string, string>;
+};
 
 function toMessage(d: QueryDocumentSnapshot): ChatMessage {
   const data = d.data({ serverTimestamps: 'estimate' }) as ChatDoc;
@@ -97,7 +109,27 @@ function toMessage(d: QueryDocumentSnapshot): ChatMessage {
     text: data.text,
     at: data.at?.toMillis() ?? Date.now(),
     pending: d.metadata.hasPendingWrites,
+    ...(data.reply ? { reply: data.reply } : {}),
+    ...(data.edited ? { edited: true } : {}),
+    ...(data.reactions ? { reactions: data.reactions } : {}),
   };
+}
+
+const CACHE_KEEP = 80;
+function loadCached(uid: string, chat: string): ChatMessage[] {
+  try {
+    return JSON.parse(localStorage.getItem(`timor.msgs.${uid}.${chat}`) ?? '[]') as ChatMessage[];
+  } catch {
+    return [];
+  }
+}
+function saveCached(uid: string, chat: string, list: ChatMessage[]): void {
+  try {
+    const keep = list.filter((m) => !m.pending).slice(-CACHE_KEEP);
+    localStorage.setItem(`timor.msgs.${uid}.${chat}`, JSON.stringify(keep));
+  } catch {
+    /* память переполнена: кэш необязателен */
+  }
 }
 
 function loadRead(uid: string): Record<string, number> {
@@ -127,6 +159,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [error, setError] = useState('');
   const [activeChat, setActiveChat] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
   const [last, setLast] = useState<Record<string, ChatMessage>>({});
   const [readAt, setReadAt] = useState<Record<string, number>>({});
   const activeRef = useRef<string | null>(null);
@@ -325,14 +358,28 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, status, chatKey]);
 
-  // сообщения открытого чата
+  // сообщения открытого чата: сразу показываем кэш, свежие подтягиваются следом
   useEffect(() => {
-    setMessages([]);
-    if (!uid || status !== 'ready' || !activeChat) return;
+    if (!uid || status !== 'ready' || !activeChat) {
+      setMessages([]);
+      setMessagesLoading(false);
+      return;
+    }
+    const cached = loadCached(uid, activeChat);
+    setMessages(cached);
+    setMessagesLoading(cached.length === 0);
     return onSnapshot(
       query(collection(db, 'chats', activeChat, 'messages'), orderBy('at', 'desc'), limit(150)),
-      (snap) => setMessages(sortMessages(snap.docs.map(toMessage))),
-      (e) => setError(socialError(e)),
+      (snap) => {
+        const list = sortMessages(snap.docs.map(toMessage));
+        setMessages(list);
+        setMessagesLoading(false);
+        saveCached(uid, activeChat, list);
+      },
+      (e) => {
+        setMessagesLoading(false);
+        setError(socialError(e));
+      },
     );
   }, [uid, status, activeChat]);
 
@@ -374,16 +421,30 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       activeChat,
       setActiveChat,
       messages,
+      messagesLoading,
       unread,
       last,
-      async send(f, raw) {
+      async send(f, raw, reply) {
         const text = cleanMessage(raw);
         if (!uid || !text) return;
         await addDoc(collection(db, 'chats', f.id, 'messages'), {
           from: uid,
           text,
           at: serverTimestamp(),
+          ...(reply ? { reply } : {}),
         });
+      },
+      async editMessage(f, id, raw) {
+        const text = cleanMessage(raw);
+        if (!text) return;
+        await updateDoc(doc(db, 'chats', f.id, 'messages', id), { text, edited: true });
+      },
+      async react(f, m, emoji) {
+        if (!uid) return;
+        const next = { ...(m.reactions ?? {}) };
+        if (next[uid] === emoji) delete next[uid];
+        else next[uid] = emoji;
+        await updateDoc(doc(db, 'chats', f.id, 'messages', m.id), { reactions: next });
       },
       async deleteMessage(f, id) {
         await deleteDoc(doc(db, 'chats', f.id, 'messages', id));
@@ -462,7 +523,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         await deleteDoc(doc(db, 'friendships', f.id));
       },
     }),
-    [status, name, friends, presence, error, uid, activeChat, messages, unread, last],
+    [status, name, friends, presence, error, uid, activeChat, messages, messagesLoading, unread, last],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

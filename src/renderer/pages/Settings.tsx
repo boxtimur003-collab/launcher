@@ -1,3 +1,4 @@
+import { autoMedia, clearChatCache } from '../components/media';
 import { ConnectionSection } from '../components/ConnectionSection';
 import { Fold } from '../components/Fold';
 import { useTurn } from '../social/TurnProvider';
@@ -165,6 +166,56 @@ function BackgroundSection(): JSX.Element | null {
 }
 
 /** Аватар и «о себе»: то же окно, что открывается из левой панели по своему нику. */
+function ChatDataSection(): JSX.Element {
+  const [auto, setAuto] = useState(autoMedia());
+  const [motion, setMotion] = useState(localStorage.getItem('timor.motion') !== 'off');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  return (
+    <>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={auto}
+          onChange={(e) => {
+            setAuto(e.target.checked);
+            localStorage.setItem('timor.autoMedia', e.target.checked ? '1' : '0');
+          }}
+        />
+        <span>Загружать фото, видео и кружки автоматически</span>
+      </label>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={motion}
+          onChange={(e) => {
+            setMotion(e.target.checked);
+            localStorage.setItem('timor.motion', e.target.checked ? 'on' : 'off');
+            document.documentElement.dataset.motion = e.target.checked ? 'on' : 'off';
+          }}
+        />
+        <span>Плавные анимации</span>
+      </label>
+      <small className="muted">
+        Сообщения и файлы сохраняются на устройстве, поэтому чат открывается мгновенно.
+      </small>
+      <button
+        className="btn"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void clearChatCache().finally(() => {
+            setBusy(false);
+            setDone(true);
+          });
+        }}
+      >
+        {done ? 'Кэш очищен' : 'Очистить кэш чатов'}
+      </button>
+    </>
+  );
+}
+
 function ProfileSection(): JSX.Element {
   const S = useSocial();
   const profile = useProfile(S.uid);
@@ -306,6 +357,10 @@ export function SettingsPage(): JSX.Element | null {
 
         <Fold title="Звонки и сообщения">
           <AudioSection />
+        </Fold>
+
+        <Fold title="Чаты и данные" hint="кэш, автозагрузка, анимации">
+          <ChatDataSection />
         </Fold>
 
         <Fold title="Мой ник">
