@@ -7,6 +7,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.view.WindowManager;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -50,9 +51,19 @@ public class TimorPlugin extends Plugin {
     public void setInCall(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
         CallService.inCall = on;
+        keepScreenOn(on);
         if (!on) route(false, true);
         if (!CallService.prefs(getContext()).getString("uid", "").isEmpty()) CallService.start(getContext());
         call.resolve();
+    }
+
+    /** Пока идёт звонок, экран не гаснет (как в Telegram); после звонка возвращается обычный таймаут. */
+    private void keepScreenOn(boolean on) {
+        if (getActivity() == null) return;
+        getActivity().runOnUiThread(() -> {
+            if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
     }
 
     /** Кнопка «Динамик» на экране звонка: громкая связь или разговорный динамик у уха. */

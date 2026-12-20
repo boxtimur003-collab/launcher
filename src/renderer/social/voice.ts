@@ -450,6 +450,8 @@ export class VoiceSession {
       peer.audio?.remove();
       // элемент в странице и повтор по касанию: WebView на телефоне может не запустить звук сам
       const audio = document.body.appendChild(new Audio());
+      audio.autoplay = true;
+      audio.setAttribute('playsinline', '');
       audio.srcObject = stream;
       audio.muted = this.state.deafened;
       if (this.prefs.speaker) void setSink(audio, this.prefs.speaker);

@@ -4,7 +4,7 @@ import pkg from '../../package.json';
 declare const __BUILD_REPO__: string;
 declare const __BUILD_SHA__: string;
 
-export const APP_NAME = 'TimurCalls';
+export const APP_NAME = 'Тимор лаунчер';
 export const APP_VERSION: string = pkg.version;
 export const BUILD_REPO = typeof __BUILD_REPO__ === 'string' ? __BUILD_REPO__ : '';
 export const BUILD_SHA = typeof __BUILD_SHA__ === 'string' ? __BUILD_SHA__ : '';

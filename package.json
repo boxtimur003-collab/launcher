@@ -1,9 +1,9 @@
 {
   "name": "timurcalls",
-  "productName": "TimurCalls",
+  "productName": "Timor Launcher",
   "version": "1.17.0",
-  "description": "TimurCalls — звонки, чаты и лаунчер Minecraft с импортом из Prism, Fabric/Forge/Quilt/NeoForge и Modrinth",
-  "author": "TimurCalls",
+  "description": "Timor Launcher — звонки, чаты и лаунчер Minecraft с импортом из Prism, Fabric/Forge/Quilt/NeoForge и Modrinth",
+  "author": "Timor Launcher",
   "license": "MIT",
   "private": true,
   "main": "dist/main/index.js",

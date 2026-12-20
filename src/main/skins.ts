@@ -1,4 +1,4 @@
-/** Скины TimurCalls в игре: мод CustomSkinLoader берёт PNG с локального адреса, а лаунчер — из базы. */
+/** Скины Тимор лаунчера в игре: мод CustomSkinLoader берёт PNG с локального адреса, а лаунчер — из базы. */
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,

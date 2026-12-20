@@ -1,6 +1,6 @@
 appId: com.timurcalls.app
-productName: TimurCalls
-copyright: TimurCalls
+productName: Timor Launcher
+copyright: Timor Launcher
 directories:
   output: release
   buildResources: build
@@ -20,7 +20,7 @@ win:
     - target: portable
       arch: [x64]
 nsis:
-  # GUID старого appId (com.timorlauncher.app): так установщик TimurCalls заменяет прежнюю установку,
+  # GUID старого appId (com.timorlauncher.app): так установщик Timor Launcher заменяет прежнюю установку,
   # а не ставится рядом, и автообновление из репозитория продолжает работать
   guid: abd0d943-b271-571c-8bc6-ccd936acdf2e
   oneClick: false
@@ -28,9 +28,9 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  artifactName: TimurCalls-Setup-${version}.${ext}
+  artifactName: TimorLauncher-Setup-${version}.${ext}
 portable:
-  artifactName: TimurCalls-${version}-portable.${ext}
+  artifactName: TimorLauncher-${version}-portable.${ext}
 extraResources:
   - from: resources/callmod
     to: callmod

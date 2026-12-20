@@ -37,7 +37,7 @@ export function initTray(windowGetter: () => BrowserWindow | null, iconPath: str
   }
   try {
     tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }));
-    tray.setToolTip('TimurCalls');
+    tray.setToolTip('Тимор лаунчер');
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: 'Открыть лаунчер', click: showMainWindow },
@@ -86,7 +86,7 @@ function tellOnce(): void {
     fs.writeFileSync(flag, '1');
     if (Notification.isSupported()) {
       new Notification({
-        title: 'TimurCalls работает в фоне',
+        title: 'Тимор лаунчер работает в фоне',
         body: 'Так друзья видят вас в сети и могут дозвониться. Полностью выйти можно через значок в трее.',
       }).show();
     }

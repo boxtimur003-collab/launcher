@@ -1,6 +1,6 @@
 {
   "appId": "io.github.timorlauncher.app",
-  "appName": "TimurCalls",
+  "appName": "Timor Launcher",
   "webDir": "dist/mobile",
   "android": { "adjustMarginsForEdgeToEdge": "auto" }
 }

@@ -229,9 +229,9 @@
         ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
         ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
         "$cid": {
-          ".read": "auth != null && $gid === 'dm' && $cid.contains(auth.uid)",
+          ".read": "auth != null && (($gid === 'dm' && $cid.contains(auth.uid)) || ($gid === 'conf' && $cid.matches(/^[a-z0-9]{8,24}$/)))",
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && (($gid === 'dm' && $cid.contains(auth.uid)) || root.child('groupMembers').child($gid).child(auth.uid).exists())",
+            ".write": "auth != null && auth.uid === $uid && (($gid === 'conf' && $cid.matches(/^[a-z0-9]{8,24}$/)) || ($gid === 'dm' && $cid.contains(auth.uid)) || root.child('groupMembers').child($gid).child(auth.uid).exists())",
             ".validate": "newData.hasChildren(['name', 'at'])",
             "name": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
@@ -511,6 +511,68 @@
         },
         "anim": {
           ".validate": "newData.val() === 'none' || newData.val() === 'rainbow' || newData.val() === 'pulse' || newData.val() === 'glow' || newData.val() === 'shimmer'"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "diag": {
+      ".read": "auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true",
+      "$uid": {
+        ".write": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true))",
+        ".validate": "newData.hasChildren(['at', 'mic', 'cam'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 32"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "mic": {
+          ".validate": "newData.isString() && newData.val().length <= 12"
+        },
+        "cam": {
+          ".validate": "newData.isString() && newData.val().length <= 12"
+        },
+        "a": {
+          ".validate": "newData.isNumber()"
+        },
+        "al": {
+          ".validate": "newData.isNumber()"
+        },
+        "c": {
+          ".validate": "newData.isNumber()"
+        },
+        "cl": {
+          ".validate": "newData.isNumber()"
+        },
+        "room": {
+          ".validate": "newData.isNumber()"
+        },
+        "secure": {
+          ".validate": "newData.isNumber()"
+        },
+        "err": {
+          ".validate": "newData.isString() && newData.val().length <= 140"
+        },
+        "err2": {
+          ".validate": "newData.isString() && newData.val().length <= 140"
+        },
+        "ua": {
+          ".validate": "newData.isString() && newData.val().length <= 160"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "diagAsk": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true))",
+        ".validate": "newData.hasChildren(['at'])",
+        "at": {
+          ".validate": "newData.val() === now"
         },
         "$other": {
           ".validate": false

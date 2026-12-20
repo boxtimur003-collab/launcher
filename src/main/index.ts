@@ -43,7 +43,7 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     // без этого уведомления Windows подписаны не лаунчером (особенно в portable-версии)
     if (process.platform === 'win32') app.setAppUserModelId('com.timurcalls.app');
-    log.info(`TimurCalls ${app.getVersion()} запущен`);
+    log.info(`Timor Launcher ${app.getVersion()} запущен`);
     if (!devUrl) {
       session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
         cb({
@@ -92,7 +92,7 @@ function createWindow(): void {
     frame: false,
     show: false,
     backgroundColor: '#121216',
-    title: 'TimurCalls',
+    title: 'Timor Launcher',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),

@@ -1,8 +1,12 @@
 import { ConnectionSection } from '../components/ConnectionSection';
 import { Fold } from '../components/Fold';
 import { useTurn } from '../social/TurnProvider';
+import { useSocial } from '../social/SocialProvider';
+import { useProfile } from '../social/profiles';
+import { Avatar } from '../components/Avatar';
+import { ProfileModal } from '../components/ProfileModal';
 import { useEffect, useState } from 'react';
-import { FolderOpen, RefreshCw } from 'lucide-react';
+import { FolderOpen, ImagePlus, RefreshCw } from 'lucide-react';
 import { useLauncher } from '../store';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audioDevices';
 import { resolveDevice, type DeviceInfo } from '../social/model';
@@ -160,6 +164,29 @@ function BackgroundSection(): JSX.Element | null {
   );
 }
 
+/** Аватар и «о себе»: то же окно, что открывается из левой панели по своему нику. */
+function ProfileSection(): JSX.Element {
+  const S = useSocial();
+  const profile = useProfile(S.uid);
+  const [open, setOpen] = useState(false);
+  if (S.status !== 'ready') return <small className="muted">Войдите в аккаунт, чтобы изменить профиль.</small>;
+  return (
+    <>
+      <div className="row">
+        <Avatar uid={S.uid} name={S.name} size={64} />
+        <div className="stack grow">
+          <b>{S.name}</b>
+          <small className="muted">{profile.about || 'Фото и «о себе» видят друзья и участники ваших групп.'}</small>
+        </div>
+        <button className="btn primary" onClick={() => setOpen(true)}>
+          <ImagePlus size={16} /> Изменить фото
+        </button>
+      </div>
+      {open && <ProfileModal onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 export function SettingsPage(): JSX.Element | null {
   const L = useLauncher();
   const T = useTurn();
@@ -206,6 +233,10 @@ export function SettingsPage(): JSX.Element | null {
         <h1>Настройки</h1>
       </div>
       <div className="settings">
+        <Fold title="Профиль" hint="фото, «о себе»" defaultOpen>
+          <ProfileSection />
+        </Fold>
+
         <Fold title="Java">
           <label>
             Путь к java.exe

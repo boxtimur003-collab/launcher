@@ -163,7 +163,7 @@ export function ensureInstalled(inst: Instance, report: Report): Promise<Instanc
 export function deleteInstance(id: string): void {
   const dir = instanceDir(id);
   if (!fs.existsSync(path.join(dir, META_FILE))) {
-    throw new Error('Это не папка инстанса TimurCalls — удаление отменено.');
+    throw new Error('Это не папка инстанса Тимор лаунчера — удаление отменено.');
   }
   fs.rmSync(dir, { recursive: true, force: true });
   log.info(`Инстанс удалён: ${id}`);

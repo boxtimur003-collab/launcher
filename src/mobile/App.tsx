@@ -80,7 +80,7 @@ function Login(): JSX.Element {
   return (
     <div className="login">
       <Pickaxe size={88} />
-      <h1>TimurCalls</h1>
+      <h1>Тимор лаунчер</h1>
       {S.status === 'needName' && (
         <Line hint="Придумайте ник" button="Готово" onSend={(n) => S.chooseName(n)} />
       )}

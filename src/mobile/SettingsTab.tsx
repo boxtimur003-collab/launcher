@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown, LogOut, Mic, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ImagePlus, LogOut, Mic, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
 import { Avatar } from '../renderer/components/Avatar';
 import { ConnectionSection } from '../renderer/components/ConnectionSection';
 import { FlipSetting } from '../renderer/components/FlipSetting';
@@ -9,6 +9,7 @@ import type { DeviceInfo } from '../renderer/social/model';
 import { useSocial } from '../renderer/social/SocialProvider';
 import { APP_VERSION, BUILD_REPO } from '../shared/config';
 import { cleanupUpdates, installUpdate } from './native';
+import { ProfileEdit } from './ProfileEdit';
 import { latestApk } from './update';
 
 /** Цветной значок слева от пункта. */
@@ -59,6 +60,7 @@ export function SettingsTab(): JSX.Element {
   const [mics, setMics] = useState<DeviceInfo[]>([]);
   const [mic, setMic] = useState(() => loadAudioPrefs().mic);
   const [note, setNote] = useState('');
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     void listAudioDevices(true).then((d) => setMics(d.mics));
@@ -79,11 +81,27 @@ export function SettingsTab(): JSX.Element {
 
   return (
     <div className="scroll settings">
+      {editing && <ProfileEdit onClose={() => setEditing(false)} />}
       <div className="profile">
-        <Avatar uid={S.uid} name={S.name ?? ''} size={88} />
+        <button className="profile-av" aria-label="Изменить фото профиля" onClick={() => setEditing(true)}>
+          <Avatar uid={S.uid} name={S.name ?? ''} size={88} />
+          <span className="profile-cam">
+            <ImagePlus size={15} />
+          </span>
+        </button>
         <h2>{S.name}</h2>
-        <small>TimurCalls {APP_VERSION}</small>
+        <small>Тимор лаунчер {APP_VERSION}</small>
       </div>
+
+      <Section title="Профиль">
+        <Action
+          icon={ImagePlus}
+          tint="#af52de"
+          title="Фото профиля и «о себе»"
+          hint="Своё фото или готовый аватар"
+          onClick={() => setEditing(true)}
+        />
+      </Section>
 
       <Section title="Звук и камера">
         <label className="srow">

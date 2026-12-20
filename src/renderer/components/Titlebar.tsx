@@ -10,7 +10,7 @@ export function Titlebar(): JSX.Element {
       <div className="brand">
         <img src={assets.iconApp} alt="" width={36} height={36} />
         <span className="brand-name">
-          Timur<b>Calls</b>
+          Тимор <b>лаунчер</b>
         </span>
       </div>
       <nav className="toplinks no-drag" aria-label="Ссылки">

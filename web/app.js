@@ -306,7 +306,7 @@ function callScreen(f) {
           <h1>${nickHtml(f.other, f.name)}</h1>
           <p class="callscr-status">Вызов<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
         </div>
-        <p class="callscr-note">Это макет экрана: звонки в браузере пока не работают. Позвонить можно из приложения TimurCalls для Windows или Android.</p>
+        <p class="callscr-note">Это макет экрана: звонки в браузере пока не работают. Позвонить можно из Тимор лаунчера для Windows или Android.</p>
       </div>
       <div class="callscr-actions">
         <div class="callscr-row">${ctl('spk', 'Динамик')}${ctl('cam', 'Видео')}${ctl('scr', 'Экран')}${ctl('mic', 'Микрофон')}</div>
@@ -347,7 +347,7 @@ function modrinthPage() {
     <div class="row wrap">${Object.entries(KINDS).map(([k, l]) => `<button class="btn${k === mrKind ? ' primary' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
     <form class="row" id="mrForm"><input id="mrQ" placeholder="Поиск" /><button class="btn primary" type="submit">Найти</button></form>
     <ul class="list" id="mrList"></ul>
-    <p class="muted small">Установка в игру делается в приложении TimurCalls для Windows: там у модов видна отметка «Установлено». Здесь можно искать и сохранять в избранное.</p>`;
+    <p class="muted small">Установка в игру делается в Тимор лаунчере для Windows: там у модов видна отметка «Установлено». Здесь можно искать и сохранять в избранное.</p>`;
   document.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { mrKind = b.dataset.k; modrinthPage(); }));
   $('#mrForm').onsubmit = (e) => { e.preventDefault(); mrSearch(); };
   mrSearch();
