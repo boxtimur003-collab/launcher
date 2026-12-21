@@ -30,6 +30,17 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
+    // Тесты запускаются Node.js, а не браузерным окружением.
+    files: ['tests/**/*.{js,mjs,cjs,ts}', 'functions/**/*.{js,mjs,cjs}'],
+    languageOptions: { globals: { ...globals.node, URL: 'readonly', AbortController: 'readonly' } },
+  },
+  {
+    // Firebase Functions — обычные CommonJS-модули.
+    files: ['functions/**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },

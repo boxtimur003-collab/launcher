@@ -60,11 +60,11 @@ if (!app.requestSingleInstanceLock()) {
             'Content-Security-Policy': [
               "default-src 'self'; img-src 'self' data: https://cdn.modrinth.com; " +
                 "style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; media-src 'self' data: blob: https:; " +
-                'frame-src https://www.youtube.com https://rutube.ru https://embed.reddit.com; ' +
+                'frame-src https://www.youtube.com https://rutube.ru https://embed.reddit.com https://timurcall.web.app; ' +
                 "object-src 'none'; base-uri 'none'; form-action 'none'; " +
                 // только Firebase: вход, Firestore и Realtime Database
                 'connect-src https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com ' +
-                'https://*.firebasedatabase.app wss://*.firebasedatabase.app',
+                'https://*.firebasedatabase.app wss://*.firebasedatabase.app https://europe-west1-launcher-timor.cloudfunctions.net',
             ],
           },
         });

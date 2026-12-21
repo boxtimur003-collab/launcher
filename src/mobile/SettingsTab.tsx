@@ -4,6 +4,7 @@ import { Avatar } from '../renderer/components/Avatar';
 import { ConnectionSection } from '../renderer/components/ConnectionSection';
 import { FlipSetting } from '../renderer/components/FlipSetting';
 import { GatePin } from '../renderer/social/Gate';
+import { AccountManager } from '../renderer/components/AccountManager';
 import { SoundCheck } from '../renderer/components/SoundCheck';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../renderer/social/audioDevices';
 import type { DeviceInfo } from '../renderer/social/model';
@@ -95,6 +96,7 @@ export function SettingsTab(): JSX.Element {
       </div>
 
       <GatePin />
+      <AccountManager />
       <Section title="Профиль">
         <Action
           icon={ImagePlus}

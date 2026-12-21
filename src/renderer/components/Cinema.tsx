@@ -1,464 +1,246 @@
+import {changeInvite} from '../../../web/assets/invites.js';
+import * as D from 'firebase/database';
+import { mountHall } from '../../../web/assets/hall.js';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { onChildAdded, onValue, push, ref, serverTimestamp, set, update } from 'firebase/database';
+import { ArrowLeft, ArrowRight, Film, Maximize, Pause, Play, Send, SkipBack, SkipForward, Volume2, Pin, Copy } from 'lucide-react';
+import { limitToLast, onChildAdded, onValue, push, query, ref, serverTimestamp, set, update } from 'firebase/database';
 import { auth, rtdb } from '../social/firebase';
 import { useSocial } from '../social/SocialProvider';
 import { CinemaVoice } from './CinemaVoice';
-import { parseVideo, type Video } from '../../shared/video';
+import { parseVideo, mountPlayer, clampTime, atVideoEnd, targetTime, type Player, type Video } from '../../shared/video';
+import './cinema.css';
 
-/** Кинозал для exe и apk. Комнаты общие с сайтом (web/assets/watch.js). */
+interface State { url: string; playing: boolean; pos: number; at: number }
+interface Message { key: string; name: string; text: string }
+const format = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const isOwner = (): boolean => auth.currentUser?.email === 'boxtimur003@gmail.com' && auth.currentUser.emailVerified;
+const voiceButton: CSSProperties = { cursor: 'pointer' };
 
-interface State {
-  url: string;
-  playing: boolean;
-  pos: number;
-  at: number;
-}
-interface Player {
-  time(): number;
-  paused(): boolean;
-  play(): void;
-  pause(): void;
-  seek(t: number): void;
-  ready(): boolean;
-  length(): number;
-}
-
-const page: CSSProperties = {
-  position: 'fixed',
-  inset: 0,
-  zIndex: 9000,
-  overflow: 'auto',
-  background: '#141833',
-  color: '#eef',
-  padding: 'max(12px, env(safe-area-inset-top)) 12px 12px',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 8,
-};
-const field: CSSProperties = {
-  font: 'inherit',
-  padding: '8px 12px',
-  borderRadius: 10,
-  border: 0,
-  background: '#fff',
-  color: '#111',
-};
-const button: CSSProperties = { ...field, background: '#5b7cfa', color: '#fff', cursor: 'pointer' };
-const screen: CSSProperties = {
-  width: '100%',
-  maxWidth: 'calc(60vh * 16 / 9)',
-  alignSelf: 'center',
-  aspectRatio: '16 / 9',
-  flexShrink: 0,
-  background: '#000',
-  border: 0,
-};
-
-/** Плеер нужного вида. Без чужих скриптов: YouTube и Rutube управляются через postMessage. */
-function Screen({
-  video,
-  onPlayer,
-}: {
-  video: Video;
-  onPlayer(p: Player | null): void;
-}): JSX.Element {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const file = useRef<HTMLVideoElement>(null);
-
+function Screen({ video, onPlayer, onError }: {video: Video; onPlayer(p: Player | null, src: string): void; onError(note: string): void}): JSX.Element {
+  const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (video.kind === 'file') {
-      const v = file.current!;
-      onPlayer({
-        time: () => v.currentTime,
-        paused: () => v.paused,
-        play: () => void v.play().catch(() => undefined),
-        pause: () => v.pause(),
-        seek: (t) => (v.currentTime = t),
-        ready: () => v.readyState > 0,
-        length: () => v.duration || 0,
-      });
-      return () => onPlayer(null);
-    }
-    if (video.kind === 'reddit') return;
-    const yt = video.kind === 'youtube';
-    let time = 0;
-    let paused = true;
-    let ready = false;
-    let length = 0;
-    const send = (msg: object): void =>
-      frame.current?.contentWindow?.postMessage(JSON.stringify(msg), '*');
-    const receive = (e: MessageEvent): void => {
-      if (e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return;
-      let d: {
-        type?: string;
-        data?: { time?: number; state?: string; duration?: number };
-        info?: { currentTime?: number; playerState?: number; duration?: number };
-      };
-      try {
-        d = JSON.parse(e.data);
-      } catch {
-        return;
-      }
-      ready = true;
-      length = Number(d.info?.duration || d.data?.duration || length);
-      if (d.info?.currentTime !== undefined) time = d.info.currentTime;
-      if (d.info?.playerState !== undefined) paused = d.info.playerState !== 1;
-      if (d.type === 'player:currentTime') time = Number(d.data?.time);
-      if (d.type === 'player:changeState') paused = d.data?.state !== 'playing';
-    };
-    window.addEventListener('message', receive);
-    // YouTube начинает присылать время только после этого приветствия
-    const hello = yt ? window.setInterval(() => send({ event: 'listening' }), 1000) : 0;
-    const command = (func: string, rutube: string, args: unknown[] = [], data: object = {}): void =>
-      send(yt ? { event: 'command', func, args } : { type: `player:${rutube}`, data });
-    onPlayer({
-      time: () => time,
-      paused: () => paused,
-      play: () => command('playVideo', 'play'),
-      pause: () => command('pauseVideo', 'pause'),
-      ready: () => ready,
-      length: () => length,
-      seek: (t) => command('seekTo', 'setCurrentTime', [t, true], { time: t }),
-    });
-    return () => {
-      window.removeEventListener('message', receive);
-      window.clearInterval(hello);
-      onPlayer(null);
-    };
-  }, [video, onPlayer]);
-
-  if (video.kind === 'file') return <video ref={file} style={screen} src={video.src} playsInline />;
-  return (
-    <iframe
-      ref={frame}
-      style={screen}
-      src={video.kind === 'youtube' ? `${video.src}&controls=0&rel=0&disablekb=1&fs=0` : video.src}
-      title="Плеер"
-      allow="autoplay; fullscreen"
-      allowFullScreen
-    />
-  );
+    const p = mountPlayer(host.current!, video, onError);
+    onPlayer(p, video.src);
+    return () => { p.destroy(); onPlayer(null, video.src); };
+  }, [video, onPlayer, onError]);
+  return <div className="cinema-media" ref={host} />;
 }
 
-export function Cinema({ onClose }: { onClose(): void }): JSX.Element {
-  const S = useSocial();
-  const me = S.uid!;
-  const user = auth.currentUser;
-  const owner = user?.email === 'boxtimur003@gmail.com' && user.emailVerified;
+export function Cinema({ onClose,invite }: { onClose(): void;invite?:{room:string;ticket:string} }): JSX.Element {
+  const S = useSocial(), me = S.uid!;
+  const owner = isOwner();
   const [room, setRoom] = useState<string | null>(null);
-  const [rooms, setRooms] = useState<[string, string][]>([]);
+  const [rooms, setRooms] = useState<[string,string][]>([]);
+  const [roomsReady, setRoomsReady] = useState(false);
   const [state, setState] = useState<State | null>(null);
-  const [chat, setChat] = useState<{ key: string; name: string; text: string }[]>([]);
-  const [title, setTitle] = useState('');
-  const [url, setUrl] = useState('');
-  const [text, setText] = useState('');
-  const [note, setNote] = useState('');
-  const [members, setMembers] = useState<string[]>([]);
+  const [chat, setChat] = useState<Message[]>([]);
+  const [title, setTitle] = useState(''), [url, setUrl] = useState(''), [text, setText] = useState('');
+  const [note, setNote] = useState(''), [members, setMembers] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false), [sending, setSending] = useState(false);
+  const [clock, setClock] = useState({ time: 0, length: 0, paused: true, ready: false });
+  const player = useRef<{p: Player; src: string} | null>(null), offset = useRef(0), latest = useRef<State | null>(null);
+  const leader = useRef(false), restore = useRef(false), heartbeat = useRef(0);
+  const currentRoom = useRef<string | null>(null), chatBox = useRef<HTMLDivElement>(null), fullBox = useRef<HTMLDivElement>(null);
+  const hall=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!room||!me||!hall.current)return;
+    return mountHall(hall.current,{D,db:rtdb,auth,room,me,owner,
+      resume:(url,version)=>{
+        const s=latest.current,p=player.current?.p;
+        if(!owner||!p?.ready()||s?.url!==url||s.at!==version||s.playing||restore.current)return;
+        const pos=atVideoEnd(s.pos,p.length())?0:s.pos;
+        leader.current=true;heartbeat.current=Date.now();p.seek(pos);p.play();
+        void update(ref(rtdb,`watch/${room}/state`),{playing:true,pos,at:serverTimestamp()}).catch(()=>setNote('Не удалось продолжить.'));
+      },
+      select:(url,pos)=>{
+        restore.current=false;leader.current=true;heartbeat.current=Date.now();
+        return set(ref(rtdb,`watch/${room}/state`),{url,pos,playing:true,at:serverTimestamp()});
+      }});
+  },[room,me,owner]);
+  const video = useMemo(() => state?.url ? parseVideo(state.url) : null, [state?.url]);
+  const [onPlayer] = useState(() => (p: Player | null, src: string) => {
+    if(p) player.current={p,src}; else if(player.current?.src===src)player.current=null;
+  });
+  const error = (msg = 'Не удалось выполнить действие. Проверьте связь и правила Firebase.'): void => setNote(msg);
+  const attempt = (p: Promise<unknown>): void => { void p.catch(() => error()); };
+  const exit = (): void => {
+    currentRoom.current=null;leader.current=false;restore.current=false;latest.current=null;
+    player.current?.p.pause();setState(null);setRoom(null);setChat([]);setText('');setClock({time:0,length:0,paused:true,ready:false});
+  };
+  useEffect(() => onValue(ref(rtdb,'.info/serverTimeOffset'),s=>{offset.current=s.val()||0}),[]);
   useEffect(() => {
-    if (!room || !owner) return;
-    return onValue(ref(rtdb, `watch/${room}/members`), (s) =>
-      setMembers(Object.keys(s.val() ?? {})),
-    );
-  }, [room, owner]);
-  const player = useRef<Player | null>(null);
-  const offset = useRef(0);
-  const latest = useRef<State | null>(null);
-  latest.current = state;
-  const [onPlayer] = useState(() => (p: Player | null) => void (player.current = p));
-
-  const attempt = (p: Promise<unknown>): void =>
-    void p.catch(() => setNote('Не получилось. Загружены ли правила Firebase?'));
-
-  useEffect(
-    () => onValue(ref(rtdb, '.info/serverTimeOffset'), (s) => (offset.current = s.val() || 0)),
-    [],
-  );
-  useEffect(
-    () =>
-      onValue(
-        ref(rtdb, `watchInvites/${me}`),
-        (s) => setRooms(Object.entries(s.val() ?? {}) as [string, string][]),
-        () => undefined,
-      ),
-    [me],
-  );
-  useEffect(() => {
-    if (!room) return;
-    const lost = (): void => setNote('Комната недоступна.');
-    setChat([]);
-    setState(null);
-    const a = onValue(ref(rtdb, `watch/${room}/state`), (s) => setState(s.val()), lost);
-    const b = onChildAdded(
-      ref(rtdb, `watch/${room}/chat`),
-      (s) => setChat((c) => [...c, { key: s.key!, ...s.val() }]),
-      lost,
-    );
-    return () => {
-      a();
-      b();
+    if(!me||!owner)return;
+    return onValue(ref(rtdb,`watchInvites/${me}`),s=>{
+      setRooms(Object.entries(s.val()??{}) as [string,string][]);setRoomsReady(true);
+    },()=>{setRooms([]);setRoomsReady(true);setNote("Не удалось загрузить приглашения. Проверьте подключение и повторите вход.")});
+  },[me,owner]);
+  useEffect(()=>{
+    if(!invite||!me)return;
+    const {room:id,ticket}=invite;
+    let active=true;
+    const enterTicket=()=>{
+      if(!active)return;
+      currentRoom.current=id;restore.current=owner;leader.current=false;setRoom(id);
     };
-  }, [room]);
-  const link = state?.url;
-  const video = useMemo(() => (link ? parseVideo(link) : null), [link]);
+    if(owner)enterTicket();
+    else void set(ref(rtdb,`watch/${id}/members/${me}`),ticket).then(enterTicket,()=>{
+      if(active)setNote('Приглашение недействительно или доступ отозван.');
+    });
+    return ()=>{active=false};
+  },[invite,me,owner]);
+  useEffect(()=>{
+    if(!room)return;
+    let active=true;
+    const lost=()=>{if(active){exit();error('Доступ в зал закрыт или потеряно соединение.')}};
+    setChat([]);setMembers([]);latest.current=null;setState(null);
+    const a=onValue(ref(rtdb,`watch/${room}/state`),s=>{
+      if(!active)return;
+      const next=s.val() as State|null;
+      if(next?.url!==latest.current?.url){setClock({time:0,length:0,paused:true,ready:false});if(owner&&next?.url)setUrl(next.url)}
+      latest.current=next;setState(next);
+    },lost);
+    const b=onChildAdded(query(ref(rtdb,`watch/${room}/chat`),limitToLast(200)),s=>{
+      if(active)setChat(c=>[...c.filter(x=>x.key!==s.key),{key:s.key!,...s.val()}].slice(-200));
+    },lost);
+    const c=owner?onValue(ref(rtdb,`watchTickets/${room}`),s=>setMembers(Object.keys(s.val()??{})),lost):()=>{};
+    const membership=!owner&&invite?onValue(ref(rtdb,`watch/${room}/members/${me}`),s=>{
+      if(s.val()!==invite.ticket)lost();
+    },lost):()=>{};
+    return()=>{active=false;a();b();c();membership()};
+  },[room,owner,invite,me]);
+  useEffect(()=>{const el=chatBox.current;if(el)el.scrollTop=el.scrollHeight},[chat]);
 
-  // админ публикует своё состояние, остальные подстраиваются; synced = админ вернулся на сохранённое место
-  const synced = useRef('');
-  const [clock, setClock] = useState({ time: 0, length: 0, paused: true });
-  const tick = useRef<() => void>(() => undefined);
-  tick.current = () => {
-    const p = player.current;
-    const s = latest.current;
-    if (!room || !p || !s || !p.ready()) return;
-    setClock({ time: p.time() || 0, length: p.length(), paused: p.paused() });
-    const want = s.pos + (s.playing ? Math.max(0, Date.now() + offset.current - s.at) / 1000 : 0);
-    if (owner) {
-      if (synced.current !== room + s.url) {
-        synced.current = room + s.url;
-        p.seek(s.pos);
-        p.pause();
-        return;
+  const publish=(s: State): void=>{
+    const id=currentRoom.current;if(!id||!owner)return;
+    latest.current=s;setState(s);
+    attempt(update(ref(rtdb,`watch/${id}/state`),{playing:s.playing,pos:s.pos,length:player.current?.p.length()||0,at:serverTimestamp()}));
+  };
+  const tick=useRef<()=>void>(()=>{});
+  tick.current=()=>{
+    const p=player.current?.p,s=latest.current;
+    if(!currentRoom.current||!p||!s||player.current?.src!==parseVideo(s.url)?.src||!p.ready())return;
+    const time=p.time(),length=p.length();
+    setClock({time,length,paused:p.paused(),ready:true});
+    if(owner&&restore.current){
+      restore.current=false;const pos=clampTime(s.pos,length);p.seek(pos);p.pause();
+      publish({...s,playing:false,pos,at:Date.now()+offset.current});return;
+    }
+    // Завершённый фильм не должен самозапускаться по кругу из-за старого playing=true.
+    if(s.playing&&p.paused()&&atVideoEnd(time,length)&&atVideoEnd(targetTime(s,Date.now(),offset.current,length),length)){
+      if(owner){leader.current=false;publish({...s,playing:false,pos:length,at:Date.now()+offset.current})}
+      return;
+    }
+    if(owner&&leader.current&&s.playing&&!p.paused()&&Date.now()-heartbeat.current>2000){
+      heartbeat.current=Date.now();publish({...s,pos:clampTime(time,length),at:Date.now()+offset.current});return;
+    }
+    const want=targetTime(s,Date.now(),offset.current,length);
+    if(Math.abs(time-want)>(s.playing?1:0.35))p.seek(want);
+    if(s.playing&&p.paused())p.play();
+    if(!s.playing&&!p.paused())p.pause();
+  };
+  useEffect(()=>{const i=window.setInterval(()=>tick.current(),500);return()=>window.clearInterval(i)},[]);
+  useEffect(()=>{tick.current()},[state]);
+
+  const control=(kind:'toggle'|'seek',value=0):void=>{
+    const p=player.current?.p,s=latest.current;if(!owner||!p?.ready()||!s)return;
+    const playing=kind==='toggle'?!s.playing:s.playing;
+    const replay=kind==='toggle'&&playing&&atVideoEnd(p.time(),p.length());
+    const pos=replay?0:clampTime(kind==='seek'?value:p.time(),p.length());
+    leader.current=playing;heartbeat.current=Date.now();restore.current=false;
+    if(kind==='seek')p.seek(pos);else if(playing){if(replay)p.seek(0);p.play()}else p.pause();
+    publish({...s,pos,playing,at:Date.now()+offset.current});
+  };
+  const enter=async(id:string):Promise<void>=>{
+    if(!owner)return;
+    currentRoom.current=id;restore.current=owner;leader.current=false;setNote('');setRoom(id);
+  };
+  const open=async(id?:string):Promise<void>=>{
+    if(busy)return;setBusy(true);
+    try{
+      if(id)await enter(id);
+      else{
+        const key=push(ref(rtdb,'watch')).key!,name=title.trim()||'Комната';
+        await update(ref(rtdb),{[`watch/${key}`]:{owner:me,name,members:{[me]:true}},[`watchInvites/${me}/${key}`]:name});
+        await enter(key);
       }
-      return void update(ref(rtdb, `watch/${room}/state`), {
-        playing: !p.paused(),
-        pos: p.time() || 0,
-        at: serverTimestamp(),
-      }).catch(() => undefined);
-    }
-    if (Math.abs(p.time() - want) > (s.playing ? 1 : 0.3)) p.seek(want);
-    if (s.playing === p.paused()) {
-      if (s.playing) p.play();
-      else p.pause();
-    }
+    }catch{error('Не удалось открыть комнату. Проверьте доступ и правила Firebase.')}finally{setBusy(false)}
   };
-  useEffect(() => {
-    const t = window.setInterval(() => tick.current(), 500);
-    return () => window.clearInterval(t);
-  }, []);
-  // команды админа долетают сразу, без ожидания таймера
-  useEffect(() => {
-    if (!owner) tick.current();
-  }, [state, owner]);
-  useEffect(() => {
-    synced.current = '';
-  }, [room]);
-  // доступ закрыли — выходим из комнаты
-  useEffect(() => {
-    if (!owner && room && !rooms.some(([id]) => id === room)) {
-      setRoom(null);
-      setNote('Доступ в зал закрыт.');
-    }
-  }, [owner, room, rooms]);
-  const act = (f: (p: Player) => void): void => {
-    if (!player.current) return;
-    f(player.current);
-    window.setTimeout(() => tick.current(), 150);
+  const show=():void=>{
+    if(!room||!owner||!parseVideo(url))return error('Вставьте поддерживаемую ссылку на видео.');
+    setNote('');leader.current=false;restore.current=false;
+    attempt(set(ref(rtdb,`watch/${room}/state`),{url:url.trim(),playing:false,pos:0,at:serverTimestamp()}));
   };
-  const box = useRef<HTMLDivElement>(null);
-  const hhmm = (t: number): string =>
-    `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-
-  const enter = async (id: string): Promise<void> => {
-    if (!owner) await set(ref(rtdb, `watch/${id}/members/${me}`), true);
-    setNote('');
-    setRoom(id);
+  const say=async():Promise<void>=>{
+    const t=text.trim();if(!room||!t||sending)return;
+    setSending(true);setText('');
+    try{await push(ref(rtdb,`watch/${room}/chat`),{uid:me,name:S.name,text:t})}
+    catch{if(currentRoom.current===room)setText(v=>v||t);error('Не удалось отправить сообщение.')}
+    finally{setSending(false)}
   };
-  const create = async (): Promise<void> => {
-    const r = push(ref(rtdb, 'watch'));
-    await set(r, { owner: me, name: title.trim() || 'Комната', members: { [me]: true } });
-    await set(ref(rtdb, `watchInvites/${me}/${r.key}`), title.trim() || 'Комната');
-    await enter(r.key!);
-  };
-  const show = (): void => {
-    if (!parseVideo(url)) return setNote('Эта ссылка не поддерживается.');
-    setNote('');
-    attempt(
-      set(ref(rtdb, `watch/${room}/state`), {
-        url: url.trim(),
-        playing: false,
-        pos: 0,
-        at: serverTimestamp(),
-      }),
-    );
-  };
-  const say = (): void => {
-    const t = text.trim();
-    if (!t) return;
-    setText('');
-    attempt(
-      Promise.resolve(push(ref(rtdb, `watch/${room}/chat`), { uid: me, name: S.name, text: t })),
-    );
-  };
-
-  return (
-    <div style={page}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <b>🎬 Кинозал</b>
-        <button style={button} onClick={room ? () => setRoom(null) : onClose}>
-          {room ? 'Выйти из комнаты' : 'Закрыть'}
-        </button>
+  const syncable=video&&video.kind!=='reddit';
+  return <div className="cinema-page">
+    <header className="cinema-header">
+      <div><Film size={24}/><div><h2>Кинозал</h2>{room&&<small>{rooms.find(([id])=>id===room)?.[1]||'Комната'}</small>}</div></div>
+      <button type="button" className="cinema-btn" onClick={()=>room&&!invite?exit():onClose()}><ArrowLeft size={17}/>{room?'Выйти из зала':'Закрыть'}</button>
+    </header>
+    {note&&<p role="status" className="cinema-note">{note}</p>}
+    {!room&&!owner?(!note&&<p>Проверяем приглашение…</p>):!room?<div className="cinema-lobby">
+      {owner&&<form className="cinema-card" onSubmit={e=>{e.preventDefault();void open()}}>
+        <h3>Создать зал</h3><input placeholder="Название комнаты" maxLength={40} value={title} onChange={e=>setTitle(e.target.value)}/>
+        <button className="cinema-primary" disabled={busy}>Создать комнату</button>
+      </form>}
+      <div className="cinema-card"><h3>Ваши комнаты</h3>
+        {rooms.map(([id,name])=><button type="button" className="cinema-room" key={id} disabled={busy} onClick={()=>void open(id)}><Film size={19}/><span>{name}</span><ArrowRight size={17}/></button>)}
+        {!rooms.length&&<p>{roomsReady?'Приглашения появятся здесь.':'Загружаем комнаты…'}</p>}
       </div>
-      {note && <small>{note}</small>}
-      {!room ? (
-        <>
-          {owner && (
-            <>
-              <input
-                style={field}
-                placeholder="Название комнаты"
-                maxLength={40}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-              <button style={button} onClick={() => attempt(create())}>
-                Создать комнату
-              </button>
-            </>
-          )}
-          {rooms.map(([id, name]) => (
-            <button key={id} style={button} onClick={() => attempt(enter(id))}>
-              Войти: {name}
-            </button>
-          ))}
-          {!rooms.length && <small>Приглашения появятся здесь.</small>}
-        </>
-      ) : (
-        <>
-          <div
-            ref={box}
-            style={{ display: 'flex', flexDirection: 'column', gap: 6, background: '#000' }}
-          >
-            <div style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
-              {video ? (
-                <Screen key={video.src} video={video} onPlayer={onPlayer} />
-              ) : (
-                <div style={screen} />
-              )}
-              {video && video.kind !== 'reddit' && (
-                <div
-                  style={{ position: 'absolute', inset: 0 }}
-                  onClick={() => owner && act((p) => (p.paused() ? p.play() : p.pause()))}
-                />
-              )}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              {owner && (
-                <>
-                  <button
-                    style={button}
-                    onClick={() => act((p) => (p.paused() ? p.play() : p.pause()))}
-                  >
-                    {clock.paused ? '▶' : '⏸'}
-                  </button>
-                  <button
-                    style={button}
-                    onClick={() => act((p) => p.seek(Math.max(0, p.time() - 10)))}
-                  >
-                    −10
-                  </button>
-                  <button style={button} onClick={() => act((p) => p.seek(p.time() + 10))}>
-                    +10
-                  </button>
-                </>
-              )}
-              <input
-                type="range"
-                style={{ flex: 1, minWidth: 100 }}
-                max={clock.length || 1}
-                value={clock.time}
-                disabled={!owner}
-                onChange={(e) => {
-                  const t = Number(e.target.value);
-                  setClock((c) => ({ ...c, time: t }));
-                  act((p) => p.seek(t));
-                }}
-              />
-              <small>
-                {hhmm(clock.time)} / {hhmm(clock.length)}
-              </small>
-              {!owner && (
-                <button style={button} onClick={() => act((p) => p.play())}>
-                  🔊 Подключить
-                </button>
-              )}
-              <button style={button} onClick={() => void box.current?.requestFullscreen?.()}>
-                ⛶
-              </button>
-            </div>
+    </div>:<div className="cinema-grid">
+      <div className="cinema-main">
+        <section className="hall" ref={hall}/>
+        <section className="cinema-card cinema-player" ref={fullBox}>
+          <div className="cinema-stage">
+            {video?<Screen key={video.src} video={video} onPlayer={onPlayer} onError={setNote}/>:<div className="cinema-empty"><Film size={36}/><p>Пока нет видео</p></div>}
+            {syncable&&<div className="cinema-cover" onClick={()=>owner?control('toggle'):state?.playing&&player.current?.p.play()}/>}
           </div>
-          {owner && (
-            <>
-              <input
-                style={field}
-                placeholder="Ссылка: YouTube, Rutube, Reddit или .mp4"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-              />
-              <button style={button} onClick={show}>
-                Показать всем
-              </button>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {S.friends
-                  .filter((f) => f.state === 'friend')
-                  .map((f) => {
-                    const has = members.includes(f.otherUid);
-                    return (
-                      <button
-                        key={f.id}
-                        style={{ ...button, background: has ? '#c0475a' : button.background }}
-                        onClick={() =>
-                          attempt(
-                            update(ref(rtdb), {
-                              [`watchInvites/${f.otherUid}/${room}`]: has
-                                ? null
-                                : rooms.find(([id]) => id === room)?.[1] || 'Комната',
-                              [`watch/${room}/members/${f.otherUid}`]: has ? null : true,
-                            }),
-                          )
-                        }
-                      >
-                        {has ? '✕ Забрать: ' : '+ Доступ: '}
-                        {f.name}
-                      </button>
-                    );
-                  })}
-              </div>
-            </>
-          )}
-          <CinemaVoice key={room} room={room} me={me} name={S.name} button={button} />
-          <div style={{ flex: 1, minHeight: 80, overflow: 'auto', overflowWrap: 'anywhere' }}>
-            {chat.map((c) => (
-              <div key={c.key}>
-                <b>{c.name}:</b> {c.text}
-              </div>
-            ))}
+          {syncable&&<div className="cinema-controls">
+            {owner&&<>
+              <button type="button" disabled={!clock.ready} aria-label="Воспроизвести или поставить на паузу" onClick={()=>control('toggle')}>{state?.playing?<Pause size={20}/>:<Play size={20}/>}</button>
+              <button type="button" disabled={!clock.ready} aria-label="Назад на 10 секунд" onClick={()=>control('seek',clock.time-10)}><SkipBack size={18}/></button>
+              <button type="button" disabled={!clock.ready} aria-label="Вперёд на 10 секунд" onClick={()=>control('seek',clock.time+10)}><SkipForward size={18}/></button>
+            </>}
+            <input aria-label="Позиция видео" type="range" min={0} step={0.1} max={clock.length||1} value={Math.min(clock.time,clock.length||1)} disabled={!owner||!clock.ready} onChange={e=>control('seek',Number(e.target.value))}/>
+            <small>{format(clock.time)} / {format(clock.length)}</small>
+            {!owner&&<button type="button" disabled={!state?.playing} onClick={()=>player.current?.p.play()}><Volume2 size={18}/> Подключить</button>}
+            <button type="button" aria-label="На весь экран" onClick={()=>{const el=fullBox.current;if(!el)return;if(document.fullscreenElement){void document.exitFullscreen();return}if(!el.requestFullscreen||el.classList.contains('wide')){el.classList.toggle('wide');return}void el.requestFullscreen().catch(()=>el.classList.toggle('wide'))}}><Maximize size={18}/></button>
+          </div>}
+        </section>
+        {owner&&<section className="cinema-card">
+          <h3>Видео</h3><form className="cinema-form" onSubmit={e=>{e.preventDefault();show()}}><input placeholder="YouTube, VK Видео, Rutube, Reddit, MP4" value={url} onChange={e=>setUrl(e.target.value)}/><button className="cinema-primary">Показать всем</button></form>
+          <h3>Доступ в зал</h3><div className="cinema-invites">
+            {members.filter(uid=>!S.friends.some(f=>f.state==='friend'&&f.otherUid===uid)).map(uid=>
+              <button type="button" className="cinema-danger" key={uid} onClick={()=>attempt(changeInvite(D,rtdb,room,uid,'',true,async()=>{}))}>Закрыть доступ · {uid}</button>)}
+            {S.friends.filter(f=>f.state==='friend').map(f=>{
+              const has=members.includes(f.otherUid);
+              return <button type="button" className={has?'cinema-danger':'cinema-btn'} key={f.id} onClick={e=>{
+                const btn=e.currentTarget;btn.disabled=true;
+                void changeInvite(D,rtdb,room,f.otherUid,rooms.find(([id])=>id===room)?.[1]||'Комната',has,t=>S.send(f,t))
+                  .then(()=>setNote(has?'Доступ закрыт.':'Приглашение отправлено в личный чат.'),()=>error('Не удалось изменить доступ.'))
+                  .finally(()=>{btn.disabled=false});
+              }}>{has?'Забрать: ':'Пригласить: '}{f.name}</button>
+            })}
           </div>
-          <input
-            style={field}
-            placeholder="Сообщение, Enter"
-            maxLength={500}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && say()}
-          />
-        </>
-      )}
-    </div>
-  );
+        </section>}
+      </div>
+      <aside className="cinema-card cinema-side">
+        <h3>Голос</h3><CinemaVoice key={room} room={room} me={me} name={S.name} button={voiceButton}/>
+        {state?.url&&video&&<div className="cinema-pin"><Pin size={17}/><div><b>Закреплённое видео</b><a href={state.url} target="_blank" rel="noopener noreferrer" title={state.url}>{state.url}</a></div><button type="button" aria-label="Копировать ссылку" onClick={()=>void navigator.clipboard.writeText(state.url).then(()=>setNote('Ссылка скопирована.'),()=>setNote('Не удалось скопировать ссылку.'))}><Copy size={17}/></button></div>}
+        <h3>Чат</h3><div className="cinema-chat" ref={chatBox}>{chat.map(c=><div key={c.key} className="cinema-message"><b>{c.name}</b><span>{c.text}</span></div>)}{!chat.length&&<p>Пока нет сообщений.</p>}</div>
+        <form className="cinema-form" onSubmit={e=>{e.preventDefault();void say()}}><input aria-label="Сообщение" placeholder="Сообщение…" maxLength={500} value={text} onChange={e=>setText(e.target.value)}/><button className="cinema-primary" aria-label="Отправить" disabled={sending||!text.trim()}><Send size={18}/></button></form>
+      </aside>
+    </div>}
+  </div>;
 }
 
-/** Кнопка кинозала видна админу и тем, кому он дал доступ. */
 export function useCinemaAccess(): boolean {
-  const me = useSocial().uid;
-  const user = auth.currentUser;
-  const owner = user?.email === 'boxtimur003@gmail.com' && user.emailVerified;
-  const [invited, setInvited] = useState(false);
-  useEffect(() => {
-    if (!me) return;
-    return onValue(
-      ref(rtdb, `watchInvites/${me}`),
-      (s) => setInvited(s.exists()),
-      () => setInvited(false),
-    );
-  }, [me]);
-  return owner || invited;
+  const me=useSocial().uid;
+  return !!me&&me===auth.currentUser?.uid&&isOwner();
 }

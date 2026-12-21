@@ -1,4 +1,5 @@
 import { GatePin } from '../social/Gate';
+import { AccountManager } from '../components/AccountManager';
 import { autoMedia, clearChatCache } from '../components/media';
 import { ConnectionSection } from '../components/ConnectionSection';
 import { Fold } from '../components/Fold';
@@ -388,6 +389,7 @@ export function SettingsPage(): JSX.Element | null {
             <GatePin />
           </Fold>
         )}
+        {T.isAdmin&&<Fold title="Управление аккаунтами"><AccountManager/></Fold>}
 
         <Fold title="Подключение">
           <ConnectionSection className="stack" />

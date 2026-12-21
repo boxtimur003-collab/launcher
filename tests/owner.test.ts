@@ -107,8 +107,9 @@ test('правила базы: любой игрок пишет только с�
   const node = rules.nickStyles;
   assert.ok(node, 'в правилах есть узел nickStyles');
   // перед каждым условием стоит проверка ПИН-кода: сравниваем конец правила
-  assert.ok(node['.read'].endsWith('&& (auth != null)'));
-  assert.ok(node.$uid['.write'].endsWith('&& (auth != null && auth.uid === $uid)'));
+  assert.ok(node['.read'].endsWith('&& (auth != null))'));
+  assert.ok(node.$uid['.write'].endsWith('&& (auth != null && auth.uid === $uid))'));
+  assert.ok(node.$uid['.write'].includes("root.child('deletedAccounts')"));
   // почта создателя для этого больше не нужна
   assert.ok(node.$uid['.write'].includes("root.child('gate/pin')"));
 });

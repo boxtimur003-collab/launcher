@@ -4,14 +4,19 @@ service cloud.firestore {
     // ПИН-код: без него вошедший пользователь не получает данные
     function gateOwner() { return request.auth.token.email == 'boxtimur003@gmail.com' && request.auth.token.email_verified == true; }
     function gate() {
-      return request.auth == null || !exists(/databases/$(database)/documents/gate/main) || get(/databases/$(database)/documents/gate/main).data.on != true || gateOwner()
+      return request.auth == null || (!exists(/databases/$(database)/documents/deletedAccounts/$(request.auth.uid)) && (!exists(/databases/$(database)/documents/gate/main) || get(/databases/$(database)/documents/gate/main).data.on != true || gateOwner()
         || (exists(/databases/$(database)/documents/gateOk/$(request.auth.uid))
-            && get(/databases/$(database)/documents/gateOk/$(request.auth.uid)).data.pin == get(/databases/$(database)/documents/gate/main).data.pin);
+            && get(/databases/$(database)/documents/gateOk/$(request.auth.uid)).data.pin == get(/databases/$(database)/documents/gate/main).data.pin)));
     }
     match /gate/main { allow read, write: if request.auth != null && gateOwner(); }
     match /gateOk/{uid} {
       allow write: if request.auth != null && request.auth.uid == uid
+        && !exists(/databases/$(database)/documents/deletedAccounts/$(uid))
         && request.resource.data.pin == get(/databases/$(database)/documents/gate/main).data.pin;
+    }
+    match /deletedAccounts/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, write: if false;
     }
 
     function signedIn() {

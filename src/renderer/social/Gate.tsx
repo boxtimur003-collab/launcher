@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import { get, ref, set, update } from 'firebase/database';
+import { get, onValue, ref, set, update } from 'firebase/database';
 import { doc, getDocFromServer, setDoc } from 'firebase/firestore';
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { auth, db, rtdb } from './firebase';
@@ -10,7 +10,7 @@ import './gate.css';
 const isOwner = (u: User): boolean => u.email === 'boxtimur003@gmail.com' && u.emailVerified;
 const validPin = (pin: string): boolean => pin.length >= 6 && pin.length <= 20;
 const denied = (e: unknown): boolean => /permission[-_ ]denied/i.test(String((e as { code?: string })?.code ?? e));
-type Access = 'checking' | 'open' | 'locked' | 'error';
+type Access = 'checking' | 'open' | 'locked' | 'error' | 'deleted';
 
 async function checkAccess(user: User): Promise<Access> {
   if (isOwner(user)) return 'open';
@@ -108,11 +108,13 @@ export function Gate({ children }: { children: ReactNode }): JSX.Element {
 
   const verify = async (u: User, current: number): Promise<void> => {
     const result = await checkAccess(u);
-    if (current === generation.current) setAccess(result);
+    if (current === generation.current) setAccess(old=>old==='deleted'?'deleted':result);
   };
   useEffect(() => {
+    // Это счётчик запросов, не DOM-узел: фиксируем сам объект ref для cleanup.
+    const epoch = generation;
     const off = onAuthStateChanged(auth, (u) => {
-      const current = ++generation.current;
+      const current = ++epoch.current;
       setUser(u);
       setPin('');
       setNote('');
@@ -120,8 +122,14 @@ export function Gate({ children }: { children: ReactNode }): JSX.Element {
       setAccess(u && !isOwner(u) ? 'checking' : 'open');
       if (u && !isOwner(u)) void verify(u, current);
     });
-    return () => { ++generation.current; off(); };
+    return () => { ++epoch.current; off(); };
   }, []);
+  useEffect(()=>{
+    if(!user||isOwner(user))return;
+    return onValue(ref(rtdb,`deletedAccounts/${user.uid}`),s=>{
+      if(s.val()===true){++generation.current;setAccess('deleted');setPin('');setBusy(false)}
+    },()=>undefined);
+  },[user]);
 
   const enter = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -149,8 +157,8 @@ export function Gate({ children }: { children: ReactNode }): JSX.Element {
     <div className="pin-gate">
       <form className="pin-card" onSubmit={(e) => void enter(e)}>
         <span className="pin-icon"><LockKeyhole size={28} /></span>
-        <h1>{access === 'locked' ? 'Введите ПИН-код' : access === 'error' ? 'Нет связи' : 'Проверяем доступ'}</h1>
-        <p>{access === 'locked' ? 'Код доступа можно получить у администратора.' : access === 'error' ? 'Не удалось проверить доступ. Проверьте подключение к интернету.' : 'Подключаемся к серверу…'}</p>
+        <h1>{access === 'deleted'?'Аккаунт удалён':access === 'locked' ? 'Введите ПИН-код' : access === 'error' ? 'Нет связи' : 'Проверяем доступ'}</h1>
+        <p>{access === 'deleted'?'Доступ к этой учётной записи закрыт администратором.':access === 'locked' ? 'Код доступа можно получить у администратора.' : access === 'error' ? 'Не удалось проверить доступ. Проверьте подключение к интернету.' : 'Подключаемся к серверу…'}</p>
         {access === 'locked' && <>
           <PinInput pin={pin} setPin={setPin} autoFocus disabled={busy} />
           <button type="submit" className="pin-primary" disabled={busy || !validPin(pin)}>{busy ? 'Проверяем…' : 'Войти'}</button>

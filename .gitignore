@@ -6,3 +6,8 @@ android
 logs
 *.log
 .DS_Store
+
+functions/.env*
+functions/*.json.key
+functions/*service-account*.json
+functions/*firebase-adminsdk*.json

@@ -13,7 +13,7 @@ export function FlipSetting(): JSX.Element {
           setFlipOn(e.target.checked);
         }}
       />
-      Отражать камеру
+      Отражать предпросмотр камеры и кружочков
     </label>
   );
 }

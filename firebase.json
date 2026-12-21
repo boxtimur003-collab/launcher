@@ -30,6 +30,10 @@
       }
     ]
   },
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs22"
+  },
   "database": {
     "rules": "firebase/database.rules.json"
   },

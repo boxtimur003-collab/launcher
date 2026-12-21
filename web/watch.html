@@ -1,11 +1,43 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Кинозал</title>
-<style>body{margin:0;background:#141833;color:#eef;font:15px system-ui}main{max-width:1100px;margin:auto;padding:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-@media(min-width:800px){#room{grid-template-columns:minmax(0,1fr) 300px;align-items:start}}#room{display:grid;gap:12px}[hidden]{display:none!important}
-#screen{aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden}#screen>*{width:100%;height:100%;border:0}
-section{background:#20264a;border-radius:14px;padding:12px;margin-bottom:12px}input,button{font:inherit;padding:8px 12px;border-radius:10px;border:0;margin:3px 0}
-button{background:#5b7cfa;color:#fff;cursor:pointer}#chat{height:260px;overflow:auto;overflow-wrap:anywhere}#stage{position:relative;background:#000}#cover{position:absolute;inset:0}#bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#seek{flex:1;min-width:100px}#stage:fullscreen{display:flex;flex-direction:column;justify-content:center}</style>
-<main><h2>🎬 Кинозал</h2><a href="./" style="color:#9bf">← К чатам</a><div id="lobby"><section id="create" hidden><input id="rname" placeholder="Название комнаты" maxlength="40"> <button id="make">Создать</button></section><section id="list">Войдите в аккаунт на <a href="./" style="color:#9bf">сайте</a>.</section></div>
-<div id="room" hidden><div><div id="full"><div id="stage"><div id="screen"></div><div id="cover"></div></div><div id="bar"><button id="play" class="adm">▶</button><button id="back" class="adm">−10</button><button id="fwd" class="adm">+10</button><input id="seek" type="range" value="0"><small id="time"></small><button id="sound">🔊 Подключить</button><button id="fs">⛶</button></div></div><section id="admin" hidden><input id="url" placeholder="Ссылка: YouTube, Rutube, Reddit или .mp4" style="width:70%"> <button id="load">Показать всем</button><br><button id="link">Скопировать приглашение</button><div id="friends"></div></section></div>
-<section><div><button id="voice">🎙 Войти в голос</button> <button id="mute" hidden>🎤</button><br><small id="who"></small></div><div id="chat"></div><input id="text" maxlength="500" placeholder="Сообщение, Enter"></section></div></main>
-<link rel="stylesheet" href="./assets/gate.css?v=23">
-<script src="./assets/gate.js?v=23"></script><script type="module" src="./assets/watch.js?v=23"></script></html>
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Кинозал · TimurCalls</title>
+<script>try{const u=JSON.parse(localStorage.getItem('tc.ui')||'{}'),r=document.documentElement;r.dataset.theme=u.theme||'glass';if(u.accent)r.style.setProperty('--green',u.accent)}catch{}</script>
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./assets/chat-tc2.css?v=24">
+<link rel="stylesheet" href="./assets/theme.css?v=24">
+<link rel="stylesheet" href="./assets/gate.css?v=24">
+<link rel="stylesheet" href="./assets/cinema.css?v=29">
+<style>.cinema-web{--bg-app:var(--bg);--bg-surface:var(--card);--bg-surface-raised:var(--card2);--text-primary:var(--txt);--text-secondary:var(--mut);--border-strong:var(--line);--accent:var(--green);--accent-contrast:var(--ink)}.cinema-web [hidden]{display:none!important}.cinema-header a{color:inherit}</style>
+</head><body>
+<main class="cinema-page cinema-web">
+  <header class="cinema-header"><div><div><h2>Кинозал</h2><small id="room-name"></small></div></div><div><button id="leave" hidden>Выйти из зала</button><a class="btn" href="./">← К чатам</a></div></header>
+  <p id="note" role="status" class="cinema-note" hidden></p>
+  <div id="lobby" class="cinema-lobby">
+    <form id="create" class="cinema-card" hidden><h3>Создать зал</h3><input id="rname" placeholder="Название комнаты" maxlength="40"><button class="cinema-primary" id="make">Создать комнату</button></form>
+    <section class="cinema-card"><h3>Ваши комнаты</h3><div id="list">Проверяем доступ…</div></section>
+  </div>
+  <div id="room" class="cinema-grid" hidden>
+    <div class="cinema-main"><section class="hall" id="hall"></section>
+      <section id="full" class="cinema-card cinema-player">
+        <div class="cinema-stage"><div id="screen" class="cinema-media"></div><div id="cover" class="cinema-cover" hidden></div></div>
+        <div id="bar" class="cinema-controls" hidden>
+          <button type="button" class="adm" id="play" aria-label="Воспроизвести или поставить на паузу">▶</button>
+          <button type="button" class="adm" id="back" aria-label="Назад на 10 секунд">−10</button>
+          <button type="button" class="adm" id="fwd" aria-label="Вперёд на 10 секунд">+10</button>
+          <input id="seek" aria-label="Позиция видео" type="range" min="0" max="1" value="0" step="0.1"><small id="time">0:00 / 0:00</small>
+          <button id="sound" type="button">🔊 Подключить</button><button id="fs" type="button" aria-label="На весь экран">⛶</button>
+        </div>
+      </section>
+      <section id="admin" class="cinema-card" hidden>
+        <h3>Видео</h3><form id="load-form" class="cinema-form"><input id="url" placeholder="YouTube, VK Видео, Rutube, Reddit, MP4"><button class="cinema-primary" id="load">Показать всем</button></form>
+        <h3>Доступ в зал</h3><div class="cinema-invites" id="friends"></div>
+      </section>
+    </div>
+    <aside class="cinema-card cinema-side"><h3>Голос</h3><div class="cinema-controls"><button id="voice" type="button">🎙 Войти в голос</button><button id="mute" type="button" aria-label="Выключить микрофон" hidden>🎤</button><button id="voice-sound" type="button" aria-label="Включить звук" hidden>🔊</button></div><label class="cinema-volume"><span>🔊</span><span>Громкость голосов</span><input id="voice-volume" aria-label="Громкость собеседников" type="range" min="0" max="100" value="100"><small id="voice-volume-value">100%</small></label><div id="who" class="cinema-roster">В голосе никого</div>
+    <div id="pinned" class="cinema-pin" hidden><span>📌</span><div><b>Закреплённое видео</b><a id="pinned-url" target="_blank" rel="noopener noreferrer"></a></div><button id="copy-pinned" aria-label="Копировать ссылку" type="button">Копировать</button></div>
+    <h3>Чат</h3><div class="cinema-chat" id="chat"></div><form id="chat-form" class="cinema-form"><input id="text" maxlength="500" placeholder="Сообщение…" aria-label="Сообщение"><button class="cinema-primary" aria-label="Отправить" id="send">Отправить</button></form></aside>
+  </div>
+</main>
+<script src="./assets/gate.js?v=25"></script><script type="module" src="./assets/watch.js?v=29"></script>
+</body></html>

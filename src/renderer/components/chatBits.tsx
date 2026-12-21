@@ -1,8 +1,11 @@
+import {parseInvite} from '../../../web/assets/invites.js';
+import {Cinema} from './Cinema';
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, Copy, Mic, Paperclip, Pencil, Reply, Send, Smile, Square, Trash2, X } from 'lucide-react';
 import { MAX_MESSAGE } from '../social/model';
 import { nameColor } from '../social/avatars';
+import { flipOn } from '../social/audioDevices';
 import { Avatar } from './Avatar';
 import { MsgBody, upload, type Kind } from './media';
 
@@ -26,6 +29,10 @@ const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe
 
 /** Ссылки в тексте кликабельны (только http и https). */
 function Linkified({ text }: { text: string }): JSX.Element {
+  const [accepted,setAccepted]=useState<ReturnType<typeof parseInvite>>(null);
+  const invite=parseInvite(text);
+  if(invite)return <><button type="button" onClick={e=>{e.stopPropagation();setAccepted(invite)}}>🎬 Войти в кинозал</button>
+    {accepted&&createPortal(<Cinema invite={accepted} onClose={()=>setAccepted(null)}/>,document.body)}</>;
   return (
     <>
       {text.split(URL_RE).map((part, i) =>
@@ -433,7 +440,7 @@ export function ChatInput(props: {
           onClose={() => setEmoji(false)}
         />
       )}
-      {rec?.kind === 'circle' && <video ref={preview} className="att-circle" autoPlay muted />}
+      {rec?.kind === 'circle' && <video ref={preview} className="att-circle" style={{transform:flipOn()?'scaleX(-1)':undefined}} autoPlay muted playsInline />}
       {menu && (
         <div className="att-menu">
           <button onClick={() => media.current?.click()}>Фото или видео</button>

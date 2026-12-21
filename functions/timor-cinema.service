@@ -1,0 +1,28 @@
+[Unit]
+Description=Timor Cinema outgoing worker
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/timor-cinema
+Environment=CINEMA_ACCOUNTS=enabled
+EnvironmentFile=/etc/timor-cinema/providers.env
+LoadCredential=firebase.json:/etc/timor-cinema/firebase.json
+Environment=GOOGLE_APPLICATION_CREDENTIALS=%d/firebase.json
+ExecStart=/usr/bin/node --max-old-space-size=96 index.cjs
+Restart=on-failure
+RestartSec=20
+MemoryMax=192M
+CPUQuota=20%
+Nice=15
+TasksMax=32
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+[Install]
+WantedBy=multi-user.target
