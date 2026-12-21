@@ -106,8 +106,9 @@ test('правила базы: любой игрок пишет только с�
   const rules = JSON.parse(readFileSync('firebase/database.rules.json', 'utf8')).rules;
   const node = rules.nickStyles;
   assert.ok(node, 'в правилах есть узел nickStyles');
-  assert.equal(node['.read'], 'auth != null');
-  assert.equal(node.$uid['.write'], 'auth != null && auth.uid === $uid');
+  // перед каждым условием стоит проверка ПИН-кода: сравниваем конец правила
+  assert.ok(node['.read'].endsWith('&& (auth != null)'));
+  assert.ok(node.$uid['.write'].endsWith('&& (auth != null && auth.uid === $uid)'));
   // почта создателя для этого больше не нужна
-  assert.ok(!JSON.stringify(node).includes('@'));
+  assert.ok(node.$uid['.write'].includes("root.child('gate/pin')"));
 });

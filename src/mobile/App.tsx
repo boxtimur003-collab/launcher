@@ -1,3 +1,4 @@
+import { Cinema, useCinemaAccess } from '../renderer/components/Cinema';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChatMessage } from '../renderer/social/model';
 import { useSocial } from '../renderer/social/SocialProvider';
@@ -572,6 +573,8 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
   const [filter, setFilter] = useState<keyof typeof FILTERS>('all');
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
+  const [cinema, setCinema] = useState(false);
+  const canWatch = useCinemaAccess();
 
   const friends = S.friends
     .filter((f) => f.state === 'friend')
@@ -619,8 +622,12 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
         </button>
       </header>
       <div className="scroll">
+        {cinema && <Cinema onClose={() => setCinema(false)} />}
         {adding && (
           <>
+            {canWatch && (<button className="card" onClick={() => setCinema(true)}>
+              🎬 Кинозал
+            </button>)}
             <Line hint="Ник друга" button="Добавить" onSend={(n) => S.addFriend(n)} />
             {!contacts && <Line hint="Новая группа" button="Создать" onSend={(n) => G.createGroup(n)} />}
           </>

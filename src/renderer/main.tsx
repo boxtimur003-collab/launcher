@@ -20,23 +20,23 @@ import { VoiceProvider } from './social/VoiceProvider';
 createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <LauncherProvider>
-      <SocialProvider>
-        <TurnProvider>
-          <GroupsProvider>
-            <VoiceProvider>
-              <TunnelProvider>
-                <OwnerProvider>
-                  <StatsProvider>
-                    <Gate>
-<App />
-</Gate>
-                  </StatsProvider>
-                </OwnerProvider>
-              </TunnelProvider>
-            </VoiceProvider>
-          </GroupsProvider>
-        </TurnProvider>
-      </SocialProvider>
+      <Gate>
+        <SocialProvider>
+          <TurnProvider>
+            <GroupsProvider>
+              <VoiceProvider>
+                <TunnelProvider>
+                  <OwnerProvider>
+                    <StatsProvider>
+                      <App />
+                    </StatsProvider>
+                  </OwnerProvider>
+                </TunnelProvider>
+              </VoiceProvider>
+            </GroupsProvider>
+          </TurnProvider>
+        </SocialProvider>
+      </Gate>
     </LauncherProvider>
   </React.StrictMode>,
 );

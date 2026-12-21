@@ -13,15 +13,15 @@ const nothing = (): Promise<void> => Promise.resolve();
 Object.assign(window, { timor: { window: { attention: nothing, ring: nothing } } });
 
 createRoot(document.getElementById('root') as HTMLElement).render(
-  <SocialProvider>
-    <TurnProvider>
-      <GroupsProvider>
-        <VoiceProvider>
-          <Gate floating>
-<App />
-</Gate>
-        </VoiceProvider>
-      </GroupsProvider>
-    </TurnProvider>
-  </SocialProvider>,
+  <Gate>
+    <SocialProvider>
+      <TurnProvider>
+        <GroupsProvider>
+          <VoiceProvider>
+            <App />
+          </VoiceProvider>
+        </GroupsProvider>
+      </TurnProvider>
+    </SocialProvider>
+  </Gate>,
 );

@@ -92,11 +92,11 @@ service cloud.firestore {
         && (!('avatar' in request.resource.data)
              || (request.resource.data.avatar is string
                  && request.resource.data.avatar.size() <= 14000
-                 && request.resource.data.avatar.matches('^(|pk:[a-z]+:[0-9]{1,2}|data:image/(png|jpeg|webp)
-      );base64,[A-Za-z0-9+/=]+)$')))
+                 && request.resource.data.avatar.matches('^(|pk:[a-z]+:[0-9]{1,2}|data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$')))
         && (!('about' in request.resource.data)
              || (request.resource.data.about is string
-                 && request.resource.data.about.size() <= 80));
+                 && request.resource.data.about.size() <= 80))
+      );
     }
 
     // Заявки и дружба. ID документа: меньшийUID_большийUID.

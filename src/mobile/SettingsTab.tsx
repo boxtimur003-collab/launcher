@@ -3,6 +3,7 @@ import { ChevronDown, ImagePlus, LogOut, Mic, RefreshCw, Trash2, type LucideIcon
 import { Avatar } from '../renderer/components/Avatar';
 import { ConnectionSection } from '../renderer/components/ConnectionSection';
 import { FlipSetting } from '../renderer/components/FlipSetting';
+import { GatePin } from '../renderer/social/Gate';
 import { SoundCheck } from '../renderer/components/SoundCheck';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../renderer/social/audioDevices';
 import type { DeviceInfo } from '../renderer/social/model';
@@ -93,6 +94,7 @@ export function SettingsTab(): JSX.Element {
         <small>Тимор лаунчер {APP_VERSION}</small>
       </div>
 
+      <GatePin />
       <Section title="Профиль">
         <Action
           icon={ImagePlus}

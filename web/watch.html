@@ -1,10 +1,11 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Кинозал</title>
-<style>body{margin:0;background:#141833;color:#eef;font:15px system-ui}main{max-width:1100px;margin:auto;padding:12px;display:grid;gap:12px}
-@media(min-width:800px){#room{grid-template-columns:1fr 300px}}#room{display:grid;gap:12px}[hidden]{display:none!important}
+<style>body{margin:0;background:#141833;color:#eef;font:15px system-ui}main{max-width:1100px;margin:auto;padding:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media(min-width:800px){#room{grid-template-columns:minmax(0,1fr) 300px;align-items:start}}#room{display:grid;gap:12px}[hidden]{display:none!important}
 #screen{aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden}#screen>*{width:100%;height:100%;border:0}
 section{background:#20264a;border-radius:14px;padding:12px;margin-bottom:12px}input,button{font:inherit;padding:8px 12px;border-radius:10px;border:0;margin:3px 0}
-button{background:#5b7cfa;color:#fff;cursor:pointer}#chat{height:260px;overflow:auto;overflow-wrap:anywhere}</style>
-<main><h2>🎬 Кинозал</h2><div id="lobby"><section id="create" hidden><input id="rname" placeholder="Название комнаты" maxlength="40"> <button id="make">Создать</button></section><section id="list">Войдите в аккаунт на <a href="./" style="color:#9bf">сайте</a>.</section></div>
-<div id="room" hidden><div><div id="screen"></div><section id="admin" hidden><input id="url" placeholder="Ссылка: YouTube, Rutube, Reddit или .mp4" style="width:70%"> <button id="load">Показать всем</button><br><button id="link">Скопировать приглашение</button><div id="friends"></div></section></div>
-<section><div id="chat"></div><input id="text" maxlength="500" placeholder="Сообщение, Enter"></section></div></main>
-<script src="./assets/gate.js"></script><script type="module" src="./assets/watch.js"></script></html>
+button{background:#5b7cfa;color:#fff;cursor:pointer}#chat{height:260px;overflow:auto;overflow-wrap:anywhere}#stage{position:relative;background:#000}#cover{position:absolute;inset:0}#bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#seek{flex:1;min-width:100px}#stage:fullscreen{display:flex;flex-direction:column;justify-content:center}</style>
+<main><h2>🎬 Кинозал</h2><a href="./" style="color:#9bf">← К чатам</a><div id="lobby"><section id="create" hidden><input id="rname" placeholder="Название комнаты" maxlength="40"> <button id="make">Создать</button></section><section id="list">Войдите в аккаунт на <a href="./" style="color:#9bf">сайте</a>.</section></div>
+<div id="room" hidden><div><div id="full"><div id="stage"><div id="screen"></div><div id="cover"></div></div><div id="bar"><button id="play" class="adm">▶</button><button id="back" class="adm">−10</button><button id="fwd" class="adm">+10</button><input id="seek" type="range" value="0"><small id="time"></small><button id="sound">🔊 Подключить</button><button id="fs">⛶</button></div></div><section id="admin" hidden><input id="url" placeholder="Ссылка: YouTube, Rutube, Reddit или .mp4" style="width:70%"> <button id="load">Показать всем</button><br><button id="link">Скопировать приглашение</button><div id="friends"></div></section></div>
+<section><div><button id="voice">🎙 Войти в голос</button> <button id="mute" hidden>🎤</button><br><small id="who"></small></div><div id="chat"></div><input id="text" maxlength="500" placeholder="Сообщение, Enter"></section></div></main>
+<link rel="stylesheet" href="./assets/gate.css?v=23">
+<script src="./assets/gate.js?v=23"></script><script type="module" src="./assets/watch.js?v=23"></script></html>

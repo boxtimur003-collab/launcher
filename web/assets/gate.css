@@ -1,0 +1,40 @@
+.pin-gate {
+  position: fixed; inset: 0; z-index: 99999; display: grid; place-items: center;
+  padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+  overflow: auto; background: radial-gradient(ellipse at 50% 20%, #263753, #11151e 75%);
+  color: #f5f7fb; font: 15px/1.5 system-ui, sans-serif;
+}
+.pin-card {
+  display: grid; gap: 16px; width: min(100%, 400px); padding: 28px;
+  border: 1px solid #ffffff20; border-radius: 22px; background: #1b2533;
+  box-shadow: 0 24px 70px #0005; text-align: center;
+}
+.pin-gate [hidden] { display: none !important; }
+.pin-card h1 { margin: 0; font-size: 24px; line-height: 1.2; color: inherit; }
+.pin-card p, .pin-settings p { margin: 0; font-size: 14px; color: inherit; opacity: .8; }
+.pin-icon {
+  display: grid; place-items: center; margin: auto; width: 58px; height: 58px;
+  font-size: 28px; border-radius: 18px; color: #7de8b0; background: #1fd15c20;
+}
+.pin-label { display: grid; text-align: left; gap: 6px; font-size: 13px; font-weight: 600; }
+.pin-input { display: flex; align-items: center; border: 1px solid #8a9ab04d; border-radius: 12px; overflow: hidden; }
+.pin-input:focus-within { outline: 2px solid #39c984; outline-offset: 1px; }
+.pin-card .pin-input input, .pin-settings .pin-input input {
+  min-width: 0; width: 100%; margin: 0; padding: 12px; min-height: 46px; border: 0; outline: 0;
+  background: transparent; color: inherit; font: inherit; font-size: 16px;
+}
+.pin-card button, .pin-settings button {
+  font: inherit; font-weight: 650; cursor: pointer; border: 0; min-height: 44px;
+  padding: 10px 14px; border-radius: 11px; margin: 0;
+}
+.pin-card button:disabled, .pin-settings button:disabled { opacity: .45; cursor: default; }
+.pin-primary { background: #40d68b; color: #09241a; }
+.pin-secondary { background: #8899b01c; color: inherit; }
+.pin-card .pin-eye, .pin-settings .pin-eye { background: transparent; color: inherit; opacity: .8; display: grid; place-items: center; }
+.pin-card .pin-error { color: #ff9a9a; opacity: 1; }
+.pin-settings { display: grid; gap: 12px; padding: 16px; border: 1px solid #8a9ab030; border-radius: 14px; }
+.pin-settings-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pin-settings-head span { font-size: 12px; opacity: .8; }
+.pin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pin-actions button { flex: 1 0 auto; }
+@media (max-width: 380px) { .pin-card { padding: 21px; } }

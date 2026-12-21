@@ -1,7 +1,8 @@
+import { Cinema, useCinemaAccess } from '../components/Cinema';
 import { GroupTile } from '../components/Avatar';
 import { useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
-import { Check, Ghost, LogOut, Pencil, PhoneMissed, Search, UserPlus, Users, X } from 'lucide-react';
+import { Check, Ghost, LogOut, Pencil, PhoneMissed, Plus, Search, Users, X } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
@@ -163,6 +164,8 @@ function Side({
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState(false);
+  const [cinema, setCinema] = useState(false);
+  const canWatch = useCinemaAccess();
   const [join, setJoin] = useState<Friendship | null>(null);
   const mine = useProfile(S.uid);
 
@@ -199,10 +202,10 @@ function Side({
         </button>
         <button
           className={`icon-btn${adding ? ' active' : ''}`}
-          title="Добавить в друзья"
+          title="Добавить"
           onClick={() => setAdding((a) => !a)}
         >
-          <UserPlus size={18} />
+          <Plus size={18} />
         </button>
         <button className="icon-btn" title="Выйти из аккаунта" onClick={() => void run(S.logout)}>
           <LogOut size={17} />
@@ -213,6 +216,12 @@ function Side({
         <JoinModal friend={joinFriend} presence={joinPresence} onClose={() => setJoin(null)} />
       )}
 
+      {cinema && <Cinema onClose={() => setCinema(false)} />}
+      {adding && canWatch && (
+        <button className="btn" onClick={() => setCinema(true)}>
+          🎬 Кинозал
+        </button>
+      )}
       {adding && (
         <form
           className="tg-add-form"

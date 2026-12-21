@@ -381,6 +381,10 @@ export function SettingsPage(): JSX.Element | null {
         {T.isAdmin && (
           <Fold title="Пранки">
             <OwnerSection />
+          </Fold>
+        )}
+        {T.isAdmin && (
+          <Fold title="ПИН-код и доступ">
             <GatePin />
           </Fold>
         )}

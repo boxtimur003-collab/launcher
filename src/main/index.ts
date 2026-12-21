@@ -45,13 +45,22 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'win32') app.setAppUserModelId('com.timurcalls.app');
     log.info(`Timor Launcher ${app.getVersion()} запущен`);
     if (!devUrl) {
+      // YouTube не играет без Referer, а у страницы из file:// его нет
+      session.defaultSession.webRequest.onBeforeSendHeaders(
+        { urls: ['https://www.youtube.com/*'] },
+        (details, cb) =>
+          cb({ requestHeaders: { ...details.requestHeaders, Referer: 'https://timurcall.web.app/' } }),
+      );
       session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
+        // наша политика не должна попадать на страницы плееров внутри кинозала
+        if (!details.url.startsWith('file:')) return cb({});
         cb({
           responseHeaders: {
             ...details.responseHeaders,
             'Content-Security-Policy': [
               "default-src 'self'; img-src 'self' data: https://cdn.modrinth.com; " +
-                "style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; media-src 'self' data: blob:; " +
+                "style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; media-src 'self' data: blob: https:; " +
+                'frame-src https://www.youtube.com https://rutube.ru https://embed.reddit.com; ' +
                 "object-src 'none'; base-uri 'none'; form-action 'none'; " +
                 // только Firebase: вход, Firestore и Realtime Database
                 'connect-src https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com ' +

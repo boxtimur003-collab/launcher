@@ -253,12 +253,12 @@ test('правила Firestore: админ, подтверждение почт�
   assert.match(code, /match \/config\/turn \{/);
   // общего правила на config/{что-угодно} быть не должно: остальные документы закрыты по умолчанию
   assert.doesNotMatch(code, /match \/config\/\{/);
-  assert.match(code, /allow read: if signedIn\(\);/);
+  assert.match(code, /allow read: if gate\(\) && \(signedIn\(\)\s*\);/);
   assert.match(
     rules,
-    /allow create, update: if isTurnAdmin\(\) && validTurnDoc\(request\.resource\.data\);/,
+    /allow create, update: if gate\(\) && \(isTurnAdmin\(\) && validTurnDoc\(request\.resource\.data\)\s*\);/,
   );
-  assert.match(code, /allow delete: if isTurnAdmin\(\);/);
+  assert.match(code, /allow delete: if gate\(\) && \(isTurnAdmin\(\)\s*\);/);
 });
 
 test('правила Firestore: форма документа и лимиты совпадают с клиентом', () => {
