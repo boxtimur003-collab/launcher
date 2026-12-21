@@ -68,6 +68,11 @@ interface Social {
   messages: ChatMessage[];
   /** Сообщений в кэше нет и сервер ещё не ответил: показываем заглушки. */
   messagesLoading: boolean;
+  /** Время последнего сообщения, которое собеседник уже прочитал (для двух галочек). */
+  peerRead: number;
+  peerTyping: boolean;
+  /** Сообщаем собеседнику, что мы печатаем; false — перестали. */
+  typing(on: boolean): void;
   /** ID дружб, где есть непрочитанное. */
   unread: Set<string>;
   /** Последнее сообщение каждого чата (ID дружбы → сообщение). */
@@ -132,6 +137,24 @@ function saveCached(uid: string, chat: string, list: ChatMessage[]): void {
   }
 }
 
+let typingTimer = 0;
+let typingSent = 0;
+function sendTyping(uid: string, chat: string, on: boolean): void {
+  const mine = ref(rtdb, `typing/${chat}/${uid}`);
+  window.clearTimeout(typingTimer);
+  if (!on) {
+    typingSent = 0;
+    void remove(mine).catch(() => undefined);
+    return;
+  }
+  if (Date.now() - typingSent > 2500) {
+    typingSent = Date.now();
+    void set(mine, true).catch(() => undefined);
+    void onDisconnect(mine).remove();
+  }
+  typingTimer = window.setTimeout(() => sendTyping(uid, chat, false), 4000);
+}
+
 function loadRead(uid: string): Record<string, number> {
   try {
     return JSON.parse(localStorage.getItem(`timor.chatRead.${uid}`) ?? '{}') as Record<
@@ -160,6 +183,9 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [activeChat, setActiveChat] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [peerRead, setPeerRead] = useState(0);
+  const [peerTyping, setPeerTyping] = useState(false);
+  const pushed = useRef<Record<string, number>>({});
   const [last, setLast] = useState<Record<string, ChatMessage>>({});
   const [readAt, setReadAt] = useState<Record<string, number>>({});
   const activeRef = useRef<string | null>(null);
@@ -383,11 +409,58 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
     );
   }, [uid, status, activeChat]);
 
+  // прочитанное синхронизируется между устройствами аккаунта
+  useEffect(() => {
+    if (!uid || status !== 'ready') return;
+    return onValue(
+      ref(rtdb, `userReads/${uid}`),
+      (snap) => {
+        const remote = (snap.val() ?? {}) as Record<string, unknown>;
+        setReadAt((p) => {
+          let next = p;
+          for (const [chat, at] of Object.entries(remote)) {
+            if (typeof at === 'number' && at > (p[chat] ?? 0)) next = { ...next, [chat]: at };
+          }
+          if (next !== p) {
+            try {
+              localStorage.setItem(`timor.chatRead.${uid}`, JSON.stringify(next));
+            } catch {
+              /* хранилище недоступно */
+            }
+          }
+          return next;
+        });
+      },
+      () => undefined,
+    );
+  }, [uid, status]);
+
+  // прочитанное и «печатает» у собеседника в открытом чате
+  const peerUid = friends.find((f) => f.id === activeChat)?.otherUid;
+  useEffect(() => {
+    setPeerRead(0);
+    setPeerTyping(false);
+    if (!uid || status !== 'ready' || !activeChat || !peerUid) return;
+    const off1 = onValue(ref(rtdb, `userReads/${peerUid}/${activeChat}`), (s2) => setPeerRead(Number(s2.val() ?? 0)), () => undefined);
+    const off2 = onValue(ref(rtdb, `typing/${activeChat}/${peerUid}`), (s2) => setPeerTyping(s2.val() === true), () => undefined);
+    return () => {
+      off1();
+      off2();
+    };
+  }, [uid, status, activeChat, peerUid]);
+
   // открытый чат считается прочитанным
   const lastOpen = activeChat ? last[activeChat] : undefined;
   const newestOpen = messages.length ? messages[messages.length - 1]!.at : (lastOpen?.at ?? 0);
   useEffect(() => {
     if (!uid || !activeChat || !newestOpen) return;
+    const push = (): void => {
+      if (document.hidden || (pushed.current[activeChat] ?? 0) >= newestOpen) return;
+      pushed.current[activeChat] = newestOpen;
+      void set(ref(rtdb, `userReads/${uid}/${activeChat}`), newestOpen).catch(() => undefined);
+    };
+    push();
+    document.addEventListener('visibilitychange', push);
     setReadAt((p) => {
       if ((p[activeChat] ?? 0) >= newestOpen) return p;
       const next = { ...p, [activeChat]: newestOpen };
@@ -398,6 +471,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       }
       return next;
     });
+    return () => document.removeEventListener('visibilitychange', push);
   }, [uid, activeChat, newestOpen]);
 
   const unread = useMemo(
@@ -422,6 +496,11 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       setActiveChat,
       messages,
       messagesLoading,
+      peerRead,
+      peerTyping,
+      typing: (on: boolean) => {
+        if (uid && activeChat) sendTyping(uid, activeChat, on);
+      },
       unread,
       last,
       async send(f, raw, reply) {
@@ -523,7 +602,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         await deleteDoc(doc(db, 'friendships', f.id));
       },
     }),
-    [status, name, friends, presence, error, uid, activeChat, messages, messagesLoading, unread, last],
+    [status, name, friends, presence, error, uid, activeChat, messages, messagesLoading, peerRead, peerTyping, unread, last],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

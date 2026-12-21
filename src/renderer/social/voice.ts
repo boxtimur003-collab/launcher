@@ -4,6 +4,7 @@
  * Если прямое соединение невозможно, помогает TURN-сервер (настройка создателя в Firestore: config/turn,
  * запасной вариант: src/shared/turn.ts). Причину неудачи показываем в note.
  */
+import { needsNativeScreen, nativeScreenTrack } from './screenNative';
 import {
   get,
   onChildAdded,
@@ -265,7 +266,9 @@ export class VoiceSession {
   /** Включает камеру или демонстрацию экрана; null — выключает. Соединение не пересоздаётся. */
   async setVideo(kind: VideoKind | null, facing?: CameraFacing): Promise<void> {
     let track: MediaStreamTrack | null = null;
-    if (kind) {
+    if (kind === 'screen' && needsNativeScreen()) {
+      track = await nativeScreenTrack();
+    } else if (kind) {
       const media =
         kind === 'camera'
           ? await navigator.mediaDevices.getUserMedia({

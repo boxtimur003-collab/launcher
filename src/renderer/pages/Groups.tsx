@@ -32,6 +32,7 @@ import { GroupManage } from '../components/GroupManage';
 import { Avatar, GroupTile } from '../components/Avatar';
 import { ChatScroll } from '../components/ChatScroll';
 import { ChatInput, MessageRow, dayLabel } from '../components/chatBits';
+import { previewText } from '../components/media';
 
 const members = (n: number): string => `${n} ${plural(n, ['участник', 'участника', 'участников'])}`;
 
@@ -80,10 +81,25 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
   const names = new Map(group.members.map((m) => [m.uid, m.name]));
 
   const last = G.chat[G.chat.length - 1];
+  const [compose, setCompose] = useState<{ kind: 'reply' | 'edit'; msg: GroupMessage } | null>(null);
+  const [fill, setFill] = useState({ text: '', n: 0 });
+  useEffect(() => setCompose(null), [channel.id]);
+  const who = (m: GroupMessage): string => (m.from === S.uid ? 'Вы' : (names.get(m.from) ?? '?'));
 
   const send = async (value: string): Promise<void> => {
+    const c = compose;
+    setCompose(null);
     try {
-      await G.send(group.id, channel.id, value);
+      if (c?.kind === 'edit') {
+        if (value.trim() !== c.msg.text) await G.editMessage(group.id, channel.id, c.msg.id, value);
+        return;
+      }
+      await G.send(
+        group.id,
+        channel.id,
+        value,
+        c ? { id: c.msg.id, name: who(c.msg), text: previewText(c.msg.text).slice(0, 200) } : undefined,
+      );
     } catch (e) {
       L.toast('error', socialError(e));
       throw e;
@@ -125,12 +141,53 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
                   ? () => void G.deleteMessage(group.id, channel.id, m.id).catch(() => undefined)
                   : undefined
               }
+              id={m.id}
+              me={S.uid ?? undefined}
+              reply={m.reply}
+              edited={m.edited}
+              reactions={m.reactions}
+              onReply={() => setCompose({ kind: 'reply', msg: m })}
+              onEdit={
+                m.from === S.uid
+                  ? () => {
+                      setCompose({ kind: 'edit', msg: m });
+                      setFill((f) => ({ text: m.text, n: f.n + 1 }));
+                    }
+                  : undefined
+              }
+              onReact={(e) =>
+                void G.react(group.id, channel.id, m, e).catch((err) => L.toast('error', socialError(err)))
+              }
+              onJump={(id) => {
+                const el = document.getElementById(`m-${id}`);
+                el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                el?.classList.add('flash');
+                window.setTimeout(() => el?.classList.remove('flash'), 1200);
+              }}
             />
           );
         })}
       </ChatScroll>
       {group.settings.membersSend || isAdmin(group, S.uid) ? (
-        <ChatInput placeholder={`Написать в #${channel.name}`} onSend={send} />
+        <ChatInput
+          placeholder={`Написать в #${channel.name}`}
+          onSend={send}
+          draftKey={`g-${channel.id}`}
+          prefill={fill}
+          banner={
+            compose
+              ? {
+                  kind: compose.kind,
+                  title: compose.kind === 'edit' ? 'Изменить сообщение' : `Ответ: ${who(compose.msg)}`,
+                  text: previewText(compose.msg.text),
+                }
+              : undefined
+          }
+          onCancelBanner={() => {
+            if (compose?.kind === 'edit') setFill((f) => ({ text: '', n: f.n + 1 }));
+            setCompose(null);
+          }}
+        />
       ) : (
         <p className="muted small chat-locked">Писать в этой группе могут только администраторы.</p>
       )}

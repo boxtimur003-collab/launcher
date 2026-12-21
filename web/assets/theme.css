@@ -459,3 +459,15 @@ html[data-wall=image] .chat{background-image:var(--tc-bgimg);background-size:cov
 .tc-menu-i{display:block;width:100%;padding:10px 12px;border:0;border-radius:10px;background:none;color:inherit;text-align:left}
 .tc-menu-i:hover{background:rgba(127,127,127,.18)}
 .tc-menu-i.danger{color:var(--red)}
+.tc-rec,.tc-rec-btns{display:inline-flex;align-items:center;gap:4px}
+.tc-rec-dot{width:10px;height:10px;border-radius:50%;background:var(--red);animation:tcpulse 1s infinite}
+.tc-rec-ok{color:var(--green)}
+.tc-rec-prev{position:fixed;left:50%;bottom:130px;width:200px;height:200px;margin-left:-100px;border-radius:50%;object-fit:cover;transform:scaleX(-1);box-shadow:0 8px 30px rgba(0,0,0,.5);z-index:9990;animation:tcpop .2s}
+
+/* v19: прокрутка настроек на телефоне, галочки, «печатает» */
+.tc-sbody{min-height:0}
+.tc-scroll{min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+@media(max-width:820px){.tc-settings{max-height:92dvh;min-height:0}.tc-snav{flex:none}}
+.tc-ticks{margin-left:4px;letter-spacing:-2px;opacity:.7}
+.tc-ticks.read{color:#4ea4f6;opacity:1}
+.tc-typing{padding:2px 14px;font-size:12px;opacity:.75;animation:tcmsgin .2s}

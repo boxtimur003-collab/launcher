@@ -1,5 +1,5 @@
 // Сначала сеть, при её отсутствии кэш: обновления сайта появляются сразу, оболочка открывается и без связи.
-const CACHE = 'timor-web-v18';
+const CACHE = 'timor-web-v19';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil(

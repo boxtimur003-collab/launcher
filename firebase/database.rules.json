@@ -212,13 +212,39 @@
               ".validate": "newData.val() === auth.uid"
             },
             "text": {
-              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 1000"
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 1000",
+              ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && data.exists() && data.parent().child('from').val() === auth.uid"
             },
             "at": {
               ".validate": "newData.val() === now"
             },
             "$other": {
               ".validate": false
+            },
+            "reply": {
+              ".validate": "newData.hasChildren(['id', 'name', 'text'])",
+              "id": {
+                ".validate": "newData.isString() && newData.val().length <= 64"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length <= 60"
+              },
+              "text": {
+                ".validate": "newData.isString() && newData.val().length <= 200"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "edited": {
+              ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && data.parent().child('from').val() === auth.uid",
+              ".validate": "newData.val() === true"
+            },
+            "reactions": {
+              "$u": {
+                ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && $u === auth.uid && data.parent().parent().exists()",
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
+              }
             }
           }
         }
@@ -576,6 +602,25 @@
         },
         "$other": {
           ".validate": false
+        }
+      }
+    },
+    "userReads": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$chat": {
+          ".read": "auth != null && ($chat.beginsWith(auth.uid + '_') || $chat.endsWith('_' + auth.uid))",
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.isNumber()"
+        }
+      }
+    },
+    "typing": {
+      "$chat": {
+        ".read": "auth != null && ($chat.beginsWith(auth.uid + '_') || $chat.endsWith('_' + auth.uid))",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && ($chat.beginsWith(auth.uid + '_') || $chat.endsWith('_' + auth.uid))",
+          ".validate": "newData.isBoolean()"
         }
       }
     }

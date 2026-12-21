@@ -3038,3 +3038,7 @@ button.instance-picker {
 .composer-banner b { font-size: 12px; color: var(--accent, #4ea4f6); }
 .composer-banner span { font-size: 13px; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-banner button { border: 0; background: none; color: inherit; display: flex; padding: 4px; }
+
+.ticks { margin-left: 4px; letter-spacing: -2px; opacity: .7; }
+.ticks.read { color: #4ea4f6; opacity: 1; }
+.typing { margin: 0; padding: 2px 14px; font-size: 12px; opacity: .7; animation: msgin .2s; }

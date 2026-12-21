@@ -1,6 +1,11 @@
 package io.github.timorlauncher.app;
 
+import android.app.Activity;
 import android.content.Context;
+import android.media.projection.MediaProjectionManager;
+import androidx.activity.result.ActivityResult;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.annotation.ActivityCallback;
 import android.content.Intent;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -31,6 +36,48 @@ import java.security.SecureRandom;
 @CapacitorPlugin(name = "Timor")
 public class TimorPlugin extends Plugin {
     private ServerSocket server;
+
+    /** Демонстрация экрана: системное окно разрешения, затем служба шлёт кадры событиями screenFrame. */
+    @PluginMethod
+    public void startScreen(PluginCall call) {
+        MediaProjectionManager mpm =
+            (MediaProjectionManager) getContext().getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+        startActivityForResult(call, mpm.createScreenCaptureIntent(), "screenResult");
+    }
+
+    @ActivityCallback
+    private void screenResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            call.reject("Демонстрация экрана отменена.");
+            return;
+        }
+        ScreenService.resultCode = result.getResultCode();
+        ScreenService.resultData = result.getData();
+        ScreenService.listener = new ScreenService.Listener() {
+            @Override
+            public void onFrame(String jpegBase64, int width, int height) {
+                JSObject o = new JSObject();
+                o.put("data", jpegBase64);
+                o.put("w", width);
+                o.put("h", height);
+                notifyListeners("screenFrame", o);
+            }
+
+            @Override
+            public void onStop() {
+                notifyListeners("screenStopped", new JSObject());
+            }
+        };
+        ContextCompat.startForegroundService(getContext(), new Intent(getContext(), ScreenService.class));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopScreen(PluginCall call) {
+        ScreenService.stop();
+        call.resolve();
+    }
 
     /** Запоминает вход для фоновой службы; пустой uid означает выход из аккаунта. */
     @PluginMethod

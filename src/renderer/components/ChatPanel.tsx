@@ -185,6 +185,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
               day={newDay ? day : undefined}
               onDelete={mine ? () => remove(m) : undefined}
               id={m.id}
+              peerRead={S.peerRead}
               me={S.uid ?? undefined}
               reply={m.reply}
               edited={m.edited}
@@ -205,11 +206,13 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
         })}
       </ChatScroll>
 
+      {S.peerTyping && <p className="typing">печатает…</p>}
       <ChatInput
         placeholder="Написать сообщение…"
         autoFocus
         onSend={send}
         draftKey={friend.id}
+        onTyping={S.typing}
         prefill={fill}
         banner={
           compose

@@ -142,6 +142,9 @@ export interface GroupMessage {
   text: string;
   at: number;
   pending: boolean;
+  reply?: { id: string; name: string; text: string };
+  edited?: boolean;
+  reactions?: Record<string, string>;
 }
 
 /** Название группы или канала: лишние пробелы убираем, длину ограничиваем. */
@@ -234,13 +237,27 @@ export function parseVoice(val: Raw): Record<string, VoiceMember[]> {
 export function parseMessages(val: Raw): GroupMessage[] {
   return Object.entries(val ?? {})
     .map(([id, v]) => {
-      const m = v as { from?: unknown; text?: unknown; at?: unknown };
+      const m = v as {
+        from?: unknown;
+        text?: unknown;
+        at?: unknown;
+        reply?: { id?: unknown; name?: unknown; text?: unknown };
+        edited?: unknown;
+        reactions?: Record<string, unknown>;
+      };
       return {
         id,
         from: String(m.from ?? ''),
         text: String(m.text ?? ''),
         at: Number(m.at ?? 0),
         pending: false,
+        ...(m.reply
+          ? { reply: { id: String(m.reply.id ?? ''), name: String(m.reply.name ?? ''), text: String(m.reply.text ?? '') } }
+          : {}),
+        ...(m.edited ? { edited: true } : {}),
+        ...(m.reactions
+          ? { reactions: Object.fromEntries(Object.entries(m.reactions).map(([u, e]) => [u, String(e)])) }
+          : {}),
       };
     })
     .sort((a, b) => a.id.localeCompare(b.id));

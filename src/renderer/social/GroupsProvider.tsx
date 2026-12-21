@@ -17,6 +17,7 @@ import {
   remove,
   serverTimestamp,
   set,
+  update,
 } from 'firebase/database';
 import { rtdb } from './firebase';
 import { useSocial } from './SocialProvider';
@@ -82,7 +83,10 @@ interface Groups {
   deleteGroup(gid: string): Promise<void>;
   addChannel(gid: string, name: string, type: Channel['type']): Promise<void>;
   removeChannel(gid: string, cid: string): Promise<void>;
-  send(gid: string, cid: string, text: string): Promise<void>;
+  send(gid: string, cid: string, text: string, reply?: GroupMessage['reply']): Promise<void>;
+  editMessage(gid: string, cid: string, id: string, text: string): Promise<void>;
+  /** Та же реакция второй раз снимает её. */
+  react(gid: string, cid: string, m: GroupMessage, emoji: string): Promise<void>;
   deleteMessage(gid: string, cid: string, id: string): Promise<void>;
 }
 
@@ -459,7 +463,7 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
         await remove(ref(rtdb, `messages/${gid}/${cid}`));
         await remove(ref(rtdb, `channels/${gid}/${cid}`));
       },
-      async send(gid, cid, raw) {
+      async send(gid, cid, raw, reply) {
         const me = need();
         const text = cleanMessage(raw);
         if (!text) return;
@@ -467,7 +471,21 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
           from: me,
           text,
           at: serverTimestamp(),
+          ...(reply ? { reply } : {}),
         });
+      },
+      async editMessage(gid, cid, id, raw) {
+        need();
+        const text = cleanMessage(raw);
+        if (!text) return;
+        const base = `messages/${gid}/${cid}/${id}`;
+        await update(ref(rtdb), { [`${base}/text`]: text, [`${base}/edited`]: true });
+      },
+      async react(gid, cid, m, emoji) {
+        const me = need();
+        const mine = ref(rtdb, `messages/${gid}/${cid}/${m.id}/reactions/${me}`);
+        if (m.reactions?.[me] === emoji) await remove(mine);
+        else await set(mine, emoji);
       },
       async deleteMessage(gid, cid, id) {
         await remove(ref(rtdb, `messages/${gid}/${cid}/${id}`));

@@ -121,6 +121,8 @@ export function MessageRow(props: {
   onEdit?: () => void;
   onReact?: (emoji: string) => void;
   onJump?: (id: string) => void;
+  /** Только в личных чатах: собеседник прочитал до этого времени. */
+  peerRead?: number;
 }): JSX.Element {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const press = useRef(0);
@@ -183,6 +185,9 @@ export function MessageRow(props: {
             <small className="bubble-meta">
               {props.edited && <em>изм.</em>}
               {props.at ? time(props.at) : ''}
+              {props.mine && props.peerRead !== undefined && !props.pending && (
+                <span className={`ticks${props.at <= props.peerRead ? ' read' : ''}`}>{props.at <= props.peerRead ? '✓✓' : '✓'}</span>
+              )}
               {!props.pending && props.onDelete && (
                 <button className="bubble-del" title="Удалить сообщение" onClick={props.onDelete}>
                   <Trash2 size={12} />
@@ -267,6 +272,8 @@ export function ChatInput(props: {
   /** Плашка над полем: ответ или правка. */
   banner?: { kind: 'reply' | 'edit'; title: string; text: string };
   onCancelBanner?: () => void;
+  /** Вызывается при наборе текста (для «печатает…»). */
+  onTyping?: (on: boolean) => void;
   /** Текст, который нужно подставить в поле (правка сообщения). */
   prefill?: { text: string; n: number };
 }): JSX.Element {
@@ -306,6 +313,7 @@ export function ChatInput(props: {
     const value = text;
     if (!value.trim()) return;
     setText('');
+    props.onTyping?.(false);
     props.onSend(value).catch(() => setText((t) => t || value));
   };
 
@@ -446,7 +454,10 @@ export function ChatInput(props: {
           maxLength={MAX_MESSAGE}
           value={text}
           autoFocus={props.autoFocus}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (e.target.value) props.onTyping?.(true);
+          }}
           onKeyDown={onKey}
         />
         <button title="Смайлики" onClick={() => setEmoji(!emoji)}>

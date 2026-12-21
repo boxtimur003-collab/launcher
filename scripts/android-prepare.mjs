@@ -27,6 +27,7 @@ const permissions = [
   'FOREGROUND_SERVICE',
   'FOREGROUND_SERVICE_MICROPHONE',
   'FOREGROUND_SERVICE_SPECIAL_USE',
+  'FOREGROUND_SERVICE_MEDIA_PROJECTION',
   'USE_FULL_SCREEN_INTENT',
   'RECEIVE_BOOT_COMPLETED',
   'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
@@ -50,6 +51,8 @@ edit(
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Waiting for incoming voice calls" />
         </service>
+        <service android:name=".ScreenService" android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

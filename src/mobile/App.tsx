@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ChatMessage, Friendship } from '../renderer/social/model';
+import type { ChatMessage } from '../renderer/social/model';
 import { useSocial } from '../renderer/social/SocialProvider';
 import { useGroups } from '../renderer/social/GroupsProvider';
 import { useVoice } from '../renderer/social/VoiceProvider';
@@ -215,9 +215,12 @@ function Messages({
   name(uid: string): string;
   /** Личный чат: ответы, правка, реакции и удаление. */
   dm?: {
-    friend: Friendship;
     onReply(m: ChatMessage): void;
     onEdit(m: ChatMessage): void;
+    onReact(m: ChatMessage, emoji: string): void;
+    onDelete(m: ChatMessage): void;
+    /** Только личные чаты. */
+    peerRead?: number;
   };
 }): JSX.Element {
   const S = useSocial();
@@ -244,14 +247,15 @@ function Messages({
             {...(dm
               ? {
                   id: m.id,
+                  peerRead: dm.peerRead,
                   me: S.uid ?? undefined,
                   reply: m.reply,
                   edited: m.edited,
                   reactions: m.reactions,
                   onReply: () => dm.onReply(m as ChatMessage),
                   onEdit: m.from === S.uid ? () => dm.onEdit(m as ChatMessage) : undefined,
-                  onDelete: m.from === S.uid ? () => void S.deleteMessage(dm.friend, m.id) : undefined,
-                  onReact: (e: string) => void S.react(dm.friend, m as ChatMessage, e),
+                  onDelete: m.from === S.uid ? () => dm.onDelete(m as ChatMessage) : undefined,
+                  onReact: (e: string) => dm.onReact(m as ChatMessage, e),
                   onJump: (id: string) => {
                     const el = document.getElementById(`m-${id}`);
                     el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -273,19 +277,72 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
   const V = useVoice();
   const group = G.groups.find((g) => g.id === gid);
   const channel = group?.channels.find((c) => c.id === G.open?.cid && group.id === G.open.gid);
+  const [gc, setGc] = useState<{ kind: 'reply' | 'edit'; msg: ChatMessage } | null>(null);
+  const [gfill, setGfill] = useState({ text: '', n: 0 });
+  useEffect(() => setGc(null), [channel?.id]);
 
   if (group && channel) {
     return (
       <Screen key={channel.id} title={`# ${channel.name}`} back={() => G.setOpen(null)}>
-        <Messages chat={channel.id} list={G.chat} name={(u) => group.members.find((m) => m.uid === u)?.name ?? '?'} />
+        <Messages
+          chat={channel.id}
+          list={G.chat}
+          name={(u) => group.members.find((m) => m.uid === u)?.name ?? '?'}
+          dm={{
+            onReact: (m, e) => void G.react(group.id, channel.id, m, e).catch((err) => showToast(socialError(err))),
+            onDelete: (m) => void G.deleteMessage(group.id, channel.id, m.id).catch((err) => showToast(socialError(err))),
+            onReply: (m) => setGc({ kind: 'reply', msg: m }),
+            onEdit: (m) => {
+              setGc({ kind: 'edit', msg: m });
+              setGfill((f) => ({ text: m.text, n: f.n + 1 }));
+            },
+          }}
+        />
         <ChatInput
           placeholder="Сообщение"
-          onSend={(t) =>
-            G.send(group.id, channel.id, t).catch((e) => {
+          draftKey={`g-${channel.id}`}
+          prefill={gfill}
+          banner={
+            gc
+              ? {
+                  kind: gc.kind,
+                  title:
+                    gc.kind === 'edit'
+                      ? 'Изменить сообщение'
+                      : `Ответ: ${gc.msg.from === S.uid ? 'Вы' : (group.members.find((m) => m.uid === gc.msg.from)?.name ?? '?')}`,
+                  text: previewText(gc.msg.text),
+                }
+              : undefined
+          }
+          onCancelBanner={() => {
+            if (gc?.kind === 'edit') setGfill((f) => ({ text: '', n: f.n + 1 }));
+            setGc(null);
+          }}
+          onSend={async (t) => {
+            const c = gc;
+            setGc(null);
+            try {
+              if (c?.kind === 'edit') {
+                if (t.trim() !== c.msg.text) await G.editMessage(group.id, channel.id, c.msg.id, t);
+                return;
+              }
+              await G.send(
+                group.id,
+                channel.id,
+                t,
+                c
+                  ? {
+                      id: c.msg.id,
+                      name: c.msg.from === S.uid ? 'Вы' : (group.members.find((m) => m.uid === c.msg.from)?.name ?? '?'),
+                      text: previewText(c.msg.text).slice(0, 200),
+                    }
+                  : undefined,
+              );
+            } catch (e) {
               showToast(socialError(e));
               throw e;
-            })
-          }
+            }
+          }}
         />
       </Screen>
     );
@@ -450,7 +507,9 @@ function FriendChat(): JSX.Element | null {
           list={S.messages}
           name={() => friend.name}
           dm={{
-            friend,
+            peerRead: S.peerRead,
+            onReact: (m, e) => void S.react(friend, m, e).catch((err) => showToast(socialError(err))),
+            onDelete: (m) => void S.deleteMessage(friend, m.id).catch((err) => showToast(socialError(err))),
             onReply: (m) => setCompose({ kind: 'reply', msg: m }),
             onEdit: (m) => {
               setCompose({ kind: 'edit', msg: m });
@@ -458,8 +517,10 @@ function FriendChat(): JSX.Element | null {
             },
           }}
         />
+        {S.peerTyping && <p className="typing">печатает…</p>}
         <ChatInput
           placeholder="Сообщение"
+          onTyping={S.typing}
           draftKey={friend.id}
           prefill={fill}
           banner={
