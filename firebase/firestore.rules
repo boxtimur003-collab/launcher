@@ -1,6 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // ПИН-код: без него вошедший пользователь не получает данные
+    function gateOwner() { return request.auth.token.email == 'boxtimur003@gmail.com' && request.auth.token.email_verified == true; }
+    function gate() {
+      return request.auth == null || !exists(/databases/$(database)/documents/gate/main) || get(/databases/$(database)/documents/gate/main).data.on != true || gateOwner()
+        || (exists(/databases/$(database)/documents/gateOk/$(request.auth.uid))
+            && get(/databases/$(database)/documents/gateOk/$(request.auth.uid)).data.pin == get(/databases/$(database)/documents/gate/main).data.pin);
+    }
+    match /gate/main { allow read, write: if request.auth != null && gateOwner(); }
+    match /gateOk/{uid} {
+      allow write: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.pin == get(/databases/$(database)/documents/gate/main).data.pin;
+    }
+
     function signedIn() {
       return request.auth != null;
     }
@@ -44,35 +57,43 @@ service cloud.firestore {
     // Других документов в config/* нет: любое обращение к ним запрещено правилами по умолчанию,
     // потому что ни одно правило их не разрешает (общего match /config/{doc} здесь нарочно нет).
     match /config/turn {
-      allow read: if signedIn();
-      allow create, update: if isTurnAdmin() && validTurnDoc(request.resource.data);
-      allow delete: if isTurnAdmin();
+      allow read: if gate() && (signedIn()
+      );
+      allow create, update: if gate() && (isTurnAdmin() && validTurnDoc(request.resource.data)
+      );
+      allow delete: if gate() && (isTurnAdmin()
+      );
     }
 
     // Занятые ники: один аккаунт — один ник, изменить или удалить нельзя.
     match /usernames/{name} {
-      allow get: if signedIn();
-      allow create: if signedIn()
+      allow get: if gate() && (signedIn()
+      );
+      allow create: if gate() && (signedIn()
         && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == request.auth.uid
         && !exists(userPath(request.auth.uid))
-        && getAfter(userPath(request.auth.uid)).data.lower == name;
+        && getAfter(userPath(request.auth.uid)).data.lower == name
+      );
     }
 
     match /users/{uid} {
-      allow get: if signedIn();
-      allow create: if signedIn() && request.auth.uid == uid
+      allow get: if gate() && (signedIn()
+      );
+      allow create: if gate() && (signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['name', 'lower'])
         && request.resource.data.name.matches('^[A-Za-z0-9_]{3,16}$')
         && request.resource.data.lower == request.resource.data.name.lower()
-        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.lower)).data.uid == uid;
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.lower)).data.uid == uid
+      );
       // карточка профиля: свой аватар и «о себе». Ник менять нельзя.
-      allow update: if signedIn() && request.auth.uid == uid
+      allow update: if gate() && (signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['avatar', 'about'])
         && (!('avatar' in request.resource.data)
              || (request.resource.data.avatar is string
                  && request.resource.data.avatar.size() <= 14000
-                 && request.resource.data.avatar.matches('^(|pk:[a-z]+:[0-9]{1,2}|data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$')))
+                 && request.resource.data.avatar.matches('^(|pk:[a-z]+:[0-9]{1,2}|data:image/(png|jpeg|webp)
+      );base64,[A-Za-z0-9+/=]+)$')))
         && (!('about' in request.resource.data)
              || (request.resource.data.about is string
                  && request.resource.data.about.size() <= 80));
@@ -80,8 +101,9 @@ service cloud.firestore {
 
     // Заявки и дружба. ID документа: меньшийUID_большийUID.
     match /friendships/{id} {
-      allow read: if signedIn() && request.auth.uid in resource.data.users;
-      allow create: if signedIn()
+      allow read: if gate() && (signedIn() && request.auth.uid in resource.data.users
+      );
+      allow create: if gate() && (signedIn()
         && request.resource.data.keys().hasOnly(['users', 'from', 'status', 'names'])
         && request.resource.data.users.size() == 2
         && request.resource.data.users[0] < request.resource.data.users[1]
@@ -93,15 +115,18 @@ service cloud.firestore {
         && request.resource.data.names[request.resource.data.users[0]]
              == get(userPath(request.resource.data.users[0])).data.name
         && request.resource.data.names[request.resource.data.users[1]]
-             == get(userPath(request.resource.data.users[1])).data.name;
+             == get(userPath(request.resource.data.users[1])).data.name
+      );
       // принять может только получатель
-      allow update: if signedIn()
+      allow update: if gate() && (signedIn()
         && request.auth.uid in resource.data.users
         && request.auth.uid != resource.data.from
         && resource.data.status == 'pending'
         && request.resource.data.status == 'accepted'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
-      allow delete: if signedIn() && request.auth.uid in resource.data.users;
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+      );
+      allow delete: if gate() && (signedIn() && request.auth.uid in resource.data.users
+      );
     }
 
     // Личные сообщения. ID чата совпадает с ID дружбы, писать можно только друзьям.
@@ -110,8 +135,9 @@ service cloud.firestore {
         let f = get(/databases/$(database)/documents/friendships/$(chatId));
         return f.data.status == 'accepted' && request.auth.uid in f.data.users;
       }
-      allow read: if signedIn() && isFriend();
-      allow create: if signedIn() && isFriend()
+      allow read: if gate() && (signedIn() && isFriend()
+      );
+      allow create: if gate() && (signedIn() && isFriend()
         && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'reply'])
         && request.resource.data.from == request.auth.uid
         && request.resource.data.text is string
@@ -123,10 +149,11 @@ service cloud.firestore {
                 && request.resource.data.reply.keys().hasOnly(['id', 'name', 'text'])
                 && request.resource.data.reply.id is string
                 && request.resource.data.reply.name is string && request.resource.data.reply.name.size() <= 60
-                && request.resource.data.reply.text is string && request.resource.data.reply.text.size() <= 200));
+                && request.resource.data.reply.text is string && request.resource.data.reply.text.size() <= 200))
+      );
       // правка: автор меняет только текст и метку «изменено»; реакцию ставит любой из друзей чата,
       // в карте реакций могут быть только ключи-UID участников, значение — один эмодзи (до 16 символов)
-      allow update: if signedIn() && isFriend()
+      allow update: if gate() && (signedIn() && isFriend()
         && ((resource.data.from == request.auth.uid
              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited'])
              && request.resource.data.text is string
@@ -137,9 +164,11 @@ service cloud.firestore {
                 && request.resource.data.reactions is map
                 && request.resource.data.reactions.size() <= 2
                 && request.resource.data.reactions.keys().hasOnly(
-                     get(/databases/$(database)/documents/friendships/$(chatId)).data.users)));
+                     get(/databases/$(database)/documents/friendships/$(chatId)).data.users)))
+      );
       // удалить можно только своё сообщение
-      allow delete: if signedIn() && isFriend() && resource.data.from == request.auth.uid;
+      allow delete: if gate() && (signedIn() && isFriend() && resource.data.from == request.auth.uid
+      );
     }
   }
 }

@@ -1,3 +1,4 @@
+import { Gate } from '../renderer/social/Gate';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
 import { SocialProvider } from '../renderer/social/SocialProvider';
@@ -16,7 +17,9 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     <TurnProvider>
       <GroupsProvider>
         <VoiceProvider>
-          <App />
+          <Gate floating>
+<App />
+</Gate>
         </VoiceProvider>
       </GroupsProvider>
     </TurnProvider>

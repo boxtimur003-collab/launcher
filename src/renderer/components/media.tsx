@@ -64,18 +64,20 @@ async function idbPut(id: string, data: string): Promise<void> {
     /* кэш необязателен */
   }
 }
+/** В типе вида codecs=vp8,opus запятая ломает data-ссылку: оставляем только тип. */
+const clean = (s: string): string => s.replace(/^data:([^;,]*)[^]*?;base64,/, 'data:$1;base64,');
 function load(id: string): Promise<string> {
   let p = mem.get(id);
   if (!p) {
     p = idbGet(id).then(async (hit) => {
-      if (hit?.startsWith('data:')) return hit;
+      if (hit?.startsWith('data:')) return clean(hit);
       const s = await get(ref(rtdb, `files/${id}/data`));
       if (!s.exists()) throw new Error('нет файла');
       const data = String(s.val());
       // файл присылает другой человек: ссылку вида javascript: или http: не открываем
       if (!data.startsWith('data:')) throw new Error('недопустимый файл');
       void idbPut(id, data);
-      return data;
+      return clean(data);
     });
     p.catch(() => mem.delete(id));
     mem.set(id, p);

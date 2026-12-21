@@ -471,3 +471,12 @@ html[data-wall=image] .chat{background-image:var(--tc-bgimg);background-size:cov
 .tc-ticks{margin-left:4px;letter-spacing:-2px;opacity:.7}
 .tc-ticks.read{color:#4ea4f6;opacity:1}
 .tc-typing{padding:2px 14px;font-size:12px;opacity:.75;animation:tcmsgin .2s}
+
+/* v20: кружки как в Телеграме */
+.tc-circ{width:clamp(180px,62vw,240px);box-shadow:0 4px 18px rgba(0,0,0,.35);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.tc-circ.playing{transform:scale(1.04)}
+.tc-circ video{background:#111}
+.tc-circ-ring circle{stroke-width:3.5}
+.tc-circ-mute{position:absolute;left:50%;top:9%;transform:translateX(-50%);padding:2px 7px;border-radius:10px;background:#0008;font-size:12px;pointer-events:none}
+.bubble.tc-bubble-circ{background:none!important;box-shadow:none!important;border:0!important;padding:0!important}
+.bubble.tc-bubble-circ small{display:block;margin-top:4px;opacity:.7}

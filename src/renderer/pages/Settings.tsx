@@ -1,3 +1,4 @@
+import { GatePin } from '../social/Gate';
 import { autoMedia, clearChatCache } from '../components/media';
 import { ConnectionSection } from '../components/ConnectionSection';
 import { Fold } from '../components/Fold';
@@ -380,6 +381,7 @@ export function SettingsPage(): JSX.Element | null {
         {T.isAdmin && (
           <Fold title="Пранки">
             <OwnerSection />
+            <GatePin />
           </Fold>
         )}
 

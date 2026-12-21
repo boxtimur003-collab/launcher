@@ -1,3 +1,4 @@
+import { Gate } from './social/Gate';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
@@ -26,7 +27,9 @@ createRoot(document.getElementById('root') as HTMLElement).render(
               <TunnelProvider>
                 <OwnerProvider>
                   <StatsProvider>
-                    <App />
+                    <Gate>
+<App />
+</Gate>
                   </StatsProvider>
                 </OwnerProvider>
               </TunnelProvider>

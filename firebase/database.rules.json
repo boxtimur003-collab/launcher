@@ -1,9 +1,12 @@
 {
   "rules": {
+    "watch": {"$room": {".read": "auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (data.child('members').child(auth.uid).val() === true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true))", ".write": "auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true", "members": {"$uid": {".write": "auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && auth.uid === $uid && root.child('watch').child($room).child('owner').exists()", ".validate": "newData.val() === true"}}, "chat": {"$m": {".write": "auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && root.child('watch').child($room).child('members').child(auth.uid).val() === true && !data.exists()", ".validate": "newData.child('uid').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length <= 500"}}}},
+    "watchInvites": {"$uid": {".read": "auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && auth.uid === $uid", "$room": {".write": "auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth.uid === $uid || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true))"}}},
+    "gate": {".write": false, "on": {".read": true, ".write": "auth != null && (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true)", ".validate": "newData.isBoolean()"}, "pin": {".read": "auth != null && (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true)", ".write": "auth != null && (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true)", ".validate": "newData.isString() && newData.val().length >= 6 && newData.val().length <= 20"}, "ok": {"$uid": {".write": "auth != null && auth.uid === $uid && newData.val() === root.child('gate/pin').val()"}}, "probe": {".read": "auth != null && (auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val())"}},
     "allow": {
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.uid === $uid",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid)",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid)",
         "$friend": {
           ".validate": "newData.val() === true"
         }
@@ -11,8 +14,8 @@
     },
     "status": {
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('allow').child($uid).child(auth.uid).val() === true)",
-        ".write": "auth != null && auth.uid === $uid",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $uid || root.child('allow').child($uid).child(auth.uid).val() === true))",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid)",
         ".validate": "newData.hasChildren(['state'])",
         "state": {
           ".validate": "newData.val() === 'online' || newData.val() === 'playing'"
@@ -51,10 +54,10 @@
     },
     "tunnel": {
       "$host": {
-        ".read": "auth != null && auth.uid === $host",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $host)",
         "$guest": {
-          ".read": "auth != null && (auth.uid === $host || auth.uid === $guest)",
-          ".write": "auth != null && (auth.uid === $host || (auth.uid === $guest && (!newData.exists() || root.child('allow').child($host).child($guest).val() === true)))",
+          ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $host || auth.uid === $guest))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $host || (auth.uid === $guest && (!newData.exists() || root.child('allow').child($host).child($guest).val() === true))))",
           ".validate": "newData.hasChildren(['offer'])",
           "offer": {
             ".validate": "newData.isString() && newData.val().length <= 20000"
@@ -71,7 +74,7 @@
     "skins": {
       "$name": {
         ".read": true,
-        ".write": "auth != null && $name.matches(/^[a-z0-9_]{3,16}$/) && (!data.exists() || data.child('uid').val() === auth.uid)",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && $name.matches(/^[a-z0-9_]{3,16}$/) && (!data.exists() || data.child('uid').val() === auth.uid))",
         ".validate": "newData.hasChildren(['uid', 'png'])",
         "uid": {
           ".validate": "newData.val() === auth.uid"
@@ -89,17 +92,17 @@
     },
     "files": {
       "$id": {
-        ".read": "auth != null",
-        ".write": "auth != null && !data.exists()",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null)",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && !data.exists())",
         ".validate": "newData.child('data').isString() && newData.child('data').val().beginsWith('data:') && newData.child('data').val().length < 4500000"
       }
     },
     "calls": {
       "$to": {
-        ".read": "auth != null && auth.uid === $to",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $to)",
         "$from": {
-          ".read": "auth != null && (auth.uid === $to || auth.uid === $from)",
-          ".write": "auth != null && ((auth.uid === $to && !newData.exists()) || (auth.uid === $from && !newData.exists()) || (auth.uid === $from && root.child('allow').child($to).child($from).val() === true))",
+          ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $to || auth.uid === $from))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ((auth.uid === $to && !newData.exists()) || (auth.uid === $from && !newData.exists()) || (auth.uid === $from && root.child('allow').child($to).child($from).val() === true)))",
           ".validate": "newData.hasChildren(['room', 'name'])",
           "room": {
             ".validate": "newData.isString() && newData.val() === ($to < $from ? $to + '_' + $from : $from + '_' + $to)"
@@ -115,16 +118,16 @@
     },
     "groups": {
       "$gid": {
-        ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
-        ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid) || data.child('owner').val() === auth.uid)",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists())",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid) || data.child('owner').val() === auth.uid))",
         ".validate": "newData.hasChildren(['name', 'owner'])",
         "name": {
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32",
-          ".write": "auth != null && (root.child('groupAdmins').child($gid).child(auth.uid).child('info').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists())"
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (root.child('groupAdmins').child($gid).child(auth.uid).child('info').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()))"
         },
         "icon": {
           ".validate": "newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length <= 14000",
-          ".write": "auth != null && (root.child('groupAdmins').child($gid).child(auth.uid).child('info').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists())"
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (root.child('groupAdmins').child($gid).child(auth.uid).child('info').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()))"
         },
         "owner": {
           ".validate": "newData.val() === (data.exists() ? data.val() : auth.uid)"
@@ -136,10 +139,10 @@
     },
     "groupMembers": {
       "$gid": {
-        ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
-        ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists())",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists())",
         "$uid": {
-          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && (!newData.exists() || $uid === auth.uid)) || (auth.uid === $uid && root.child('invites').child($uid).child($gid).exists() && root.child('groups').child($gid).exists()) || ((root.child('groupAdmins').child($gid).child(auth.uid).child('kick').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()) && !newData.exists() && $uid !== root.child('groups').child($gid).child('owner').val() && !root.child('groupAdmins').child($gid).child($uid).exists()))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ((auth.uid === $uid && !newData.exists()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && (!newData.exists() || $uid === auth.uid)) || (auth.uid === $uid && root.child('invites').child($uid).child($gid).exists() && root.child('groups').child($gid).exists()) || ((root.child('groupAdmins').child($gid).child(auth.uid).child('kick').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()) && !newData.exists() && $uid !== root.child('groups').child($gid).child('owner').val() && !root.child('groupAdmins').child($gid).child($uid).exists())))",
           ".validate": "newData.hasChildren(['name'])",
           "name": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
@@ -152,18 +155,18 @@
     },
     "userGroups": {
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid)",
         "$gid": {
-          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (auth.uid === $uid && root.child('groupMembers').child($gid).child($uid).exists()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()) || ((root.child('groupAdmins').child($gid).child(auth.uid).child('kick').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()) && !newData.exists() && !root.child('groupMembers').child($gid).child($uid).exists()))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ((auth.uid === $uid && !newData.exists()) || (auth.uid === $uid && root.child('groupMembers').child($gid).child($uid).exists()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()) || ((root.child('groupAdmins').child($gid).child(auth.uid).child('kick').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()) && !newData.exists() && !root.child('groupMembers').child($gid).child($uid).exists())))",
           ".validate": "newData.val() === true"
         }
       }
     },
     "invites": {
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid)",
         "$gid": {
-          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (newData.exists() && root.child('groupMembers').child($gid).child(auth.uid).exists() && root.child('allow').child($uid).child(auth.uid).val() === true && (root.child('groupSettings').child($gid).child('membersInvite').val() !== false || root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('invite').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()))) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ((auth.uid === $uid && !newData.exists()) || (newData.exists() && root.child('groupMembers').child($gid).child(auth.uid).exists() && root.child('allow').child($uid).child(auth.uid).val() === true && (root.child('groupSettings').child($gid).child('membersInvite').val() !== false || root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('invite').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()))) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists())))",
           ".validate": "newData.hasChildren(['name', 'from', 'fromName'])",
           "name": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
@@ -182,10 +185,10 @@
     },
     "channels": {
       "$gid": {
-        ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
-        ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists())",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists())",
         "$cid": {
-          ".write": "auth != null && (root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('channels').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('channels').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists())))",
           ".validate": "newData.hasChildren(['name', 'type'])",
           "name": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
@@ -201,19 +204,19 @@
     },
     "messages": {
       "$gid": {
-        ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists())",
         "$cid": {
-          ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
-          ".write": "auth != null && (root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('channels').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists())) && !newData.exists()",
+          ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists())",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('channels').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists())) && !newData.exists())",
           "$mid": {
-            ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && ((!data.exists() && newData.exists() && (root.child('groupSettings').child($gid).child('membersSend').val() !== false || root.child('groups').child($gid).child('owner').val() === auth.uid || root.child('groupAdmins').child($gid).child(auth.uid).exists())) || (!newData.exists() && (data.child('from').val() === auth.uid || root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('delete').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists()))))",
+            ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && ((!data.exists() && newData.exists() && (root.child('groupSettings').child($gid).child('membersSend').val() !== false || root.child('groups').child($gid).child('owner').val() === auth.uid || root.child('groupAdmins').child($gid).child(auth.uid).exists())) || (!newData.exists() && (data.child('from').val() === auth.uid || root.child('groups').child($gid).child('owner').val() === auth.uid || (root.child('groupAdmins').child($gid).child(auth.uid).child('delete').val() === true && root.child('groupMembers').child($gid).child(auth.uid).exists())))))",
             ".validate": "newData.hasChildren(['from', 'text', 'at'])",
             "from": {
               ".validate": "newData.val() === auth.uid"
             },
             "text": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 1000",
-              ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && data.exists() && data.parent().child('from').val() === auth.uid"
+              ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && data.exists() && data.parent().child('from').val() === auth.uid)"
             },
             "at": {
               ".validate": "newData.val() === now"
@@ -237,12 +240,12 @@
               }
             },
             "edited": {
-              ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && data.parent().child('from').val() === auth.uid",
+              ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && data.parent().child('from').val() === auth.uid)",
               ".validate": "newData.val() === true"
             },
             "reactions": {
               "$u": {
-                ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && $u === auth.uid && data.parent().parent().exists()",
+                ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists() && $u === auth.uid && data.parent().parent().exists())",
                 ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
               }
             }
@@ -252,12 +255,12 @@
     },
     "voice": {
       "$gid": {
-        ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
-        ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists())",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists())",
         "$cid": {
-          ".read": "auth != null && (($gid === 'dm' && $cid.contains(auth.uid)) || ($gid === 'conf' && $cid.matches(/^[a-z0-9]{8,24}$/)))",
+          ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (($gid === 'dm' && $cid.contains(auth.uid)) || ($gid === 'conf' && $cid.matches(/^[a-z0-9]{8,24}$/))))",
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && (($gid === 'conf' && $cid.matches(/^[a-z0-9]{8,24}$/)) || ($gid === 'dm' && $cid.contains(auth.uid)) || root.child('groupMembers').child($gid).child(auth.uid).exists())",
+            ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid && (($gid === 'conf' && $cid.matches(/^[a-z0-9]{8,24}$/)) || ($gid === 'dm' && $cid.contains(auth.uid)) || root.child('groupMembers').child($gid).child(auth.uid).exists()))",
             ".validate": "newData.hasChildren(['name', 'at'])",
             "name": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
@@ -279,9 +282,9 @@
       "$gid": {
         "$cid": {
           "$to": {
-            ".read": "auth != null && auth.uid === $to",
+            ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $to)",
             "$id": {
-              ".write": "auth != null && ((auth.uid === $to && !newData.exists()) || (newData.exists() && root.child('voice').child($gid).child($cid).child(auth.uid).exists() && root.child('voice').child($gid).child($cid).child($to).exists()))",
+              ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ((auth.uid === $to && !newData.exists()) || (newData.exists() && root.child('voice').child($gid).child($cid).child(auth.uid).exists() && root.child('voice').child($gid).child($cid).child($to).exists())))",
               ".validate": "newData.hasChildren(['from', 'kind', 'data'])",
               "from": {
                 ".validate": "newData.val() === auth.uid"
@@ -302,9 +305,9 @@
     },
     "worldInvites": {
       "$to": {
-        ".read": "auth != null && auth.uid === $to",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $to)",
         "$from": {
-          ".write": "auth != null && ((auth.uid === $to && !newData.exists()) || (auth.uid === $from && !newData.exists()) || (auth.uid === $from && root.child('allow').child($to).child($from).val() === true))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ((auth.uid === $to && !newData.exists()) || (auth.uid === $from && !newData.exists()) || (auth.uid === $from && root.child('allow').child($to).child($from).val() === true)))",
           ".validate": "newData.hasChildren(['name', 'kind', 'at'])",
           "name": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
@@ -323,9 +326,9 @@
     },
     "missed": {
       "$to": {
-        ".read": "auth != null && auth.uid === $to",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $to)",
         "$from": {
-          ".write": "auth != null && ((auth.uid === $to && !newData.exists()) || (auth.uid === $from && root.child('allow').child($to).child($from).val() === true))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ((auth.uid === $to && !newData.exists()) || (auth.uid === $from && root.child('allow').child($to).child($from).val() === true)))",
           ".validate": "newData.hasChildren(['name', 'at'])",
           "name": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
@@ -341,10 +344,10 @@
     },
     "groupAdmins": {
       "$gid": {
-        ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
-        ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists())",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists())",
         "$uid": {
-          ".write": "auth != null && ((root.child('groups').child($gid).child('owner').val() === auth.uid && root.child('groupMembers').child($gid).child($uid).exists() && $uid !== root.child('groups').child($gid).child('owner').val()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()) || (auth.uid === $uid && !newData.exists()))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ((root.child('groups').child($gid).child('owner').val() === auth.uid && root.child('groupMembers').child($gid).child($uid).exists() && $uid !== root.child('groups').child($gid).child('owner').val()) || (root.child('groups').child($gid).child('owner').val() === auth.uid && !newData.exists()) || (auth.uid === $uid && !newData.exists())))",
           ".validate": "newData.hasChildren(['info', 'channels', 'delete', 'kick', 'invite'])",
           "info": {
             ".validate": "newData.isBoolean()"
@@ -372,8 +375,8 @@
     },
     "groupSettings": {
       "$gid": {
-        ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
-        ".write": "auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists())",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && root.child('groups').child($gid).child('owner').val() === auth.uid)",
         "membersInvite": {
           ".validate": "newData.isBoolean()"
         },
@@ -386,8 +389,8 @@
       }
     },
     "owner": {
-      ".read": "auth != null",
-      ".write": "auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true",
+      ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null)",
+      ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
       "uid": {
         ".validate": "newData.isString() && newData.val().length <= 64"
       },
@@ -453,7 +456,7 @@
     },
     "capes": {
       ".read": true,
-      ".write": "auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true",
+      ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
       "all": {
         ".validate": "newData.hasChildren(['png'])",
         "png": {
@@ -481,9 +484,9 @@
     },
     "stats": {
       "users": {
-        ".read": "auth != null",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null)",
         "$uid": {
-          ".write": "(auth != null && auth.uid === $uid) || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && ((auth != null && auth.uid === $uid) || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true))",
           ".validate": "newData.hasChildren(['seconds', 'name', 'last']) && newData.child('seconds').isNumber() && newData.child('seconds').val() >= 0 && ((auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || (newData.child('seconds').val() >= (data.child('seconds').exists() ? data.child('seconds').val() : 0) && newData.child('seconds').val() - (data.child('seconds').exists() ? data.child('seconds').val() : 0) <= 21600))",
           "seconds": {
             ".validate": "newData.isNumber()"
@@ -501,9 +504,9 @@
       }
     },
     "sessions": {
-      ".read": "auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true",
+      ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
       "$uid": {
-        ".write": "(auth != null && auth.uid === $uid) || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && ((auth != null && auth.uid === $uid) || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true))",
         "$sid": {
           ".validate": "newData.hasChildren(['start', 'end', 'name', 'game']) && newData.child('end').val() >= newData.child('start').val() && newData.child('end').val() - newData.child('start').val() <= 86400000 && newData.child('start').val() <= now + 600000 && (!data.exists() || data.child('start').val() === newData.child('start').val())",
           "start": {
@@ -528,9 +531,9 @@
       }
     },
     "nickStyles": {
-      ".read": "auth != null",
+      ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null)",
       "$uid": {
-        ".write": "auth != null && auth.uid === $uid",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid)",
         ".validate": "newData.hasChildren(['color', 'anim'])",
         "color": {
           ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
@@ -544,9 +547,9 @@
       }
     },
     "diag": {
-      ".read": "auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true",
+      ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
       "$uid": {
-        ".write": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true))",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $uid || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)))",
         ".validate": "newData.hasChildren(['at', 'mic', 'cam'])",
         "name": {
           ".validate": "newData.isString() && newData.val().length <= 32"
@@ -594,8 +597,8 @@
     },
     "diagAsk": {
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true))",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid)",
+        ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ((auth.uid === $uid && !newData.exists()) || (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)))",
         ".validate": "newData.hasChildren(['at'])",
         "at": {
           ".validate": "newData.val() === now"
@@ -607,19 +610,19 @@
     },
     "userReads": {
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid)",
         "$chat": {
-          ".read": "auth != null && ($chat.beginsWith(auth.uid + '_') || $chat.endsWith('_' + auth.uid))",
-          ".write": "auth != null && auth.uid === $uid",
+          ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ($chat.beginsWith(auth.uid + '_') || $chat.endsWith('_' + auth.uid)))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid)",
           ".validate": "newData.isNumber()"
         }
       }
     },
     "typing": {
       "$chat": {
-        ".read": "auth != null && ($chat.beginsWith(auth.uid + '_') || $chat.endsWith('_' + auth.uid))",
+        ".read": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && ($chat.beginsWith(auth.uid + '_') || $chat.endsWith('_' + auth.uid)))",
         "$uid": {
-          ".write": "auth != null && auth.uid === $uid && ($chat.beginsWith(auth.uid + '_') || $chat.endsWith('_' + auth.uid))",
+          ".write": "(auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid && ($chat.beginsWith(auth.uid + '_') || $chat.endsWith('_' + auth.uid)))",
           ".validate": "newData.isBoolean()"
         }
       }
