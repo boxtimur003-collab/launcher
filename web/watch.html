@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="./assets/theme.css?v=24">
 <link rel="stylesheet" href="./assets/gate.css?v=24">
 <link rel="stylesheet" href="./assets/cinema.css?v=31">
-<link rel="stylesheet" href="./assets/watch.css?v=32">
+<link rel="stylesheet" href="./assets/watch.css?v=36">
 <style>.cinema-web{--bg-app:var(--bg);--bg-surface:var(--card);--bg-surface-raised:var(--card2);--text-primary:var(--txt);--text-secondary:var(--mut);--border-strong:var(--line);--accent:var(--green);--accent-contrast:var(--ink)}.cinema-web [hidden]{display:none!important}.cinema-header a{color:inherit}</style>
 </head><body>
 <main class="cinema-page cinema-web">
@@ -23,6 +23,10 @@
       <section id="full" class="cinema-card cinema-player">
         <div class="cinema-stage"><div id="screen" class="cinema-media"></div><div id="cover" class="cinema-cover" hidden></div></div>
         <p id="ad-note" class="cinema-ad" role="status" hidden>Идёт реклама. Кнопка «Пропустить» нажимается прямо в плеере, после рекламы вы вернётесь ко всем.</p>
+        <div id="cast-bar" class="cast-bar" hidden>
+          <button type="button" id="cast-open">1. Открыть видео во вкладке</button><button type="button" id="cast-start" class="cinema-primary">2. Транслировать</button>
+          <label id="cast-volume" hidden>🎬 Громкость фильма <input type="range" min="0" max="100" value="100" aria-label="Громкость фильма"></label>
+        </div>
         <div id="bar" class="cinema-controls" hidden>
           <button type="button" class="adm" id="play" aria-label="Воспроизвести или поставить на паузу">▶</button>
           <button type="button" class="adm" id="back" aria-label="Назад на 10 секунд">−10</button>
@@ -46,5 +50,5 @@
   </div>
   <dialog id="invite-dialog" class="invite"><header><h3>Пригласить в зал</h3><button type="button" id="invite-close" aria-label="Закрыть">✕</button></header><input id="friend-search" placeholder="Найти друга" aria-label="Найти друга"><div id="friends"></div><button type="button" id="invite-all" class="cinema-primary">Пригласить всех</button></dialog>
 </main>
-<script src="./assets/gate.js?v=25"></script><script type="module" src="./assets/watch.js?v=32"></script>
+<script src="./assets/gate.js?v=25"></script><script type="module" src="./assets/watch.js?v=37"></script>
 </body></html>

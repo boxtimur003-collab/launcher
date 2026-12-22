@@ -35,3 +35,41 @@
 .cinema-web .cinema-grid .hall{order:3}
 .cinema-web .cinema-grid .cinema-player.wide{position:fixed;z-index:10000}
 }
+
+/* Трансляция */
+.cast-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px 12px;color:#fff;font-size:13px}
+.cast-bar label{display:flex;align-items:center;gap:8px;flex:1}
+.cinema-media video.cast{object-fit:contain}
+.cinema-controls.casting>:not(#sound,#fs){display:none!important}
+/* Шапка на телефоне: кнопки переносятся и не уезжают за экран */
+.cinema-web{overflow-x:hidden}
+.cinema-web .cinema-header{flex-wrap:wrap}
+.cinema-web .cinema-header>div:last-child{flex-wrap:wrap;margin-left:auto}
+@media(max-width:850px){
+.cinema-web .cinema-header>div:last-child{width:100%}
+.cinema-web .cinema-header>div:last-child>*{flex:1;justify-content:center;text-align:center;font-size:13px;padding:8px}
+.cinema-web .cinema-header a.btn{display:flex;align-items:center;min-height:44px}
+.cinema-web .cinema-player .cinema-controls{gap:6px}
+.cinema-web .cinema-player .cinema-controls small{flex:1;text-align:right}
+.cinema-web .cinema-player #play{min-width:48px;min-height:48px}
+}
+
+/* Полный экран: видео занимает всё, панель лежит поверх и прячется */
+.cinema-web .cinema-player:fullscreen,.cinema-web .cinema-player.wide{position:fixed;inset:0;width:100%;height:100dvh;padding:0;gap:0;border-radius:0;overflow:hidden;display:block}
+.cinema-web .cinema-player:fullscreen .cinema-stage,.cinema-web .cinema-player.wide .cinema-stage{width:100%;height:100%;max-height:none;aspect-ratio:auto}
+.cinema-web .cinema-player:is(:fullscreen,.wide) .cinema-controls{position:absolute;left:0;right:0;bottom:0;z-index:3;flex-wrap:nowrap;gap:8px;padding:28px max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:linear-gradient(transparent,#000d);transition:opacity .25s}
+.cinema-web .cinema-player:is(:fullscreen,.wide) .cinema-controls input[type=range]{order:0;flex:1 1 0;min-width:0}
+.cinema-web .cinema-player:is(:fullscreen,.wide) .cinema-controls small{flex:none;white-space:nowrap}
+.cinema-web .cinema-player:is(:fullscreen,.wide) .cinema-controls button{flex:none;min-width:40px;min-height:40px;padding:6px}
+.cinema-web .cinema-player:is(:fullscreen,.wide) .cast-bar{display:none}
+.cinema-web .cinema-player:is(:fullscreen,.wide) .cinema-ad{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;width:max-content;max-width:90%}
+.cinema-web .cinema-player.idle .cinema-controls{opacity:0;pointer-events:none}
+.tap{position:absolute;inset:0;z-index:2;display:none}
+.cinema-web .cinema-player.idle .tap{display:block}
+/* Узкий вертикальный экран: ползунок отдельной строкой */
+@media(max-width:600px){
+.cinema-web .cinema-player:is(:fullscreen,.wide) .cinema-controls{flex-wrap:wrap}
+.cinema-web .cinema-player:is(:fullscreen,.wide) .cinema-controls input[type=range]{order:-1;flex-basis:100%}
+}
+
+.my-videos summary{cursor:pointer;font-weight:600;padding:6px 0}.my-videos[open]{display:grid;gap:8px}.my-videos progress{width:100%}.my-list{display:grid;gap:8px;max-height:40dvh;overflow:auto}

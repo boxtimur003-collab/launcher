@@ -1,5 +1,7 @@
 import {changeInvite,parseInvite,inviteBase} from './invites.js';
 import {renderCircle,recordCircle,cancelCircle,stopCircle} from './circles.js?v=32';
+import {mountCast} from './cast.js?v=33';
+import {mountLibrary} from './library.js?v=37';
 import {mountHall} from './hall.js?v=31';
 import {parseVideo,mountPlayer,targetTime,clampTime,atVideoEnd} from './cinema-core.js?v=30';
 import {loadVoiceVolume,saveVoiceVolume,normalizeVoiceRoster} from './voice.js';
@@ -12,6 +14,7 @@ const name=async u=>(await F.getDoc(F.doc(fs,'users',u)).catch(()=>null))?.data(
 let me='',owner=false,id='',player=null,state=null,offset=0,shown='',rooms={},members=[],offRooms,offs=[],generation=0,authGeneration=0;
 let restore=false,leader=false,heartbeat=0,voice=null,joining=false,muted=false,opening=false,sending=false;
 let noteTimer=0,lastSeek=0,adPos=null,dragging=false;
+let cast=null,casting=false,applyState=()=>{};
 const note=(text,temp=false)=>{clearTimeout(noteTimer);$('note').textContent=text;$('note').hidden=!text;if(temp)noteTimer=setTimeout(()=>note(''),4000)};
 const hhmm=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const fail=()=>note('Не удалось выполнить действие. Проверьте связь и правила Firebase.');
@@ -39,6 +42,7 @@ function drawVoice(data){
   if(!box.children.length)box.textContent='В голосе никого';
 }
 function closeRoom(clearHash=true){
+  cast?.destroy();cast=null;casting=false;applyState=()=>{};$('cast-bar').hidden=true;
   cancelCircle();$('invite-dialog').close();$('invite-open').hidden=true;$('friend-search').value='';$('full').classList.remove('wide');generation++;offs.splice(0).forEach(off=>off());leaveVoice();player?.destroy();player=null;state=null;id='';shown='';adPos=null;$('ad-note').hidden=true;leader=false;restore=false;opening=false;
   $('room').hidden=true;$('lobby').hidden=false;$('leave').hidden=true;$('room-name').textContent='';$('chat').replaceChildren();$('friends').replaceChildren();$('text').value='';$('who').textContent='В голосе никого';
   empty();drawPinned('');if(clearHash&&location.hash)history.replaceState(null,'',location.pathname+location.search);
@@ -48,6 +52,7 @@ function publish(s){
   attempt(D.update(R(`watch/${id}/state`),{playing:s.playing,pos:s.pos,length:player?.length()||0,at:D.serverTimestamp()}));
 }
 function tick(){
+  if(casting){$('ad-note').hidden=true;return}
   if(!id||!player||!state||!player.ready()){$('ad-note').hidden=true;return}
   const ad=!!player.ad?.();$('ad-note').hidden=!ad;
   // Реклама: ничего не перематываем и не ставим на паузу, чтобы её можно было пропустить.
@@ -89,7 +94,7 @@ document.addEventListener('keydown',e=>{
   if(!button||(!owner&&button!=='fs'))return;
   e.preventDefault();$(button).click();
 });
-$('sound').onclick=()=>{if(state?.playing)player?.play();else note('Сначала продолжите просмотр вместе.')};
+$('sound').onclick=()=>{const v=casting&&$('screen').querySelector('video.cast');if(v){v.muted=false;void v.play();return}if(state?.playing)player?.play();else note('Сначала продолжите просмотр вместе.')};
 $('fs').onclick=async()=>{const el=$('full');if(document.fullscreenElement)return document.exitFullscreen();if(el.classList.contains('wide')||!el.requestFullscreen)return el.classList.toggle('wide');try{await el.requestFullscreen()}catch{el.classList.add('wide')}};
 $('leave').onclick=()=>{if(owner)closeRoom();else location.assign('./')};
 function drawRooms(){
@@ -119,8 +124,12 @@ async function open(room,ticket){
     if(!owner)offs.push(D.onValue(R(`watch/${room}/members/${me}`),s=>{if(s.val()!==ticket)lost()},lost));
     offs.push(D.onValue(R(`watch/${room}/state`),s=>{
       if(current!==generation)return;
-      state=s.val();const video=state?.url?parseVideo(state.url):null;
-      drawPinned(state?.url||'');
+      state=s.val();applyState();
+    },lost));
+    applyState=()=>{
+      const video=state?.url?parseVideo(state.url):null;
+      drawPinned(state?.url||'');drawCast();
+      if(casting)return;
       if(state?.url!==shown){
         shown=state?.url||'';player?.destroy();player=null;adPos=null;dragging=false;lastSeek=0;empty();
         if(owner)$('url').value=shown;
@@ -128,7 +137,8 @@ async function open(room,ticket){
         else if(shown)note('Ссылка не поддерживается.');
       }
       tick();
-    },lost));
+    };
+    void startCast(room,current);
     offs.push(D.onChildAdded(D.query(R(`watch/${room}/chat`),D.limitToLast(200)),s=>{
       if(current!==generation)return;
       const m=s.val(),d=document.createElement('div'),b=document.createElement('b'),t=document.createElement('span');
@@ -145,6 +155,42 @@ async function open(room,ticket){
   }catch{note(owner?'Комната недоступна.':'Приглашение недействительно или доступ отозван.')}finally{opening=false}
 }
 const make=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;if(tag==='button')n.type='button';return n};
+// Трансляция: вместо своего плеера показываем поток ведущего.
+function drawCast(){
+  const can=owner&&!!navigator.mediaDevices?.getDisplayMedia;
+  $('cast-bar').hidden=owner||!casting;
+  $('cast-open').hidden=!can||casting;$('cast-start').hidden=!can;$('cast-volume').hidden=owner;
+  $('cast-start').textContent=casting?'■ Остановить трансляцию':'2. Транслировать';
+  let hint=$('cast-hint');
+  if(!hint){hint=document.createElement('small');hint.id='cast-hint';$('cast-bar').append(hint)}
+  hint.textContent=owner&&!can?'Трансляция доступна с компьютера (Chrome или Edge).':'';
+}
+function castStarted(){
+  const old=$('screen').querySelector('video.cast');if(casting&&old)return old;
+  casting=true;player?.destroy();player=null;shown='';adPos=null;
+  const v=document.createElement('video');v.className='cast';v.autoplay=v.playsInline=true;v.muted=owner;
+  v.volume=$('cast-volume').querySelector('input').value/100;
+  if(owner){const t=document.createElement('div');t.className='cinema-empty';t.textContent='📡 Идёт трансляция. Управляйте видео в открытой вкладке.';$('screen').replaceChildren(t)}
+  else $('screen').replaceChildren(v);
+  $('bar').hidden=owner;$('cover').hidden=true;$('bar').classList.toggle('casting',!owner);drawCast();
+  return v;
+}
+function castStopped(){casting=false;shown='';$('bar').classList.remove('casting');empty();applyState()}
+async function startCast(room,current){
+  // Ведущий с сайта смотрит вместе со всеми в общем плеере; поток принимают только зрители.
+  if(owner)return;
+  const t=(await F.getDoc(F.doc(fs,'config','turn')).catch(()=>null))?.data(),ice=[{urls:'stun:stun.l.google.com:19302'}];
+  if(current!==generation)return;
+  if(t?.urls?.length&&t.username&&t.credential)ice.push({urls:t.urls,username:t.username,credential:t.credential});
+  cast=mountCast({D,db,room,me,owner,ice,onStart:castStarted,onStop:castStopped,fail:note});
+}
+$('cast-open').onclick=()=>{if(state?.url&&parseVideo(state.url))window.open(state.url,'_blank','noopener')};
+$('cast-start').onclick=async()=>{
+  if(!cast)return;
+  if(cast.active())return cast.stop();
+  note('');try{await cast.start()}catch(e){if(e.name!=='NotAllowedError')note('Не удалось начать трансляцию.')}
+};
+$('cast-volume').querySelector('input').oninput=e=>{const v=$('screen').querySelector('video.cast');if(v){v.volume=e.target.value/100;v.muted=false;void v.play()}};
 function refreshInvites(){
   const box=$('friends'),known=new Set();
   box.querySelectorAll('[data-former]').forEach(r=>r.remove());
@@ -206,6 +252,11 @@ $('create').onsubmit=async e=>{
   catch{fail()}finally{opening=false;$('make').disabled=false}
 };
 $('load-form').onsubmit=e=>{e.preventDefault();if(!owner||!id)return;const url=$('url').value.trim();if(!parseVideo(url))return note('Вставьте поддерживаемую ссылку.');note('');leader=false;restore=false;attempt(D.set(R(`watch/${id}/state`),{url,playing:false,pos:0,at:D.serverTimestamp()}))};
+mountLibrary({root:$('admin'),auth,note,play:url=>{
+  if(!owner||!id)return;
+  if(!parseVideo(url))return note('Этот адрес не подходит.');
+  leader=false;restore=false;attempt(D.set(R(`watch/${id}/state`),{url,playing:false,pos:0,at:D.serverTimestamp()}));
+}});
 $('copy-pinned').onclick=()=>{if(state?.url&&parseVideo(state.url))attempt(navigator.clipboard.writeText(state.url).then(()=>note('Ссылка скопирована.',true)))};
 $('chat-form').onsubmit=async e=>{
   e.preventDefault();const t=$('text').value.trim(),room=id;if(!t||!room||sending)return;
@@ -252,3 +303,27 @@ A.onAuthStateChanged(auth,async u=>{
 });
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 window.addEventListener('pagehide',()=>{offRooms?.();closeRoom(false)});
+
+// Полный экран: панель прячется через 3,5 с, касание экрана возвращает её.
+const box=$('full'),tap=document.createElement('div');
+tap.className='tap';box.querySelector('.cinema-stage').append(tap);
+let idleTimer=0;
+const big=()=>document.fullscreenElement===box||box.classList.contains('wide');
+function wake(){
+  clearTimeout(idleTimer);box.classList.remove('idle');
+  if(!big())return;
+  idleTimer=setTimeout(()=>{
+    // На паузе, во время перемотки и рекламы ничего не прячем и не перекрываем.
+    if(dragging||player?.ad?.()||(!casting&&!state?.playing))return wake();
+    box.classList.add('idle');
+  },3500);
+}
+tap.onclick=wake;
+for(const type of ['pointerdown','input','pointermove'])$('bar').addEventListener(type,wake);
+document.addEventListener('keydown',wake);
+new MutationObserver(()=>{if(box.classList.contains('wide')!==box.dataset.wide>'')
+  {box.dataset.wide=box.classList.contains('wide')?'1':'';wake()}}).observe(box,{attributes:true,attributeFilter:['class']});
+document.addEventListener('fullscreenchange',()=>{
+  wake();
+  try{if(document.fullscreenElement===box)screen.orientation.lock('landscape').catch(()=>{});else screen.orientation.unlock()}catch{}
+});

@@ -166,3 +166,22 @@ test('failed direct message retracts only the ticket it created',async()=>{
  await assert.rejects(changeInvite(D,{},'r','u','Зал',false,async()=>{throw Error('offline')}));
  assert.equal(rollback,null);
 });
+
+import {videoPage} from '../server/media/import-video.mjs';
+test('media import resolves just the selected VK or Rutube video',()=>{
+  const id='3eac3b4561676c17df9132a9a1e62e3e';
+  assert.equal(videoPage('https://vkvideo.ru/video-42_12?utm_source=chat'),'https://vk.com/video-42_12');
+  assert.equal(videoPage('https://m.vk.com/feed?z=clip-42_56%2Fwall-42_1'),'https://vk.com/clip-42_56');
+  assert.equal(videoPage('https://vk.ru/video_ext.php?id=12&oid=-42&hash=ab_C'),'https://vk.com/video_ext.php?oid=-42&id=12&hash=ab_C');
+  for(const path of ['video','play/embed','shorts']){
+    assert.equal(videoPage('https://rutube.ru/'+path+'/'+id+'/?t=12'),'https://rutube.ru/video/'+id+'/');
+  }
+  assert.equal(videoPage('https://rutube.ru/play/embed/8083783?p=ok'),'https://rutube.ru/play/embed/8083783?p=ok');
+});
+test('media import refuses arbitrary hosts, ports, credentials and playlists',()=>{
+  for(const url of [null,{},'--help','file:///tmp/x','http://vk.com/video1_2','https://vk.com.evil.test/video1_2',
+    'https://vk.com@127.0.0.1/video1_2','https://user@vk.com/video1_2','https://vk.com:9000/video1_2',
+    'https://vkvideo.ru/playlist/-1_2','https://rutube.ru/plst/12','https://rutube.ru/video/bad/']){
+    assert.equal(videoPage(url),null);
+  }
+});

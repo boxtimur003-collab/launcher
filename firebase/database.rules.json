@@ -59,6 +59,18 @@
         },
         "host": {
           ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && ((root.child('watchTickets').child($room).child(auth.uid).isString() && root.child('watch').child($room).child('members').child(auth.uid).val() === root.child('watchTickets').child($room).child(auth.uid).val()) || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true)))"
+        },
+        "cast": {
+          ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && ((root.child('watchTickets').child($room).child(auth.uid).isString() && root.child('watch').child($room).child('members').child(auth.uid).val() === root.child('watchTickets').child($room).child(auth.uid).val()) || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true)))"
+        },
+        "castSig": {
+          "$to": {
+            ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && auth.uid === $to && !newData.exists())",
+            "$m": {
+              ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && ((auth.uid === $to && !newData.exists()) || (((root.child('watchTickets').child($room).child(auth.uid).isString() && root.child('watch').child($room).child('members').child(auth.uid).val() === root.child('watchTickets').child($room).child(auth.uid).val()) || ((auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true))) && !data.exists() && newData.child('from').val() === auth.uid)))"
+            }
+          },
+          ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && ((root.child('watchTickets').child($room).child(auth.uid).isString() && root.child('watch').child($room).child('members').child(auth.uid).val() === root.child('watchTickets').child($room).child(auth.uid).val()) || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true)))"
         }
       }
     },
