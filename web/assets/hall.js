@@ -90,7 +90,31 @@ export function mountHall(root,{D,db,auth,room,me,owner,resume,select}){
    if(busy)return;busy=true;all.disabled=true;
    try{const patch={};for(const x of results){const k=keyFor(x.url)||D.push(ref('shelf')).key;for(const f of ['url','title','folder','image'])patch[k+'/'+f]=x[f]||''}await D.update(ref('shelf'),patch);if(live){query.value=source.value='';change(1)}}finally{all.disabled=false;busy=false}
  }));
+ const start=async x=>{
+   const k=x.key||await save(x);if(!live)return;
+   await select(x.url,atVideoEnd(x.pos,x.length)?0:x.pos||0);
+   if(live){await D.update(ref('shelf/'+k),{rank:null,seen:D.serverTimestamp()});change(-1)}
+ };
+ // Очередь: кнопка «Следующее» и автозапуск, когда видео доиграло.
+ const queued=()=>Object.entries(items).map(([key,x])=>({...x,key})).filter(x=>x.rank&&x.url!==state?.url&&parseVideo(x.url)).sort((a,b)=>a.rank-b.rank)[0];
+ let nextTimer=0,wasPlaying='',auto=true;
+ try{auto=localStorage.getItem('tc.cinema.auto')!=='0'}catch{}
+ const nextBar=el('div','','hall-next'),nextButton=button('',()=>run(async()=>{clearTimeout(nextTimer);message('');const x=queued();if(x)await start(x)}),'cinema-primary');
+ const autoBox=el('input'),autoLabel=el('label');autoBox.type='checkbox';autoBox.checked=auto;
+ autoLabel.append(autoBox,' Включать следующее само');
+ autoBox.onchange=()=>{auto=autoBox.checked;try{localStorage.setItem('tc.cinema.auto',auto?'1':'0')}catch{}if(!auto){clearTimeout(nextTimer);message('')}};
+ nextBar.append(nextButton,autoLabel);
+ const drawNext=()=>{const x=queued();nextButton.hidden=!x;nextButton.textContent=x?'⏭ Следующее: '+(x.title||'видео'):''};
+ const ended=s=>{
+   const finished=!!s&&!s.playing&&s.url===wasPlaying&&atVideoEnd(s.pos,s.length);
+   wasPlaying=s?.playing?s.url:'';
+   if(s?.playing||!finished)clearTimeout(nextTimer);
+   if(!finished||!auto||!queued())return;
+   message('Следующее видео через 5 секунд. Чтобы отменить, снимите галочку.');
+   nextTimer=setTimeout(()=>{const x=queued();if(!live||!x||state?.url!==s.url||state.playing)return;message('');void run(()=>start(x))},5000);
+ };
  const render=()=>{
+   if(owner)drawNext();
    grid.replaceChildren();all.hidden=!owner||tab!==4||!results.length;
    let list=Object.entries(items).map(([key,x])=>({...x,key})).filter(x=>parseVideo(x.url));
    if(tab===2)list=list.filter(x=>x.rank).sort((a,b)=>a.rank-b.rank);
@@ -106,11 +130,7 @@ export function mountHall(root,{D,db,auth,room,me,owner,resume,select}){
      meta.append(el('strong',(tab===2?i+1+'. ':'')+x.title),el('small',[sources[v.kind],x.folder,x.seen?stamp(x.pos||0):''].filter(Boolean).join(' · ')));
      if(x.length>0){const bar=el('progress');bar.max=x.length;bar.value=x.pos||0;meta.append(bar)}
      if(owner){
-       actions.append(button(x.pos&&!atVideoEnd(x.pos,x.length)?'▶ '+stamp(x.pos):'▶ Смотреть',()=>run(async()=>{
-         const k=x.key||await save(x);if(!live)return;
-         await select(x.url,atVideoEnd(x.pos,x.length)?0:x.pos||0);
-         if(live){await D.update(ref('shelf/'+k),{rank:null,seen:D.serverTimestamp()});change(-1)}
-       }),'cinema-primary'));
+       actions.append(button(x.pos&&!atVideoEnd(x.pos,x.length)?'▶ '+stamp(x.pos):'▶ Смотреть',()=>run(()=>start(x)),'cinema-primary'));
        actions.append(button(x.rank?'Убрать из очереди':'＋ В очередь',()=>run(()=>x.rank?D.update(ref('shelf/'+x.key),{rank:null}):save(x,true))));
        if(tab===2&&i>0)actions.append(button('↑ Выше',()=>run(()=>D.update(ref('shelf'),{[x.key+'/rank']:list[i-1].rank,[list[i-1].key+'/rank']:x.rank}))));
        if(tab===4)actions.append(button('Сохранить',()=>run(async()=>{await save(x);message('Сохранено')})));
@@ -124,7 +144,7 @@ export function mountHall(root,{D,db,auth,room,me,owner,resume,select}){
  query.oninput=source.onchange=()=>{if(tab===4){results=[];message('Выберите источник и нажмите «Найти».')}render()};
  query.onkeydown=e=>{if(e.key==='Enter'&&owner&&tab===4)lookup.click()};
  if(owner)body.append(editor);body.append(line,external,all,grid);
- root.replaceChildren(info,play,tabs,msg,body);change(-1);status();
+ root.replaceChildren(info,play,...(owner?[nextBar]:[]),tabs,msg,body);change(-1);status();
  if(!owner){tabs.hidden=true;return ()=>{live=false;clearInterval(timer);off.forEach(f=>f());root.replaceChildren()}}
  // Preserve newer entries and remember a completed import even if the last film is removed.
  const migration=run(async()=>{
@@ -132,10 +152,11 @@ export function mountHall(root,{D,db,auth,room,me,owner,resume,select}){
    if(!live||!legacy.exists())return;
    await D.runTransaction(ref('shelf'),v=>v===null?{...legacy.val(),_imported:true}:undefined);
  });
- watch('shelf',v=>{items=v||{};if(tab>=0)render()});
+ watch('shelf',v=>{items=v||{};drawNext();if(tab>=0)render()});
  let last=0,previous='';
  watch('state',s=>{
    state=s;status();
+   if(owner){ended(s);drawNext()}
    if(!owner||!s?.url||!parseVideo(s.url)||!connected)return;
    if(s.playing&&s.url===previous&&Date.now()-last<10000)return;
    last=Date.now();previous=s.url;
@@ -146,5 +167,5 @@ export function mountHall(root,{D,db,auth,room,me,owner,resume,select}){
      if(live)await D.update(ref('shelf/'+key),{pos:s.pos||0,seen:D.serverTimestamp(),...(s.length>0?{length:s.length}:{})});
    });
  });
- return ()=>{live=false;clearInterval(timer);off.forEach(f=>f());root.replaceChildren();if(owner)void D.runTransaction(ref('host'),v=>v?.sid===sid?null:undefined).catch(()=>{})};
+ return ()=>{live=false;clearTimeout(nextTimer);clearInterval(timer);off.forEach(f=>f());root.replaceChildren();if(owner)void D.runTransaction(ref('host'),v=>v?.sid===sid?null:undefined).catch(()=>{})};
 }

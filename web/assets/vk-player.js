@@ -14,10 +14,10 @@ if(!oid||!id||! /^-?\d+$/.test(oid)||! /^\d+$/.test(id)){
   document.body.append(iframe);
   const sdk=document.createElement('script');
   sdk.src='https://vk.com/js/api/videoplayer.js';
-  let player,ready=false,paused=true;
+  let player,ready=false,paused=true,ad=false,adTimer=0;
   const report=()=>{
     if(!player||!ready)return;
-    try{notify({ready:true,paused,time:Number(player.getCurrentTime())||0,length:Number(player.getDuration())||0})}catch{}
+    try{notify({ready:true,paused,ad,time:Number(player.getCurrentTime())||0,length:Number(player.getDuration())||0})}catch{}
   };
   const fail=()=>{status.hidden=false;status.textContent='VK Видео не удалось загрузить. Проверьте доступность ролика.';notify({error:true})};
   sdk.onerror=fail;
@@ -29,6 +29,10 @@ if(!oid||!id||! /^-?\d+$/.test(oid)||! /^\d+$/.test(id)){
       for(const event of ['paused','ended'])player.on(event,()=>{paused=true;report()});
       player.on('timeupdate',()=>{ready=true;status.hidden=true;report()});
       player.on('error',fail);
+      // Во время рекламы плеер отдаёт время ролика, а не фильма: синхронизацию надо остановить.
+      const setAd=(on)=>{clearTimeout(adTimer);ad=on;if(on)adTimer=setTimeout(()=>setAd(false),90000);report()};
+      player.on('adStarted',()=>{ready=true;status.hidden=true;setAd(true)});
+      for(const event of ['adCompleted','resumed','ended'])player.on(event,()=>{if(ad)setAd(false)});
     }catch{fail()}
   };
   document.head.append(sdk);

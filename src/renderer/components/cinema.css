@@ -90,3 +90,5 @@
 .cinema-page .cinema-player{padding:6px}.cinema-controls input[type=range]{order:5;flex-basis:100%}.cinema-page .cinema-chat{height:30dvh;min-height:135px}
 .hall-cards:not(.hall-list){grid-template-columns:repeat(2,minmax(0,1fr))}.hall-actions button{flex:auto}.hall-meta{font-size:13px}.hall-line{flex-wrap:wrap}.hall-line input{flex-basis:100%}.hall-line select{flex:1;max-width:100%}
 }
+
+.hall-next{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px}.hall-next label{display:flex;align-items:center;gap:6px;cursor:pointer}

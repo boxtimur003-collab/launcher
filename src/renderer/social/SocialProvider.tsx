@@ -553,7 +553,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         }
         const batch = writeBatch(db);
         batch.set(doc(db, 'usernames', lower), { uid });
-        batch.set(doc(db, 'users', uid), { name: nick, lower });
+        batch.set(doc(db, 'users', uid), { name: nick, lower }, { merge: true });
         await withTimeout(batch.commit());
         setName(nick);
         setError('');

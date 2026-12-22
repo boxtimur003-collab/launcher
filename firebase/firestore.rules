@@ -77,7 +77,8 @@ service cloud.firestore {
       allow create: if gate() && (signedIn()
         && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == request.auth.uid
-        && !exists(userPath(request.auth.uid))
+        && (!exists(userPath(request.auth.uid))
+            || get(userPath(request.auth.uid)).data.get('name', '') == '')
         && getAfter(userPath(request.auth.uid)).data.lower == name
       );
     }
@@ -87,6 +88,14 @@ service cloud.firestore {
       );
       allow create: if gate() && (signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['name', 'lower'])
+        && request.resource.data.name.matches('^[A-Za-z0-9_]{3,16}$')
+        && request.resource.data.lower == request.resource.data.name.lower()
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.lower)).data.uid == uid
+      );
+      // старый аккаунт: профиль уже есть, но без ника. Ник можно задать один раз.
+      allow update: if gate() && (signedIn() && request.auth.uid == uid
+        && resource.data.get('name', '') == ''
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'lower'])
         && request.resource.data.name.matches('^[A-Za-z0-9_]{3,16}$')
         && request.resource.data.lower == request.resource.data.name.lower()
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.lower)).data.uid == uid

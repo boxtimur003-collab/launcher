@@ -54,7 +54,7 @@ export function mountPlayer(container,video,onError=()=>{}) {
   if(video.kind==='vk')f.setAttribute('sandbox','allow-scripts allow-presentation');
   container.append(f);
   if(video.kind==='reddit')return{time:()=>0,length:()=>0,ready:()=>false,paused:()=>true,play(){},pause(){},seek(){},destroy:()=>f.remove()};
-  let time=0,length=0,paused=true,ready=false,reportedError=false;
+  let time=0,length=0,paused=true,ready=false,reportedError=false,ad=false;
   const origin=new URL(video.src).origin;
   const send=(message)=>f.contentWindow?.postMessage(video.kind==='vk'?message:JSON.stringify(message),video.kind==='vk'?'*':origin);
   const receive=e=>{
@@ -65,7 +65,7 @@ export function mountPlayer(container,video,onError=()=>{}) {
     if(video.kind==='vk'){
       if(d.type!=='timor-vk-state')return;
       if(d.error&&!reportedError){reportedError=true;onError('VK Видео недоступно. Проверьте ссылку и ограничения ролика.')}
-      if(d.ready){ready=true;time=safeTime(d.time);length=safeTime(d.length);paused=!!d.paused}
+      if(d.ready){ready=true;ad=!!d.ad;time=safeTime(d.time);length=safeTime(d.length);paused=!!d.paused}
       return;
     }
     if(video.kind==='youtube'){
@@ -89,7 +89,7 @@ export function mountPlayer(container,video,onError=()=>{}) {
     else if(video.kind==='youtube')send({event:'command',func:name==='play'?'playVideo':name==='pause'?'pauseVideo':'seekTo',args:name==='seek'?[t,true]:[]});
     else send({type:'player:'+(name==='seek'?'setCurrentTime':name),data:name==='seek'?{time:t}:{}});
   };
-  return{time:()=>time,length:()=>length,ready:()=>ready,paused:()=>paused,
+  return{time:()=>time,length:()=>length,ready:()=>ready,paused:()=>paused,ad:()=>ad,
     play:()=>command('play'),pause:()=>command('pause'),seek:t=>command('seek',clampTime(t,length)),
     destroy:()=>{window.removeEventListener('message',receive);if(hello!==null)clearInterval(hello);clearTimeout(timeout);f.remove()}};
 }

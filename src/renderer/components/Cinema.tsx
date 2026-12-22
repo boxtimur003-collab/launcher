@@ -40,6 +40,7 @@ export function Cinema({ onClose,invite }: { onClose(): void;invite?:{room:strin
   const [clock, setClock] = useState({ time: 0, length: 0, paused: true, ready: false });
   const player = useRef<{p: Player; src: string} | null>(null), offset = useRef(0), latest = useRef<State | null>(null);
   const leader = useRef(false), restore = useRef(false), heartbeat = useRef(0);
+  const adPos = useRef<number|null>(null), lastSeek = useRef(0);
   const currentRoom = useRef<string | null>(null), chatBox = useRef<HTMLDivElement>(null), fullBox = useRef<HTMLDivElement>(null);
   const hall=useRef<HTMLDivElement>(null);
   useEffect(()=>{
@@ -121,6 +122,12 @@ export function Cinema({ onClose,invite }: { onClose(): void;invite?:{room:strin
     if(!currentRoom.current||!p||!s||player.current?.src!==parseVideo(s.url)?.src||!p.ready())return;
     const time=p.time(),length=p.length();
     setClock({time,length,paused:p.paused(),ready:true});
+    // Реклама: не перематываем и не ставим на паузу, чтобы её можно было пропустить.
+    if(p.ad?.()){adPos.current??=targetTime(s,Date.now(),offset.current);return}
+    if(adPos.current!==null){
+      const pos=adPos.current;adPos.current=null;lastSeek.current=0;
+      if(owner&&leader.current&&s.playing){p.seek(pos);heartbeat.current=Date.now();publish({...s,pos,at:Date.now()+offset.current});return}
+    }
     if(owner&&restore.current){
       restore.current=false;const pos=clampTime(s.pos,length);p.seek(pos);p.pause();
       publish({...s,playing:false,pos,at:Date.now()+offset.current});return;
@@ -134,7 +141,8 @@ export function Cinema({ onClose,invite }: { onClose(): void;invite?:{room:strin
       heartbeat.current=Date.now();publish({...s,pos:clampTime(time,length),at:Date.now()+offset.current});return;
     }
     const want=targetTime(s,Date.now(),offset.current,length);
-    if(Math.abs(time-want)>(s.playing?1:0.35))p.seek(want);
+    const limit=parseVideo(s.url)?.kind==='vk'?(s.playing?2.5:1.1):(s.playing?1:0.35);
+    if(Math.abs(time-want)>limit&&Date.now()-lastSeek.current>2500){lastSeek.current=Date.now();p.seek(want)}
     if(s.playing&&p.paused())p.play();
     if(!s.playing&&!p.paused())p.pause();
   };
@@ -142,11 +150,11 @@ export function Cinema({ onClose,invite }: { onClose(): void;invite?:{room:strin
   useEffect(()=>{tick.current()},[state]);
 
   const control=(kind:'toggle'|'seek',value=0):void=>{
-    const p=player.current?.p,s=latest.current;if(!owner||!p?.ready()||!s)return;
+    const p=player.current?.p,s=latest.current;if(!owner||!p?.ready()||p.ad?.()||!s)return;
     const playing=kind==='toggle'?!s.playing:s.playing;
     const replay=kind==='toggle'&&playing&&atVideoEnd(p.time(),p.length());
     const pos=replay?0:clampTime(kind==='seek'?value:p.time(),p.length());
-    leader.current=playing;heartbeat.current=Date.now();restore.current=false;
+    leader.current=playing;heartbeat.current=lastSeek.current=Date.now();restore.current=false;
     if(kind==='seek')p.seek(pos);else if(playing){if(replay)p.seek(0);p.play()}else p.pause();
     publish({...s,pos,playing,at:Date.now()+offset.current});
   };
@@ -199,7 +207,7 @@ export function Cinema({ onClose,invite }: { onClose(): void;invite?:{room:strin
         <section className="cinema-card cinema-player" ref={fullBox}>
           <div className="cinema-stage">
             {video?<Screen key={video.src} video={video} onPlayer={onPlayer} onError={setNote}/>:<div className="cinema-empty"><Film size={36}/><p>Пока нет видео</p></div>}
-            {syncable&&<div className="cinema-cover" onClick={()=>owner?control('toggle'):state?.playing&&player.current?.p.play()}/>}
+            {video?.kind==='file'&&<div className="cinema-cover" onClick={()=>owner?control('toggle'):state?.playing&&player.current?.p.play()}/>}
           </div>
           {syncable&&<div className="cinema-controls">
             {owner&&<>

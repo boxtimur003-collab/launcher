@@ -90,3 +90,22 @@
 .cinema-page .cinema-player{padding:6px}.cinema-controls input[type=range]{order:5;flex-basis:100%}.cinema-page .cinema-chat{height:30dvh;min-height:135px}
 .hall-cards:not(.hall-list){grid-template-columns:repeat(2,minmax(0,1fr))}.hall-actions button{flex:auto}.hall-meta{font-size:13px}.hall-line{flex-wrap:wrap}.hall-line input{flex-basis:100%}.hall-line select{flex:1;max-width:100%}
 }
+
+/* Плеер первым, библиотека под ним */
+.cinema-main>.cinema-player{order:-2}
+.cinema-main>.hall{order:-1}
+.cinema-ad{padding:8px 12px;border-radius:10px;background:var(--cinema-field);font-size:13px;text-align:center}
+.cinema-page button{transition:filter .15s,transform .1s}
+.cinema-page button:not(:disabled):hover{filter:brightness(1.15)}
+.cinema-page button:not(:disabled):active{transform:scale(.96)}
+.cinema-page :focus-visible{outline:2px solid var(--accent,#1fd15c);outline-offset:2px}
+.cinema-player .cinema-controls button{min-width:44px;min-height:44px;border-radius:999px}
+.cinema-player #play{min-width:52px;min-height:52px;font-size:20px;background:var(--accent,#1fd15c);color:var(--accent-contrast,#04200e);border-color:transparent}
+.cinema-player .cinema-controls small{font-variant-numeric:tabular-nums}
+.cinema-player input[type=range]{height:28px;cursor:pointer}
+.hall-cards article{transition:transform .15s,box-shadow .15s}
+@media(hover:hover){.hall-cards article:hover{transform:translateY(-2px);box-shadow:0 8px 22px #0005}}
+@media(max-width:850px){.cinema-grid .cinema-player{order:0}.cinema-grid .hall{order:1}.cinema-grid .cinema-side{order:2}.cinema-grid .cinema-main>section:not(.hall,.cinema-player){order:3}}
+@media(prefers-reduced-motion:reduce){.cinema-page *{transition:none!important}}
+
+.hall-next{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px}.hall-next label{display:flex;align-items:center;gap:6px;cursor:pointer}
