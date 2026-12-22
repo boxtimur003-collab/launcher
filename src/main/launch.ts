@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { dropSkinFallback, setupSkins } from './skins';
 import { setupLan } from './lanmod';
 import { setupCallMod } from './callmod';
+import { disableManagedMods, restoreManagedMods } from './managed-mods';
 import path from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { assetsDir, librariesDir } from './paths';
@@ -245,24 +246,37 @@ async function prepareAndSpawn(
     }
   }
 
-  try {
-    await setupSkins(gameDir, inst.loader, inst.mcVersion, [
-      settings.nickname,
-      ...(settings.nicknames ?? []),
-    ]);
-  } catch (e) {
-    log.warn(`Скины не подключены: ${(e as Error).message}`);
-  }
-  try {
-    await setupLan(gameDir, inst.loader, inst.mcVersion);
-  } catch (e) {
-    log.warn(`Мод для игры по сети не установлен: ${(e as Error).message}`);
-  }
+  if (settings.autoMods) {
+    try {
+      restoreManagedMods(gameDir);
+    } catch (e) {
+      log.warn(`Моды лаунчера не возвращены: ${(e as Error).message}`);
+    }
+    try {
+      await setupSkins(gameDir, inst.loader, inst.mcVersion, [
+        settings.nickname,
+        ...(settings.nicknames ?? []),
+      ]);
+    } catch (e) {
+      log.warn(`Скины не подключены: ${(e as Error).message}`);
+    }
+    try {
+      await setupLan(gameDir, inst.loader, inst.mcVersion);
+    } catch (e) {
+      log.warn(`Мод для игры по сети не установлен: ${(e as Error).message}`);
+    }
 
-  try {
-    await setupCallMod(gameDir, inst.loader, inst.mcVersion);
-  } catch (e) {
-    log.warn(`Панель звонка не подключена: ${(e as Error).message}`);
+    try {
+      await setupCallMod(gameDir, inst.loader, inst.mcVersion);
+    } catch (e) {
+      log.warn(`Панель звонка не подключена: ${(e as Error).message}`);
+    }
+  } else {
+    try {
+      disableManagedMods(gameDir);
+    } catch (e) {
+      log.warn(`Моды лаунчера не отключены: ${(e as Error).message}`);
+    }
   }
 
   report('Запуск Minecraft…', 95);

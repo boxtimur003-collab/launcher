@@ -26,6 +26,7 @@ const defaults: Settings = {
   closeToTray: true,
   autostart: false,
   shareActivity: true,
+  autoMods: true,
   style: 'classic',
   ownerHidden: false,
   baseInstanceId: null,
@@ -55,6 +56,7 @@ export function getSettings(): Settings {
   merged.closeToTray = merged.closeToTray !== false;
   merged.autostart = merged.autostart === true;
   merged.shareActivity = merged.shareActivity !== false;
+  merged.autoMods = merged.autoMods !== false;
   if (!isStyleName(merged.style)) merged.style = 'classic';
   merged.ownerHidden = merged.ownerHidden === true;
   merged.autoTransfer = merged.autoTransfer === true;

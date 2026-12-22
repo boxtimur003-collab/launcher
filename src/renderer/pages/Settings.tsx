@@ -358,6 +358,21 @@ export function SettingsPage(): JSX.Element | null {
           <small className="muted">Всего в системе: {(totalMem / 1024).toFixed(1)} ГБ.</small>
         </Fold>
 
+        <Fold title="Моды лаунчера">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.autoMods}
+              onChange={(e) => void L.updateSettings({ autoMods: e.target.checked })}
+            />
+            Устанавливать моды лаунчера при запуске игры
+          </label>
+          <small className="muted">
+            Скины, игра по сети и панель звонка. Если выключить, при следующем запуске сборки лаунчер
+            уберёт эти моды, а после включения вернёт. Моды сервера это не заменяет.
+          </small>
+        </Fold>
+
         <Fold title="Звонки и сообщения">
           <AudioSection />
         </Fold>
