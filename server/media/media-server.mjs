@@ -1,5 +1,5 @@
 // Хранилище своих видео для кинозала. Node 18.15+, yt-dlp и FFmpeg для импорта по ссылке. Слушает только localhost, наружу через Caddy (HTTPS).
-import {importVideo,videoPage,VideoImportError} from './import-video.mjs';
+import {importVideo,compress,videoPage,VideoImportError} from './import-video.mjs';
 import http from 'node:http';
 import process from 'node:process';
 import {URL} from 'node:url';
@@ -9,7 +9,8 @@ import {randomBytes} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {join} from 'node:path';
 const DIR=process.env.MEDIA_DIR||'/var/lib/timor-media',PORT=Number(process.env.PORT||8787);
-const ORIGIN='https://timurcall.web.app',OWNER='boxtimur003@gmail.com';
+// Сайт, APK (Capacitor) и EXE (страница из file://). Доступ защищён токеном, не источником.
+const ORIGINS=['https://timurcall.web.app','https://localhost','null','file://'],OWNER='boxtimur003@gmail.com';
 const KEY='AIzaSyBrTeyaF7ldjd5h4Nq8DMGpJyL4YRd5ytw'; // открытый веб-ключ проекта
 const LOOKUP=process.env.LOOKUP_URL||'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+KEY;
 const NAME=/^[a-f0-9]{32}\.(mp4|webm)$/,RESERVE=1024**3;
@@ -34,6 +35,18 @@ async function serve(req,res,name){
 }
 // Один фоновый импорт на сервер. Закрытие страницы не прерывает работу.
 let job={state:'idle'},uploads=0;
+const progress=(stage,percent)=>{if(job.state==='running')job={state:'running',stage,percent:Math.round(percent)}};
+// Свой файл сжимается в фоне так же, как скачанный.
+async function shrink(part,id,ext,title){
+  const out=join(DIR,id+'.small.mp4');
+  try{
+    const ready=await compress(part,out,DIR,RESERVE,progress);
+    const name=id+'.'+(ready===out?'mp4':ext);
+    await writeFile(join(DIR,name+'.title'),title);await rename(ready,join(DIR,name));
+    job={state:'done',file:{name,title}};
+  }catch{job={state:'failed',error:'Не удалось сохранить видео.'}}
+  finally{await rm(part,{force:true});await rm(out,{force:true})}
+}
 async function startImport(req,res){
   if(Number(req.headers['content-length'])>8192)return json(res,413,{error:'Ссылка слишком длинная.'});
   let body='';
@@ -50,19 +63,22 @@ async function startImport(req,res){
   const page=videoPage(input?.url);
   if(!page)return json(res,400,{error:'Вставьте HTTPS-ссылку на ролик VK Видео или Rutube.'});
   if(job.state==='running'||uploads)return json(res,409,{error:'Дождитесь окончания текущей загрузки.'});
-  job={state:'running'};
-  void importVideo(page,DIR,RESERVE).then(
+  job={state:'running',stage:'download',percent:0};
+  void importVideo(page,DIR,RESERVE,progress).then(
     file=>{job={state:'done',file}},
     e=>{job={state:'failed',error:e instanceof VideoImportError?e.message:'Не удалось сохранить видео. Проверьте файл, FFmpeg и место на диске.'}}
   );
   return json(res,202,job);
 }
 await mkdir(DIR,{recursive:true});
-// После аварийного перезапуска очистить только временные каталоги импортов.
-for(const f of await readdir(DIR))if(/^\.import-[a-f0-9]{32}$/.test(f))await rm(join(DIR,f),{recursive:true,force:true});
+// После аварийного перезапуска очистить временные файлы.
+for(const f of await readdir(DIR))if(/\.(part|small\.mp4)$/.test(f))await rm(join(DIR,f),{force:true});
+  else if(/^\.import-[a-f0-9]{32}$/.test(f))await rm(join(DIR,f),{recursive:true,force:true});
 const server=http.createServer(async(req,res)=>{
   try{
-    res.setHeader('Access-Control-Allow-Origin',ORIGIN);
+    const origin=req.headers.origin;
+    res.setHeader('Vary','Origin');
+    if(ORIGINS.includes(origin))res.setHeader('Access-Control-Allow-Origin',origin);
     res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
     res.setHeader('Access-Control-Allow-Methods','GET, POST, PUT, DELETE, OPTIONS');
     if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
@@ -92,8 +108,9 @@ const server=http.createServer(async(req,res)=>{
         const name=randomBytes(16).toString('hex')+'.'+ext,part=join(DIR,name+'.part');
         try{await pipeline(req,createWriteStream(part));if((await stat(part)).size!==length)throw Error('обрыв')}
         catch(e){await unlink(part).catch(()=>{});throw e}
-        await writeFile(join(DIR,name+'.title'),title);await rename(part,join(DIR,name));
-        return json(res,200,{name});
+        job={state:'running',stage:'compress',percent:0};
+        void shrink(part,name.slice(0,32),ext,title);
+        return json(res,202,job);
       }finally{uploads--}
     }
     if(req.method==='DELETE'&&file&&NAME.test(file)){

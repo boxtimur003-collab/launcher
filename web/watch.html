@@ -7,8 +7,8 @@
 <link rel="stylesheet" href="./assets/chat-tc2.css?v=24">
 <link rel="stylesheet" href="./assets/theme.css?v=24">
 <link rel="stylesheet" href="./assets/gate.css?v=24">
-<link rel="stylesheet" href="./assets/cinema.css?v=31">
-<link rel="stylesheet" href="./assets/watch.css?v=36">
+<link rel="stylesheet" href="./assets/cinema.css?v=32">
+<link rel="stylesheet" href="./assets/watch.css?v=37">
 <style>.cinema-web{--bg-app:var(--bg);--bg-surface:var(--card);--bg-surface-raised:var(--card2);--text-primary:var(--txt);--text-secondary:var(--mut);--border-strong:var(--line);--accent:var(--green);--accent-contrast:var(--ink)}.cinema-web [hidden]{display:none!important}.cinema-header a{color:inherit}</style>
 </head><body>
 <main class="cinema-page cinema-web">
@@ -23,32 +23,25 @@
       <section id="full" class="cinema-card cinema-player">
         <div class="cinema-stage"><div id="screen" class="cinema-media"></div><div id="cover" class="cinema-cover" hidden></div></div>
         <p id="ad-note" class="cinema-ad" role="status" hidden>Идёт реклама. Кнопка «Пропустить» нажимается прямо в плеере, после рекламы вы вернётесь ко всем.</p>
-        <div id="cast-bar" class="cast-bar" hidden>
-          <button type="button" id="cast-open">1. Открыть видео во вкладке</button><button type="button" id="cast-start" class="cinema-primary">2. Транслировать</button>
-          <label id="cast-volume" hidden>🎬 Громкость фильма <input type="range" min="0" max="100" value="100" aria-label="Громкость фильма"></label>
-        </div>
         <div id="bar" class="cinema-controls" hidden>
           <button type="button" class="adm" id="play" aria-label="Воспроизвести или поставить на паузу">▶</button>
           <button type="button" class="adm" id="back" aria-label="Назад на 10 секунд">−10</button>
           <button type="button" class="adm" id="fwd" aria-label="Вперёд на 10 секунд">+10</button>
           <input id="seek" aria-label="Позиция видео" type="range" min="0" max="1" value="0" step="0.1"><small id="time">0:00 / 0:00</small>
-          <button id="sound" type="button">🔊 Подключить</button><button id="fs" type="button" aria-label="На весь экран">⛶</button>
+          <button id="sound" type="button">🔊 Звук</button><input id="vol" class="cinema-vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Громкость видео"><button id="fs" type="button" aria-label="На весь экран">⛶</button>
         </div>
       </section>
-      <section id="admin" class="cinema-card" hidden><form id="load-form" class="cinema-form"><input id="url" placeholder="Вставьте ссылку: YouTube, VK Видео, Rutube, MP4" aria-label="Ссылка на видео"><button class="cinema-primary" id="load">Показать всем</button></form></section>
-      <section class="hall" id="hall"></section>
+      <section id="admin" class="cinema-card" hidden></section>
     </div>
     <aside class="cinema-card cinema-side">
       <div class="voice-bar"><button id="voice" type="button">🎙 Войти в голос</button><button id="mute" type="button" aria-label="Выключить микрофон" hidden>🎤</button><button id="voice-sound" type="button" aria-label="Включить звук" hidden>🔊</button></div>
       <div id="who" class="cinema-roster">В голосе никого</div>
       <label class="cinema-volume"><span>🔊</span><span>Громкость голосов</span><input id="voice-volume" aria-label="Громкость собеседников" type="range" min="0" max="100" value="100"><small id="voice-volume-value">100%</small></label>
-      <div id="pinned" class="cinema-pin" hidden><span>📌</span><div><b>Закреплённое видео</b><a id="pinned-url" target="_blank" rel="noopener noreferrer"></a></div><button id="copy-pinned" aria-label="Копировать ссылку" type="button">Копировать</button></div>
       <div class="cinema-chat" id="chat"></div>
-      <div id="rec" class="rec" hidden><video id="rec-preview" autoplay muted playsinline></video><button type="button" id="rec-cancel">Отмена</button><button type="button" id="rec-send" class="cinema-primary">Отправить кружок</button></div>
-      <form id="chat-form" class="cinema-form"><button type="button" id="circle" aria-label="Записать видеокружок" title="Видеокружок">⏺</button><input id="text" maxlength="500" placeholder="Сообщение…" aria-label="Сообщение"><button class="cinema-primary" aria-label="Отправить" id="send">➤</button></form>
+      <form id="chat-form" class="cinema-form"><input id="text" maxlength="500" placeholder="Сообщение…" aria-label="Сообщение"><button class="cinema-primary" aria-label="Отправить" id="send">➤</button></form>
     </aside>
   </div>
   <dialog id="invite-dialog" class="invite"><header><h3>Пригласить в зал</h3><button type="button" id="invite-close" aria-label="Закрыть">✕</button></header><input id="friend-search" placeholder="Найти друга" aria-label="Найти друга"><div id="friends"></div><button type="button" id="invite-all" class="cinema-primary">Пригласить всех</button></dialog>
 </main>
-<script src="./assets/gate.js?v=25"></script><script type="module" src="./assets/watch.js?v=37"></script>
+<script src="./assets/gate.js?v=25"></script><script type="module" src="./assets/watch.js?v=39"></script>
 </body></html>

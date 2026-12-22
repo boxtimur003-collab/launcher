@@ -72,4 +72,3 @@
 .cinema-web .cinema-player:is(:fullscreen,.wide) .cinema-controls input[type=range]{order:-1;flex-basis:100%}
 }
 
-.my-videos summary{cursor:pointer;font-weight:600;padding:6px 0}.my-videos[open]{display:grid;gap:8px}.my-videos progress{width:100%}.my-list{display:grid;gap:8px;max-height:40dvh;overflow:auto}

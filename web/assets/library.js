@@ -1,95 +1,100 @@
-// «Мои видео»: свои файлы на своём сервере. Только для ведущего.
-export function mountLibrary({root,auth,play,note}){
+// Видео ведущего: ссылка VK/Rutube сама скачивается на свой сервер, остальное показывается сразу.
+import {parseVideo} from './cinema-core.js';
+
+// Адрес сервера берётся из настроек TURN (это та же машина): домен как есть, IP -> a-b-c-d.sslip.io.
+export function mediaServers(urls){
+  const out=(urls||[]).map(u=>/^turns?:([\w.-]+)/.exec(u)?.[1]).filter(Boolean)
+    .map(h=>'https://'+(/^(\d+\.){3}\d+$/.test(h)?h.replaceAll('.','-')+'.sslip.io':h));
+  return [...new Set(out)];
+}
+
+export function mountLibrary({root,auth,turnUrls,play,removed,note}){
   const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;if(tag==='button')n.type='button';return n};
-  let base='';try{base=localStorage.getItem('tc.media')||''}catch{}
-  const box=el('details','','my-videos'),address=el('input'),file=el('input'),bar=el('progress'),info=el('small'),list=el('div','','my-list');
-  address.placeholder='Адрес сервера: https://…';address.value=base;address.setAttribute('aria-label','Адрес сервера видео');
-  file.type='file';file.accept='video/mp4,video/webm';file.setAttribute('aria-label','Загрузить видео');bar.hidden=true;bar.max=1;
-  const form=el('form','','cinema-form'),link=el('input'),save=el('button','Сохранить на сервер','cinema-primary'),status=el('small');
-  link.type='url';link.required=true;link.maxLength=4096;link.placeholder='Ссылка на VK Видео или Rutube';
-  link.setAttribute('aria-label',link.placeholder);link.autocomplete='off';link.style.flexBasis='230px';
-  save.type='submit';status.setAttribute('role','status');status.hidden=true;
-  form.append(link,save);
-  box.append(el('summary','📁 Мои видео на сервере'),address,form,status,file,bar,info,list);root.append(box);
-  const token=()=>auth.currentUser.getIdToken();
-  const api=async(path,method='GET',data)=>{
-    const endpoint=base+path,headers={Authorization:'Bearer '+await token()};
-    if(data)headers['Content-Type']='application/json';
-    const r=await fetch(endpoint,{method,headers,body:JSON.stringify(data),redirect:'error',cache:'no-store'});
-    if(path==='/import'&&r.status===404)throw Error('Обновите медиасервер для загрузки по ссылке.');
-    const d=await r.json();
-    if(!r.ok)throw Error(d.error);return d;
+  const box=el('div','','my-videos'),form=el('form','','cinema-form'),link=el('input'),go=el('button','Смотреть','cinema-primary');
+  const file=el('input'),upload=el('button','Загрузить файл'),info=el('small'),bar=el('progress'),list=el('div','','my-list');
+  link.type='url';link.required=true;link.maxLength=4096;link.placeholder='Ссылка: VK, Rutube, YouTube, MP4';link.setAttribute('aria-label','Ссылка на видео');
+  go.type='submit';file.type='file';file.accept='video/mp4,video/webm';file.hidden=true;info.setAttribute('role','status');
+  form.append(link,go,upload,file);bar.max=100;bar.hidden=true;box.append(form,bar,info,list);root.append(box);
+  let base='',timer,alive=true,connecting;
+  const headers=async()=>({Authorization:'Bearer '+await auth.currentUser.getIdToken()});
+  const api=async(server,path,method='GET',data)=>{
+    const h=await headers();if(data)h['Content-Type']='application/json';
+    const r=await fetch(server+path,{method,headers:h,body:data&&JSON.stringify(data),redirect:'error',cache:'no-store'});
+    const d=await r.json();if(!r.ok)throw Error(d.error);return d;
   };
-  let polling,version=0,sending=false;
-  function showImport(message,busy=false){
-    clearTimeout(polling);
-    status.hidden=!message;status.textContent=message;
-    link.disabled=save.disabled=busy;
-    file.disabled=busy||!bar.hidden;
+  const say=t=>{info.textContent=t};
+  const problem=e=>say(!e.message||e instanceof TypeError||e instanceof SyntaxError?'Нет связи с сервером.':e.message);
+  const busy=b=>{go.disabled=upload.disabled=b;if(!b)bar.hidden=true};
+  const step=(text,percent)=>{bar.hidden=false;bar.value=percent;say(text+' '+Math.round(percent)+'%')};
+  function draw({files,free,importing}){
+    list.replaceChildren();
+    for(const f of files){
+      const row=el('div','','my-row'),show=el('button','▶'),del=el('button','Удалить','cinema-danger'),url=base+'/v/'+f.name;
+      show.setAttribute('aria-label','Смотреть '+f.title);show.onclick=()=>play(url);
+      del.onclick=async()=>{
+        if(!confirm('Удалить «'+f.title+'» с сервера?'))return;
+        del.disabled=true;
+        try{await api(base,'/v/'+f.name,'DELETE');removed(url);await load()}catch(e){del.disabled=false;problem(e)}
+      };
+      row.append(show,el('span',f.title),el('small',Math.round(f.size/1024**2)+' МБ'),del);list.append(row);
+    }
+    say('Свободно '+(free/1024**3).toFixed(1)+' ГБ');
+    if(importing)follow();
   }
-  function follow(current){
-    showImport('Сервер скачивает видео. Вкладку можно закрыть.',true);
-    if(!box.open)return;
-    polling=setTimeout(async()=>{
+  async function find(){
+    for(const server of mediaServers(await turnUrls())){
+      try{const data=await api(server,'/list');base=server;return data}catch{}
+    }
+    throw Error('Сервер видео не отвечает. Проверьте настройки TURN и запуск server/media/setup.sh.');
+  }
+  async function load(){
+    try{
+      const data=base?await api(base,'/list'):await (connecting??=find().finally(()=>{connecting=null}));
+      if(alive)draw(data);
+    }catch(e){if(alive)problem(e)}
+  }
+  function follow(){
+    clearTimeout(timer);busy(true);
+    timer=setTimeout(async()=>{
       try{
-        const job=await api('/import');
-        if(current!==version)return;
-        if(job.state==='running')return follow(current);
-        if(job.state==='done'){
-          link.value='';
-          showImport('Сохранено на сервере: '+job.file.title);
-        }else showImport(job.error||'Загрузка прервалась. Попробуйте ещё раз.');
-        await load();
-      }catch{
-        if(current===version)showImport('Не удалось проверить загрузку. Откройте раздел ещё раз.');
-      }
-    },4000);
+        const job=await api(base,'/import');
+        if(!alive)return;
+        if(job.state==='running'){step(job.stage==='compress'?'Сжимаем':'Скачиваем на сервер',job.percent||0);return follow()}
+        busy(false);
+        if(job.state==='done'){link.value='';play(base+'/v/'+job.file.name);await load()}
+        else say(job.error||'Загрузка прервалась.');
+      }catch(e){if(alive){busy(false);problem(e)}}
+    },1500);
   }
   form.onsubmit=async e=>{
     e.preventDefault();
-    if(save.disabled)return;
-    if(!base||address.value.trim().replace(/\/+$/,'')!==base)return showImport('Укажите HTTPS-адрес своего сервера.');
-    const current=++version;
-    sending=true;showImport('Отправляем ссылку на сервер…',true);
+    const url=link.value.trim(),video=parseVideo(url);
+    if(!video)return note('Вставьте поддерживаемую ссылку.');
+    if(video.kind!=='vk'&&video.kind!=='rutube'){link.value='';return play(url)}
+    busy(true);
     try{
-      await api('/import','POST',{url:link.value.trim()});
-      if(current===version)follow(current);
-    }catch(e){if(current===version)showImport(e instanceof TypeError?'Нет связи с медиасервером.':e.message)}
-    finally{if(current===version)sending=false}
+      if(!base)await find();
+      await api(base,'/import','POST',{url});follow();
+    }catch(err){busy(false);problem(err)}
   };
-  async function load(){
-    if(!base){info.textContent='Укажите адрес своего сервера.';return}
-    try{
-      const current=version,server=base;
-      const {files,free,importing}=await api('/list');
-      if(server!==base)return;
-      if(current===version&&!sending&&(importing||save.disabled))follow(current);
-      info.textContent='Свободно на сервере: '+(free/1024**3).toFixed(1)+' ГБ';list.replaceChildren();
-      for(const f of files){
-        const row=el('div','','friend'),show=el('button','▶ Смотреть','cinema-primary'),remove=el('button','Удалить','cinema-danger');
-        show.onclick=()=>play(base+'/v/'+f.name);
-        remove.onclick=async()=>{if(!confirm('Удалить «'+f.title+'» с сервера?'))return;try{await api('/v/'+f.name,'DELETE');await load()}catch(e){note(e.message)}};
-        row.append(el('span',f.title+' · '+Math.round(f.size/1024**2)+' МБ'),show,remove);list.append(row);
-      }
-    }catch{info.textContent='Сервер не отвечает или нет доступа.'}
-  }
-  address.onchange=()=>{
-    const v=address.value.trim().replace(/\/+$/,'');
-    if(v&&!/^https:\/\/[\w.-]+$/.test(v)){info.textContent='Нужен адрес вида https://домен';return}
-    version++;sending=false;showImport('');list.replaceChildren();
-    base=v;try{localStorage.setItem('tc.media',v)}catch{}void load();
-  };
-  box.ontoggle=()=>{if(box.open)void load();else clearTimeout(polling)};
+  upload.onclick=()=>file.click();
   file.onchange=async()=>{
-    const f=file.files[0];if(!f||!base)return;
-    const xhr=new XMLHttpRequest();
-    xhr.open('PUT',base+'/upload?title='+encodeURIComponent(f.name));xhr.setRequestHeader('Authorization','Bearer '+await token());
-    xhr.upload.onprogress=e=>{bar.value=e.loaded/e.total;info.textContent='Загрузка: '+Math.round(bar.value*100)+'%. Не закрывайте страницу.'};
-    xhr.onloadend=async()=>{
-      bar.hidden=true;file.disabled=save.disabled;file.value='';
-      if(xhr.status===200)return load();
-      let message='Загрузка прервалась.';try{message=JSON.parse(xhr.responseText).error}catch{}info.textContent=message;
-    };
-    bar.hidden=false;file.disabled=true;xhr.send(f);
+    const f=file.files[0];file.value='';if(!f)return;
+    busy(true);
+    try{
+      if(!base)await find();
+      const h=await headers(),xhr=new XMLHttpRequest();
+      xhr.open('PUT',base+'/upload?title='+encodeURIComponent(f.name));xhr.setRequestHeader('Authorization',h.Authorization);
+      xhr.upload.onprogress=e=>step('Загружаем, не закрывайте:',e.loaded/e.total*100);
+      xhr.onloadend=async()=>{
+        if(!alive)return;
+        if(xhr.status===202)return follow();
+        busy(false);
+        let message='Загрузка прервалась.';try{message=JSON.parse(xhr.responseText).error}catch{}say(message);
+      };
+      xhr.send(f);
+    }catch(e){busy(false);problem(e)}
   };
+  void load();
+  return()=>{alive=false;clearTimeout(timer);box.remove()};
 }

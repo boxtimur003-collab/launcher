@@ -1,9 +1,7 @@
 import {changeInvite,parseInvite,inviteBase} from './invites.js';
-import {renderCircle,recordCircle,cancelCircle,stopCircle} from './circles.js?v=32';
-import {mountCast} from './cast.js?v=33';
-import {mountLibrary} from './library.js?v=37';
-import {mountHall} from './hall.js?v=31';
-import {parseVideo,mountPlayer,targetTime,clampTime,atVideoEnd} from './cinema-core.js?v=30';
+import {renderCircle} from './circles.js?v=32';
+import {mountLibrary} from './library.js?v=40';
+import {parseVideo,mountPlayer,targetTime,clampTime,atVideoEnd} from './cinema-core.js?v=31';
 import {loadVoiceVolume,saveVoiceVolume,normalizeVoiceRoster} from './voice.js';
 const V='https://www.gstatic.com/firebasejs/13.5.0/firebase-';
 const {initializeApp}=await import(V+'app.js'),A=await import(V+'auth.js'),D=await import(V+'database.js'),F=await import(V+'firestore.js');
@@ -11,10 +9,10 @@ const app=initializeApp({apiKey:'AIzaSyBrTeyaF7ldjd5h4Nq8DMGpJyL4YRd5ytw',authDo
 const auth=A.getAuth(app),db=D.getDatabase(app),fs=F.getFirestore(app);
 const $=id=>document.getElementById(id),R=p=>D.ref(db,p);
 const name=async u=>(await F.getDoc(F.doc(fs,'users',u)).catch(()=>null))?.data()?.name||'Гость';
-let me='',owner=false,id='',player=null,state=null,offset=0,shown='',rooms={},members=[],offRooms,offs=[],generation=0,authGeneration=0;
+let library=null,me='',owner=false,id='',player=null,state=null,offset=0,shown='',rooms={},members=[],offRooms,offs=[],generation=0,authGeneration=0;
 let restore=false,leader=false,heartbeat=0,voice=null,joining=false,muted=false,opening=false,sending=false;
 let noteTimer=0,lastSeek=0,adPos=null,dragging=false;
-let cast=null,casting=false,applyState=()=>{};
+let applyState=()=>{};
 const note=(text,temp=false)=>{clearTimeout(noteTimer);$('note').textContent=text;$('note').hidden=!text;if(temp)noteTimer=setTimeout(()=>note(''),4000)};
 const hhmm=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const fail=()=>note('Не удалось выполнить действие. Проверьте связь и правила Firebase.');
@@ -25,10 +23,6 @@ const empty=()=>{
 };
 function leaveVoice(){
   voice?.leave();voice=null;muted=false;$('voice').textContent='🎙 Войти в голос';$('mute').hidden=true;$('voice-sound').hidden=true;
-}
-function drawPinned(url){
-  const valid=!!url&&!!parseVideo(url),a=$('pinned-url');
-  $('pinned').hidden=!valid;a.textContent=valid?url:'';if(valid)a.href=url;else a.removeAttribute('href');
 }
 function drawVoice(data){
   const box=$('who');box.replaceChildren();
@@ -42,17 +36,16 @@ function drawVoice(data){
   if(!box.children.length)box.textContent='В голосе никого';
 }
 function closeRoom(clearHash=true){
-  cast?.destroy();cast=null;casting=false;applyState=()=>{};$('cast-bar').hidden=true;
-  cancelCircle();$('invite-dialog').close();$('invite-open').hidden=true;$('friend-search').value='';$('full').classList.remove('wide');generation++;offs.splice(0).forEach(off=>off());leaveVoice();player?.destroy();player=null;state=null;id='';shown='';adPos=null;$('ad-note').hidden=true;leader=false;restore=false;opening=false;
+  applyState=()=>{};library?.();library=null;
+  $('invite-dialog').close();$('invite-open').hidden=true;$('friend-search').value='';$('full').classList.remove('wide');generation++;offs.splice(0).forEach(off=>off());leaveVoice();player?.destroy();player=null;state=null;id='';shown='';adPos=null;$('ad-note').hidden=true;leader=false;restore=false;opening=false;
   $('room').hidden=true;$('lobby').hidden=false;$('leave').hidden=true;$('room-name').textContent='';$('chat').replaceChildren();$('friends').replaceChildren();$('text').value='';$('who').textContent='В голосе никого';
-  empty();drawPinned('');if(clearHash&&location.hash)history.replaceState(null,'',location.pathname+location.search);
+  empty();if(clearHash&&location.hash)history.replaceState(null,'',location.pathname+location.search);
 }
 function publish(s){
   if(!id||!owner)return;state=s;
   attempt(D.update(R(`watch/${id}/state`),{playing:s.playing,pos:s.pos,length:player?.length()||0,at:D.serverTimestamp()}));
 }
 function tick(){
-  if(casting){$('ad-note').hidden=true;return}
   if(!id||!player||!state||!player.ready()){$('ad-note').hidden=true;return}
   const ad=!!player.ad?.();$('ad-note').hidden=!ad;
   // Реклама: ничего не перематываем и не ставим на паузу, чтобы её можно было пропустить.
@@ -68,9 +61,10 @@ function tick(){
   if(owner&&restore){restore=false;const pos=clampTime(s.pos,length);player.seek(pos);player.pause();publish({...s,playing:false,pos,at:Date.now()+offset});return}
   if(s.playing&&player.paused()&&atVideoEnd(t,length)&&atVideoEnd(targetTime(s,Date.now(),offset,length),length)){if(owner){leader=false;publish({...s,playing:false,pos:length,at:Date.now()+offset})}return}
   if(owner&&leader&&s.playing&&!player.paused()&&Date.now()-heartbeat>2000){heartbeat=Date.now();publish({...s,pos:clampTime(t,length),at:Date.now()+offset});return}
+  if(s.playing&&player.busy?.())return;
   const want=targetTime(s,Date.now(),offset,length);
   // VK сообщает время целыми секундами; частые перемотки вызывают рывки и повторную буферизацию.
-  const limit=parseVideo(s.url)?.kind==='vk'?(s.playing?2.5:1.1):(s.playing?1:0.35);
+  const limit=parseVideo(s.url)?.kind==='vk'?(s.playing?2.5:1.1):(s.playing?2:0.35);
   if(Math.abs(t-want)>limit&&Date.now()-lastSeek>2500){lastSeek=Date.now();player.seek(want)}
   if(s.playing&&player.paused())player.play();else if(!s.playing&&!player.paused())player.pause();
 }
@@ -94,7 +88,9 @@ document.addEventListener('keydown',e=>{
   if(!button||(!owner&&button!=='fs'))return;
   e.preventDefault();$(button).click();
 });
-$('sound').onclick=()=>{const v=casting&&$('screen').querySelector('video.cast');if(v){v.muted=false;void v.play();return}if(state?.playing)player?.play();else note('Сначала продолжите просмотр вместе.')};
+$('sound').onclick=()=>{$('vol').value=$('vol').value>0?$('vol').value:1;player?.volume?.(Number($('vol').value));if(state?.playing)player?.play();else note('Сначала продолжите просмотр вместе.')};
+$('vol').oninput=e=>player?.volume?.(Number(e.target.value));
+$('cover').ondblclick=()=>$('fs').click();
 $('fs').onclick=async()=>{const el=$('full');if(document.fullscreenElement)return document.exitFullscreen();if(el.classList.contains('wide')||!el.requestFullscreen)return el.classList.toggle('wide');try{await el.requestFullscreen()}catch{el.classList.add('wide')}};
 $('leave').onclick=()=>{if(owner)closeRoom();else location.assign('./')};
 function drawRooms(){
@@ -116,10 +112,10 @@ async function open(room,ticket){
     closeRoom(false);id=room;const current=generation;restore=owner;
     $('lobby').hidden=true;$('room').hidden=false;$('admin').hidden=$('invite-open').hidden=!owner;$('leave').hidden=false;$('room-name').textContent=rooms[room]||'Комната';$('sound').hidden=owner;
     document.querySelectorAll('.adm').forEach(b=>{b.hidden=!owner;b.disabled=true});$('seek').disabled=true;note('');empty();
-    offs.push(mountHall($('hall'),{D,db,auth,room,me,owner,
-      resume:(url,version)=>{if(current===generation&&owner&&!restore&&state?.url===url&&state.at===version&&!state.playing&&player?.ready())control('toggle')},
-      select:(url,pos)=>{leader=true;restore=false;heartbeat=Date.now();return D.set(R('watch/'+room+'/state'),{url,pos,playing:true,at:D.serverTimestamp()})}
-    }));
+    if(owner)library=mountLibrary({root:$('admin'),auth,note,
+      turnUrls:async()=>(await F.getDoc(F.doc(fs,'config','turn'))).data()?.urls??[],
+      play:url=>{if(current!==generation)return;note('');leader=false;restore=false;attempt(D.set(R(`watch/${room}/state`),{url,playing:false,pos:0,at:D.serverTimestamp()}))},
+      removed:url=>{if(current===generation&&state?.url===url)attempt(D.set(R(`watch/${room}/state`),null))}});
     const lost=()=>{if(current===generation){closeRoom();note('Доступ в зал закрыт или потеряно соединение.')}};
     if(!owner)offs.push(D.onValue(R(`watch/${room}/members/${me}`),s=>{if(s.val()!==ticket)lost()},lost));
     offs.push(D.onValue(R(`watch/${room}/state`),s=>{
@@ -128,17 +124,13 @@ async function open(room,ticket){
     },lost));
     applyState=()=>{
       const video=state?.url?parseVideo(state.url):null;
-      drawPinned(state?.url||'');drawCast();
-      if(casting)return;
       if(state?.url!==shown){
         shown=state?.url||'';player?.destroy();player=null;adPos=null;dragging=false;lastSeek=0;empty();
-        if(owner)$('url').value=shown;
-        if(video){player=mountPlayer($('screen'),video,note);$('bar').hidden=video.kind==='reddit';$('cover').hidden=video.kind!=='file'}
+        if(video){player=mountPlayer($('screen'),video,note);$('bar').hidden=video.kind==='reddit';$('cover').hidden=video.kind!=='file';$('vol').hidden=video.kind!=='file';player.volume?.(Number($('vol').value))}
         else if(shown)note('Ссылка не поддерживается.');
       }
       tick();
     };
-    void startCast(room,current);
     offs.push(D.onChildAdded(D.query(R(`watch/${room}/chat`),D.limitToLast(200)),s=>{
       if(current!==generation)return;
       const m=s.val(),d=document.createElement('div'),b=document.createElement('b'),t=document.createElement('span');
@@ -155,42 +147,6 @@ async function open(room,ticket){
   }catch{note(owner?'Комната недоступна.':'Приглашение недействительно или доступ отозван.')}finally{opening=false}
 }
 const make=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;if(tag==='button')n.type='button';return n};
-// Трансляция: вместо своего плеера показываем поток ведущего.
-function drawCast(){
-  const can=owner&&!!navigator.mediaDevices?.getDisplayMedia;
-  $('cast-bar').hidden=owner||!casting;
-  $('cast-open').hidden=!can||casting;$('cast-start').hidden=!can;$('cast-volume').hidden=owner;
-  $('cast-start').textContent=casting?'■ Остановить трансляцию':'2. Транслировать';
-  let hint=$('cast-hint');
-  if(!hint){hint=document.createElement('small');hint.id='cast-hint';$('cast-bar').append(hint)}
-  hint.textContent=owner&&!can?'Трансляция доступна с компьютера (Chrome или Edge).':'';
-}
-function castStarted(){
-  const old=$('screen').querySelector('video.cast');if(casting&&old)return old;
-  casting=true;player?.destroy();player=null;shown='';adPos=null;
-  const v=document.createElement('video');v.className='cast';v.autoplay=v.playsInline=true;v.muted=owner;
-  v.volume=$('cast-volume').querySelector('input').value/100;
-  if(owner){const t=document.createElement('div');t.className='cinema-empty';t.textContent='📡 Идёт трансляция. Управляйте видео в открытой вкладке.';$('screen').replaceChildren(t)}
-  else $('screen').replaceChildren(v);
-  $('bar').hidden=owner;$('cover').hidden=true;$('bar').classList.toggle('casting',!owner);drawCast();
-  return v;
-}
-function castStopped(){casting=false;shown='';$('bar').classList.remove('casting');empty();applyState()}
-async function startCast(room,current){
-  // Ведущий с сайта смотрит вместе со всеми в общем плеере; поток принимают только зрители.
-  if(owner)return;
-  const t=(await F.getDoc(F.doc(fs,'config','turn')).catch(()=>null))?.data(),ice=[{urls:'stun:stun.l.google.com:19302'}];
-  if(current!==generation)return;
-  if(t?.urls?.length&&t.username&&t.credential)ice.push({urls:t.urls,username:t.username,credential:t.credential});
-  cast=mountCast({D,db,room,me,owner,ice,onStart:castStarted,onStop:castStopped,fail:note});
-}
-$('cast-open').onclick=()=>{if(state?.url&&parseVideo(state.url))window.open(state.url,'_blank','noopener')};
-$('cast-start').onclick=async()=>{
-  if(!cast)return;
-  if(cast.active())return cast.stop();
-  note('');try{await cast.start()}catch(e){if(e.name!=='NotAllowedError')note('Не удалось начать трансляцию.')}
-};
-$('cast-volume').querySelector('input').oninput=e=>{const v=$('screen').querySelector('video.cast');if(v){v.volume=e.target.value/100;v.muted=false;void v.play()}};
 function refreshInvites(){
   const box=$('friends'),known=new Set();
   box.querySelectorAll('[data-former]').forEach(r=>r.remove());
@@ -238,26 +194,12 @@ $('invite-all').onclick=async()=>{
   for(const row of $('friends').querySelectorAll('[data-uid]:not([hidden])')){if(current!==generation)break;await row.invite()}
   $('invite-all').disabled=false;
 };
-$('circle').onclick=async()=>{
-  const room=id,current=generation;if(!room)return;
-  const displayName=await name(me);if(current!==generation)return;
-  void recordCircle({D,db,panel:$('rec'),preview:$('rec-preview'),fail:note,send:text=>D.push(R(`watch/${room}/chat`),{uid:me,name:displayName,text})});
-};
-$('rec-send').onclick=()=>stopCircle(false);
-$('rec-cancel').onclick=()=>stopCircle(true);
 $('create').onsubmit=async e=>{
   e.preventDefault();if(!owner||opening)return;
   opening=true;$('make').disabled=true;
   try{const key=D.push(R('watch')).key,title=$('rname').value.trim()||'Комната';await D.update(R(''),{[`watch/${key}`]:{owner:me,name:title,members:{[me]:true}},[`watchInvites/${me}/${key}`]:title});opening=false;await open(key)}
   catch{fail()}finally{opening=false;$('make').disabled=false}
 };
-$('load-form').onsubmit=e=>{e.preventDefault();if(!owner||!id)return;const url=$('url').value.trim();if(!parseVideo(url))return note('Вставьте поддерживаемую ссылку.');note('');leader=false;restore=false;attempt(D.set(R(`watch/${id}/state`),{url,playing:false,pos:0,at:D.serverTimestamp()}))};
-mountLibrary({root:$('admin'),auth,note,play:url=>{
-  if(!owner||!id)return;
-  if(!parseVideo(url))return note('Этот адрес не подходит.');
-  leader=false;restore=false;attempt(D.set(R(`watch/${id}/state`),{url,playing:false,pos:0,at:D.serverTimestamp()}));
-}});
-$('copy-pinned').onclick=()=>{if(state?.url&&parseVideo(state.url))attempt(navigator.clipboard.writeText(state.url).then(()=>note('Ссылка скопирована.',true)))};
 $('chat-form').onsubmit=async e=>{
   e.preventDefault();const t=$('text').value.trim(),room=id;if(!t||!room||sending)return;
   sending=true;$('send').disabled=true;$('text').value='';
@@ -314,7 +256,7 @@ function wake(){
   if(!big())return;
   idleTimer=setTimeout(()=>{
     // На паузе, во время перемотки и рекламы ничего не прячем и не перекрываем.
-    if(dragging||player?.ad?.()||(!casting&&!state?.playing))return wake();
+    if(dragging||player?.ad?.()||!state?.playing)return wake();
     box.classList.add('idle');
   },3500);
 }

@@ -63,7 +63,8 @@ if (!app.requestSingleInstanceLock()) {
                 'frame-src https://www.youtube.com https://rutube.ru https://embed.reddit.com https://timurcall.web.app; ' +
                 "object-src 'none'; base-uri 'none'; form-action 'none'; " +
                 // только Firebase: вход, Firestore и Realtime Database
-                'connect-src https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com ' +
+                // https: — адрес своего видеосервера задаётся в настройках кинозала
+                'connect-src https: https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com ' +
                 'https://*.firebasedatabase.app wss://*.firebasedatabase.app https://europe-west1-launcher-timor.cloudfunctions.net',
             ],
           },

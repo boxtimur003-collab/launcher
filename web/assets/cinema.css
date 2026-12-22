@@ -109,3 +109,13 @@
 @media(prefers-reduced-motion:reduce){.cinema-page *{transition:none!important}}
 
 .hall-next{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px}.hall-next label{display:flex;align-items:center;gap:6px;cursor:pointer}
+
+.my-videos{display:grid;gap:10px;min-width:0}
+.cinema-page .my-videos .cinema-form{flex-wrap:wrap}
+.my-list{display:grid;gap:4px;max-height:40dvh;overflow:auto}
+.my-row{display:flex;align-items:center;gap:10px;min-width:0}
+.my-row span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cinema-page .cinema-controls input.cinema-vol{flex:0 0 90px;min-width:0;order:0}
+.cinema-page details summary{cursor:pointer;font-weight:600;padding:4px 0}
+@media(max-width:600px){.cinema-page .cinema-controls input.cinema-vol{display:none}}
+.my-videos progress{width:100%;height:8px;accent-color:var(--accent,#1fd15c)}

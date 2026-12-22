@@ -40,11 +40,14 @@ export function targetTime(state, now, offset=0, length=0) {
 export function mountPlayer(container,video,onError=()=>{}) {
   container.replaceChildren();
   if(video.kind==='file'){
-    const v=document.createElement('video');v.src=video.src;v.playsInline=true;v.preload='metadata';
+    const v=document.createElement('video');v.src=video.src;v.playsInline=true;v.preload='auto';
+    // Автозапуск со звуком браузер может запретить: тогда играем без звука и просим нажать кнопку.
+    const start=()=>v.play().catch(e=>{if(e?.name!=='NotAllowedError')return;v.muted=true;void v.play().catch(()=>{});onError('Звук выключен браузером. Нажмите 🔊.')});
     v.addEventListener('error',()=>onError('Не удалось открыть видеофайл.'));
     container.append(v);
     return{time:()=>safeTime(v.currentTime),length:()=>safeTime(v.duration),ready:()=>v.readyState>0,
-      paused:()=>v.paused,play:()=>{void v.play().catch(()=>{})},pause:()=>v.pause(),
+      paused:()=>v.paused,play:()=>{void start()},busy:()=>v.seeking||(!v.paused&&v.readyState<3),
+      volume:x=>{v.volume=x;v.muted=x===0},pause:()=>v.pause(),
       seek:t=>{if(v.readyState>0)v.currentTime=clampTime(t,v.duration)},
       destroy:()=>{v.pause();v.removeAttribute('src');v.load();v.remove()}};
   }

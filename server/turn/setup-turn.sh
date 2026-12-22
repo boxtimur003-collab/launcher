@@ -134,7 +134,7 @@ if [[ -n $DOMAIN ]]; then
 Создайте у регистратора домена A-запись $DOMAIN → $IP, подождите 5-30 минут и запустите скрипт снова.
 Если домен не нужен, запустите без него: bash setup-turn.sh $IP"
   fi
-  if ss -H -ltn 'sport = :80' 2>/dev/null | grep -q .; then
+  if ((!$([[ -f /etc/nginx/timor-stream.conf ]] && echo 1 || echo 0))) && ss -H -ltn 'sport = :80' 2>/dev/null | grep -q .; then
     die "Порт 80 занят другой программой, а он нужен Let's Encrypt для выдачи сертификата. Освободите его или запустите без домена."
   fi
 fi
@@ -222,6 +222,9 @@ for p in "${SSH_PORTS[@]}"; do ufw allow "$p/tcp" comment 'SSH' >/dev/null; done
 ufw allow "$TURN_PORT/udp" comment 'TURN udp' >/dev/null
 ufw allow "$TURN_PORT/tcp" comment 'TURN tcp' >/dev/null
 ufw allow "$ALT_TCP_PORT/tcp" comment 'TURN tcp 443' >/dev/null
+# Если стоит видеосервер, порт 443 делит nginx (см. server/media/setup.sh): перенаправление не нужно.
+MUX=0
+[[ -f /etc/nginx/timor-stream.conf ]] && MUX=1
 ufw allow "$RELAY_MIN_PORT:$RELAY_MAX_PORT/udp" comment 'TURN relay' >/dev/null
 if [[ -n $DOMAIN ]]; then
   ufw allow "$TLS_PORT/tcp" comment 'TURN tls' >/dev/null
@@ -232,7 +235,7 @@ fi
 [[ -f $UFW_BEFORE.bak-timor ]] || cp -p "$UFW_BEFORE" "$UFW_BEFORE.bak-timor"
 sed -i '/^# BEGIN timor-turn$/,/^# END timor-turn$/d' "$UFW_BEFORE"
 NAT_BLOCK="$(mktemp)"
-cat >"$NAT_BLOCK" <<EOF
+((MUX)) || cat >"$NAT_BLOCK" <<EOF
 # BEGIN timor-turn
 *nat
 :PREROUTING ACCEPT [0:0]
@@ -266,8 +269,10 @@ if [[ -n $DOMAIN ]]; then
   step "4/9" "Получаю сертификат Let's Encrypt для $DOMAIN"
   CERTBOT_EMAIL=(--register-unsafely-without-email)
   [[ -n ${LE_EMAIL:-} ]] && CERTBOT_EMAIL=(--email "$LE_EMAIL")
-  if certbot certonly --standalone --non-interactive --agree-tos --keep-until-expiring \
-    --preferred-challenges http "${CERTBOT_EMAIL[@]}" -d "$DOMAIN"; then
+  CHALLENGE=(--standalone --preferred-challenges http)
+  ((MUX)) && CHALLENGE=(--webroot -w /var/www/acme)
+  if certbot certonly --non-interactive --agree-tos --keep-until-expiring \
+    "${CHALLENGE[@]}" "${CERTBOT_EMAIL[@]}" -d "$DOMAIN"; then
     install -d -m 750 -o root -g turnserver "$CERT_DIR"
     # после каждого продления сертификат копируется для coturn, и coturn перезапускается
     install -d /etc/letsencrypt/renewal-hooks/deploy
@@ -486,7 +491,9 @@ if [[ $TLS == yes ]]; then
   fi
 fi
 
-if iptables -t nat -S PREROUTING 2>/dev/null | grep -q -- "--dport $ALT_TCP_PORT .*REDIRECT --to-ports $TURN_PORT"; then
+if ((MUX)); then
+  ok "порт $ALT_TCP_PORT делит nginx (видео и TURN)"
+elif iptables -t nat -S PREROUTING 2>/dev/null | grep -q -- "--dport $ALT_TCP_PORT .*REDIRECT --to-ports $TURN_PORT"; then
   ok "TCP $ALT_TCP_PORT перенаправлен на $TURN_PORT"
 else
   bad "перенаправление TCP $ALT_TCP_PORT → $TURN_PORT не найдено (адрес turn:$IP:$ALT_TCP_PORT?transport=tcp не заработает)"

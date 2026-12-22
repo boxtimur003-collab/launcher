@@ -74,9 +74,9 @@ test('deleting accounts requires verified owner, target confirmation and owner p
   assert.equal(policy.validateDelete(owner,target,'wrong'),'invalid-argument');
   assert.equal(policy.validateDelete(owner,owner,'owner'),'failed-precondition');
 });
-test('both clients have a visible pinned link and sound roster; protected rules exist',()=>{
+test('both clients have a sound roster; protected rules exist',()=>{
   const app=readFileSync(new URL('../src/renderer/components/Cinema.tsx',import.meta.url),'utf8'),site=readFileSync(new URL('../web/watch.html',import.meta.url),'utf8');
-  assert.match(app,/Закреплённое видео/);assert.match(site,/id="pinned-url"/);assert.match(site,/id="voice-sound"/);
+  assert.doesNotMatch(app,/mountHall/);assert.doesNotMatch(site,/id="pinned-url"/);assert.match(site,/id="voice-sound"/);
   const rules=JSON.parse(readFileSync(new URL('../firebase/database.rules.json',import.meta.url),'utf8')).rules;
   assert.equal(rules.deletedAccounts.$uid['.write'],false);assert.match(rules.watch.$room['.read'],/deletedAccounts/);
 });

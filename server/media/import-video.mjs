@@ -45,19 +45,21 @@ async function freeBytes(dir){
   return disk.bavail*disk.bsize;
 }
 
-async function download(url,dir,reserve){
+async function download(url,dir,reserve,progress){
   const available=await freeBytes(dir)-reserve;
   if(available<=0)throw new VideoImportError(noSpace);
   const child=spawn(process.env.YT_DLP||'yt-dlp',[
     '--ignore-config','--no-cache-dir','--use-extractors','vk,rutube,rutube:embed',
     '--no-playlist','--match-filters','!is_live','--abort-on-unavailable-fragments',
     '--socket-timeout','20','--retries','3','--fragment-retries','3',
-    '--max-filesize',String(available),'--no-progress','--no-simulate',
-    '--print','after_move:%(title)j','-t','mp4','-o','video.%(ext)s','--',url
+    '--max-filesize',String(available),'--progress','--newline','--no-simulate',
+    '--progress-template','download:PCT %(progress._percent_str)s',
+    '--print','after_move:TITLE %(title)j','-t','mp4','-o','video.%(ext)s','--',url
   ],{cwd:dir,detached:true,stdio:['ignore','pipe','pipe']});
   let output='',errors='',failure='';
-  child.stdout.setEncoding('utf8').on('data',s=>{output=(output+s).slice(-16384)});
-  child.stderr.setEncoding('utf8').on('data',s=>{errors=(errors+s).slice(-4096)});
+  const percent=s=>{const p=[...s.matchAll(/PCT\s+([\d.]+)%/g)].pop();if(p)progress('download',Number(p[1]))};
+  child.stdout.setEncoding('utf8').on('data',s=>{output=(output+s).slice(-16384);percent(s)});
+  child.stderr.setEncoding('utf8').on('data',s=>{errors=(errors+s).slice(-4096);percent(s)});
   const stop=reason=>{
     if(failure||!child.pid||child.exitCode!==null||child.signalCode!==null)return;
     failure=reason;
@@ -75,18 +77,40 @@ async function download(url,dir,reserve){
     });
     if(failure)throw new VideoImportError(failure);
     if(/max-filesize|larger than max|no space left/i.test(errors))throw new VideoImportError(noSpace);
-    if(code!==0||!output.trim())throw new VideoImportError(unavailable);
-    const title=JSON.parse(output.trim());
+    const found=/^TITLE (.*)$/m.exec(output);
+    if(code!==0||!found)throw new VideoImportError(unavailable);
+    const title=JSON.parse(found[1]);
     return String(title).replace(/\s+/g,' ').trim().slice(0,120);
   }finally{clearTimeout(timeout);clearInterval(watch)}
 }
 
-export async function importVideo(url,dir,reserve){
+// Сжатие до 720p H.264. Если не вышло или файл стал больше, остаётся исходный.
+export async function compress(source,out,dir,reserve,progress){
+  progress('compress',0);
+  const {size}=await stat(source);
+  if(await freeBytes(dir)-reserve<size)return source;
+  let duration=0;
+  try{duration=Number((await probe('ffprobe',['-v','error','-protocol_whitelist','file','-show_entries','format=duration','-of','csv=p=0',source],{timeout:30000})).stdout)}catch{return source}
+  const child=spawn('ffmpeg',['-v','error','-nostats','-progress','pipe:1','-protocol_whitelist','file,pipe','-i',source,
+    '-map','0:V:0','-map','0:a:0?','-vf','scale=-2:trunc(min(720\\,ih)/2)*2',
+    '-c:v','libx264','-preset','veryfast','-crf','27','-maxrate','2M','-bufsize','4M','-pix_fmt','yuv420p',
+    '-c:a','aac','-b:a','96k','-movflags','+faststart',out],{stdio:['ignore','pipe','ignore']});
+  child.stdout.setEncoding('utf8').on('data',s=>{
+    const t=[...s.matchAll(/out_time_us=(\d+)/g)].pop();
+    if(t&&duration>0)progress('compress',Math.min(99,Number(t[1])/1e4/duration));
+  });
+  const timeout=setTimeout(()=>child.kill('SIGKILL'),6*60*60*1000);
+  const code=await new Promise(resolve=>{child.once('error',()=>resolve(1));child.once('close',resolve)});
+  clearTimeout(timeout);
+  return code===0&&(await stat(out)).size<size?out:source;
+}
+
+export async function importVideo(url,dir,reserve,progress=()=>{}){
   const id=randomBytes(16).toString('hex'),name=id+'.mp4';
   const work=join(dir,'.import-'+id),source=join(work,'video.mp4'),target=join(dir,name);
   await mkdir(work,{mode:0o700});
   try{
-    const title=await download(url,work,reserve)||name;
+    const title=await download(url,work,reserve,progress)||name;
     // Не публикуем обрывки, страницы ошибок или аудио без видео.
     const {stdout}=await probe('ffprobe',['-v','error','-protocol_whitelist','file',
       '-f','mov','-select_streams','V:0','-show_entries','stream=width,height:format=duration','-of','json',source],
@@ -94,9 +118,10 @@ export async function importVideo(url,dir,reserve){
     const {streams,format}=JSON.parse(stdout);
     if(!(streams?.[0]?.width>0&&streams[0].height>0&&Number(format?.duration)>0))throw new VideoImportError(unavailable);
     if(await freeBytes(dir)<reserve)throw new VideoImportError(noSpace);
-    const {size}=await stat(source);
+    const ready=await compress(source,join(work,'small.mp4'),dir,reserve,progress);
+    const {size}=await stat(ready);
     await writeFile(target+'.title',title);
-    try{await rename(source,target)}catch(e){await unlink(target+'.title').catch(()=>{});throw e}
+    try{await rename(ready,target)}catch(e){await unlink(target+'.title').catch(()=>{});throw e}
     return {name,title,size};
   }finally{await rm(work,{recursive:true,force:true})}
 }
