@@ -106,6 +106,8 @@ const api: TimorApi = {
   },
   instance: {
     update: (id, patch) => call('instance:update', id, patch),
+    transfer: (id, from, parts) => call('instance:transfer', id, from, parts),
+    share: (id) => call('instance:share', id),
     duplicate: (id) => call('instance:duplicate', id),
     pickIcon: (id) => call('instance:pickIcon', id),
     resetIcon: (id) => call('instance:resetIcon', id),

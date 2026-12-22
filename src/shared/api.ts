@@ -18,6 +18,8 @@ import type {
   Loader,
   ContentKind,
   InstancePatch,
+  TransferParts,
+  TransferResult,
   ModUpdate,
   ScreenshotInfo,
   ServerEntry,
@@ -148,6 +150,9 @@ export interface TimorApi {
   };
   instance: {
     update(id: string, patch: InstancePatch): Promise<Instance>;
+    transfer(id: string, from: string, parts: TransferParts): Promise<TransferResult>;
+    /** Сохранить сборку в .mrpack; null — пользователь отменил. */
+    share(id: string): Promise<string | null>;
     duplicate(id: string): Promise<Instance>;
     pickIcon(id: string): Promise<void>;
     resetIcon(id: string): Promise<void>;

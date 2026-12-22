@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from './ui';
 import { useLauncher } from '../store';
-import { LOADERS, LOADER_LABEL, type Loader, type McVersionInfo } from '../../shared/types';
+import { PartChecks, SourceSelect } from './TransferPicker';
+import { DEFAULT_PARTS, LOADERS, LOADER_LABEL, type Loader, type McVersionInfo } from '../../shared/types';
 
 export function CreateInstanceModal(): JSX.Element {
   const L = useLauncher();
@@ -16,6 +17,9 @@ export function CreateInstanceModal(): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [loadingLoader, setLoadingLoader] = useState(false);
   const [error, setError] = useState('');
+  const auto = L.settings?.autoTransfer ? L.settings.baseInstanceId : null;
+  const [from, setFrom] = useState(() => (L.instances.some((i) => i.id === auto) ? auto! : ''));
+  const [parts, setParts] = useState(L.settings?.transferParts ?? DEFAULT_PARTS);
 
   useEffect(() => {
     window.timor.versions
@@ -69,6 +73,7 @@ export function CreateInstanceModal(): JSX.Element {
         mcVersion: mc,
         loader,
         loaderVersion: loader === 'vanilla' ? null : loaderVersion,
+        transfer: from ? { from, parts } : null,
       });
       await L.refresh();
       L.select(inst.id);
@@ -160,6 +165,13 @@ export function CreateInstanceModal(): JSX.Element {
             </select>
           </label>
         )}
+        {L.instances.length > 0 && (
+          <label>
+            Перенести настройки из сборки
+            <SourceSelect value={from} empty="Не переносить" onChange={setFrom} />
+          </label>
+        )}
+        {from && <PartChecks value={parts} onChange={setParts} />}
         {error && <p className="error-text">{error}</p>}
       </div>
     </Modal>

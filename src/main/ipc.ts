@@ -38,6 +38,9 @@ import {
   updateMods,
 } from './modrinth';
 import { log, logFile } from './logger';
+import { transferSettings } from './transfer';
+import { exportMrpack, type Lookup } from './share';
+import { postJson, sha1File } from './download';
 import {
   checkForUpdate,
   cleanupUpdates,
@@ -49,6 +52,9 @@ import {
 import type {
   ContentKind,
   CreateInstanceInput,
+  TransferParts,
+  TransferResult,
+  Instance,
   ExternalCandidate,
   LauncherKind,
   InstancePatch,
@@ -131,6 +137,65 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     status: ProgressEvent['status'],
   ): void =>
     progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status });
+
+  const lookup: Lookup = (hashes) =>
+    postJson('https://api.modrinth.com/v2/version_files', { hashes, algorithm: 'sha1' });
+
+  const transfer = async (to: Instance, fromId: string, parts: TransferParts): Promise<TransferResult> => {
+    const from = getInstance(fromId);
+    if (from.id === to.id) throw new Error('Выберите другую сборку.');
+    return transferSettings(
+      { dir: instanceDir(from.id), mcVersion: from.mcVersion },
+      { dir: instanceDir(to.id), mcVersion: to.mcVersion },
+      parts,
+      async (file) => {
+        const sha1 = await sha1File(file);
+        const found = await postJson<Record<string, { project_id: string }>>(
+          'https://api.modrinth.com/v2/version_files', { hashes: [sha1], algorithm: 'sha1' },
+        );
+        const project = found[sha1]?.project_id;
+        if (!project) return null;
+        const r = await installMod(to.id, project, () => undefined, 'resourcepack');
+        return r.installed[0] ?? null;
+      },
+    );
+  };
+
+  /** Перенос в только что созданную сборку: ошибка не должна отменять её создание. */
+  const applyNew = async (inst: Instance, choice?: CreateInstanceInput['transfer']): Promise<void> => {
+    const s = getSettings();
+    const pick = choice !== undefined ? choice
+      : s.autoTransfer && s.baseInstanceId ? { from: s.baseInstanceId, parts: s.transferParts } : null;
+    if (!pick || pick.from === inst.id) return;
+    const key = `transfer:${inst.id}`;
+    const title = `Перенос настроек: ${inst.name}`;
+    try {
+      reporter('import', key, title)('Переносим…', null);
+      const r = await transfer(inst, pick.from, pick.parts);
+      finish('import', key, title, r.warnings.join(' ') || `Перенесено: ${r.done.join(', ') || 'нечего'}`, r.warnings.length ? 'warning' : 'done');
+    } catch (e) {
+      finish('import', key, title, (e as Error).message, 'error');
+    }
+  };
+
+  handle('instance:transfer', (id: string, from: string, parts: TransferParts) => {
+    if (isBusy(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
+    return transfer(getInstance(id), from, parts);
+  });
+  handle('instance:share', async (id: string) => {
+    const inst = getInstance(id);
+    const win = getWin();
+    const opts = {
+      title: 'Сохранить сборку для друга',
+      defaultPath: path.join(app.getPath('downloads'), `${inst.id}.mrpack`),
+      filters: [{ name: 'Сборка Minecraft', extensions: ['mrpack'] }],
+    };
+    const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+    if (r.canceled || !r.filePath) return null;
+    await exportMrpack(inst, instanceDir(id), r.filePath, lookup);
+    shell.showItemInFolder(r.filePath);
+    return r.filePath;
+  });
 
   handle('auth:google', () => googleSignIn());
   handle('auth:googleCancel', () => cancelGoogleSignIn());
@@ -215,6 +280,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   handle('instances:list', () => listInstances());
   handle('instances:create', async (input: CreateInstanceInput) => {
     const inst = createInstanceRecord(input);
+    await applyNew(inst, input.transfer);
     const key = `create:${inst.id}`;
     const title = `Инстанс ${inst.name}`;
     // Установка идёт в фоне, прогресс приходит событиями.
@@ -266,6 +332,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         emit('instances:changed', null);
         return reporter('create', key, title);
       });
+      await applyNew(inst);
       finish('create', key, title, 'Готово к запуску', 'done');
       return inst;
     } catch (e) {
@@ -531,6 +598,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       });
       const tagged = { ...inst, packProject: projectId };
       saveInstance(tagged);
+      await applyNew(tagged);
       finish('create', key, title, 'Готово к запуску', 'done');
       return tagged;
     } catch (e) {

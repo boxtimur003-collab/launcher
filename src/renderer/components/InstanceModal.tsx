@@ -3,6 +3,8 @@ import { Archive, ArrowUpCircle, Copy, FolderOpen, Trash2 } from 'lucide-react';
 import { Modal, formatBytes } from './ui';
 import { useLauncher } from '../store';
 import { loaderIcon } from '../assets';
+import { PartChecks, SourceSelect } from './TransferPicker';
+import { DEFAULT_PARTS } from '../../shared/types';
 import {
   LOADERS,
   LOADER_LABEL,
@@ -290,6 +292,28 @@ function General({ inst, running }: TabProps): JSX.Element {
         </button>
       </div>
 
+      <TransferBlock inst={inst} running={running} />
+
+      <h3>Поделиться с другом</h3>
+      <p className="muted small">
+        Сохранит сборку в один файл .mrpack: моды, ресурспаки, конфиги и управление, без миров и
+        серверов. Отправьте файл другу, он откроет его кнопкой «Импорт .mrpack».
+      </p>
+      <div className="row">
+        <button
+          className="btn"
+          disabled={running || busy}
+          onClick={() => {
+            setBusy(true);
+            void act(async () => {
+              if (await window.timor.instance.share(inst.id)) L.toast('success', 'Файл сборки готов.');
+            }).finally(() => setBusy(false));
+          }}
+        >
+          {busy ? 'Подождите…' : 'Поделиться сборкой'}
+        </button>
+      </div>
+
       <h3>Перенос из прежнего лаунчера</h3>
       <p className="muted small">
         Докопирует серверы, миры, карты и настройки. Если мир там новее, здешний уйдёт в
@@ -304,6 +328,41 @@ function General({ inst, running }: TabProps): JSX.Element {
         </button>
       </div>
     </div>
+  );
+}
+
+function TransferBlock({ inst, running }: TabProps): JSX.Element {
+  const L = useLauncher();
+  const act = useAct();
+  const base = L.settings?.baseInstanceId;
+  const [from, setFrom] = useState(base && base !== inst.id && L.instances.some((i) => i.id === base) ? base : '');
+  const [parts, setParts] = useState(L.settings?.transferParts ?? DEFAULT_PARTS);
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <h3>Перенести управление</h3>
+      <label className="field">
+        Из какой сборки
+        <SourceSelect value={from} skip={inst.id} empty="Выберите сборку" onChange={setFrom} />
+      </label>
+      <PartChecks value={parts} onChange={setParts} />
+      <div className="row">
+        <button
+          className="btn"
+          disabled={running || busy || !from || !Object.values(parts).some(Boolean)}
+          onClick={() => {
+            setBusy(true);
+            void act(async () => {
+              const r = await window.timor.instance.transfer(inst.id, from, parts);
+              if (r.warnings.length) L.toast('error', r.warnings.join(' '));
+              else L.toast('success', `Перенесено: ${r.done.join(', ') || 'нечего'}.`);
+            }).finally(() => setBusy(false));
+          }}
+        >
+          {busy ? 'Перенос…' : 'Перенести'}
+        </button>
+      </div>
+    </>
   );
 }
 

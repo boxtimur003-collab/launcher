@@ -2,7 +2,7 @@ import { isStyleName } from '../shared/styles';
 import Store from 'electron-store';
 import os from 'node:os';
 import { defaultInstancesDir } from './paths';
-import { LIB_SORT_LABEL, type Settings } from '../shared/types';
+import { DEFAULT_PARTS, LIB_SORT_LABEL, type Settings } from '../shared/types';
 
 function defaultRam(): number {
   const totalMb = Math.floor(os.totalmem() / 1024 / 1024);
@@ -28,6 +28,9 @@ const defaults: Settings = {
   shareActivity: true,
   style: 'classic',
   ownerHidden: false,
+  baseInstanceId: null,
+  autoTransfer: false,
+  transferParts: DEFAULT_PARTS,
 };
 
 const store = new Store<{ settings: Partial<Settings> }>({
@@ -54,6 +57,8 @@ export function getSettings(): Settings {
   merged.shareActivity = merged.shareActivity !== false;
   if (!isStyleName(merged.style)) merged.style = 'classic';
   merged.ownerHidden = merged.ownerHidden === true;
+  merged.autoTransfer = merged.autoTransfer === true;
+  merged.transferParts = { ...DEFAULT_PARTS, ...merged.transferParts };
   return merged;
 }
 

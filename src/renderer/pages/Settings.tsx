@@ -3,6 +3,7 @@ import { AccountManager } from '../components/AccountManager';
 import { autoMedia, clearChatCache } from '../components/media';
 import { ConnectionSection } from '../components/ConnectionSection';
 import { Fold } from '../components/Fold';
+import { PartChecks, SourceSelect } from '../components/TransferPicker';
 import { useTurn } from '../social/TurnProvider';
 import { useSocial } from '../social/SocialProvider';
 import { useProfile } from '../social/profiles';
@@ -395,7 +396,7 @@ export function SettingsPage(): JSX.Element | null {
           <ConnectionSection className="stack" />
         </Fold>
 
-        <Fold title="Папка инстансов">
+        <Fold title="Папка инстансов" hint="и перенос управления">
           <div className="row">
             <input value={s.instancesDir} readOnly />
             <button
@@ -410,6 +411,25 @@ export function SettingsPage(): JSX.Element | null {
             </button>
           </div>
           <small className="muted">Существующие инстансы не переносятся автоматически.</small>
+          <h3>Управление</h3>
+          <label>
+            Базовая сборка (из неё берётся управление)
+            <SourceSelect
+              value={s.baseInstanceId ?? ''}
+              empty="Не выбрана"
+              onChange={(id) => void L.updateSettings({ baseInstanceId: id || null })}
+            />
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.autoTransfer}
+              disabled={!s.baseInstanceId}
+              onChange={(e) => void L.updateSettings({ autoTransfer: e.target.checked })}
+            />
+            Переносить в новые сборки автоматически
+          </label>
+          <PartChecks value={s.transferParts} onChange={(transferParts) => void L.updateSettings({ transferParts })} />
         </Fold>
 
         <Fold title="Оформление" hint="Тема — для любого стиля, акцент — только для классики">

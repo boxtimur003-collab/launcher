@@ -34,6 +34,18 @@ export const LIB_SORT_LABEL: Record<LibSort, string> = {
 };
 export const MAX_GROUP_NAME = 40;
 
+export interface TransferParts {
+  controls: boolean;
+  game: boolean;
+  packs: boolean;
+  servers: boolean;
+}
+export const DEFAULT_PARTS: TransferParts = { controls: true, game: false, packs: false, servers: false };
+export interface TransferResult {
+  done: string[];
+  warnings: string[];
+}
+
 export interface Settings {
   nickname: string;
   /** Сохранённые ники для быстрого переключения. */
@@ -60,6 +72,11 @@ export interface Settings {
   style: StyleName;
   /** Скрытый режим создателя: друзья видят его не в сети. Включается только в разделе создателя. */
   ownerHidden: boolean;
+  /** Сборка, из которой берётся базовое управление. */
+  baseInstanceId: string | null;
+  /** Переносить его в каждую новую сборку. */
+  autoTransfer: boolean;
+  transferParts: TransferParts;
 }
 
 export interface Instance {
@@ -123,6 +140,8 @@ export interface InstancePatch {
 }
 
 export interface CreateInstanceInput {
+  /** Откуда перенести настройки; null — не переносить; не задано — как в настройках лаунчера. */
+  transfer?: { from: string; parts: TransferParts } | null;
   name: string;
   mcVersion: string;
   loader: Loader;
