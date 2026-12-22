@@ -1,7 +1,7 @@
 import {changeInvite,parseInvite,inviteBase} from './invites.js';
 import {renderCircle} from './circles.js?v=32';
-import {mountLibrary} from './library.js?v=40';
-import {parseVideo,mountPlayer,targetTime,clampTime,atVideoEnd} from './cinema-core.js?v=31';
+import {mountLibrary} from './library.js?v=41';
+import {parseVideo,mountPlayer,targetTime,clampTime,atVideoEnd} from './cinema-core.js?v=32';
 import {loadVoiceVolume,saveVoiceVolume,normalizeVoiceRoster} from './voice.js';
 const V='https://www.gstatic.com/firebasejs/13.5.0/firebase-';
 const {initializeApp}=await import(V+'app.js'),A=await import(V+'auth.js'),D=await import(V+'database.js'),F=await import(V+'firestore.js');

@@ -8,11 +8,17 @@ export function mediaServers(urls){
   return [...new Set(out)];
 }
 
+// Из «Поделиться» приходит текст со ссылкой, а иногда адрес без https://.
+export function cleanLink(text){
+  const found=/(?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}\/[^\s<>"«»]+/i.exec(String(text))?.[0];
+  return found?'https://'+found.replace(/^https?:\/\//i,'').replace(/[.,;!)\]]+$/,''):'';
+}
+
 export function mountLibrary({root,auth,turnUrls,play,removed,note}){
   const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;if(tag==='button')n.type='button';return n};
   const box=el('div','','my-videos'),form=el('form','','cinema-form'),link=el('input'),go=el('button','Смотреть','cinema-primary');
   const file=el('input'),upload=el('button','Загрузить файл'),info=el('small'),bar=el('progress'),list=el('div','','my-list');
-  link.type='url';link.required=true;link.maxLength=4096;link.placeholder='Ссылка: VK, Rutube, YouTube, MP4';link.setAttribute('aria-label','Ссылка на видео');
+  link.type='text';link.inputMode='url';link.autocomplete='off';link.required=true;link.maxLength=4096;link.placeholder='Ссылка: VK, Rutube, YouTube, MP4';link.setAttribute('aria-label','Ссылка на видео');
   go.type='submit';file.type='file';file.accept='video/mp4,video/webm';file.hidden=true;info.setAttribute('role','status');
   form.append(link,go,upload,file);bar.max=100;bar.hidden=true;box.append(form,bar,info,list);root.append(box);
   let base='',timer,alive=true,connecting;
@@ -68,10 +74,10 @@ export function mountLibrary({root,auth,turnUrls,play,removed,note}){
   }
   form.onsubmit=async e=>{
     e.preventDefault();
-    const url=link.value.trim(),video=parseVideo(url);
-    if(!video)return note('Вставьте поддерживаемую ссылку.');
+    const url=cleanLink(link.value),video=parseVideo(url);
+    if(!video)return say('Не похоже на ссылку на видео. Подходят VK, Rutube, YouTube и MP4.');
     if(video.kind!=='vk'&&video.kind!=='rutube'){link.value='';return play(url)}
-    busy(true);
+    busy(true);bar.hidden=false;bar.removeAttribute('value');say('Подключаемся к серверу…');
     try{
       if(!base)await find();
       await api(base,'/import','POST',{url});follow();

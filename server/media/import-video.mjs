@@ -20,7 +20,7 @@ export function videoPage(value){
   if(u.protocol!=='https:'||u.port||u.username||u.password)return null;
   const host=u.hostname.replace(/^(?:www|m)\./,''),q=u.searchParams;
   if(host==='rutube.ru'){
-    const id=u.pathname.match(/^\/(?:video(?:\/private)?|shorts|(?:play\/)?embed)\/([a-z0-9]{32})\/?$/i)?.[1];
+    const id=u.pathname.match(/^\/(?:(?:live\/)?video(?:\/private)?|shorts|(?:play\/)?embed)\/([a-z0-9]{32})\/?$/i)?.[1];
     const embed=u.pathname.match(/^\/(?:video|play)\/embed\/(\d{1,20})\/?$/)?.[1];
     if(!id&&!embed)return null;
     const url=new URL(id?'https://rutube.ru/video/'+id.toLowerCase()+'/':'https://rutube.ru/play/embed/'+embed);
@@ -52,7 +52,7 @@ async function download(url,dir,reserve,progress){
     '--ignore-config','--no-cache-dir','--use-extractors','vk,rutube,rutube:embed',
     '--no-playlist','--match-filters','!is_live','--abort-on-unavailable-fragments',
     '--socket-timeout','20','--retries','3','--fragment-retries','3',
-    '--max-filesize',String(available),'--progress','--newline','--no-simulate',
+    '--max-filesize',String(available),'-S','res:720','--concurrent-fragments','4','--progress','--newline','--no-simulate',
     '--progress-template','download:PCT %(progress._percent_str)s',
     '--print','after_move:TITLE %(title)j','-t','mp4','-o','video.%(ext)s','--',url
   ],{cwd:dir,detached:true,stdio:['ignore','pipe','pipe']});
@@ -78,7 +78,10 @@ async function download(url,dir,reserve,progress){
     if(failure)throw new VideoImportError(failure);
     if(/max-filesize|larger than max|no space left/i.test(errors))throw new VideoImportError(noSpace);
     const found=/^TITLE (.*)$/m.exec(output);
-    if(code!==0||!found)throw new VideoImportError(unavailable);
+    if(code!==0||!found){
+      const reason=[...errors.matchAll(/^ERROR: (.+)$/gm)].pop()?.[1].slice(0,200);
+      throw new VideoImportError(reason?unavailable+' ('+reason+')':unavailable);
+    }
     const title=JSON.parse(found[1]);
     return String(title).replace(/\s+/g,' ').trim().slice(0,120);
   }finally{clearTimeout(timeout);clearInterval(watch)}
