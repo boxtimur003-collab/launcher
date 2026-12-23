@@ -1,136 +1,126 @@
 name: Build Timor Launcher
 
-# Каждый push в main = новая версия лаунчера. Коммит можно называть как угодно.
+# v48 QA branch: compile the exact reviewed source archive, not the older Git tree.
+# No production release is created on this branch.
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: [cinema-access-streaming-20261223]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'timor-launcher-chat-v48.zip'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# если запушили ещё раз, пока идёт сборка, старая отменяется
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: timor-v48-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  # сначала jar-файлы мода для всех версий
   mods:
     uses: ./.github/workflows/mod.yml
 
   build:
+    name: Windows EXE (v48)
     needs: mods
-    permissions:
-      contents: write
-    # если одна версия мода не собралась, exe всё равно выйдет с остальными
     if: ${{ !cancelled() }}
     runs-on: windows-latest
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    defaults:
+      run:
+        shell: bash
+        working-directory: source/launcher
     steps:
       - uses: actions/checkout@v4
-
-      - name: Download call mod
-        uses: actions/download-artifact@v4
+      - name: Verify and extract v48 archive
+        working-directory: .
+        run: |
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          import hashlib, zipfile
+          p = Path('timor-launcher-chat-v48.zip')
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == '45e1bb90bceb829f3a60fc91dc44e0e18bef85282e17f70ca101c006d7bd7de8'
+          with zipfile.ZipFile(p) as z:
+              for n in z.namelist():
+                  q = PurePosixPath(n)
+                  assert q.parts[0] == 'launcher' and '..' not in q.parts and not q.is_absolute()
+              z.extractall('source')
+          PY
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           pattern: '{mod,forge}-*'
-          path: resources/callmod
+          path: source/launcher/resources/callmod
           merge-multiple: true
-
-      - name: List call mod files
-        shell: bash
-        run: ls -l resources/callmod
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-
+          cache-dependency-path: source/launcher/package-lock.json
       - name: Install dependencies
         run: npm ci
-
-      # 1.4.0 в package.json + номер сборки = 1.4.<номер>
-      - name: Set version and update source
-        id: ver
-        shell: bash
+      - name: Set version
         run: |
           VERSION="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").${GITHUB_RUN_NUMBER}"
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           npm pkg set repository="https://github.com/${GITHUB_REPOSITORY}.git"
-          git log -1 --pretty=%B > release-notes.md
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Tests
-        run: npm test
-
-      - name: Build (.exe)
-        run: npm run dist
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+      - name: Lint, tests and build
+        run: |
+          npm run lint
+          npm test
+          npm run dist
+      - uses: actions/upload-artifact@v4
         with:
-          name: TimorLauncher-windows
-          path: |
-            release/*.exe
+          name: TimorLauncher-windows-v48
+          path: source/launcher/release/*.exe
           if-no-files-found: error
 
-      - name: Publish GitHub Release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.ver.outputs.version }}
-          name: Timor Launcher ${{ steps.ver.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          body_path: release-notes.md
-          make_latest: 'true'
-          # latest.yml и blockmap нужны автообновлению
-          files: |
-            release/*.exe
-            release/*.blockmap
-            release/latest.yml
-          fail_on_unmatched_files: true
-
-  # APK выходит в тот же релиз, что и .exe, с той же версией
   android:
-    needs: build
-    permissions:
-      contents: write
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    name: Android APK (v48)
     runs-on: ubuntu-latest
-    env:
-      VERSION: ${{ needs.build.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: source/launcher
     steps:
       - uses: actions/checkout@v4
-
+      - name: Verify and extract v48 archive
+        working-directory: .
+        run: |
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          import hashlib, zipfile
+          p = Path('timor-launcher-chat-v48.zip')
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == '45e1bb90bceb829f3a60fc91dc44e0e18bef85282e17f70ca101c006d7bd7de8'
+          with zipfile.ZipFile(p) as z:
+              for n in z.namelist():
+                  q = PurePosixPath(n)
+                  assert q.parts[0] == 'launcher' and '..' not in q.parts and not q.is_absolute()
+              z.extractall('source')
+          PY
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-
+          cache-dependency-path: source/launcher/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-
       - name: Build web part
         run: |
           npm ci
+          VERSION="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").${GITHUB_RUN_NUMBER}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           npm run build:mobile
-
-      - name: Build APK
+      - name: Build release APK
         run: |
           npx cap add android
           node scripts/android-prepare.mjs
           npx cap sync android
-          # Maven Central иногда отвечает 429 на адреса GitHub: зеркало Google и повторы сборки
           source callmod/gradle-retry.sh
           cd android
           gradle_retry ./gradlew assembleRelease --no-daemon \
@@ -138,36 +128,25 @@ jobs:
             -Dorg.gradle.internal.repository.initial.backoff=2000 \
             -Dorg.gradle.internal.http.connectionTimeout=60000 \
             -Dorg.gradle.internal.http.socketTimeout=60000
-
-      # ключ берётся из секретов ANDROID_KEYSTORE_BASE64 и ANDROID_KEYSTORE_PASSWORD;
-      # пока их нет — из репозитория (это небезопасно)
-      - name: Sign APK
+      - name: Sign APK if original signing secrets are configured
         env:
           KEY_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEY_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEY_B64" ]; then
-            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          if [ -z "$KEY_B64" ] || [ -z "$KEY_PASS" ]; then
+            echo "::warning::Original APK signing secrets are missing. The unsigned APK will be uploaded for inspection only."
+            cp android/app/build/outputs/apk/release/app-release-unsigned.apk "TimorLauncher-${VERSION}-UNSIGNED.apk"
           else
-            echo "::warning::APK подписан ключом из репозитория. Добавьте секреты ANDROID_KEYSTORE_*"
-            cp android-release.p12 "$RUNNER_TEMP/release.p12"
-            KEY_PASS=f0493c19e04868aa5510c8e37234c8a5
+            trap 'rm -f "$RUNNER_TEMP/timor-v48-release.p12"' EXIT
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/timor-v48-release.p12"
+            export KEY_PASS
+            TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+            "$TOOLS/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+            "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/timor-v48-release.p12" --ks-pass env:KEY_PASS --out "TimorLauncher-${VERSION}.apk" aligned.apk
+            "$TOOLS/apksigner" verify "TimorLauncher-${VERSION}.apk"
           fi
-          export KEY_PASS
-          TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          "$TOOLS/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass env:KEY_PASS --out "TimorLauncher-$VERSION.apk" aligned.apk
-
       - uses: actions/upload-artifact@v4
         with:
-          name: TimorLauncher-android
-          path: TimorLauncher-*.apk
+          name: TimorLauncher-android-v48
+          path: source/launcher/TimorLauncher-*.apk
           if-no-files-found: error
-
-      - name: Add APK to the release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ env.VERSION }}
-          files: TimorLauncher-*.apk
-          fail_on_unmatched_files: true
