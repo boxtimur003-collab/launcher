@@ -1,13 +1,13 @@
 name: Build Timor Launcher
 
-# v48 QA branch: compile the exact reviewed source archive, not the older Git tree.
+# v49 QA branch: compile the exact reviewed source archive, not the older Git tree.
 # No production release is created on this branch.
 on:
   push:
     branches: [cinema-access-streaming-20261223]
     paths:
       - '.github/workflows/build.yml'
-      - 'timor-launcher-chat-v48.zip'
+      - 'timor-launcher-ringtones-v49.zip'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
     uses: ./.github/workflows/mod.yml
 
   build:
-    name: Windows EXE (v48)
+    name: Windows EXE (v49)
     needs: mods
     if: ${{ !cancelled() }}
     runs-on: windows-latest
@@ -34,14 +34,14 @@ jobs:
         working-directory: source/launcher
     steps:
       - uses: actions/checkout@v4
-      - name: Verify and extract v48 archive
+      - name: Verify and extract v49 archive
         working-directory: .
         run: |
           python - <<'PY'
           from pathlib import Path, PurePosixPath
           import hashlib, zipfile
-          p = Path('timor-launcher-chat-v48.zip')
-          assert hashlib.sha256(p.read_bytes()).hexdigest() == '45e1bb90bceb829f3a60fc91dc44e0e18bef85282e17f70ca101c006d7bd7de8'
+          p = Path('timor-launcher-ringtones-v49.zip')
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == '3e12a2da2a797c5198e0f9cd3008b0685227ebf3695f3a2df643cb1731ce46a9'
           with zipfile.ZipFile(p) as z:
               for n in z.namelist():
                   q = PurePosixPath(n)
@@ -73,12 +73,12 @@ jobs:
           npm run dist
       - uses: actions/upload-artifact@v4
         with:
-          name: TimorLauncher-windows-v48
+          name: TimorLauncher-windows-v49
           path: source/launcher/release/*.exe
           if-no-files-found: error
 
   android:
-    name: Android APK (v48)
+    name: Android APK (v49)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -86,14 +86,14 @@ jobs:
         working-directory: source/launcher
     steps:
       - uses: actions/checkout@v4
-      - name: Verify and extract v48 archive
+      - name: Verify and extract v49 archive
         working-directory: .
         run: |
           python - <<'PY'
           from pathlib import Path, PurePosixPath
           import hashlib, zipfile
-          p = Path('timor-launcher-chat-v48.zip')
-          assert hashlib.sha256(p.read_bytes()).hexdigest() == '45e1bb90bceb829f3a60fc91dc44e0e18bef85282e17f70ca101c006d7bd7de8'
+          p = Path('timor-launcher-ringtones-v49.zip')
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == '3e12a2da2a797c5198e0f9cd3008b0685227ebf3695f3a2df643cb1731ce46a9'
           with zipfile.ZipFile(p) as z:
               for n in z.namelist():
                   q = PurePosixPath(n)
@@ -137,16 +137,16 @@ jobs:
             echo "::warning::Original APK signing secrets are missing. The unsigned APK will be uploaded for inspection only."
             cp android/app/build/outputs/apk/release/app-release-unsigned.apk "TimorLauncher-${VERSION}-UNSIGNED.apk"
           else
-            trap 'rm -f "$RUNNER_TEMP/timor-v48-release.p12"' EXIT
-            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/timor-v48-release.p12"
+            trap 'rm -f "$RUNNER_TEMP/timor-v49-release.p12"' EXIT
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/timor-v49-release.p12"
             export KEY_PASS
             TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
             "$TOOLS/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-            "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/timor-v48-release.p12" --ks-pass env:KEY_PASS --out "TimorLauncher-${VERSION}.apk" aligned.apk
+            "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/timor-v49-release.p12" --ks-pass env:KEY_PASS --out "TimorLauncher-${VERSION}.apk" aligned.apk
             "$TOOLS/apksigner" verify "TimorLauncher-${VERSION}.apk"
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: TimorLauncher-android-v48
+          name: TimorLauncher-android-v49
           path: source/launcher/TimorLauncher-*.apk
           if-no-files-found: error

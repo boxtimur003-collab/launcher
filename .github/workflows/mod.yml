@@ -9,13 +9,35 @@ jobs:
         mc: ['1.19.2', '1.21.11', '26.2', '26.3', '26.4']
     steps:
       - uses: actions/checkout@v4
+      - name: Verify and extract v49 archive
+        shell: bash
+        run: |
+          python - <<'PYCODE'
+          from pathlib import Path, PurePosixPath
+          import hashlib, zipfile
+          p = Path('timor-launcher-ringtones-v49.zip')
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == '3e12a2da2a797c5198e0f9cd3008b0685227ebf3695f3a2df643cb1731ce46a9'
+          with zipfile.ZipFile(p) as z:
+              for n in z.namelist():
+                  q = PurePosixPath(n)
+                  assert q.parts[0] == 'launcher' and '..' not in q.parts and not q.is_absolute()
+              z.extractall('source')
+          PYCODE
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '25' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '9.8.0' }
+      - name: Test alert engine
+        if: matrix.mc == '1.19.2'
+        working-directory: source/launcher
+        run: |
+          mkdir -p "$RUNNER_TEMP/alert-test"
+          javac --release 17 -d "$RUNNER_TEMP/alert-test" callmod/src/main/java/timor/CallAlertSound.java callmod/tests/AlertSoundTest.java
+          java -cp "$RUNNER_TEMP/alert-test" timor.AlertSoundTest
       - run: bash callmod/build.sh ${{ matrix.mc }}
+        working-directory: source/launcher
       - uses: actions/upload-artifact@v4
-        with: { name: 'mod-${{ matrix.mc }}', path: callmod/dist/*.jar }
+        with: { name: 'mod-${{ matrix.mc }}', path: source/launcher/callmod/dist/*.jar }
   forge:
     runs-on: ubuntu-latest
     strategy:
@@ -24,6 +46,20 @@ jobs:
         mc: ['1.19.2', '1.21.11', '26.2', '26.3', '26.4']
     steps:
       - uses: actions/checkout@v4
+      - name: Verify and extract v49 archive
+        shell: bash
+        run: |
+          python - <<'PYCODE'
+          from pathlib import Path, PurePosixPath
+          import hashlib, zipfile
+          p = Path('timor-launcher-ringtones-v49.zip')
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == '3e12a2da2a797c5198e0f9cd3008b0685227ebf3695f3a2df643cb1731ce46a9'
+          with zipfile.ZipFile(p) as z:
+              for n in z.namelist():
+                  q = PurePosixPath(n)
+                  assert q.parts[0] == 'launcher' and '..' not in q.parts and not q.is_absolute()
+              z.extractall('source')
+          PYCODE
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -32,5 +68,6 @@ jobs:
             21
             25
       - run: bash callmod/forge/build.sh ${{ matrix.mc }}
+        working-directory: source/launcher
       - uses: actions/upload-artifact@v4
-        with: { name: 'forge-${{ matrix.mc }}', path: callmod/dist/*.jar }
+        with: { name: 'forge-${{ matrix.mc }}', path: source/launcher/callmod/dist/*.jar }
