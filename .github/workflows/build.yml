@@ -1,7 +1,6 @@
 name: Build Timor Launcher
 
-# v49 QA branch: compile the exact reviewed source archive, not the older Git tree.
-# No production release is created on this branch.
+# Build the exact reviewed source archive. Publication requires an explicit [publish-v49] commit marker.
 on:
   push:
     branches: [cinema-access-streaming-20261223]
@@ -24,8 +23,10 @@ jobs:
   build:
     name: Windows EXE (v49)
     needs: mods
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.mods.result == 'success' }}
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     defaults:
@@ -49,7 +50,6 @@ jobs:
               z.extractall('source')
           PY
       - uses: actions/download-artifact@v4
-        continue-on-error: true
         with:
           pattern: '{mod,forge}-*'
           path: source/launcher/resources/callmod
@@ -62,10 +62,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Set version
+        id: version
         run: |
           VERSION="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").${GITHUB_RUN_NUMBER}"
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           npm pkg set repository="https://github.com/${GITHUB_REPOSITORY}.git"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - name: Lint, tests and build
         run: |
           npm run lint
@@ -74,7 +76,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: TimorLauncher-windows-v49
-          path: source/launcher/release/*.exe
+          path: |
+            source/launcher/release/*.exe
+            source/launcher/release/*.blockmap
+            source/launcher/release/latest.yml
           if-no-files-found: error
 
   android:
@@ -150,3 +155,68 @@ jobs:
           name: TimorLauncher-android-v49
           path: source/launcher/TimorLauncher-*.apk
           if-no-files-found: error
+
+  publish:
+    name: Publish latest Windows release
+    needs: [build, mods, android]
+    if: ${{ github.ref == 'refs/heads/cinema-access-streaming-20261223' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v49]') && needs.build.result == 'success' && needs.mods.result == 'success' && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TimorLauncher-windows-v49
+          path: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: TimorLauncher-android-v49
+          path: android
+      - name: Validate update files
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import os, re, base64, hashlib
+          version = os.environ['VERSION']
+          assert re.fullmatch(r'1\.17\.\d+', version) and int(version.rsplit('.',1)[1]) > 60
+          win = Path('windows')
+          assert (win / f'TimorLauncher-{version}-portable.exe').stat().st_size > 0
+          installer = win / f'TimorLauncher-Setup-{version}.exe'
+          assert installer.stat().st_size > 0
+          assert (win / (installer.name + '.blockmap')).stat().st_size > 0
+          for line in (win / 'latest.yml').read_text().splitlines():
+              if line.startswith('version: '):
+                  assert line == f'version: {version}'
+              if line.startswith('path: '):
+                  assert line == f'path: {installer.name}'
+          metadata = (win / 'latest.yml').read_text()
+          assert f'version: {version}' in metadata and f'path: {installer.name}' in metadata
+          digest = base64.b64encode(hashlib.sha512(installer.read_bytes()).digest()).decode()
+          assert digest in metadata
+          PY
+          mkdir -p publish
+          cp windows/*.exe windows/*.blockmap windows/latest.yml publish/
+          # Only a successfully signed APK may be exposed to automatic updaters.
+          if [ -f "android/TimorLauncher-${VERSION}.apk" ]; then
+            cp "android/TimorLauncher-${VERSION}.apk" publish/
+            echo "APK_STATUS=Signed Android package included." >> "$GITHUB_ENV"
+          else
+            echo "APK_STATUS=Android package not included: original signing key is not configured. Existing Android installation remains unchanged." >> "$GITHUB_ENV"
+          fi
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Timor Launcher ${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          draft: false
+          prerelease: false
+          make_latest: 'true'
+          body: |
+            Updated chat interface, Android call improvements and new incoming/outgoing Minecraft call sounds for every supported loader.
+            Windows automatic updates: installer, latest.yml and blockmap are included.
+            ${{ env.APK_STATUS }}
+          files: publish/*
+          fail_on_unmatched_files: true
