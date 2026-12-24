@@ -22,7 +22,13 @@ export function safeModelRedirect(from:string,location:string):string{
 }
 export type ModelFetch=(url:string,init:RequestInit)=>Promise<Response>;
 const samePath=(a:string,b:string)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
-async function dir(root:string):Promise<void>{await fs.mkdir(root,{recursive:true});const st=await fs.lstat(root);if(!st.isDirectory()||st.isSymbolicLink()||!samePath(await fs.realpath(root),path.resolve(root)))throw new Error('Папка моделей не является обычной локальной папкой.');}
+async function dir(root:string):Promise<void>{
+ // The application data parent can have a Windows short-name/known-folder alias.
+ // Canonicalize that trusted parent, not the managed child (which must never be a link).
+ const absolute=path.resolve(root),parent=path.dirname(absolute);await fs.mkdir(parent,{recursive:true});
+ const expected=path.join(await fs.realpath(parent),path.basename(absolute));await fs.mkdir(absolute,{recursive:true});
+ const st=await fs.lstat(absolute);if(!st.isDirectory()||st.isSymbolicLink()||!samePath(await fs.realpath(absolute),expected))throw new Error('Папка моделей не является обычной локальной папкой.');
+}
 async function ordinary(file:string):Promise<Stats|null>{const stat=await fs.lstat(file).catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return null;throw e;});if(stat&&(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1))throw new Error('Файл модели не является обычным локальным файлом.');return stat;}
 /** Hash using bounded chunks and abort. Only curated files, nothing else. */
 async function verify(file:string,m:CuratedModel,signal:AbortSignal):Promise<void>{check(signal);const stat=await ordinary(file);if(!stat||stat.size!==m.size)throw new Error('Размер модели не совпадает.');const fh=await fs.open(file,'r');try{const head=Buffer.alloc(4);await fh.read(head,0,4,0);if(head.toString('ascii')!=='GGUF')throw new Error('Неверный формат модели.');const hash=createHash('sha256');for(let offset=0;offset<m.size;){check(signal);const chunk=Buffer.allocUnsafe(Math.min(1024*1024,m.size-offset));const r=await fh.read(chunk,0,chunk.length,offset);if(!r.bytesRead)throw Error('Файл модели изменился.');hash.update(chunk.subarray(0,r.bytesRead));offset+=r.bytesRead;}if(hash.digest('hex')!==m.sha256)throw Error('Контрольная сумма модели не совпадает.');}finally{await fh.close();}}

@@ -42,6 +42,12 @@ test('wrong checksum removes only managed partial, low RAM and canceled download
  const a=ctrl();a.abort();await assert.rejects(downloadCuratedModel(root,fake,()=>good,a.signal,()=>undefined,transport));await assert.rejects(downloadCuratedModel(root,fake,()=>({...good,freeBytes:GiB}),ctrl().signal,()=>undefined,transport));assert.equal(requests,1);
 }));
 test('install preference contains only catalog choice and can be reset',()=>inTmp(async root=>{assert.equal(await readModelPreference(root),null);await saveModelPreference(root,'qwen-q4');assert.deepEqual(JSON.parse(await fs.readFile(path.join(root,'selection.json'),'utf8')),{version:1,id:'qwen-q4'});assert.equal(await readModelPreference(root),'qwen-q4');await saveModelPreference(root,null);assert.equal(await readModelPreference(root),null);}));
+test('canonical trusted parent alias accepted, managed cache itself must not be a link',()=>inTmp(async root=>{
+ const trusted=path.join(root,'trusted');await fs.mkdir(trusted);const alias=path.join(root,'alias');
+ const linkType=process.platform==='win32'?'junction':'dir';await fs.symlink(trusted,alias,linkType);
+ const cache=path.join(alias,'models');await saveModelPreference(cache,'qwen-q3');assert.equal(await readModelPreference(cache),'qwen-q3');assert.equal(await readModelPreference(path.join(trusted,'models')),'qwen-q3');
+ const forbidden=path.join(trusted,'linked-models');await fs.symlink(path.join(trusted,'models'),forbidden,linkType);await assert.rejects(saveModelPreference(forbidden,null),/Папка моделей/);assert.equal(await readModelPreference(cache),'qwen-q3');
+}));
 test('main native consent, background downloads separated from inference and account clearing, progress visible',()=>{
  const host=readFileSync('src/main/localAssistant.ts','utf8'),ui=readFileSync('src/renderer/components/LocalAssistantDock.tsx','utf8'),downloads=readFileSync('src/renderer/components/DownloadCenter.tsx','utf8');
  assert.match(host,/private enabled=false/);assert.match(host,/dialog.showMessageBox/);assert.match(host,/choice.response!==1/);assert.match(host,/if\(!v\)this.stop\(false\)/);assert.match(host,/cancelDownload\|\|setup.kind==='calibration'/);assert.match(host,/scope:'assistant'/);assert.match(ui,/api.suspend\(\)/);assert.match(downloads,/item.scope==='assistant'/);assert.match(host,/this.accountEpoch\+\+;this.stop\(\)/);
