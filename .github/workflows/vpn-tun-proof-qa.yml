@@ -1,0 +1,100 @@
+name: Isolated VPN Windows TUN source proof
+on:
+  push:
+    branches: [qa/vpn-tun-proof-dec24]
+permissions:
+  contents: read
+jobs:
+  source-proof:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/qa/vpn-tun-proof-dec24'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: Compile QA-only supervisor without running
+        shell: pwsh
+        run: |
+          $csc=Join-Path $env:SystemRoot 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+          & $csc /nologo /target:exe /platform:x64 /out:$env:RUNNER_TEMP/TunQaJobSupervisor.exe scripts/vpn-tun-qa/JobSupervisor.cs
+          if ($LASTEXITCODE -ne 0) { throw 'QA supervisor source did not compile' }
+          Remove-Item -LiteralPath "$env:RUNNER_TEMP/TunQaJobSupervisor.exe" -Force
+      - name: Parse PowerShell QA source without running
+        shell: pwsh
+        run: |
+          foreach($script in @('LocalNetworkState.ps1','Watchdog.ps1','Run.ps1')){
+            $tokens=$null;$errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "scripts/vpn-tun-qa/$script"),[ref]$tokens,[ref]$errors)
+            if($errors.Count -ne 0){throw 'QA script syntax invalid'}
+          }
+  # HARD DISABLED. Root must review and explicitly authorize changing the gate before any route operation.
+  privileged-disposable-lab:
+    if: ${{ false }}
+    needs: source-proof
+    runs-on: windows-latest
+    timeout-minutes: 8
+    env:
+      TIMOR_TUN_QA_ACTIVATE: owner-reviewed-disposable-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Verify exact upstream x64 archive and files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir=Join-Path ([System.IO.Path]::GetTempPath()) 'timor-sing-box-1.14.11-windows-x64-qa'
+          if (Test-Path $dir) { throw 'QA directory must be new' }
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Set-Content -LiteralPath (Join-Path $dir '.timor-qa-owner') -Value $env:GITHUB_RUN_ID -NoNewline
+          $archive=Join-Path $dir 'official.zip'
+          curl.exe -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 67108864 'https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-windows-amd64.zip' -o $archive
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8cccfc8e6c8f1fe5c52095f62140b86c0b507a94b94010db4281b7dec7c27405') { throw 'Archive hash mismatch' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip=[System.IO.Compression.ZipFile]::OpenRead($archive)
+          try {
+            $pins=@{
+              'sing-box.exe'='221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6'
+              'libcronet.dll'='605af9efeb8daeab3926f6c3f34e0f075edf31645e2952be2e2a5dca13a97fc2'
+              'LICENSE'='bb3805862b583aee73ad6f7805ec634747a37257a637a3069857843f05ea589c'
+            }
+            foreach($name in $pins.Keys){
+              $entry=$zip.GetEntry("sing-box-1.14.11-windows-amd64/$name")
+              if (!$entry -or $entry.Length -gt 134217728) { throw 'Unexpected archive member' }
+              $file=Join-Path $dir $name
+              [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$file,$false)
+              if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pins[$name]) { throw 'Member hash mismatch' }
+            }
+          } finally { $zip.Dispose() }
+          Write-Host 'PASS pinned archive and x64 EXE/DLL/license digests; no Authenticode claim'
+      - name: Compile fixed test-only helper and policy
+        shell: pwsh
+        run: |
+          $dir=Join-Path ([System.IO.Path]::GetTempPath()) 'timor-sing-box-1.14.11-windows-x64-qa'
+          $csc=Join-Path $env:SystemRoot 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+          & $csc /nologo /target:exe /platform:x64 "/out:$dir/TunQaJobSupervisor.exe" scripts/vpn-tun-qa/JobSupervisor.cs
+          if ($LASTEXITCODE -ne 0) { throw 'QA supervisor compile failed' }
+          node --input-type=module -e "import {build} from 'esbuild';import path from 'node:path';import os from 'node:os';await build({entryPoints:['scripts/vpn-tun-qa/policy-cli.ts'],outfile:path.join(os.tmpdir(),'timor-sing-box-1.14.11-windows-x64-qa','tun-policy.cjs'),bundle:true,platform:'node',format:'cjs',target:'node20'})"
+      - name: Explicit owner-approved disposable TUN lab with exact rollback
+        shell: pwsh
+        run: pwsh -NoProfile -NonInteractive -File scripts/vpn-tun-qa/Run.ps1
+      - name: Remove isolated QA copies after confirmed success only
+        if: success()
+        shell: pwsh
+        run: |
+          $dir=Join-Path ([System.IO.Path]::GetTempPath()) 'timor-sing-box-1.14.11-windows-x64-qa'
+          $marker=Join-Path $dir '.timor-qa-owner'
+          if((Test-Path -LiteralPath $marker) -and (Get-Content -LiteralPath $marker -Raw) -eq $env:GITHUB_RUN_ID){Remove-Item -LiteralPath $dir -Recurse -Force}
