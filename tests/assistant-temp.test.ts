@@ -21,7 +21,32 @@ test('replaced temp pathname fails closed before deletion; changed verified cont
  const second=await createAssistantTemp(root,bytes.length,mock.ops);await second.handle.writeFile(bytes);const moved=second.path+'.moved';await fs.rename(second.path,moved);await fs.writeFile(second.path,'untouched replacement');assert.equal(await second.dispose(),false);assert.equal(await fs.readFile(second.path,'utf8'),'untouched replacement');assert.deepEqual(mock.counts(),{inspected:0,removed:0});
 }));
 test('parent junction swapped after creation refuses native removal',()=>sandbox(async root=>{
- const mock=mockOps(),temp=await createAssistantTemp(root,bytes.length,mock.ops);await temp.handle.writeFile(bytes);const base=path.dirname(temp.path),old=base+'-old',outside=path.join(root,'elsewhere');await fs.mkdir(outside);await fs.rename(base,old);await fs.writeFile(path.join(outside,path.basename(temp.path)),'untouched');await fs.symlink(outside,base,process.platform==='win32'?'junction':'dir');assert.equal(await temp.dispose(),false);assert.equal(await fs.readFile(path.join(outside,path.basename(temp.path)),'utf8'),'untouched');assert.deepEqual(mock.counts(),{inspected:0,removed:0});
+ let inspected=0,removed=0,locked=false,swappedAfterClose=false;
+ const ops:CleanupHandleOps={
+  async inspect(paths){
+   inspected++;assert.ok(locked,'only the locked-directory branch may reach inspection');
+   assert.deepEqual(paths,[temp.path]);const original=await fs.stat(temp.path);
+   // dispose has closed its own handle. Simulate replacement at the native
+   // inspection boundary; JS must recheck the original directory before remove.
+   await fs.rename(base,old);await fs.symlink(outside,base,process.platform==='win32'?'junction':'dir');
+   swappedAfterClose=true;return [{path:temp.path,size:original.size,fingerprint:'fixture'}];
+  },
+  async remove(){removed++;throw Error('must never remove after parent replacement');},
+ };
+ const temp=await createAssistantTemp(root,bytes.length,ops);await temp.handle.writeFile(bytes);
+ const base=path.dirname(temp.path),old=base+'-old',outside=path.join(await fs.realpath(root),'elsewhere');
+ await fs.mkdir(outside);const sentinel=path.join(outside,path.basename(temp.path));await fs.writeFile(sentinel,'untouched');
+ try{await fs.rename(base,old);}catch(e){
+  const code=(e as NodeJS.ErrnoException).code;
+  if(process.platform!=='win32'||!['EPERM','EACCES','EBUSY'].includes(code??''))throw e;
+  locked=true;const original=await fs.lstat(base);assert.ok(original.isDirectory()&&!original.isSymbolicLink());
+  await assert.rejects(fs.lstat(old),(err:NodeJS.ErrnoException)=>err.code==='ENOENT');
+  assert.deepEqual(await fs.readFile(temp.path),bytes);assert.equal(await fs.readFile(sentinel,'utf8'),'untouched');
+ }
+ if(!locked)await fs.symlink(outside,base,process.platform==='win32'?'junction':'dir');
+ assert.equal(await temp.dispose(),false);assert.equal(await fs.readFile(sentinel,'utf8'),'untouched');
+ assert.deepEqual(await fs.readFile(path.join(old,path.basename(temp.path))),bytes);
+ assert.equal(removed,0);assert.equal(inspected,locked?1:0);assert.equal(swappedAfterClose,locked,'actual parent swap was exercised even when Windows blocked initial rename');
 }));
 
 
