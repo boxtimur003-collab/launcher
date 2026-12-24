@@ -67,7 +67,7 @@ cp "$(ls work/build/libs/*.jar | grep -v sources | head -1)" "dist/timor-call-$M
 case "$MC" in
   1.17.1|1.18.2)
     # Maven published the aggregate without nested modules on these releases.
-    API_FILE=$(jq -ce '(.files|map(select(.primary))[0] // .files[0])' <<<"$API_RECORD")
+    API_FILE=$(jq -ce '((.files | map(select(.primary == true)) | first) // .files[0])' <<<"$API_RECORD")
     API_URL=$(jq -er '.url' <<<"$API_FILE")
     API_HASH=$(jq -er '.hashes.sha512' <<<"$API_FILE")
     [[ "$API_URL" == https://cdn.modrinth.com/* ]] || { echo "Unexpected Fabric API distribution URL" >&2; exit 1; }
