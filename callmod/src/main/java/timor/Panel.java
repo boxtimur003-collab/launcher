@@ -13,6 +13,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundSource;
 
 /** Плавающее окно голосового чата. Мышь опрашиваем сами, поэтому оно кликается и поверх чата. */
 class Panel {
@@ -20,7 +21,7 @@ class Panel {
     static class Friend { String id, name, av; boolean online; }
     static class Room { String id, name; int count; }
     static class WorldRequest { String id, name, world, session; long at; boolean open; }
-    static class Call { WorldRequest worldRequest; long at; String size, incoming, outgoing, label; double x, y; boolean muted, deafened, camera, video, ringing, connected; Person[] people; Friend[] friends; Room[] rooms; }
+    static class Call { WorldRequest worldRequest; long at; String size, incoming, incomingKey, outgoing, label; double x, y; boolean muted, deafened, camera, video, ringing, connected; Person[] people; Friend[] friends; Room[] rooms; }
 
     private static final Path DIR = Path.of(System.getProperty("user.home"), ".timorlauncher");
     private static final int BG = 0xEE1C2030, CARD = 0xFF2A2F42, ACCENT = 0xFF6C5CE7, GREEN = 0xFF2EBD6B, RED = 0xFFE5484D, WHITE = 0xFFFFFFFF, GRAY = 0xFF9AA0B4;
@@ -40,6 +41,10 @@ class Panel {
     private final Cfg cfg = load();
     private final WorldBridge world = new WorldBridge();
     private String answeredWorld = "";
+    private static final SoundSource INTERFACE_SOUND = java.util.Arrays.stream(SoundSource.values())
+        .filter(source -> "ui".equals(source.getName())).findFirst().orElse(null);
+    private String answeredCall = "";
+    private long answeredAt;
     private final CallAlertSound alerts = new CallAlertSound(DIR);
     private Room ask;
 
@@ -107,14 +112,16 @@ class Panel {
         return key.getTranslatedKeyMessage().getString();
     }
 
-    private void send(String action, String arg) {
+    private boolean send(String action, String arg) {
         try {
             Path temp = Files.createTempFile(DIR, "cmd-", ".tmp");
             try {
                 Files.writeString(temp, new Gson().toJson(Map.of("action", action, "arg", arg)));
                 Files.move(temp, DIR.resolve("cmd.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             } finally { Files.deleteIfExists(temp); }
+            return true;
         } catch (Exception ignored) {
+            return false;
         }
     }
 
@@ -127,6 +134,9 @@ class Panel {
             // A partial bridge write is retried; stale data must still expire.
         }
         if (call != null && (System.currentTimeMillis() - call.at > 5000 || call.at - System.currentTimeMillis() > 5000)) call = null;
+        if (call == null || call.incoming == null || !incomingIdentity().equals(answeredCall)) {
+            answeredCall = ""; answeredAt = 0;
+        }
         if (call == null || call.people == null) since = 0;
         else if (since == 0) since = System.currentTimeMillis();
     }
@@ -147,8 +157,12 @@ class Panel {
         boolean outgoing = fresh && (call.outgoing != null || (call.label != null && call.label.startsWith("Звоним: ")));
         boolean incoming = fresh && call.incoming != null;
         boolean connected = fresh && (call.connected || (call.people != null && call.people.length > 1));
-        alerts.update(CallAlertSound.select(fresh, incoming && (call.people == null || call.ringing), outgoing, connected), cfg.on && cfg.ring);
         Minecraft mc = Minecraft.getInstance();
+        float master = mc.options.getSoundSourceVolume(SoundSource.MASTER);
+        // Older versions have no separate interface slider; then master alone applies.
+        float ui = INTERFACE_SOUND == null ? 1f : mc.options.getSoundSourceVolume(INTERFACE_SOUND);
+        alerts.update(CallAlertSound.select(fresh, incoming && !answerPending() && (call.people == null || call.ringing), outgoing, connected),
+            cfg.on && cfg.ring, CallAlertSound.interfaceVolume(master, ui));
         world.report(mc);
         WorldRequest request = call == null ? null : call.worldRequest;
         String result = world.open(mc, request);
@@ -403,13 +417,66 @@ class Panel {
         int inviteWidth=Math.min(256,g.guiWidth()-12);
         boolean inviteClick=cfg.on&&activeInvite(mc)!=null&&inviteWidth>=130&&click&&over((g.guiWidth()-inviteWidth)/2,28,inviteWidth,62);
         if(inviteClick)click=false;
+        int toastWidth=Math.min(210,g.guiWidth()-12);
+        int toastY=Math.max(6,g.guiHeight()-90);
+        boolean toastClick=!phone&&call!=null&&call.incoming!=null&&toastWidth>=128&&click
+            &&over(g.guiWidth()-toastWidth-6,toastY,toastWidth,64);
+        if(toastClick)click=false;
         if (cfg.on && cfg.bar && mc.level != null) bar(g);
+        if(toastClick)click=true;
         if (phone) window(g,true);
-        else if (call!=null&&live&&(call.incoming!=null||call.outgoing!=null||(call.label!=null&&call.label.startsWith("Звоним: ")))) window(g,false);
+        else if (call!=null&&call.incoming!=null) {
+            // Reserve the toast's hit area before the existing bar/mini controls.
+            incomingToast(g,mc);
+        } else if (call!=null&&live&&(call.outgoing!=null||(call.label!=null&&call.label.startsWith("Звоним: ")))) window(g,false);
         else if(call!=null) mini(g);
         if(cfg.on){
             if(inviteClick)click=true;
             worldInvite(g,mc);
+        }
+    }
+
+    private String incomingIdentity() {
+        if(call==null||call.incoming==null)return "";
+        return call.incomingKey==null?call.incoming:call.incomingKey;
+    }
+
+    private boolean answerPending() {
+        return !answeredCall.isEmpty()&&answeredCall.equals(incomingIdentity())
+            &&System.currentTimeMillis()-answeredAt<4000;
+    }
+
+    private void answerCall(boolean accept) {
+        if(call==null||call.incoming==null||answerPending())return;
+        if(send(accept?"accept":"decline",call.incomingKey==null?"":call.incomingKey)){
+            answeredCall=incomingIdentity();answeredAt=System.currentTimeMillis();
+        }
+    }
+
+    /** Compact nonblocking in-world toast. T releases the mouse; M/automatic custom binding opens keyboard controls. */
+    private void incomingToast(GuiGraphicsExtractor g,Minecraft mc) {
+        int w=Math.min(210,g.guiWidth()-12);
+        if(w<128)return;
+        int x=g.guiWidth()-w-6,y=Math.max(6,g.guiHeight()-90);
+        var p=palette();
+        g.fill(x+2,y+2,x+w+2,y+66,0x66000000);
+        tile(g,x,y,w,64,p.panel(),true);
+        g.fill(x+4,y+4,x+7,y+60,p.accent());
+        face(g,call.incoming,null,false,x+12,y+9,26);
+        text(g,trim("Входящий звонок",w-52),x+44,y+8,p.muted());
+        text(g,trim(call.incoming,w-52),x+44,y+21,WHITE);
+        if(answerPending()){
+            center(g,"Отправляем ответ…",x+w/2,y+45,p.muted());
+            return;
+        }
+        if(live){
+            int bw=(w-24)/2;
+            if(button(g,"Принять",x+10,y+39,bw,0xFF276844))answerCall(true);
+            if(button(g,"Отклонить",x+14+bw,y+39,bw,0xFF71373B))answerCall(false);
+        } else {
+            String chat=mc.options.keyChat.getTranslatedKeyMessage().getString();
+            center(g,trim("Чат ("+chat+") — ответить",w-20),x+w/2,y+42,WHITE);
+            center(g,trim(menuKeyLabel()+" — открыть панель",w-20),x+w/2,y+53,p.muted());
         }
     }
 
@@ -588,8 +655,11 @@ class Panel {
                 face(g,call.incoming,null,true,x+W/2-24,y+48,48);
                 center(g,trim(call.incoming,W-30),x+W/2,y+106,WHITE);
                 center(g,"Входящий звонок",x+W/2,y+122,palette().muted());
-                if(panelButton(g,"Принять",x+16,y+160,(W-36)/2,24,true,false))send("accept","");
-                if(panelButton(g,"Отклонить",x+W/2+2,y+160,(W-36)/2,24,false,true))send("decline","");
+                if(answerPending())center(g,"Отправляем ответ…",x+W/2,y+170,palette().muted());
+                else {
+                    if(panelButton(g,"Принять",x+16,y+160,(W-36)/2,24,true,false))answerCall(true);
+                    if(panelButton(g,"Отклонить",x+W/2+2,y+160,(W-36)/2,24,false,true))answerCall(false);
+                }
                 panelFooter(g,"Tab — выбор  ·  Enter — действие",x,y);
                 return;
             }

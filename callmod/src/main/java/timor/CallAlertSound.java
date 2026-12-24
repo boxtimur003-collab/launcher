@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
+import javax.sound.sampled.FloatControl;
 
 /** Independent of Minecraft mappings: the same alert engine works in Fabric, Quilt and Forge. */
 final class CallAlertSound {
@@ -21,6 +22,8 @@ final class CallAlertSound {
     private volatile Mode desired = Mode.NONE;
     private volatile long lastTick;
     private volatile boolean enabled;
+    private volatile float volume = 1f;
+    private float appliedVolume = -1f;
     private Clip incoming, outgoing, playing;
     private FileChannel lockChannel;
     private FileLock lock;
@@ -44,7 +47,16 @@ final class CallAlertSound {
         return Mode.NONE;
     }
 
-    void update(Mode next, boolean on) {
+    static float interfaceVolume(float master,float ui) {
+        return level(master)*level(ui);
+    }
+
+    private static float level(float value) {
+        return Float.isFinite(value)?Math.max(0f,Math.min(1f,value)):0f;
+    }
+
+    void update(Mode next, boolean on, float requestedVolume) {
+        volume = level(requestedVolume);
         enabled = on;
         desired = next;
         lastTick = System.nanoTime();
@@ -66,16 +78,30 @@ final class CallAlertSound {
                 lockChannel = FileChannel.open(folder.resolve("mod-sound.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 lock = lockChannel.tryLock();
                 if (lock == null) { lockChannel.close(); lockChannel = null; return; }
-                incoming = open(Mode.INCOMING);
-                outgoing = open(Mode.OUTGOING);
                 heartbeatAt = 0;
             }
-            // Only a process with a real, working audio device advertises availability.
+            // Deliberate Minecraft mute still owns the lease: desktop must not ring over it.
+            float gain = volume;
+            if (gain > 0 && incoming == null) {
+                incoming = open(Mode.INCOMING);
+                outgoing = open(Mode.OUTGOING);
+            }
+            // Unmuted: advertise only a working mixer; muted: advertise intentional silence.
             if (now - heartbeatAt >= 1000) {
                 Files.writeString(folder.resolve("mod-sound.alive"), "ready");
                 heartbeatAt = now;
             }
-            Clip target = desired == Mode.INCOMING ? incoming : desired == Mode.OUTGOING ? outgoing : null;
+            Clip target = gain <= 0f ? null : desired == Mode.INCOMING ? incoming : desired == Mode.OUTGOING ? outgoing : null;
+            if(target != null && (target != playing || gain != appliedVolume)){
+                if(target.isControlSupported(FloatControl.Type.MASTER_GAIN)){
+                    FloatControl control=(FloatControl)target.getControl(FloatControl.Type.MASTER_GAIN);
+                    float db=(float)(20*Math.log10(gain));
+                    // Some mixers cannot attenuate enough. Silence rather than exceed user volume.
+                    if(db < control.getMinimum())target=null;
+                    else control.setValue(Math.min(control.getMaximum(),db));
+                }else if(gain<1f)target=null;
+            }
+            appliedVolume = gain;
             if (target != playing) {
                 if (playing != null) { playing.stop(); playing.setFramePosition(0); }
                 playing = target;
@@ -103,6 +129,7 @@ final class CallAlertSound {
     private void release() {
         boolean owned = lock != null;
         playing = null;
+        appliedVolume = -1f;
         for (Clip c : new Clip[]{incoming, outgoing}) if (c != null) {
             try { c.stop(); c.close(); } catch (Exception ignored) {}
         }

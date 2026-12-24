@@ -120,6 +120,7 @@ export function CallPublisher(): null {
         deafened: V.state?.deafened ?? false,
         camera: V.state?.video === 'camera',
         incoming: V.incoming[0]?.name,
+        incomingKey: V.incoming[0] ? V.incoming[0].from + "/" + V.incoming[0].room : undefined,
         ringing: V.incoming.length > 0 && !V.room,
         outgoing: V.calling?.name,
         connected: Boolean(V.state?.peers.length),
@@ -145,7 +146,10 @@ export function CallPublisher(): null {
           setGameRingtoneActive(modSound === true);
           if (!action || typeof arg !== 'string') return;
           const friend = S.friends.find((f) => f.id === arg);
-          const ring = V.incoming[0];
+          // New mods bind the response to the exact caller/room. Old mods send an empty arg.
+          // Re-read current incoming calls after asynchronous IPC, not the snapshot at publish time.
+          const currentVoice = now.current.V;
+          const ring = arg ? currentVoice.incoming.find(c => c.from + "/" + c.room === arg) : currentVoice.incoming[0];
           if (action.startsWith('world-')) now.current.W.worldAction(action, arg);
           if (action === 'call' && friend) await V.call(friend);
           const room = rooms.find((r) => r.id === arg);
@@ -159,8 +163,8 @@ export function CallPublisher(): null {
               JSON.stringify({ size, x: Number(x), y: Number(y) }),
             );
           }
-          if (action === 'accept' && ring) await V.accept(ring);
-          if (action === 'decline' && ring) await V.decline(ring);
+          if (action === 'accept' && ring) await currentVoice.accept(ring);
+          if (action === 'decline' && ring) await currentVoice.decline(ring);
           if (action === 'mute') V.toggleMute();
           if (action === 'deafen') V.toggleDeafen();
           if (action === 'camera' && V.room)
