@@ -10,16 +10,17 @@ import { socialError } from '../social/errors';
 import { makeCustomAvatar } from '../social/imageUpload';
 import {
   AVATAR_CATEGORIES,
-  AVATARS_PER_CATEGORY,
+  PRESET_AVATARS_PER_CATEGORY,
   MAX_ABOUT,
   avatarId,
   avatarSrc,
   avatarViewSrc,
   cleanAbout,
   parseAvatarId,
+  presetAvatarMatches,
 } from '../social/avatars';
 
-const range = Array.from({ length: AVATARS_PER_CATEGORY }, (_, i) => i);
+const range = Array.from({ length: PRESET_AVATARS_PER_CATEGORY }, (_, i) => i);
 
 /** Настройка карточки профиля: аватар из готового набора или своё фото и короткое «о себе». */
 export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element {
@@ -165,13 +166,14 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
             <div className="avatar-grid">
               {range.map((n) => {
                 const id = avatarId(cat, n);
+                const selected = presetAvatarMatches(avatar, cat, n);
                 return (
                   <button
                     key={id}
-                    className={avatar === id ? 'on' : ''}
-                    onClick={() => setAvatar(id)}
+                    className={selected ? 'on' : ''}
+                    onClick={() => !selected && setAvatar(id)}
                     aria-label={`Аватар ${n + 1}`}
-                    aria-pressed={avatar === id}
+                    aria-pressed={selected}
                   >
                     <img src={avatarSrc(id)} alt="" draggable={false} />
                   </button>

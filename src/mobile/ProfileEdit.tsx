@@ -6,16 +6,17 @@ import { socialError } from '../renderer/social/errors';
 import { makeCustomAvatar } from '../renderer/social/imageUpload';
 import {
   AVATAR_CATEGORIES,
-  AVATARS_PER_CATEGORY,
+  PRESET_AVATARS_PER_CATEGORY,
   MAX_ABOUT,
   avatarId,
   avatarSrc,
   avatarViewSrc,
   cleanAbout,
   parseAvatarId,
+  presetAvatarMatches,
 } from '../renderer/social/avatars';
 
-const range = Array.from({ length: AVATARS_PER_CATEGORY }, (_, i) => i);
+const range = Array.from({ length: PRESET_AVATARS_PER_CATEGORY }, (_, i) => i);
 
 /** Редактирование профиля на телефоне: своё фото из галереи или готовый аватар, плюс «о себе». */
 export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
@@ -116,8 +117,9 @@ export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
           <div className="pe-grid">
             {range.map((n) => {
               const id = avatarId(cat, n);
+                const selected = presetAvatarMatches(avatar, cat, n);
               return (
-                <button key={id} className={avatar === id ? 'on' : ''} aria-label={`Аватар ${n + 1}`} aria-pressed={avatar === id} onClick={() => setAvatar(id)}>
+                <button key={id} className={selected ? 'on' : ''} aria-label={`Аватар ${n + 1}`} aria-pressed={selected} onClick={() => !selected && setAvatar(id)}>
                   <img src={avatarSrc(id)} alt="" draggable={false} />
                 </button>
               );

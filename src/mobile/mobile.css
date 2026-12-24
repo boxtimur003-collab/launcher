@@ -499,7 +499,7 @@ meter::-webkit-meter-optimum-value, meter::-webkit-meter-suboptimum-value, meter
 .pe-note { color: #ff6b6b; font-size: 13.5px; text-align: center; }
 .pe-about { display: flex; flex-direction: column; gap: 6px; padding: 0 8px; color: var(--muted); font-size: 13.5px; }
 .pe-h { padding: 14px 8px 6px; color: var(--accent); font-size: 13.5px; font-weight: 600; }
-.pe-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 10px 4px 14px; }
+.pe-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px 4px 14px; }
 .pe-grid button { aspect-ratio: 1; padding: 0; border-radius: 50%; background: none; box-shadow: 0 0 0 2px transparent; }
 .pe-grid button.on { box-shadow: 0 0 0 3px var(--accent); }
 .pe-grid img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }

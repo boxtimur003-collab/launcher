@@ -120,6 +120,8 @@ test('устройства: дубли и «default» убираются, под
 import {
   AVATAR_CATEGORIES,
   AVATARS_PER_CATEGORY,
+  PRESET_AVATARS_PER_CATEGORY,
+  presetAvatarMatches,
   MAX_CUSTOM_AVATAR,
   avatarId,
   avatarSrc,
@@ -146,6 +148,27 @@ test('аватары: ровно 500 штук, все разные и корре
   assert.equal(seen.size, 500);
 });
 
+test('иллюстрированные аватары: уникальный набор и сохранение старых ID', () => {
+  const seen = new Set<string>();
+  for (const c of AVATAR_CATEGORIES) {
+    for (let n = 0; n < PRESET_AVATARS_PER_CATEGORY; n++) {
+      const url = avatarSrc(avatarId(c.id, n));
+      assert.match(url, /^data:image\/webp;base64,/);
+      assert.equal(seen.has(url), false);
+      seen.add(url);
+    }
+    for (let n = 0; n < AVATARS_PER_CATEGORY; n++) {
+      const old = avatarId(c.id,n);
+      assert.equal(avatarSrc(old), avatarSrc(avatarId(c.id,n % PRESET_AVATARS_PER_CATEGORY)));
+      assert.equal(presetAvatarMatches(old,c.id,n % PRESET_AVATARS_PER_CATEGORY), true);
+    }
+  }
+  assert.equal(seen.size, 80);
+  const own = 'data:image/webp;base64,AAAA';
+  assert.equal(avatarSrc(own),own);
+  assert.equal(presetAvatarMatches(own,'cat',0),false);
+});
+
 test('аватары: проверка значения профиля', () => {
   assert.equal(isValidAvatar(''), true);
   assert.equal(isValidAvatar(avatarId('cat', 49)), true);
@@ -156,7 +179,7 @@ test('аватары: проверка значения профиля', () => {
   assert.equal(isValidAvatar('https://evil.example/x.png'), false);
   assert.equal(isValidAvatar(`data:image/png;base64,${'A'.repeat(MAX_CUSTOM_AVATAR)}`), false);
   assert.deepEqual(parseAvatarId('pk:fox:7'), { cat: 'fox', n: 7 });
-  assert.equal(avatarSrc('pk:bear:3').startsWith('data:image/svg+xml'), true);
+  assert.equal(avatarSrc('pk:bear:3').startsWith('data:image/webp;base64,'), true);
   assert.equal(avatarSrc('мусор'), '');
 });
 
