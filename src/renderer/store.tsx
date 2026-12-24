@@ -24,7 +24,7 @@ export interface Toast {
   text: string;
 }
 
-export type ModalName = 'create' | 'prism' | 'launchers' | 'mrpack' | null;
+export type ModalName = 'create' | 'prism' | 'launchers' | 'mrpack' | 'nickname' | null;
 
 export type Page =
   'home' | 'library' | 'modrinth' | 'friends' | 'groups' | 'skin' | 'settings' | 'about';
@@ -277,6 +277,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
 
   const play = useCallback(
     async (id?: string, join?: JoinTarget) => {
+      if (!settings?.nicknameConfigured) { setModal('nickname'); return; }
       const target = id ?? selectedId;
       if (!target) {
         setModal('create');
@@ -288,7 +289,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
         toast('error', (e as Error).message);
       }
     },
-    [selectedId, toast],
+    [selectedId, settings?.nicknameConfigured, toast],
   );
 
   const stop = useCallback(

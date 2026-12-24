@@ -13,3 +13,12 @@ test('settings admin category is conditional',()=>{
  assert.deepEqual(settingsGroups(false).map(g=>g.id),['account','game','appearance','communication','system']);
  assert.equal(settingsGroups(true).at(-1)?.id,'admin');
 });
+
+import { hasConfiguredMinecraftNick } from '../src/shared/minecraftNick';
+test('new installation requires choosing a nickname; migrated explicit names remain',()=>{
+ assert.equal(hasConfiguredMinecraftNick(undefined,undefined,undefined),false);
+ assert.equal(hasConfiguredMinecraftNick('Player',['Player'],undefined),false);
+ assert.equal(hasConfiguredMinecraftNick('Steve',['Player','Steve'],undefined),true);
+ assert.equal(hasConfiguredMinecraftNick('Player',['Player'],true),true);
+ assert.equal(hasConfiguredMinecraftNick(15,[],true),false);
+});

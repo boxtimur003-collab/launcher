@@ -205,6 +205,7 @@ async function prepareAndSpawn(
   join?: JoinTarget,
 ): Promise<void> {
   const settings = getSettings();
+  if (!settings.nicknameConfigured) throw new Error('У вас не установлен ник Minecraft. Сначала выберите игровой ник.');
   let inst = getInstance(id);
 
   inst = await ensureInstalled(inst, (m, p) => report(m, p === null ? null : p * 0.8));

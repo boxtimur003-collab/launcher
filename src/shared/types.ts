@@ -51,6 +51,8 @@ export interface TransferResult {
 
 export interface Settings {
   nickname: string;
+  /** true после явного выбора ника; старые установки Player уточняются один раз. */
+  nicknameConfigured?: boolean;
   /** Сохранённые ники для быстрого переключения. */
   nicknames: string[];
   javaPath: string;

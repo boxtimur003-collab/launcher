@@ -3,6 +3,8 @@ import { Titlebar } from './components/Titlebar';
 import { Sidebar } from './components/Sidebar';
 import { ProgressDock } from './components/ProgressDock';
 import { CreateInstanceModal } from './components/CreateInstanceModal';
+import { MinecraftNickPicker } from './components/NickMenu';
+import { Modal } from './components/ui';
 import { PrismModal } from './components/PrismModal';
 import { MrpackModal } from './components/MrpackModal';
 import { LauncherImportModal } from './components/LauncherImportModal';
@@ -45,6 +47,7 @@ export function App(): JSX.Element {
       <ProgressDock />
       <VoiceDock />
       <IncomingCall />
+      {L.modal === 'nickname' && <Modal title="Выберите игровой ник" onClose={() => L.setModal(null)}><p className="muted">У вас не установлен ник Minecraft. Установите себе ник, затем нажмите «Играть».</p><MinecraftNickPicker onDone={() => L.setModal(null)}/></Modal>}
       {L.modal === 'create' && <CreateInstanceModal />}
       {L.modal === 'prism' && <PrismModal />}
       {L.modal === 'mrpack' && L.mrpackPreview && <MrpackModal />}
