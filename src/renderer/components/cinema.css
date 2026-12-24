@@ -104,3 +104,11 @@
 .cinema-page details summary{cursor:pointer;font-weight:600;padding:4px 0}
 @media(max-width:600px){.cinema-page .cinema-controls input.cinema-vol{display:none}}
 .my-videos progress{width:100%;height:8px;accent-color:var(--accent,#1fd15c)}
+
+.cinema-settings-backdrop{position:fixed;inset:0;background:#0009;z-index:10001;display:flex;align-items:flex-start;justify-content:flex-end;padding:max(12px,env(safe-area-inset-top)) 12px;backdrop-filter:blur(4px)}
+.cinema-settings-card{width:min(440px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:var(--cinema-card);border:1px solid var(--cinema-border);border-radius:20px;padding:16px;display:grid;gap:12px}
+.cinema-settings-card header{display:flex;justify-content:space-between;align-items:center}.cinema-settings-card label,.invite .hall label{display:flex;align-items:center;gap:8px}.cinema-settings-card input[type=checkbox],.invite input[type=checkbox]{width:20px;height:20px;flex:none}
+
+.cinema-cover .cinema-center-play{display:grid;place-items:center;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:74px;height:74px;min-width:74px;min-height:74px;border-radius:50%;border:1px solid #fff9;background:#080b16ad;color:#fff;box-shadow:0 5px 25px #0009;backdrop-filter:blur(8px);padding:16px}
+.cinema-center-play:disabled{opacity:.55}
+@media(max-width:600px){.cinema-cover .cinema-center-play{width:58px;height:58px;min-width:58px;min-height:58px;padding:11px}}

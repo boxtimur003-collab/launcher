@@ -6,6 +6,9 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 javac -encoding UTF-8 -d "$TMP/classes" "$ROOT/appearance/java/timor/LookOptions.java" "$ROOT/appearance/tests/LookOptionsTest.java"
 java -cp "$TMP/classes" timor.LookOptionsTest
+# Retain the prior released ringtone state/lease checks in the same CI entrypoint.
+javac -encoding UTF-8 -d "$TMP/classes" "$ROOT/src/main/java/timor/CallAlertSound.java" "$ROOT/tests/AlertSoundTest.java"
+java -cp "$TMP/classes" timor.AlertSoundTest
 for mc in 1.19.2 1.21.11 26.1 26.2 26.3 26.4; do
   for loader in fabric forge; do
     work="$TMP/$mc-$loader"

@@ -141,7 +141,7 @@ test('VPS responses are private, one-shot and no ID token is sent',async()=>{
  assert.match(rules.cinemaReplies.$uid.$id['.read'],/email_verified/);
 });
 
-import {parseInvite,changeInvite} from '../web/assets/invites.js';
+import {parseInvite,changeInvite,deleteRoom,renameRoom} from '../web/assets/invites.js';
 test('private invitations are per recipient, rotate and remove membership on revoke',async()=>{
  const writes=[],sent=[];
  const D={ref:()=>null,update:async(_,v)=>writes.push(v)};
@@ -150,6 +150,9 @@ test('private invitations are per recipient, rotate and remove membership on rev
  assert.equal(sent.length,2);
  const a=parseInvite(sent[0]),b=parseInvite(sent[1]);
  assert.equal(writes[0]['watchTickets/room/friend'],a.ticket);
+ assert.equal(writes[0]['watch/room/members/friend'],a.ticket);
+ assert.equal(writes[0]['watchInvites/friend/room'],'Кино');
+ assert.equal(writes[1]['watchInvites/friend/room'],null);
  assert.notEqual(a.ticket,b.ticket);
  assert.equal(writes[1]['watchTickets/room/friend'],null);
  assert.equal(writes[1]['watch/room/members/friend'],null);
@@ -160,14 +163,26 @@ test('private invitations are per recipient, rotate and remove membership on rev
  assert.match(rules.watchTickets['.write'],/email_verified/);
 });
 
-test('failed direct message retracts only the ticket it created',async()=>{
- let ticket,rollback;
- const D={ref:()=>null,update:async(_,x)=>{ticket=x['watchTickets/r/u']},runTransaction:async(_,fn)=>{rollback=fn(ticket);assert.equal(fn('replacement'),undefined)}};
- await assert.rejects(changeInvite(D,{},'r','u','Зал',false,async()=>{throw Error('offline')}));
- assert.equal(rollback,null);
+test('a failed chat notification preserves a durable explicit grant',async()=>{
+ let updates;
+ const D={ref:()=>null,update:async(_,x)=>{updates=x}};
+ assert.equal(await changeInvite(D,{},'r','u','Зал',false,async()=>{throw Error('offline')}),false);
+ assert.equal(updates['watchInvites/u/r'],'Зал');
+ assert.equal(updates['watch/r/members/u'],updates['watchTickets/r/u']);
+});
+test('deleting one room atomically removes every access entry and keeps media',async()=>{
+ let updates;
+ const D={ref:(_,path)=>path,get:async()=>({val:()=>({viewer:'ticket',viewer2:'ticket'})}),update:async(_,x)=>{updates=x}};
+ await deleteRoom(D,{},'r','owner');
+ assert.deepEqual(updates,{'watch/r':null,'watchTickets/r':null,'watchInvites/owner/r':null,'watchInvites/viewer/r':null,'watchInvites/viewer2/r':null});
+});
+test('owner secret is protected and viewer cannot write shared state',()=>{
+ const rules=JSON.parse(readFileSync(new URL('../firebase/database.rules.json',import.meta.url),'utf8')).rules;
+ const sec=rules.cinemaMediaSecrets.owner;assert.match(sec['.read'],/boxtimur003@gmail.com/);assert.match(sec['.read'],/email_verified === true/);assert.equal(rules.cinemaMediaSecrets['.read'],undefined);
+ assert.equal(rules.watch.$room.state['.write'],undefined);assert.match(rules.watch.$room.requests.$uid.playing['.validate'],/isBoolean/);
 });
 
-import {videoPage} from '../server/media/import-video.mjs';
+import {videoPage,playlistPage} from '../server/media/import-video.mjs';
 test('media import resolves just the selected VK or Rutube video',()=>{
   const id='3eac3b4561676c17df9132a9a1e62e3e';
   assert.equal(videoPage('https://vkvideo.ru/video-42_12?utm_source=chat'),'https://vk.com/video-42_12');
@@ -184,4 +199,25 @@ test('media import refuses arbitrary hosts, ports, credentials and playlists',()
     'https://vkvideo.ru/playlist/-1_2','https://rutube.ru/plst/12','https://rutube.ru/video/bad/']){
     assert.equal(videoPage(url),null);
   }
+});
+
+test('playlist discovery only accepts explicit VK playlists and YouTube single video URLs',()=>{
+ assert.equal(playlistPage('https://vkvideo.ru/playlist/-12_3/video-12_4'),'https://vkvideo.ru/playlist/-12_3');
+ assert.equal(playlistPage('https://evil.test/playlist/-12_3'),null);
+ assert.equal(playlistPage('https://vkvideo.ru/video-12_4'),null);
+ assert.equal(videoPage('https://youtu.be/0123456789a'),'https://www.youtube.com/watch?v=0123456789a');
+ assert.equal(videoPage('https://youtube.com/playlist?list=abc'),null);
+ assert.equal(videoPage('https://youtube.com.evil.test/watch?v=0123456789a'),null);
+});
+test('rename updates every invited viewer index without changing permissions',async()=>{
+ let updates;const D={ref:(_,path)=>path,get:async()=>({val:()=>({viewer:'ticket'})}),update:async(_,x)=>{updates=x}};
+ await renameRoom(D,{},'r','owner','New');
+ assert.deepEqual(updates,{'watch/r/name':'New','watchInvites/owner/r':'New','watchInvites/viewer/r':'New'});
+});
+import {streamThreshold,hlsArgs} from '../server/media/stream-video.mjs';
+test('progressive download creates proper HLS segments with medium and large buffers',()=>{
+ assert.equal(streamThreshold(100*1024**2),50*1024**2);
+ assert.equal(streamThreshold(2*1024**3),100*1024**2);
+ assert.equal(parseVideo('https://31-56-196-196.sslip.io/v/'+'a'.repeat(32)+'.m3u8').kind,'file');
+ assert.ok(hlsArgs('/tmp','a'.repeat(32)).includes('event'));
 });

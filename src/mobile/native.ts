@@ -18,6 +18,9 @@ interface Timor {
   }): Promise<void>;
   setInCall(o: { on: boolean }): Promise<void>;
   setSpeaker(o: { on: boolean }): Promise<void>;
+  setCallUiVisible(o: { incoming: boolean; shown: boolean }): Promise<void>;
+  canUseIncomingCallFullscreen(): Promise<{ allowed: boolean }>;
+  showIncomingCallPermissionSettings(): Promise<void>;
 }
 
 const native = registerPlugin<Timor>('Timor');
@@ -26,6 +29,29 @@ export const installUpdate = (url: string): Promise<void> => native.install({ ur
 
 /** Громкая связь или разговорный динамик. В старых версиях приложения метода нет, тогда ничего не меняется. */
 export const setSpeaker = (on: boolean): Promise<void> => native.setSpeaker({ on }).catch(() => undefined);
+
+/** Нативная шторка скрывает личные чаты на заблокированном телефоне до отрисовки звонка. */
+export function useCallUiVisible(incoming: boolean, shown: boolean): void {
+  useEffect(() => {
+    void native.setCallUiVisible({ incoming, shown }).catch(() => undefined);
+    return () => {
+      void native.setCallUiVisible({ incoming, shown: false }).catch(() => undefined);
+    };
+  }, [incoming, shown]);
+}
+
+/** Уведомления должны быть разрешены, а на Android 14+ — и полноэкранный входящий звонок. */
+export const canUseIncomingCallFullscreen = async (): Promise<boolean> => {
+  try {
+    return (await native.canUseIncomingCallFullscreen()).allowed;
+  } catch {
+    return false;
+  }
+};
+
+/** Системные настройки — выбор пользователя; не запрашиваем разрешение из фонового сервиса. */
+export const showIncomingCallPermissionSettings = (): Promise<void> =>
+  native.showIncomingCallPermissionSettings();
 
 export const cleanupUpdates = (): Promise<{ freed: number }> => native.cleanup();
 

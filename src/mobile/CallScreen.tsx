@@ -20,7 +20,7 @@ import { useSocial } from '../renderer/social/SocialProvider';
 import { useVoice, type IncomingCall } from '../renderer/social/VoiceProvider';
 import { Avatar } from '../renderer/components/Avatar';
 import { VideoStage } from '../renderer/components/VideoStage';
-import { setSpeaker } from './native';
+import { setSpeaker, useCallUiVisible } from './native';
 import { clockText, people } from './clock';
 import { VideoSetup } from './VideoSetup';
 
@@ -100,6 +100,7 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
 
   // кнопка «назад» на телефоне сворачивает звонок, а не закрывает чат под ним
   const open = Boolean(roomKey) && !min && !setup;
+  useCallUiVisible(false, Boolean(roomKey) && !min);
   useEffect(() => {
     if (!open) return;
     const onBack = (e: Event): void => {
@@ -183,6 +184,7 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
     <div
       className={`call${live ? ' live' : ''}${video ? ' has-video' : ''}`}
       role="dialog"
+      aria-modal="true"
       aria-label="Звонок"
     >
       <div
@@ -285,9 +287,10 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
 export function IncomingScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Element | null {
   const V = useVoice();
   const c: IncomingCall | undefined = V.incoming[0];
+  useCallUiVisible(true, Boolean(c));
   if (!c) return null;
   return (
-    <div className="call incoming-call" role="alertdialog" aria-label="Входящий звонок">
+    <div className="call incoming-call" role="alertdialog" aria-modal="true" aria-label="Входящий звонок">
       <div className="call-top" />
       <div className="call-body">
         <div className="call-hero ring">

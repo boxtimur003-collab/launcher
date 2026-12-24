@@ -20,7 +20,7 @@ node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a
 install -d -m755 /opt/timor-media /var/www/acme
 python3 -m venv /opt/timor-media/venv
 /opt/timor-media/venv/bin/python -m pip install --upgrade 'yt-dlp[default]>=2025.10.22'
-install -m644 import-video.mjs media-server.mjs /opt/timor-media/
+install -m644 import-video.mjs stream-video.mjs media-server.mjs /opt/timor-media/
 cat > /etc/systemd/system/timor-media.service <<EOT
 [Service]
 ExecStart=$(command -v node) /opt/timor-media/media-server.mjs

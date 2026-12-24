@@ -6,8 +6,13 @@ import { TurnProvider } from '../renderer/social/TurnProvider';
 import { GroupsProvider } from '../renderer/social/GroupsProvider';
 import { VoiceProvider } from '../renderer/social/VoiceProvider';
 import { App } from './App';
-import { MobileAppearanceProvider } from './Appearance';
+import { MobileAppearanceProvider } from './AppearancePanel';
+import '../renderer/styles/tokens.css';
+import '../renderer/styles/styles.css';
 import './mobile.css';
+import '../renderer/styles/chat-composer.css';
+import { applyMobileAppearance, loadMobileAppearance } from './appearance';
+applyMobileAppearance(loadMobileAppearance());
 
 // общий код просит лаунчер показать окно; на телефоне такого окна нет
 const nothing = (): Promise<void> => Promise.resolve();

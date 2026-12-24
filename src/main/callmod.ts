@@ -18,17 +18,27 @@ export async function publishCall(json: string): Promise<string> {
   // команда из меню в игре: прочитали и удалили
   const cmd = path.join(dir, 'cmd.json');
   const claimed = path.join(dir, `cmd-${randomUUID()}.claimed`);
-  // Claim the current command before reading, so the next game click is never deleted by an earlier poll.
+  // Claim the current command atomically; still return the live audio lease even without a command.
+  let text = '';
   try {
     await fs.rename(cmd, claimed);
-  } catch {
-    return '';
+    try { text = await fs.readFile(claimed, 'utf8'); }
+    finally { await fs.rm(claimed, { force: true }); }
+  } catch { /* No command, or interrupted read. */ }
+  // The mod uses a short lease only while its audio mixer is available. If Minecraft
+  // exits, is suspended or disables alerts, the launcher takes over the ringtone.
+  const alive = await fs.stat(path.join(dir, 'mod-sound.alive')).catch(() => null);
+  const age = alive ? Date.now() - alive.mtimeMs : Infinity;
+  const modSound = age >= -1000 && age < 2500;
+  let command: { action?: string; arg?: string } = {};
+  if (text) {
+    try {
+      const parsed = JSON.parse(text);
+      if (typeof parsed?.action === 'string' && typeof parsed?.arg === 'string')
+        command = { action: parsed.action, arg: parsed.arg };
+    } catch { /* a partial command is ignored */ }
   }
-  try {
-    return await fs.readFile(claimed, 'utf8');
-  } finally {
-    await fs.rm(claimed, { force: true });
-  }
+  return JSON.stringify({ ...command, modSound });
 }
 
 export async function publishFrame(bytes: Uint8Array): Promise<void> {

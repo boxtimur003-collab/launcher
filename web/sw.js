@@ -1,20 +1,22 @@
-// Сначала сеть, при её отсутствии кэш: обновления сайта появляются сразу, оболочка открывается и без связи.
-const CACHE = 'timor-web-v30';
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('timor-web-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
-  );
+// Сеть проверяется на каждом запросе, даже если в HTTP-кеше есть старая версия.
+// Офлайн-копия используется только при отсутствии связи. Данные входа не трогаем.
+const CACHE='timor-web-v50';
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('activate',event=>{
+  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('timor-web-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
 });
-self.addEventListener('fetch', (e) => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request)
-      .then((r) => {
-        if (r.ok) { const c = r.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); }
-        return r;
-      })
-      .catch(() => caches.match(e.request)),
-  );
+self.addEventListener('fetch',event=>{
+  const url=new URL(event.request.url);
+  if(event.request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/__/'))return;
+  const keyURL=new URL(url);keyURL.searchParams.delete('tc_update');
+  const key=new Request(keyURL.href,{method:'GET',headers:event.request.headers});
+  event.respondWith((async()=>{
+    try{
+      const response=await fetch(event.request,{cache:'no-cache'});
+      if(response.ok){const cache=await caches.open(CACHE);await cache.put(key,response.clone()).catch(()=>{})}
+      return response;
+    }catch{
+      return (await caches.match(key))||Response.error();
+    }
+  })());
 });

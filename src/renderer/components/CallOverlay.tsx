@@ -7,6 +7,7 @@ import { useWorldInvites } from '../social/TunnelProvider';
 import { avatarSrc, defaultAvatar } from '../social/avatars';
 import { profileNow } from '../social/profiles';
 import { pixelsOf } from './callPixels';
+import { setGameRingtoneActive } from '../social/ringtone';
 
 const FW = 80;
 const FH = 45;
@@ -119,6 +120,9 @@ export function CallPublisher(): null {
         deafened: V.state?.deafened ?? false,
         camera: V.state?.video === 'camera',
         incoming: V.incoming[0]?.name,
+        ringing: V.incoming.length > 0 && !V.room,
+        outgoing: V.calling?.name,
+        connected: Boolean(V.state?.peers.length),
         friends: S.friends
           .filter((f) => f.state === 'friend')
           .map((f) => ({
@@ -137,7 +141,9 @@ export function CallPublisher(): null {
         .publish(JSON.stringify(data))
         .then(async (text) => {
           if (!text) return;
-          const { action, arg } = JSON.parse(text) as { action: string; arg: string };
+          const { action, arg, modSound } = JSON.parse(text) as { action?: string; arg?: string; modSound?: boolean };
+          setGameRingtoneActive(modSound === true);
+          if (!action || typeof arg !== 'string') return;
           const friend = S.friends.find((f) => f.id === arg);
           const ring = V.incoming[0];
           if (action.startsWith('world-')) now.current.W.worldAction(action, arg);
@@ -161,9 +167,9 @@ export function CallPublisher(): null {
             await V.setVideo(V.state?.video === 'camera' ? null : 'camera');
           if (action === 'leave') await V.leave();
         })
-        .catch(() => undefined);
+        .catch(() => setGameRingtoneActive(false));
     }, 500);
-    return () => window.clearInterval(t);
+    return () => { window.clearInterval(t); setGameRingtoneActive(false); };
   }, []);
   return null;
 }

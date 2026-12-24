@@ -112,7 +112,7 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
-      // The game hides the launcher to its tray; its LAN bridge and call heartbeat must keep running.
+      // Call signaling and the Minecraft bridge must keep ticking while the launcher is in the tray.
       backgroundThrottling: false,
     },
   });

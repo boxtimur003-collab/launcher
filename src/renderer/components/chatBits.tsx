@@ -1,8 +1,8 @@
 import {parseInvite} from '../../../web/assets/invites.js';
 import {Cinema} from './Cinema';
-import { Fragment, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, Copy, Mic, Paperclip, Pencil, Reply, Send, Smile, Square, Trash2, X } from 'lucide-react';
+import { Camera, Check, CheckCheck, Clock3, Copy, Lock, Mic, Paperclip, Pencil, Reply, Send, Smile, Trash2, X } from 'lucide-react';
 import { MAX_MESSAGE } from '../social/model';
 import { nameColor } from '../social/avatars';
 import { flipOn } from '../social/audioDevices';
@@ -10,6 +10,7 @@ import { Avatar } from './Avatar';
 import { MsgBody, upload, type Kind } from './media';
 import { BuildCard } from './BuildCard';
 import type { BuildManifest } from '../../shared/buildManifest';
+import { isEmojiMessage, recordDrag, RECORD_HOLD_MS, releaseRecording, switchRecordingKind, type RecordingKind } from '../../shared/chatInteraction';
 
 export const time = (ms: number): string =>
   new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -27,7 +28,6 @@ export function dayLabel(ms: number): string {
 
 export const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
 const URL_RE = /(https?:\/\/[^\s<>]+)/g;
-const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s){1,3}$/u;
 
 /** Ссылки в тексте кликабельны (только http и https). */
 function Linkified({ text }: { text: string }): JSX.Element {
@@ -137,6 +137,9 @@ export function MessageRow(props: {
 }): JSX.Element {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const press = useRef(0);
+  const touchOrigin = useRef<{ x: number; y: number } | null>(null);
+  const lastLongPress = useRef(0);
+  useEffect(() => () => window.clearTimeout(press.current), []);
   const plain = !props.build && !/^\[\[file:/.test(props.text);
   const actions: MsgAction[] = [];
   if (props.onReply) actions.push({ label: 'Ответить', icon: <Reply size={16} />, run: props.onReply });
@@ -153,7 +156,8 @@ export function MessageRow(props: {
   };
   const counts = new Map<string, number>();
   for (const e of Object.values(props.reactions ?? {})) counts.set(e, (counts.get(e) ?? 0) + 1);
-  const bigEmoji = plain && EMOJI_ONLY.test(props.text);
+  const bigEmoji = plain && isEmojiMessage(props.text);
+  const stickerMedia = /^\[\[file:[\w-]+:media:[^\]]+\.webp\]\]$/i.test(props.text);
   return (
     <div className="chat-row">
       {props.day && <div className="chat-day">{props.day}</div>}
@@ -170,19 +174,47 @@ export function MessageRow(props: {
             </small>
           )}
           <div
-            className={`bubble${props.mine ? ' mine' : ''}${props.pending ? ' pending' : ''}${bigEmoji ? ' big-emoji' : ''}`}
+            className={`bubble${props.mine ? ' mine' : ''}${props.pending ? ' pending' : ''}${bigEmoji ? ' big-emoji' : ''}${stickerMedia ? ' sticker-media' : ''}`}
             data-mid={props.id}
+            tabIndex={!props.pending && actions.length ? 0 : undefined}
+            onKeyDown={(e) => {
+              if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+              e.preventDefault();
+              const rect = e.currentTarget.getBoundingClientRect();
+              open(rect.left + 12, rect.top + 12);
+            }}
             onContextMenu={(e) => {
               e.preventDefault();
-              open(e.clientX, e.clientY);
+              if (Date.now() - lastLongPress.current > 750) open(e.clientX, e.clientY);
             }}
             onDoubleClick={() => props.onReact?.('👍')}
             onTouchStart={(e) => {
+              if (e.touches.length !== 1 || (e.target as Element).closest("button,input,textarea,video,audio")) return;
               const t = e.touches[0]!;
-              press.current = window.setTimeout(() => open(t.clientX, t.clientY), 450);
+              const point = { x: t.clientX, y: t.clientY };
+              touchOrigin.current = point;
+              window.clearTimeout(press.current);
+              press.current = window.setTimeout(() => {
+                lastLongPress.current = Date.now();
+                open(point.x, point.y);
+              }, 450);
             }}
-            onTouchMove={() => window.clearTimeout(press.current)}
-            onTouchEnd={() => window.clearTimeout(press.current)}
+            onTouchMove={(e) => {
+              const t = e.touches[0], from = touchOrigin.current;
+              if (!t || !from || Math.hypot(t.clientX - from.x, t.clientY - from.y) > 10) {
+                window.clearTimeout(press.current);
+                touchOrigin.current = null;
+              }
+            }}
+            onTouchEnd={(e) => {
+              window.clearTimeout(press.current);
+              if (touchOrigin.current && Date.now() - lastLongPress.current < 750) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+              touchOrigin.current = null;
+            }}
+            onTouchCancel={() => { window.clearTimeout(press.current); touchOrigin.current = null; }}
           >
             {props.reply && (
               <button className="bubble-quote" onClick={() => props.onJump?.(props.reply!.id)}>
@@ -195,8 +227,12 @@ export function MessageRow(props: {
             <small className="bubble-meta">
               {props.edited && <em>изм.</em>}
               {props.at ? time(props.at) : ''}
-              {props.mine && props.peerRead !== undefined && !props.pending && (
-                <span className={`ticks${props.at <= props.peerRead ? ' read' : ''}`}>{props.at <= props.peerRead ? '✓✓' : '✓'}</span>
+              {props.mine && (
+                <span className={`receipt${!props.pending && props.peerRead !== undefined && props.at <= props.peerRead ? ' read' : ''}`}
+                  role="img" aria-label={props.pending ? 'Отправляется' : props.peerRead !== undefined && props.at <= props.peerRead ? 'Прочитано' : 'Отправлено'}
+                  title={props.pending ? 'Отправляется' : props.peerRead !== undefined && props.at <= props.peerRead ? 'Прочитано' : 'Отправлено'}>
+                  {props.pending ? <Clock3 size={14} /> : props.peerRead !== undefined && props.at <= props.peerRead ? <CheckCheck size={18} /> : <Check size={16} />}
+                </span>
               )}
               {!props.pending && props.onDelete && (
                 <button className="bubble-del" title="Удалить сообщение" onClick={props.onDelete}>
@@ -301,20 +337,43 @@ export function ChatInput(props: {
   const [emoji, setEmoji] = useState(false);
   const [menu, setMenu] = useState(false);
   const [note, setNote] = useState('');
-  const [rec, setRec] = useState<{ r: MediaRecorder; kind: Kind } | null>(null);
+  type Session = { kind: RecordingKind; recorder?: MediaRecorder; stream?: MediaStream; decision?: 'send' | 'cancel'; timeout?: number };
+  const [mode, setMode] = useState<RecordingKind>('voice');
+  const [rec, setRec] = useState<{ r: MediaRecorder; kind: RecordingKind } | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const session = useRef<Session | null>(null);
+  const disposeGesture = useRef<() => void>(() => {});
+  const mounted = useRef(true);
+  const pointerReleasedAt = useRef(0);
   const preview = useRef<HTMLVideoElement>(null);
   const media = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
 
-  // ушли из чата во время записи: выключаем микрофон и камеру, ничего не отправляя
-  useEffect(
-    () => () => {
-      if (!rec) return;
-      rec.r.stream.getTracks().forEach((t) => t.stop());
-    },
-    [rec],
-  );
+  // Stop a live/pending recording and remove pointer listeners on unmount or chat change.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      disposeGesture.current();
+      const current = session.current;
+      if (current) {
+        current.decision = 'cancel';
+        window.clearTimeout(current.timeout);
+        if (current.recorder?.state === 'recording') current.recorder.stop();
+        current.stream?.getTracks().forEach((track) => track.stop());
+        session.current = null;
+      }
+    };
+  }, [dk]);
+  useEffect(() => {
+    if (!rec) return;
+    const began = Date.now();
+    const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - began) / 1000)), 250);
+    return () => window.clearInterval(timer);
+  }, [rec]);
   useEffect(() => {
     if (preview.current && rec) preview.current.srcObject = rec.r.stream;
   }, [rec]);
@@ -342,56 +401,130 @@ export function ChatInput(props: {
       );
   };
 
-  const record = async (kind: 'voice' | 'circle'): Promise<MediaRecorder | undefined> => {
+  const finish = (decision: 'send' | 'cancel'): void => {
+    const current = session.current;
+    if (!current || current.decision) return;
+    current.decision = decision;
+    window.clearTimeout(current.timeout);
+    if (current.recorder?.state === 'recording') current.recorder.stop();
+    if (decision === 'cancel') current.stream?.getTracks().forEach((track) => track.stop());
+    setRecording(false);
+    setLocked(false);
+  };
+
+  const record = async (kind: RecordingKind): Promise<void> => {
+    if (session.current) return;
+    const current: Session = { kind };
+    session.current = current;
+    setRecording(true);
+    setElapsed(0);
+    setEmoji(false);
+    setMenu(false);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video: kind === 'circle' ? { width: 320, height: 320, facingMode: 'user' } : false,
       });
+      current.stream = stream;
+      // The gesture may have finished while Android was asking for permission.
+      if (session.current !== current || current.decision || !mounted.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        if (session.current === current) session.current = null;
+        return;
+      }
       const r = new MediaRecorder(stream, { videoBitsPerSecond: 300_000, audioBitsPerSecond: 32_000 });
+      current.recorder = r;
       const chunks: Blob[] = [];
-      r.ondataavailable = (e) => chunks.push(e.data);
+      r.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
       r.onstop = () => {
-        // дорожки уже остановлены только при уходе из чата: такую запись не отправляем
-        const live = stream.getTracks().some((t) => t.readyState === 'live');
-        stream.getTracks().forEach((t) => t.stop());
+        window.clearTimeout(current.timeout);
+        stream.getTracks().forEach((track) => track.stop());
+        if (session.current !== current) return;
+        session.current = null;
+        if (!mounted.current) return;
         setRec(null);
-        if (live) sendFile(new Blob(chunks, { type: r.mimeType }), kind, kind);
+        setRecording(false);
+        setLocked(false);
+        const blob = new Blob(chunks, { type: r.mimeType });
+        if (current.decision !== 'cancel' && blob.size) sendFile(blob, kind, kind);
+      };
+      r.onerror = () => {
+        current.decision = 'cancel';
+        window.clearTimeout(current.timeout);
+        if (r.state === 'recording') r.stop();
+        stream.getTracks().forEach((track) => track.stop());
+        if (session.current === current) {
+          session.current = null;
+          setRec(null);
+          setRecording(false);
+          setLocked(false);
+          setNote('Не удалось записать сообщение.');
+        }
       };
       r.start();
-      window.setTimeout(() => r.state === 'recording' && r.stop(), 60_000);
+      current.timeout = window.setTimeout(() => finish('send'), 60_000);
       setRec({ r, kind });
-      return r;
     } catch {
-      setNote('Нет доступа к микрофону или камере.');
+      current.stream?.getTracks().forEach((track) => track.stop());
+      if (session.current !== current) return;
+      session.current = null;
+      setRecording(false);
+      setLocked(false);
+      if (!current.decision && mounted.current) setNote('Нет доступа к микрофону или камере.');
     }
   };
 
-  /** Держите кнопку и отпустите для отправки, смахните влево для отмены. Короткое нажатие — запись без удержания. */
-  const hold = (kind: 'voice' | 'circle') => (e: { clientX: number }) => {
-    const x = e.clientX;
-    const from = Date.now();
-    const started = record(kind);
-    const finish = (cancel: boolean): void => {
+  // A tap only changes mode. A long hold starts the recorder, up locks and left cancels.
+  const hold = (e: ReactPointerEvent<HTMLButtonElement>): void => {
+    if (e.button !== 0 || !e.isPrimary || session.current) return;
+    e.preventDefault();
+    disposeGesture.current();
+    const { clientX: x, clientY: y, pointerId } = e;
+    let started = false, fixed = false;
+    const begin = (): void => {
+      started = true;
+      void record(mode);
+      if (fixed) setLocked(true);
+    };
+    const timer = window.setTimeout(begin, RECORD_HOLD_MS);
+    const cleanup = (): void => {
+      window.clearTimeout(timer);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
-      if (!cancel && Date.now() - from < 400) return;
-      void started.then((r) => {
-        if (!r) return;
-        if (cancel) r.stream.getTracks().forEach((t) => t.stop());
-        if (r.state === 'recording') r.stop();
-        if (cancel) setRec(null);
-      });
+      window.removeEventListener('blur', onBlur);
+      disposeGesture.current = () => {};
     };
-    const onMove = (m: PointerEvent): void => {
-      if (x - m.clientX > 80) finish(true);
+    const onMove = (event: PointerEvent): void => {
+      if (event.pointerId !== pointerId || fixed) return;
+      const direction = recordDrag(x - event.clientX, y - event.clientY);
+      if (direction === 'cancel') {
+        cleanup();
+        if (started) finish('cancel');
+      } else if (direction === 'lock') {
+        fixed = true;
+        if (started) setLocked(true);
+      }
     };
-    const onUp = (): void => finish(false);
-    const onCancel = (): void => finish(true);
+    const onUp = (event: PointerEvent): void => {
+      if (event.pointerId !== pointerId) return;
+      cleanup();
+      pointerReleasedAt.current = Date.now();
+      const action = releaseRecording(started, fixed);
+      if (action === 'toggle') setMode(switchRecordingKind);
+      else if (action === 'send') finish('send');
+    };
+    const onCancel = (event: PointerEvent): void => {
+      if (event.pointerId !== pointerId) return;
+      cleanup();
+      if (started && !fixed) finish('cancel');
+    };
+    const onBlur = (): void => { cleanup(); if (started && !fixed) finish('cancel'); };
+    disposeGesture.current = cleanup;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onBlur);
   };
 
   const pick = (kind: Kind) => (e: ChangeEvent<HTMLInputElement>) => {
@@ -452,10 +585,17 @@ export function ChatInput(props: {
       )}
       <input ref={media} type="file" accept="image/*,video/*" hidden onChange={pick('media')} />
       <input ref={file} type="file" hidden onChange={pick('file')} />
-      {(note || rec) && <small>{rec ? 'Идёт запись: отпустите или нажмите квадрат для отправки, смахните влево для отмены' : note}</small>}
+      {note && !recording && <small role="status">{note}</small>}
+      {recording && (
+        <div className="recording-status" role="status">
+          <span className="recording-dot" /> <b>{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}</b>
+          <span>{locked ? 'Запись закреплена' : '← Отмена · ↑ Закрепить'}</span>
+          {locked && <Lock size={16} />}
+        </div>
+      )}
       <div className="composer-bar">
-        <button title="Прикрепить" onClick={() => setMenu(!menu)}>
-          <Paperclip size={20} />
+        <button className="compose-tool" type="button" aria-label="Смайлики" aria-expanded={emoji} onClick={() => { setMenu(false); setEmoji(!emoji); }}>
+          <Smile size={22} />
         </button>
         <textarea
           ref={area}
@@ -464,39 +604,36 @@ export function ChatInput(props: {
           maxLength={MAX_MESSAGE}
           value={text}
           autoFocus={props.autoFocus}
+          disabled={recording}
           onChange={(e) => {
             setText(e.target.value);
-            if (e.target.value) props.onTyping?.(true);
+            props.onTyping?.(Boolean(e.target.value));
           }}
           onKeyDown={onKey}
         />
-        <button title="Смайлики" onClick={() => setEmoji(!emoji)}>
-          <Smile size={20} />
+        <button className="compose-tool" type="button" title="Прикрепить" aria-label="Прикрепить файл" aria-expanded={menu} disabled={recording}
+          onClick={() => { setEmoji(false); setMenu(!menu); }}>
+          <Paperclip size={22} />
         </button>
-        {rec ? (
-          <button title="Отправить запись" onClick={() => rec.r.stop()}>
-            <Square size={20} />
+        {recording ? (
+          <button type="button" className="compose-action recording" aria-label="Отправить запись" aria-disabled={!locked || !rec} onClick={() => { if (locked && rec && Date.now() - pointerReleasedAt.current > 200) finish('send'); }}>
+            <Send size={20} />
           </button>
         ) : text.trim() ? (
-          <button title="Отправить" onClick={submit}>
+          <button type="button" className="compose-action" title="Отправить" aria-label="Отправить" onClick={submit}>
             <Send size={20} />
           </button>
         ) : (
-          <>
-            <button title="Кружок" style={{ touchAction: 'none' }}
-              onPointerDown={hold('circle')}
-              onContextMenu={(e) => e.preventDefault()}
-              onClick={(e) => e.detail === 0 && void record('circle')}>
-              <Camera size={20} />
-            </button>
-            <button title="Голосовое" style={{ touchAction: 'none' }}
-              onPointerDown={hold('voice')}
-              onContextMenu={(e) => e.preventDefault()}
-              onClick={(e) => e.detail === 0 && void record('voice')}>
-              <Mic size={20} />
-            </button>
-          </>
+          <button type="button" className="compose-action" title={mode === 'voice' ? 'Голосовое: удерживайте для записи, нажмите для кружка' : 'Кружок: удерживайте для записи, нажмите для голосового'}
+            aria-label={mode === 'voice' ? 'Голосовое сообщение' : 'Видеокружок'}
+            style={{ touchAction: 'none' }}
+            onPointerDown={hold}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={(e) => { if (e.detail === 0 && !session.current) { setLocked(true); void record(mode); } }}>
+            {mode === 'voice' ? <Mic size={22} /> : <Camera size={22} />}
+          </button>
         )}
+        {recording && locked && <button className="compose-tool cancel-recording" type="button" aria-label="Отменить запись" onClick={() => finish('cancel')}><Trash2 size={20} /></button>}
       </div>
     </div>
   );

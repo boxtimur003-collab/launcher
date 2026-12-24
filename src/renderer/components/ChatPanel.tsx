@@ -113,7 +113,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
           <Avatar uid={friend.otherUid} name={friend.name} size={42} online={Boolean(p)} />
           <div className="grow chat-title">
             <OwnerName uid={friend.otherUid} name={friend.name} />
-            <small className={p ? 'tg-status on' : 'muted'}>
+            <small className={S.peerTyping ? 'chat-typing-status' : p ? 'tg-status on' : 'muted'} aria-live="polite">
               {S.peerTyping ? 'печатает…' : p ? (p.state === 'playing' ? describePlaying(p) : 'в сети') : 'не в сети'}
               {about && !S.peerTyping ? ` · ${about}` : ''}
             </small>
@@ -213,6 +213,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
       </ChatScroll>
 
       <ChatInput
+        key={friend.id}
         placeholder="Написать сообщение…"
         autoFocus
         onSend={send}

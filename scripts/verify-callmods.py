@@ -16,6 +16,7 @@ for version in VERSIONS:
             assert jar.testzip() is None, f'Corrupt archive: {name}'
             assert 'timor/WorldBridge.class' in entries, f'Missing world bridge in {name}'
             assert 'timor/Panel.class' in entries, f'Missing HUD in {name}'
+            assert 'timor/CallAlertSound.class' in entries, f'Missing prior call alerts in {name}'
             assert ('META-INF/mods.toml' if flavor else 'fabric.mod.json') in entries, f'Missing loader metadata in {name}'
             if version != '1.19.2':
                 assert {'timor/MenuLook.class', 'timor/AppearanceScreen.class', 'timor/mixin/ScreenLookMixin.class',

@@ -134,6 +134,7 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
               name={names.get(m.from) ?? '?'}
               text={m.text}
               at={m.at}
+              pending={m.pending}
               head={head}
               day={newDay && day ? day : undefined}
               onDelete={
@@ -170,6 +171,7 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
       </ChatScroll>
       {group.settings.membersSend || isAdmin(group, S.uid) ? (
         <ChatInput
+          key={channel.id}
           placeholder={`Написать в #${channel.name}`}
           onSend={send}
           draftKey={`g-${channel.id}`}

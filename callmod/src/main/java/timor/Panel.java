@@ -20,7 +20,7 @@ class Panel {
     static class Friend { String id, name, av; boolean online; }
     static class Room { String id, name; int count; }
     static class WorldRequest { String id, name, world, session; long at; boolean open; }
-    static class Call { WorldRequest worldRequest; long at; String size, incoming, label; double x, y; boolean muted, deafened, camera, video; Person[] people; Friend[] friends; Room[] rooms; }
+    static class Call { WorldRequest worldRequest; long at; String size, incoming, outgoing, label; double x, y; boolean muted, deafened, camera, video, ringing, connected; Person[] people; Friend[] friends; Room[] rooms; }
 
     private static final Path DIR = Path.of(System.getProperty("user.home"), ".timorlauncher");
     private static final int BG = 0xEE1C2030, CARD = 0xFF2A2F42, ACCENT = 0xFF6C5CE7, GREEN = 0xFF2EBD6B, RED = 0xFFE5484D, WHITE = 0xFFFFFFFF, GRAY = 0xFF9AA0B4;
@@ -33,13 +33,14 @@ class Panel {
     final KeyMapping camKey = new KeyMapping("key.timorcall.camera", InputConstants.Type.KEYSYM, InputConstants.KEY_B, GROUP);
 
     /** Настройки мода: хранятся рядом с остальными файлами лаунчера. */
-    static class Cfg { boolean on = true, bar = true; int theme = 0, scale = 100; float barX = -1, barY = -1, miniX = -1, miniY = -1; }
+    static class Cfg { boolean on = true, bar = true, ring = true; int theme = 0, scale = 100; float barX = -1, barY = -1, miniX = -1, miniY = -1; }
     private static final int[] BGS = {0xEE1C2030, 0xEE302054, 0xEE132A45, 0xEE1D3320};
     private static final int[] ENDS = {0xEE38445A, 0xEE72387B, 0xEE136B82, 0xEE427044};
     private static final int[] ACCENTS = {0xFF3D63F0, 0xFF8B4FE0, 0xFF2387C9, 0xFF4C9A3B};
     private final Cfg cfg = load();
     private final WorldBridge world = new WorldBridge();
     private String answeredWorld = "";
+    private final CallAlertSound alerts = new CallAlertSound(DIR);
     private Room ask;
 
     private static Cfg load() {
@@ -86,9 +87,9 @@ class Panel {
         try {
             call = new Gson().fromJson(Files.readString(DIR.resolve("call.json")), Call.class);
         } catch (Exception e) {
-            return;
+            // A partial bridge write is retried; stale data must still expire.
         }
-        if (call != null && System.currentTimeMillis() - call.at > 5000) call = null;
+        if (call != null && (System.currentTimeMillis() - call.at > 5000 || call.at - System.currentTimeMillis() > 5000)) call = null;
         if (call == null || call.people == null) since = 0;
         else if (since == 0) since = System.currentTimeMillis();
     }
@@ -105,6 +106,11 @@ class Panel {
 
     void tick() {
         read();
+        boolean fresh = call != null;
+        boolean outgoing = fresh && (call.outgoing != null || (call.label != null && call.label.startsWith("Звоним: ")));
+        boolean incoming = fresh && call.incoming != null;
+        boolean connected = fresh && (call.connected || (call.people != null && call.people.length > 1));
+        alerts.update(CallAlertSound.select(fresh, incoming && (call.people == null || call.ringing), outgoing, connected), cfg.on && cfg.ring);
         Minecraft mc = Minecraft.getInstance();
         world.report(mc);
         WorldRequest request = call == null ? null : call.worldRequest;
@@ -287,7 +293,7 @@ class Panel {
         if (cfg.on && cfg.bar && mc.level != null) bar(g);
         if (call == null) {
             if (phone) center(g, "Лаунчер не запущен", g.guiWidth() / 2, g.guiHeight() / 2, GRAY);
-        } else if (live && (phone || call.incoming != null)) window(g);
+        } else if (live && (phone || call.incoming != null || call.outgoing != null || (call.label != null && call.label.startsWith("Звоним: ")))) window(g);
         else mini(g);
     }
 
@@ -375,13 +381,15 @@ class Panel {
 
     /** Маленькая панель: в игре только показывает, с мышкой — кликается. */
     private void mini(GuiGraphicsExtractor g) {
-        boolean in = call.people != null;
-        if (!in && call.incoming == null) return;
+        boolean outgoing = call.outgoing != null || (call.label != null && call.label.startsWith("Звоним: "));
+        boolean waiting = call.incoming != null || outgoing;
+        boolean in = call.people != null && !waiting;
+        if (!in && !waiting) return;
         String size = call.size == null ? "medium" : call.size;
         boolean faces = !"small".equals(size), tools = in && ("medium".equals(size) || "small".equals(size));
         int shown = 0;
         if (in && faces) for (Person p : call.people) if (!"mini".equals(size) || p.speaking) shown++;
-        int w = in ? 12 + shown * 22 + (tools ? 92 : 0) : 120;
+        int w = in ? 12 + shown * 22 + (tools ? 92 : 0) : 160;
         if (w <= 12) return;
         float k = cfg.scale / 100f;
         int ox = mx, oy = my;
@@ -399,8 +407,12 @@ class Panel {
         g.pose().pushMatrix();
         g.pose().scale(k, k);
         paintTheme(g, x, y, w, 28, 11);
-        if (!in) center(g, "Звонок: " + call.incoming, x + w / 2, y + 10, WHITE);
-        else {
+        if (!in) {
+            String title = call.incoming != null ? "Входящий: " + call.incoming
+                : "Звоним: " + (call.outgoing != null ? call.outgoing : call.label.substring("Звоним: ".length()));
+            center(g, Minecraft.getInstance().font.plainSubstrByWidth(title, w - 12), x + w / 2, y + 5, call.incoming != null ? GREEN : WHITE);
+            center(g, "P — открыть звонок", x + w / 2, y + 16, GRAY);
+        } else {
             int at = x + 8;
             if (faces) for (Person p : call.people) {
                 if ("mini".equals(size) && !p.speaking) continue;
@@ -457,6 +469,14 @@ class Panel {
             center(g, "Звонит вам…", x + W / 2, y + 102, GRAY);
             if (button(g, "Принять", x + 20, y + 130, 85, GREEN)) send("accept", "");
             if (button(g, "Отклонить", x + 115, y + 130, 85, RED)) send("decline", "");
+            return;
+        }
+        if (call.outgoing != null || (call.label != null && call.label.startsWith("Звоним: "))) {
+            String target = call.outgoing != null ? call.outgoing : call.label.substring("Звоним: ".length());
+            face(g, target, null, false, x + W / 2 - 22, y + 36, 44);
+            center(g, target, x + W / 2, y + 90, WHITE);
+            center(g, "Ожидаем ответа…", x + W / 2, y + 104, GRAY);
+            if (button(g, "Отменить звонок", x + 36, y + 130, W - 72, RED)) send("leave", "");
             return;
         }
         boolean in = call.people != null;
@@ -557,8 +577,12 @@ class Panel {
         String[] ids = {"medium", "small", "faces", "mini"}, names = {"Иконки + кнопки", "Только кнопки", "Только иконки", "Говорящие"};
         for (int i = 0; i < 4; i++)
             if (button(g, names[i], x + 8 + (i % 2) * 104, y + 108 + (i / 2) * 21, 100, ids[i].equals(call.size) ? on : CARD)) look(ids[i], call.x, call.y);
-        if (button(g, "Сбросить положение", x + 8, y + 150, W - 16, CARD)) {
+        if (button(g, "Сброс позиции", x + 8, y + 150, 100, CARD)) {
             cfg.barX = cfg.barY = cfg.miniX = cfg.miniY = -1;
+            save();
+        }
+        if (button(g, "Звук: " + (cfg.ring ? "вкл" : "выкл"), x + 112, y + 150, 100, cfg.ring ? on : CARD)) {
+            cfg.ring = !cfg.ring;
             save();
         }
         text(g, Minecraft.getInstance().font.plainSubstrByWidth("Тяните бар и панель мышкой в чате", W - 20), x + 10, y + 173, GRAY);

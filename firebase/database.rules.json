@@ -35,8 +35,8 @@
         },
         "requests": {
           "$uid": {
-            ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && auth.uid === $uid && root.child('watch').child($room).child('owner').exists() && root.child('watchTickets').child($room).child(auth.uid).exists()) && ((root.child('watchTickets').child($room).child(auth.uid).isString() && root.child('watch').child($room).child('members').child(auth.uid).val() === root.child('watchTickets').child($room).child(auth.uid).val()) || ((auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true))) && root.child('watch').child($room).child('host/at').val() > now - 18000 && root.child('watch').child($room).child('state/playing').val() === false && newData.exists() && (!data.exists() || data.child('at').val() < now - 1000)",
-            ".validate": "newData.hasChildren(['sid','at','url','version'])",
+            ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && auth.uid === $uid && root.child('watch').child($room).child('owner').exists() && root.child('watchTickets').child($room).child(auth.uid).exists()) && ((root.child('watchTickets').child($room).child(auth.uid).isString() && root.child('watch').child($room).child('members').child(auth.uid).val() === root.child('watchTickets').child($room).child(auth.uid).val()) || ((auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true))) && root.child('watch').child($room).child('host/at').val() > now - 18000 && newData.child('playing').isBoolean() && newData.child('playing').val() !== root.child('watch').child($room).child('state/playing').val() && newData.exists() && (!data.exists() || data.child('at').val() < now - 1000)",
+            ".validate": "newData.hasChildren(['sid','at','url','version','playing'])",
             "sid": {
               ".validate": "newData.val() === root.child('watch').child($room).child('host/sid').val()"
             },
@@ -51,6 +51,9 @@
             },
             "$other": {
               ".validate": false
+            },
+            "playing": {
+              ".validate": "newData.isBoolean() && newData.val() !== root.child('watch').child($room).child('state/playing').val()"
             }
           }
         },
@@ -401,13 +404,6 @@
             }
           }
         }
-      }
-    },
-    "worldBuilds": {
-      "$uid": {
-        ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $uid || (root.child('allow').child($uid).child(auth.uid).val() === true && (root.child('status').child($uid).child('where').val() === 'lan' || (root.child('status').child($uid).child('where').val() === 'server' && root.child('status').child($uid).child('server').exists()))))))",
-        ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid))",
-        ".validate": "newData.isString() && newData.val().length <= 181000"
       }
     },
     "worldInvites": {
@@ -772,6 +768,20 @@
     "cinemaLibrary": {
       ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
       ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true)"
+    },
+    "cinemaMediaSecrets": {
+      "owner": {
+        ".read": "auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true && !root.child('deletedAccounts').child(auth.uid).exists()",
+        ".write": "auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true && !root.child('deletedAccounts').child(auth.uid).exists()",
+        ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{48}$/)"
+      }
+    },
+    "worldBuilds": {
+      "$uid": {
+        ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $uid || (root.child('allow').child($uid).child(auth.uid).val() === true && (root.child('status').child($uid).child('where').val() === 'lan' || (root.child('status').child($uid).child('where').val() === 'server' && root.child('status').child($uid).child('server').exists()))))))",
+        ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid))",
+        ".validate": "newData.isString() && newData.val().length <= 181000"
+      }
     }
   }
 }

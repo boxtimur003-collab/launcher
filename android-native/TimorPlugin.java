@@ -1,16 +1,22 @@
 package io.github.timorlauncher.app;
 
 import android.app.Activity;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.media.projection.MediaProjectionManager;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.annotation.ActivityCallback;
 import android.content.Intent;
+import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.WindowManager;
 import androidx.core.content.FileProvider;
@@ -36,6 +42,12 @@ import java.security.SecureRandom;
 @CapacitorPlugin(name = "Timor")
 public class TimorPlugin extends Plugin {
     private ServerSocket server;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private PowerManager.WakeLock proximity;
+    private AudioManager audio;
+    private AudioDeviceCallback deviceCallback;
+    private Object communicationListener;
+    private volatile boolean wantsSpeaker = true;
 
     /** Демонстрация экрана: системное окно разрешения, затем служба шлёт кадры событиями screenFrame. */
     @PluginMethod
@@ -89,7 +101,18 @@ public class TimorPlugin extends Plugin {
             .putString("apiKey", call.getString("apiKey", ""))
             .putString("dbUrl", call.getString("dbUrl", ""))
             .apply();
-        if (uid.isEmpty()) getContext().stopService(new Intent(getContext(), CallService.class));
+        if (uid.isEmpty()) {
+            CallService.inCall = false;
+            wantsSpeaker = true;
+            main.post(() -> {
+                stopWatchingAudioRoute();
+                releaseProximity();
+                keepScreenOn(false);
+                route(false, true);
+                updateLockScreen();
+            });
+            getContext().stopService(new Intent(getContext(), CallService.class));
+        }
         else CallService.start(getContext());
         call.resolve();
     }
@@ -98,13 +121,24 @@ public class TimorPlugin extends Plugin {
     public void setInCall(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
         CallService.inCall = on;
-        keepScreenOn(on);
-        if (!on) route(false, true);
+        main.post(() -> {
+            keepScreenOn(on);
+            if (on) {
+                watchAudioRoute();
+                updateProximity();
+            } else {
+                wantsSpeaker = true;
+                stopWatchingAudioRoute();
+                releaseProximity();
+                route(false, true);
+            }
+            updateLockScreen();
+        });
         if (!CallService.prefs(getContext()).getString("uid", "").isEmpty()) CallService.start(getContext());
         call.resolve();
     }
 
-    /** Пока идёт звонок, экран не гаснет (как в Telegram); после звонка возвращается обычный таймаут. */
+    /** Держим экран активным во время разговора. Системный proximity wakelock гасит его у уха. */
     private void keepScreenOn(boolean on) {
         if (getActivity() == null) return;
         getActivity().runOnUiThread(() -> {
@@ -116,8 +150,196 @@ public class TimorPlugin extends Plugin {
     /** Кнопка «Динамик» на экране звонка: громкая связь или разговорный динамик у уха. */
     @PluginMethod
     public void setSpeaker(PluginCall call) {
-        route(Boolean.TRUE.equals(call.getBoolean("on", true)), false);
+        boolean speaker = Boolean.TRUE.equals(call.getBoolean("on", true));
+        main.post(() -> {
+            wantsSpeaker = speaker;
+            if (speaker) releaseProximity();
+            route(speaker, false);
+            updateProximity();
+        });
         call.resolve();
+    }
+
+    /**
+     * Для разговорного динамика используем системный датчик приближения: экран действительно
+     * гаснет и не воспринимает случайные касания. Никаких чёрных оверлеев или смены яркости.
+     * На устройствах без датчика экран работает как раньше.
+     */
+    private void updateProximity() {
+        try {
+            if (!CallService.inCall || wantsSpeaker || !usingEarpiece()) {
+                releaseProximity();
+                return;
+            }
+            PowerManager pm = getContext().getSystemService(PowerManager.class);
+            if (pm == null || !pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return;
+            if (proximity == null) {
+                proximity = pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "Timor:CallProximity");
+                proximity.setReferenceCounted(false);
+            }
+            if (!proximity.isHeld()) proximity.acquire();
+        } catch (RuntimeException ignored) {
+            // Например, ОС не поддерживает proximity wakelock. Разговор при этом продолжается.
+            releaseProximity();
+        }
+    }
+
+    private void releaseProximity() {
+        try {
+            if (proximity != null && proximity.isHeld()) {
+                // При завершении звонка или включении громкой связи экран должен включиться сразу.
+                proximity.release();
+            }
+        } catch (RuntimeException ignored) {
+            // Не мешаем завершить сам звонок при системной ошибке.
+        }
+    }
+
+    private boolean usingEarpiece() {
+        AudioManager am = getContext().getSystemService(AudioManager.class);
+        if (am == null) return false;
+        if (Build.VERSION.SDK_INT >= 31) {
+            AudioDeviceInfo device = am.getCommunicationDevice();
+            return device != null && device.getType() == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+        }
+        // На старом Android прямого запроса communication device нет. Не гасим экран,
+        // если аудио на спикере/гарнитуре, а при наличии разговорного динамика используем датчик.
+        if (am.isSpeakerphoneOn() || am.isBluetoothScoOn() || am.isWiredHeadsetOn()) return false;
+        boolean earpiece = false;
+        for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            switch (d.getType()) {
+                case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE: earpiece = true; break;
+                case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                case AudioDeviceInfo.TYPE_USB_HEADSET:
+                case AudioDeviceInfo.TYPE_USB_DEVICE:
+                case AudioDeviceInfo.TYPE_BLUETOOTH_SCO: return false;
+            }
+        }
+        return earpiece;
+    }
+
+    private void watchAudioRoute() {
+        if (audio != null) return;
+        audio = getContext().getSystemService(AudioManager.class);
+        if (audio == null) return;
+        // При подключении гарнитуры/смене аудиомаршрута не оставляем датчик включённым.
+        deviceCallback = new AudioDeviceCallback() {
+            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices) { updateProximity(); }
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) { updateProximity(); }
+        };
+        try {
+            audio.registerAudioDeviceCallback(deviceCallback, main);
+            if (Build.VERSION.SDK_INT >= 31) {
+                communicationListener = Api31.watch(audio, main, this::updateProximity);
+            }
+        } catch (RuntimeException ignored) {
+            // На нестандартных прошивках останется проверка маршрута при переключении вручную.
+            stopWatchingAudioRoute();
+        }
+    }
+
+    private void stopWatchingAudioRoute() {
+        if (audio == null) return;
+        try {
+            if (deviceCallback != null) audio.unregisterAudioDeviceCallback(deviceCallback);
+        } catch (RuntimeException ignored) {}
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && communicationListener != null) {
+                Api31.unwatch(audio, communicationListener);
+            }
+        } catch (RuntimeException ignored) {
+            // ОС могла уже удалить слушатель при закрытии Activity.
+        }
+        deviceCallback = null;
+        communicationListener = null;
+        audio = null;
+    }
+
+    @androidx.annotation.RequiresApi(31)
+    private static class Api31 {
+        static Object watch(AudioManager am, Handler handler, Runnable changed) {
+            AudioManager.OnCommunicationDeviceChangedListener listener = d -> changed.run();
+            am.addOnCommunicationDeviceChangedListener(handler::post, listener);
+            return listener;
+        }
+
+        static void unwatch(AudioManager am, Object listener) {
+            am.removeOnCommunicationDeviceChangedListener((AudioManager.OnCommunicationDeviceChangedListener) listener);
+        }
+    }
+
+    private void updateLockScreen() {
+        Activity activity = getActivity();
+        if (activity instanceof MainActivity) ((MainActivity) activity).updateCallLockScreen();
+    }
+
+    @PluginMethod
+    public void setCallUiVisible(PluginCall call) {
+        boolean incoming = Boolean.TRUE.equals(call.getBoolean("incoming", false));
+        boolean shown = Boolean.TRUE.equals(call.getBoolean("shown", false));
+        main.post(() -> {
+            Activity activity = getActivity();
+            if (activity instanceof MainActivity) {
+                ((MainActivity) activity).setCallUiVisible(incoming, shown);
+            }
+        });
+        call.resolve();
+    }
+
+    /** Android 14+ даёт пользователю отдельное управление полноэкранными входящими. */
+    @PluginMethod
+    public void canUseIncomingCallFullscreen(PluginCall call) {
+        NotificationManager nm = getContext().getSystemService(NotificationManager.class);
+        NotificationChannel calls = nm == null ? null : nm.getNotificationChannel("calls");
+        boolean allowed = nm != null && nm.areNotificationsEnabled()
+            && (calls == null || calls.getImportance() >= NotificationManager.IMPORTANCE_HIGH)
+            && (Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent());
+        JSObject result = new JSObject();
+        result.put("allowed", allowed);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void showIncomingCallPermissionSettings(PluginCall call) {
+        NotificationManager nm = getContext().getSystemService(NotificationManager.class);
+        NotificationChannel calls = nm == null ? null : nm.getNotificationChannel("calls");
+        Intent settings;
+        if (nm == null || !nm.areNotificationsEnabled()) {
+            settings = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+        } else if (calls != null && calls.getImportance() < NotificationManager.IMPORTANCE_HIGH) {
+            settings = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName())
+                .putExtra(Settings.EXTRA_CHANNEL_ID, "calls");
+        } else if (Build.VERSION.SDK_INT >= 34) {
+            settings = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                Uri.parse("package:" + getContext().getPackageName()));
+        } else {
+            settings = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+        }
+        try {
+            Activity activity = getActivity();
+            if (activity == null) throw new IllegalStateException();
+            activity.startActivity(settings);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Откройте настройки уведомлений приложения вручную.");
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        main.removeCallbacksAndMessages(null);
+        stopWatchingAudioRoute();
+        releaseProximity();
+        // WebView/его WebRTC-сессии больше нет, поэтому фоновая служба снова ждёт вызовы.
+        if (CallService.inCall) {
+            CallService.webCallDestroyed();
+            route(false, true);
+        }
+        super.handleOnDestroy();
     }
 
     /** reset = после звонка вернуть выбор звука системе. */

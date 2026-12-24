@@ -131,7 +131,7 @@ function Screen({
   children,
 }: {
   lead?: ReactNode;
-  sub?: string;
+  sub?: ReactNode;
   title: string;
   back(): void;
   action?: ReactNode;
@@ -209,6 +209,7 @@ function Messages({
     from: string;
     text: string;
     at: number;
+    pending?: boolean;
     reply?: { id: string; name: string; text: string };
     edited?: boolean;
     reactions?: Record<string, string>;
@@ -245,6 +246,7 @@ function Messages({
             text={m.text}
             build={m.build}
             at={m.at}
+            pending={m.pending}
             day={day}
             head={Boolean(day) || prev?.from !== m.from}
             {...(dm
@@ -302,6 +304,7 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
           }}
         />
         <ChatInput
+          key={channel.id}
           placeholder="Сообщение"
           draftKey={`g-${channel.id}`}
           prefill={gfill}
@@ -489,7 +492,7 @@ function FriendChat(): JSX.Element | null {
     return (
       <Screen
         title={friend.name}
-        sub={S.presence[friend.otherUid] ? 'в сети' : 'не в сети'}
+        sub={S.peerTyping ? <span className="chat-typing-status" aria-live="polite">печатает…</span> : S.presence[friend.otherUid] ? 'в сети' : 'не в сети'}
         lead={<Avatar uid={friend.otherUid} name={friend.name} size={40} />}
         back={() => S.setActiveChat(null)}
         action={
@@ -520,8 +523,8 @@ function FriendChat(): JSX.Element | null {
             },
           }}
         />
-        {S.peerTyping && <p className="typing">печатает…</p>}
         <ChatInput
+          key={friend.id}
           placeholder="Сообщение"
           onTyping={S.typing}
           draftKey={friend.id}
@@ -625,11 +628,9 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
       </header>
       <div className="scroll">
         {cinema && <Cinema onClose={() => setCinema(false)} />}
+        {canWatch && (<button className="card" onClick={() => setCinema(true)}>🎬 Войти в кинозал</button>)}
         {adding && (
           <>
-            {canWatch && (<button className="card" onClick={() => setCinema(true)}>
-              🎬 Кинозал
-            </button>)}
             <Line hint="Ник друга" button="Добавить" onSend={(n) => S.addFriend(n)} />
             {!contacts && <Line hint="Новая группа" button="Создать" onSend={(n) => G.createGroup(n)} />}
           </>
@@ -704,6 +705,21 @@ export function App(): JSX.Element {
   const [gid, setGid] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   useNative();
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const updateViewport = (): void => {
+      const height = Math.round(viewport?.height ?? window.innerHeight);
+      document.documentElement.style.setProperty('--app-height', `${height}px`);
+    };
+    updateViewport();
+    viewport?.addEventListener('resize', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    return () => {
+      viewport?.removeEventListener('resize', updateViewport);
+      window.removeEventListener('resize', updateViewport);
+      document.documentElement.style.removeProperty('--app-height');
+    };
+  }, []);
 
   useEffect(() => {
     showToast = setToast;
