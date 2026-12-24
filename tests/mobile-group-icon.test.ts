@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { avatarSrc, defaultAvatar, groupIconSrc } from '../src/renderer/social/avatars';
+import { defaultGroupAvatarSrc, groupIconSrc } from '../src/renderer/social/avatars';
 
 test('Android: список групп передаёт серверный значок, как и экран группы', () => {
   const app = readFileSync('src/mobile/App.tsx', 'utf8');
@@ -15,7 +15,7 @@ test('Android: общий значок группы сохраняет фото 
   for (const icon of ['data:image/png;base64,AAAA', 'https://example.test/minecraft.png']) {
     assert.equal(groupIconSrc(id, icon), icon);
   }
-  const fallback = avatarSrc(defaultAvatar(`group:${id}`));
+  const fallback = defaultGroupAvatarSrc(id);
   assert.equal(groupIconSrc(id), fallback);
   assert.equal(groupIconSrc(id, ''), fallback);
 });

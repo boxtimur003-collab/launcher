@@ -49,8 +49,8 @@
   white-space: nowrap;
 }
 .mobile-chat .chat-row .mobile-chat-bubble .bubble-meta em { color: inherit; margin: 0; font-size: 10px; }
-.mobile-chat .chat-row .mobile-chat-bubble .receipt { min-width: 14px; height: 14px; opacity: 1; }
-.mobile-chat .chat-row .mobile-chat-bubble .receipt svg { width: 15px; height: 15px; stroke-width: 2; }
+.mobile-chat .chat-row .mobile-chat-bubble .receipt { min-width: 16px; height: 16px; opacity: 1; }
+.mobile-chat .chat-row .mobile-chat-bubble .receipt svg { width: 16px; height: 16px; stroke-width: 2; }
 .mobile-chat .chat-row .mobile-chat-bubble .receipt.read { color: var(--accent); }
 .mobile-chat .chat-row .mobile-chat-bubble .bubble-del { display: none !important; }
 .mobile-chat .chat-row .mobile-chat-bubble:has(.bubble-text img, .bubble-text video, .att-voice, .att-circle-box, .att-file, .build-card) .bubble-text { flex-basis: 100%; }
@@ -62,6 +62,26 @@
 .mobile-chat .chat-row .mobile-chat-bubble .att-circle-box,
 .mobile-chat .chat-row .mobile-chat-bubble .att-circle,
 .mobile-chat .chat-row .mobile-chat-bubble .att-voice { max-width: 100%; min-width: 0; }
+
+/* Text only: reserve the last-line receipt area like Telegram. A very full line
+   can wrap its reserved tail, but the timestamp never starts on the left. */
+.mobile-chat .chat-row .mobile-chat-bubble.text-message {
+  position: relative; display: block; min-width: 0;
+  --message-tail: 41px;
+}
+.mobile-chat .chat-row .mobile-chat-bubble.text-message.mine { --message-tail: 62px; }
+.mobile-chat .chat-row .mobile-chat-bubble.text-message:has(.bubble-meta em) { --message-tail: 68px; }
+.mobile-chat .chat-row .mobile-chat-bubble.text-message.mine:has(.bubble-meta em) { --message-tail: 89px; }
+.mobile-chat .chat-row .mobile-chat-bubble.text-message .bubble-text {
+  display: inline; overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.mobile-chat .chat-row .mobile-chat-bubble.text-message .bubble-text::after {
+  content: ""; display: inline-block; vertical-align: baseline; width: var(--message-tail); height: 1px;
+}
+.mobile-chat .chat-row .mobile-chat-bubble.text-message .bubble-meta {
+  position: absolute; right: 10px; bottom: 7px; margin: 0;
+  justify-content: flex-end; color: var(--text-primary, #eceef2); opacity: .8;
+}
 
 .mobile-message-slot { display: grid; grid-template-rows: 1fr; min-width: 0; flex: 0 0 auto; }
 .mobile-message-body { min-width: 0; min-height: 0; }

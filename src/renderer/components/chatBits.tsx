@@ -2,7 +2,7 @@ import {parseInvite} from '../../../web/assets/invites.js';
 import {Cinema} from './Cinema';
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, Check, CheckCheck, Clock3, Copy, Forward, Lock, Mic, MoreHorizontal, Paperclip, Pencil, Reply, Send, Smile, Trash2, X } from 'lucide-react';
+import { Camera, Clapperboard, Check, CheckCheck, Clock3, Copy, Forward, Lock, Mic, MoreHorizontal, Paperclip, Pencil, Reply, Send, Smile, Trash2, X } from 'lucide-react';
 import { MAX_MESSAGE } from '../social/model';
 import { nameColor } from '../social/avatars';
 import { flipOn } from '../social/audioDevices';
@@ -39,7 +39,7 @@ const URL_RE = /(https?:\/\/[^\s<>]+)/g;
 function Linkified({ text }: { text: string }): JSX.Element {
   const [accepted,setAccepted]=useState<ReturnType<typeof parseInvite>>(null);
   const invite=parseInvite(text);
-  if(invite)return <><button type="button" onClick={e=>{e.stopPropagation();setAccepted(invite)}}>🎬 Войти в кинозал</button>
+  if(invite)return <><button type="button" className="cinema-entry-button" onClick={e=>{e.stopPropagation();setAccepted(invite)}}><Clapperboard size={18} aria-hidden="true" /> Войти в кинозал</button>
     {accepted&&createPortal(<Cinema invite={accepted} onClose={()=>setAccepted(null)}/>,document.body)}</>;
   return (
     <>
@@ -131,7 +131,9 @@ export function MessageRow(props: {
   const counts = new Map<string, number>();
   for (const e of Object.values(props.reactions ?? {})) counts.set(e, (counts.get(e) ?? 0) + 1);
   const bigEmoji = plain && isEmojiMessage(props.text);
-  const stickerMedia = /^\[\[file:[\w-]+:media:[^\]]+\.webp\]\]$/i.test(props.text);
+  const stickerMedia = /^\[\[file:[\w-]+:media:[^\]]+\.webp\]\]$/i.test(props.text) || /^\[\[file:[\w-]+:media:[^\]]*(?:sticker|стикер)[^\]]*\.png\]\]$/iu.test(props.text);
+  const circleMedia = /^\[\[file:[\w-]+:circle:/.test(props.text);
+  const textMessage = plain && !bigEmoji && !props.onOpenRequest && !parseInvite(props.text);
   return (
     <div className="chat-row" ref={row}>
       {props.day && <div className="chat-day">{props.day}</div>}
@@ -148,7 +150,7 @@ export function MessageRow(props: {
             </small>
           )}
           <div
-            className={`bubble${props.mobile ? ' mobile-chat-bubble' : ''}${props.mine ? ' mine' : ''}${props.pending ? ' pending' : ''}${bigEmoji ? ' big-emoji' : ''}${stickerMedia ? ' sticker-media' : ''}`}
+            className={`bubble${props.mobile ? ' mobile-chat-bubble' : ''}${props.mine ? ' mine' : ''}${props.pending ? ' pending' : ''}${bigEmoji ? ' big-emoji' : ''}${stickerMedia ? ' sticker-media' : ''}${circleMedia ? ' circle-media' : ''}${textMessage ? ' text-message' : ''}`}
             data-mid={props.id}
             ref={bubble}
             aria-haspopup={!props.pending&&(actions.length||props.onReact)?"menu":undefined}
@@ -213,7 +215,7 @@ export function MessageRow(props: {
                 <span className={`receipt${!props.pending && props.peerRead !== undefined && props.at <= props.peerRead ? ' read' : ''}`}
                   role="img" aria-label={props.pending ? 'Отправляется' : props.peerRead !== undefined && props.at <= props.peerRead ? 'Прочитано' : 'Отправлено'}
                   title={props.pending ? 'Отправляется' : props.peerRead !== undefined && props.at <= props.peerRead ? 'Прочитано' : 'Отправлено'}>
-                  {props.pending ? <Clock3 size={14} /> : props.peerRead !== undefined && props.at <= props.peerRead ? <CheckCheck size={18} /> : <Check size={16} />}
+                  {props.pending ? <Clock3 size={14} /> : props.peerRead !== undefined && props.at <= props.peerRead ? <CheckCheck size={16} /> : <Check size={16} />}
                 </span>
               )}
             </small>

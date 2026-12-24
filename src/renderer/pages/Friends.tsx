@@ -3,7 +3,7 @@ import { Cinema, useCinemaAccess } from '../components/Cinema';
 import { GroupTile } from '../components/Avatar';
 import { useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
-import { Check, Ghost, LogOut, Pencil, PhoneMissed, Phone, Plus, Search, Users, X, MessageCircle, Copy, Trash2, UserRound, Package } from 'lucide-react';
+import { Check, Clapperboard, Ghost, LogOut, Pencil, PhoneMissed, Phone, Plus, Search, Users, X, MessageCircle, Copy, Trash2, UserRound, Package } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
@@ -249,8 +249,8 @@ function Side({
 
       {cinema && <Cinema onClose={() => setCinema(false)} />}
       {canWatch && (
-        <button className="btn" onClick={() => setCinema(true)}>
-          🎬 Войти в кинозал
+        <button className="btn cinema-entry-button" onClick={() => setCinema(true)}>
+          <Clapperboard size={18} aria-hidden="true" /> Войти в кинозал
         </button>
       )}
       {adding && (

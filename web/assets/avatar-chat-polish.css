@@ -1,0 +1,20 @@
+/* Illustrated pictures and restrained media metadata. No changes to cinema access or playback. */
+.av img { image-rendering: auto; }
+.av img[src^="data:image/svg+xml"] { image-rendering: pixelated; }
+.cinema-entry-button { display: inline-flex; gap: 7px; align-items: center; justify-content: center; min-height: 40px; }
+.cinema-entry-button > svg,.tc-cinema-entry-icon > svg { flex: none; }
+.chat .bubble.tc-bubble-sticker img.att-media { max-width:min(176px,100%); max-height:176px; object-fit:contain; }
+.chat .tc-circ { max-width:100%; width:min(220px,60vw); aspect-ratio:1; height:auto; transition:none; }
+.chat .tc-circ.playing { transform:none; }
+.chat .bubble.tc-bubble-circ { overflow:visible; max-width:100%; }
+.chat .bubble.tc-bubble-circ .txt { display:block; min-width:0; max-width:100%; }
+.chat .bubble.tc-bubble-circ > small,.chat .bubble.tc-bubble-sticker > small,.chat .bubble.tc-big > small {
+  display:flex; position:static; color:var(--mut); margin:3px 0 0; justify-content:flex-end;
+  align-items:center; gap:3px; line-height:16px; font-size:11px; font-variant-numeric:tabular-nums;
+  background:none; padding:0 2px; opacity:1; backdrop-filter:none;
+}
+.chat .tc-ticks,.chat .tc-ticks svg { width:20px; height:15px; }
+.chat .tc-circ-play,.chat .tc-circ-mute { display:grid; place-items:center; padding:0; }
+.chat .tc-circ-mute { width:28px; height:23px; }
+
+.chat .tc-composer-v48 textarea::placeholder { color:var(--mut);opacity:1; }

@@ -4,7 +4,7 @@ import { useGroups } from '../social/GroupsProvider';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
 import { useWorldInvites } from '../social/TunnelProvider';
-import { avatarSrc, defaultAvatar } from '../social/avatars';
+import { avatarViewSrc } from '../social/avatars';
 import { profileNow } from '../social/profiles';
 import { pixelsOf } from './callPixels';
 import { setGameRingtoneActive } from '../social/ringtone';
@@ -14,7 +14,7 @@ const FH = 45;
 
 function avatarPixels(uid: string | null | undefined, name: string): string {
   const p = uid ? profileNow(uid) : { avatar: '' };
-  return pixelsOf(avatarSrc(p.avatar) || avatarSrc(defaultAvatar(uid ?? name)));
+  return pixelsOf(avatarViewSrc(p.avatar, uid ?? name));
 }
 
 const START = { size: 'medium', x: 0.5, y: 0.02 };

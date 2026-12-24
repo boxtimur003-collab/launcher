@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { ChevronLeft, ImagePlus, RotateCcw } from 'lucide-react';
-import { Avatar } from '../renderer/components/Avatar';
 import { useSocial } from '../renderer/social/SocialProvider';
 import { useProfile } from '../renderer/social/profiles';
 import { socialError } from '../renderer/social/errors';
@@ -11,6 +10,7 @@ import {
   MAX_ABOUT,
   avatarId,
   avatarSrc,
+  avatarViewSrc,
   cleanAbout,
 } from '../renderer/social/avatars';
 
@@ -27,7 +27,7 @@ export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
   const [note, setNote] = useState('');
   const file = useRef<HTMLInputElement>(null);
 
-  const preview = avatarSrc(avatar);
+  const preview = avatarViewSrc(avatar, S.uid ?? S.name);
   const changed = avatar !== current.avatar || cleanAbout(about) !== current.about;
 
   const pick = async (f: File | undefined): Promise<void> => {
@@ -64,13 +64,9 @@ export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
       </header>
       <div className="scroll">
         <div className="pe-hero">
-          {preview ? (
-            <span className="av" style={{ width: 112, height: 112 }}>
-              <img src={preview} alt="" />
-            </span>
-          ) : (
-            <Avatar uid={S.uid} name={S.name ?? ''} size={112} />
-          )}
+          <span className="av" style={{ width: 112, height: 112 }}>
+            <img src={preview} alt="" />
+          </span>
           <b>{S.name}</b>
           <div className="pe-actions">
             <button onClick={() => file.current?.click()}>

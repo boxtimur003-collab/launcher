@@ -1865,8 +1865,9 @@ button.instance-picker {
   height: 100%;
   border-radius: inherit;
   object-fit: cover;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
+.av img[src^="data:image/svg+xml"] { image-rendering: pixelated; }
 .av.tile-sq {
   border-radius: 24%;
 }

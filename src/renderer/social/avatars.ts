@@ -4,6 +4,9 @@
  * Идентификатор хранится в профиле как «pk:категория:номер». Своё фото хранится как data-URL.
  */
 
+import { defaultGroupAvatarSrc, defaultUserAvatarSrc } from '../../../web/assets/default-avatar-art.mjs';
+export { defaultGroupAvatarSrc, defaultUserAvatarSrc };
+
 export interface AvatarCategory {
   id: string;
   label: string;
@@ -501,7 +504,7 @@ export function hashStr(s: string): number {
   return h >>> 0;
 }
 
-/** Аватар по умолчанию: одинаковый у всех, кто видит этого человека, пока он не выберет свой. */
+/** Legacy preset ID; retained for saved pixel-art selections and backward compatibility. */
 export function defaultAvatar(seed: string): string {
   const h = hashStr(seed || '?');
   const cat = AVATAR_CATEGORIES[h % AVATAR_CATEGORIES.length]!.id;
@@ -521,9 +524,14 @@ export function avatarSrc(value: string): string {
   return src;
 }
 
+/** Never overwrite a selected or uploaded picture; artwork is a display-only default. */
+export function avatarViewSrc(value: string, seed: string): string {
+  return avatarSrc(value) || defaultUserAvatarSrc(seed);
+}
+
 /** Значок группы должен совпадать во всех списках и на экране самой группы. */
 export function groupIconSrc(id: string, icon?: string): string {
-  return icon || avatarSrc(defaultAvatar(`group:${id}`));
+  return icon || defaultGroupAvatarSrc(id);
 }
 
 const NAME_COLORS = [

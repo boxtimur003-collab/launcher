@@ -20,6 +20,7 @@ import { googleLogin, useNative } from './native';
 import { useAnimatedMobileMessages } from './animatedMessages';
 import {
   ArrowLeft,
+  Clapperboard,
   Hash,
   MessageCircle,
   Phone,
@@ -646,7 +647,7 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
       </header>
       <div className="scroll">
         {cinema && <Cinema onClose={() => setCinema(false)} />}
-        {canWatch && (<button className="card" onClick={() => setCinema(true)}>🎬 Войти в кинозал</button>)}
+        {canWatch && (<button className="card cinema-entry-button" onClick={() => setCinema(true)}><Clapperboard size={20} aria-hidden="true" /> Войти в кинозал</button>)}
         {adding && (
           <>
             <Line hint="Ник друга" button="Добавить" onSend={(n) => S.addFriend(n)} />
