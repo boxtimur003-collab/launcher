@@ -1,0 +1,28 @@
+name: Isolated Windows cleanup QA
+on:
+  push:
+    branches: ['qa/cleanup-windows-dec24']
+permissions:
+  contents: read
+concurrency:
+  group: cleanup-windows-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-synthetic:
+    if: github.repository == 'boxtimur003-collab/launcher' && github.event_name == 'push' && github.ref == 'refs/heads/qa/cleanup-windows-dec24'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Require actual Windows runtime
+        run: node -e "if(process.platform!=='win32')process.exit(1);console.log(process.platform,process.arch)"
+      - name: Bundle only synthetic fixture test
+        run: npx --no-install esbuild tests/update-cleanup.test.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/qa/update-cleanup.cjs
+      - name: Run exact Windows native handle and synthetic junction tests
+        run: node --test dist/qa/update-cleanup.cjs
