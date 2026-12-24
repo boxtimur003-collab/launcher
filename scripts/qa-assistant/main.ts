@@ -128,7 +128,7 @@ async function run(): Promise<void> {
     assert.match(basicAssistantReply('Привет!'),/без модели/);mark('Russian greeting is the built-in rules helper, not model inference');
     const dir=path.join(userData,'assistant-models'),partial=path.join(dir,model.file+'.part'),complete=path.join(dir,model.file);
     const length=()=>{try{return fs.statSync(partial).size;}catch{return 0;}};
-    await win.webContents.executeJavaScript('globalThis.__qaProgress=[];window.timor.on.progress(e=>{if(e.scope==="assistant")globalThis.__qaProgress.push(e);});');
+    await win.webContents.executeJavaScript('globalThis.__qaProgress=[];window.timor.on.progress(e=>{if(e.scope==="assistant")globalThis.__qaProgress.push(e);});true;');
     const getProgress=()=>win.webContents.executeJavaScript('globalThis.__qaProgress') as Promise<ProgressEvent[]>;
     const oldBox=dialog.showMessageBox,originalFetch=globalThis.fetch;let consent=0;let closedNetwork=false;const requests:Array<{range:string|null;initial:boolean;status?:number}>=[];
     // Test-only consent click, not production automatic approval. All real fetch calls are
