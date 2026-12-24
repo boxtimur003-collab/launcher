@@ -6,9 +6,10 @@ import type { UpdateState } from '../../shared/types';
 export function useUpdate(): UpdateState | null {
   const [update, setUpdate] = useState<UpdateState | null>(null);
   useEffect(() => {
-    const off = window.timor.on.update(setUpdate);
-    void window.timor.updates.state().then(setUpdate);
-    return off;
+    let live=true,received=false;
+    const off=window.timor.on.update(value=>{received=true;if(live)setUpdate(value);});
+    void window.timor.updates.state().then(value=>{if(live&&!received)setUpdate(value);}).catch(()=>undefined);
+    return()=>{live=false;off();};
   }, []);
   return update;
 }
@@ -52,7 +53,7 @@ export function UpdateBanner(): JSX.Element | null {
     <div className="update-banner" role="status">
       <span>
         {u.status === 'downloading'
-          ? `Скачивается версия ${u.version}: ${u.percent ?? 0}%`
+          ? `Скачивается версия ${u.version}${u.percent===null?'':': '+u.percent+'%'}`
           : u.status === 'ready'
             ? `Версия ${u.version} скачана. После обновления нужно будет войти в аккаунт заново`
             : `Доступна новая версия ${u.version}`}

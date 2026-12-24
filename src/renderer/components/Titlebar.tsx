@@ -1,6 +1,7 @@
 import { Minus, Square, X } from 'lucide-react';
 import { assets } from '../assets';
 import { NickMenu } from './NickMenu';
+import { DownloadCenter } from './DownloadCenter';
 import { DISCORD_URL, NEWS_URL, SUPPORT_URL } from '../../shared/config';
 
 export function Titlebar(): JSX.Element {
@@ -13,10 +14,11 @@ export function Titlebar(): JSX.Element {
           Тимор <b>лаунчер</b>
         </span>
       </div>
-      <nav className="toplinks no-drag" aria-label="Ссылки">
+      <nav className="toplinks no-drag" aria-label="Ссылки и загрузки">
         {NEWS_URL && <button onClick={open(NEWS_URL)}>Новости</button>}
         {SUPPORT_URL && <button onClick={open(SUPPORT_URL)}>Поддержка</button>}
         {DISCORD_URL && <button onClick={open(DISCORD_URL)}>Discord</button>}
+        <DownloadCenter />
       </nav>
       <NickMenu />
       <div className="winbtns no-drag">

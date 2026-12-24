@@ -132,17 +132,18 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   };
   const progress = (e: ProgressEvent): void => emit('progress', e);
   const reporter =
-    (scope: ProgressScope, key: string, title: string) =>
+    (scope: ProgressScope, key: string, title: string, instanceId?:string) =>
     (message: string, percent: number | null): void =>
-      progress({ key, scope, title, message, percent, status: 'running' });
+      progress({ key, scope, title, message, percent, status: 'running', instanceId });
   const finish = (
     scope: ProgressScope,
     key: string,
     title: string,
     message: string,
     status: ProgressEvent['status'],
+    instanceId?:string,
   ): void =>
-    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status });
+    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status, instanceId });
 
   const lookup: Lookup = (hashes) =>
     postJson('https://api.modrinth.com/v2/version_files', { hashes, algorithm: 'sha1' });
@@ -198,7 +199,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         emit('instances:changed', null);
         return (m, p) => reporter('import', key, title)(m, p);
       });
-      finish('import', key, title, 'Готово', 'done');
+      finish('import', key, title, 'Готово', 'done', inst.id);
       return inst;
     } catch (e) {
       finish('import', key, title, (e as Error).message, 'error');
@@ -443,19 +444,19 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   );
   handle('modrinth:install', async (instanceId: string, projectId: string, kind?: ContentKind) => {
     if (kind === 'modpack') throw new Error('Модпак устанавливается отдельным инстансом.');
-    const key = `modrinth:${projectId}`;
-    const title = 'Modrinth';
+    const key = `modrinth:${instanceId}:${projectId}`;
+    const title = `Modrinth · ${getInstance(instanceId).name}`;
     try {
       const r = await installMod(
         instanceId,
         projectId,
-        (m) => reporter('modrinth', key, title)(m, null),
+        (m) => reporter('modrinth', key, title, instanceId)(m, null),
         kind,
       );
-      finish('modrinth', key, title, `Установлено: ${r.installed.join(', ')}`, 'done');
+      finish('modrinth', key, title, `Установлено: ${r.installed.join(', ')}`, 'done', instanceId);
       return r;
     } catch (e) {
-      finish('modrinth', key, title, (e as Error).message, 'error');
+      finish('modrinth', key, title, (e as Error).message, 'error', instanceId);
       throw e;
     }
   });

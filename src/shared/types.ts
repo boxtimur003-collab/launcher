@@ -163,6 +163,7 @@ export type ProgressScope = 'create' | 'import' | 'launch' | 'modrinth';
 export interface ProgressEvent {
   key: string;
   scope: ProgressScope;
+  instanceId?: string;
   title: string;
   message: string;
   percent: number | null;
@@ -285,6 +286,9 @@ export interface UpdateState {
     | 'unsupported';
   version: string | null;
   percent: number | null;
+  transferred?: number;
+  total?: number;
+  bytesPerSecond?: number;
   message: string | null;
   /** Portable: обновление можно только скачать вручную. */
   manual: boolean;
