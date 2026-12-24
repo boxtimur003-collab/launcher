@@ -1,4 +1,4 @@
-import { avatarSrc, defaultAvatar } from '../social/avatars';
+import { avatarSrc, defaultAvatar, groupIconSrc } from '../social/avatars';
 import { useProfile } from '../social/profiles';
 
 /** Круглый аватар человека. Пока профиль не загрузился или аватар не выбран, берётся «свой по умолчанию». */
@@ -36,7 +36,7 @@ export function GroupTile(props: { id: string; size?: number; icon?: string }): 
   return (
     <span className="av tile-sq" style={{ width: size, height: size }}>
       <img
-        src={props.icon || avatarSrc(defaultAvatar(`group:${props.id}`))}
+        src={groupIconSrc(props.id, props.icon)}
         alt=""
         draggable={false}
       />

@@ -604,7 +604,7 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
     sub: `Участников: ${g.members.length}`,
     at: 0,
     unread: g.channels.some((c) => G.unread.has(`${g.id}/${c.id}`)),
-    icon: <GroupTile id={g.id} size={54} />,
+    icon: <GroupTile id={g.id} icon={g.icon} size={54} />,
     open: () => setGid(g.id),
   }));
   const rows = (contacts ? friends : [...friends, ...groups])

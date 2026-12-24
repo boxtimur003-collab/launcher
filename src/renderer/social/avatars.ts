@@ -521,6 +521,11 @@ export function avatarSrc(value: string): string {
   return src;
 }
 
+/** Значок группы должен совпадать во всех списках и на экране самой группы. */
+export function groupIconSrc(id: string, icon?: string): string {
+  return icon || avatarSrc(defaultAvatar(`group:${id}`));
+}
+
 const NAME_COLORS = [
   '#e8a33d',
   '#6fd08c',
