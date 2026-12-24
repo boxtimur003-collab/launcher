@@ -16,6 +16,7 @@ import { Modrinth } from './pages/Modrinth';
 import { SettingsPage } from './pages/Settings';
 import { SkinEditor } from './pages/SkinEditor';
 import { CallPublisher } from './components/CallOverlay';
+import { VpnPreview } from './pages/VpnPreview';
 import { About } from './pages/About';
 import { Friends } from './pages/Friends';
 import { IncomingCall } from './components/IncomingCall';
@@ -43,6 +44,7 @@ export function App(): JSX.Element {
           {L.page === 'settings' && <SettingsPage />}
           {L.page === 'about' && <About />}
           {L.page === 'skin' && <SkinEditor />}
+          {L.page === 'vpn' && L.vpnPreview && navigator.platform.startsWith('Win') && <VpnPreview />}
         </main>
       </div>
       <ProgressDock />

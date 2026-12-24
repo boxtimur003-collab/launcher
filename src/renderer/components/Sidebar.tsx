@@ -7,6 +7,7 @@ import {
   Shirt,
   Settings as Cog,
   Users,
+  ShieldCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Avatar } from './Avatar';
@@ -49,6 +50,7 @@ export function Sidebar(): JSX.Element {
     { id: 'settings', label: 'Настройки', icon: <Cog size={22} /> },
     { id: 'about', label: 'О лаунчере', icon: <Info size={22} /> },
   ];
+  if (L.vpnPreview && navigator.platform.startsWith('Win')) nav.push({id: 'vpn', label: 'VPN', icon: <ShieldCheck size={22} />});
   return (
     <aside className="sidebar">
       <nav aria-label="Разделы">

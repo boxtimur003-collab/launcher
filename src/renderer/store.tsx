@@ -27,7 +27,7 @@ export interface Toast {
 export type ModalName = 'create' | 'prism' | 'launchers' | 'mrpack' | 'nickname' | null;
 
 export type Page =
-  'home' | 'library' | 'modrinth' | 'friends' | 'groups' | 'skin' | 'settings' | 'about';
+  'home' | 'library' | 'modrinth' | 'friends' | 'groups' | 'skin' | 'settings' | 'about' | 'vpn';
 
 export interface Launcher {
   settings: Settings | null;
@@ -39,6 +39,8 @@ export interface Launcher {
   prism: PrismScan | null;
   online: boolean;
   page: Page;
+  vpnPreview: boolean;
+  setVpnPreview: (on: boolean) => void;
   toasts: Toast[];
   crash: GameExitEvent | null;
   modal: ModalName;
@@ -88,6 +90,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
   const [prism, setPrism] = useState<PrismScan | null>(null);
   const [online, setOnline] = useState<boolean>(navigator.onLine);
   const [page, setPage] = useState<Page>('home');
+  const [vpnPreview, setVpnPreview] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [crash, setCrash] = useState<GameExitEvent | null>(null);
   const [modal, setModal] = useState<ModalName>(null);
@@ -315,6 +318,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       prism,
       online,
       page,
+      vpnPreview,
       toasts,
       crash,
       modal,
@@ -325,6 +329,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       logs,
       activity,
       setPage,
+      setVpnPreview,
       setModal,
       setPrism,
       select,
@@ -351,6 +356,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       prism,
       online,
       page,
+      vpnPreview,
       toasts,
       crash,
       modal,

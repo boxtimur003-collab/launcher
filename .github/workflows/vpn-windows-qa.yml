@@ -1,0 +1,37 @@
+name: Isolated VPN Windows DPAPI QA
+on:
+  push:
+    branches: [qa/vpn-windows-dec24]
+permissions:
+  contents: read
+concurrency:
+  group: isolated-vpn-windows-dec24
+  cancel-in-progress: false
+jobs:
+  native-qa:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/qa/vpn-windows-dec24'
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify isolation
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/qa/vpn-windows-dec24') { throw 'Wrong QA ref' }
+          if ($env:RUNNER_OS -ne 'Windows') { throw 'Windows runner required' }
+          $actual = git rev-parse HEAD
+          if ($actual -ne $env:GITHUB_SHA) { throw 'Unexpected source commit' }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Pack and run dedicated DPAPI QA executable
+        run: node scripts/vpn-native-qa.mjs

@@ -1,3 +1,5 @@
+import { SettingSwitch } from '../components/SettingSwitch';
+import { useLauncher } from '../store';
 import { useState } from 'react';
 import { assets } from '../assets';
 import { APP_VERSION, NEWS_URL, REPO_URL } from '../../shared/config';
@@ -5,6 +7,7 @@ import { UpdateButton, useUpdateController } from '../components/UpdateBanner';
 import { ReleaseArchive,ReleaseArchiveContent,useReleaseNews } from '../components/ReleaseNews';
 
 export function About(): JSX.Element {
+  const launcher = useLauncher();
   const {update:u,check,checking,checkedAt} = useUpdateController();
   const feed=useReleaseNews();
   const [archive,setArchive]=useState(false);
@@ -59,6 +62,7 @@ export function About(): JSX.Element {
       </div>
       {updateText && <p className="muted" role={u?.status==='error'?'alert':'status'}>{updateText}{checkedAt>0 && !checking && u?.status==='latest' ? ` Проверено в ${new Date(checkedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}.` : ''}</p>}
 
+      {navigator.platform.startsWith('Win') && <section className="card"><SettingSwitch label="Предпросмотр VPN" hint="Экспериментальный раздел, без подключения к сети. Только до закрытия приложения." checked={launcher.vpnPreview} onChange={(on)=>launcher.setVpnPreview(on)}/></section>}
       <section className="card about-release-list" aria-label="История обновлений">
         <div className="card-head"><h2>Обновления</h2><button className="link" onClick={()=>setArchive(true)}>Все обновления</button></div>
         {feed?.entries.length?<ReleaseArchiveContent entries={feed.entries.slice(0,5)} newestFirst compact/>:
