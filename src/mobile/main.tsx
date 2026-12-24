@@ -15,6 +15,8 @@ import '../renderer/styles/chat-composer.css';
 import './chatMenu.css';
 import '../renderer/styles/theme-scenes.css';
 import '../renderer/styles/overlay-surfaces.css';
+import '../../web/assets/holiday-garland.css';
+import { mountHolidayGarland } from '../../web/assets/holiday-garland.mjs';
 import { applyMobileAppearance, loadMobileAppearance } from './appearance';
 applyMobileAppearance(loadMobileAppearance());
 
@@ -35,3 +37,5 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     </SocialProvider>
   </Gate>,
 );
+
+mountHolidayGarland('mobile');

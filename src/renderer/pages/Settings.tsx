@@ -1,3 +1,4 @@
+import { holidayGarlandEnabled, setHolidayGarlandEnabled } from '../../../web/assets/holiday-garland.mjs';
 import { GatePin } from '../social/Gate';
 import { AccountManager } from '../components/AccountManager';
 import { autoMedia, clearChatCache } from '../components/media';
@@ -232,6 +233,7 @@ function ChatDataSection(): JSX.Element {
 function MotionSection(): JSX.Element {
   const [scene,setScene]=useState(loadThemeScene);
   const [motion,setMotion]=useState(localStorage.getItem('timor.motion')!=='off');
+  const [holiday,setHoliday]=useState(holidayGarlandEnabled);
   return (
     <>
       <label className="row">
@@ -250,8 +252,8 @@ function MotionSection(): JSX.Element {
         />
         <span>Плавные анимации</span>
       </label>
-    </>
-  );
+      <label className="row"><input type="checkbox" checked={holiday} onChange={e=>{setHoliday(e.target.checked);setHolidayGarlandEnabled(e.target.checked);}}/><span>Новогодняя гирлянда <small className="muted">· 1 дек. — 31 янв.</small></span></label>
+  </>);
 }
 function BubbleOverlayOption({style}: {style: StyleName}): JSX.Element {
   const [enabled, setEnabled] = useBubbleOverride();

@@ -17,6 +17,7 @@ export function applyMobileAppearance(value: MobileAppearance): void {
   document.documentElement.dataset.style = appearance.style;
   document.documentElement.dataset.accent = appearance.accent;
   document.documentElement.dataset.scene = appearance.scene ? 'on' : 'off';
+  document.documentElement.dataset.holidayMotion = appearance.motion ? 'on' : 'off';
 }
 
 export function saveMobileAppearance(appearance: MobileAppearance): void {

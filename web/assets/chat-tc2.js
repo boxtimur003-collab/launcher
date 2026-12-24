@@ -1,4 +1,5 @@
 import {presetAvatarArt as tcPresetAvatarArt,PRESET_ART_COUNT as tcPresetArtCount} from "./preset-avatar-art.mjs";
+import {mountHolidayGarland,holidayGarlandEnabled,setHolidayGarlandEnabled} from './holiday-garland.mjs?v=1';
 import {defaultUserAvatarSrc as tcUserArt,defaultGroupAvatarSrc as tcGroupArt} from "./default-avatar-art.mjs";
 import { bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, moveBubbles, paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, themeFxSpeed, normalizeFxSpeed } from './live-fx.mjs';
 import {parseInvite as tcCinemaInvite} from './invites.js';
@@ -5313,6 +5314,7 @@ function TcSettings({ initial, onClose }) {
       tcH(TcBgPicker, { key: 'bgp', set }),
       tcH(TcEffectSpeed, { key: 'fxspeed', set }),
       tcH(TcBubbleHint, { key: 'bubblehint' }),
+      tcH('button',{key:'holiday',type:'button',className:'tc-row',role:'switch','aria-checked':holidayGarlandEnabled(),onClick:()=>{setHolidayGarlandEnabled(!holidayGarlandEnabled());up(x=>x+1);}},tcH('span',{className:'grow'},tcH('b',null,'Новогодняя гирлянда'),tcH('small',null,'С 1 декабря по 31 января')),tcH('i',{className:'tc-sw'+(holidayGarlandEnabled()?' on':''),'aria-hidden':true})),
       tcH('h4', { key: 'g' }, 'Размер текста'),
       tcH('div', { key: 'h', className: 'tc-seg' }, [['s', 'Мелкий'], ['m', 'Обычный'], ['l', 'Крупный']].map(([id, n]) => tcH('button', { key: id, className: tcUi.font === id ? 'on' : '', onClick: () => set({ font: id }) }, n))),
       tcH('h4', { key: 'i' }, 'Форма сообщений'),
@@ -5379,6 +5381,7 @@ function TcSettingsHost() {
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.tcInstall = e; window.dispatchEvent(new Event('tc-install')); });
 const tcOpenSettings = (tab) => window.dispatchEvent(new CustomEvent('tc-settings', { detail: { tab } }));
+mountHolidayGarland('web');
 
 /* ---------- управление звонком ---------- */
 function TcCallMid({ d, r }) {

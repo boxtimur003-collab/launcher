@@ -1,3 +1,4 @@
+import { holidayGarlandEnabled, setHolidayGarlandEnabled } from '../../web/assets/holiday-garland.mjs';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Check, Moon, Sun } from 'lucide-react';
 import { STYLES, styleFx } from '../shared/styles';
@@ -35,6 +36,7 @@ export function MobileAppearance(): JSX.Element {
   const [bubbleOverlay, setBubbleOverlay] = useBubbleOverride();
   const motionAllowed = useEffectsMotionAllowed();
   const hasLive = bubbleOverlay || !!styleFx(prefs.style);
+  const [holiday,setHoliday]=useState(holidayGarlandEnabled);
   return (
     <div className="settings-appearance">
       <section className="settings-section" aria-label="Режим">
@@ -86,6 +88,10 @@ export function MobileAppearance(): JSX.Element {
           <label className="settings-row settings-motion">
             <span className="settings-row-text"><b>Пузыри в других темах</b><small>Вместо обычных частиц, в цветах темы</small></span>
             <input type="checkbox" role="switch" checked={bubbleOverlay} onChange={e => setBubbleOverlay(e.target.checked)} disabled={!motionAllowed} />
+          </label>
+          <label className="settings-row settings-motion">
+            <span className="settings-row-text"><b>Новогодняя гирлянда</b><small>С 1 декабря по 31 января</small></span>
+            <input type="checkbox" role="switch" checked={holiday} onChange={e=>{setHoliday(e.target.checked);setHolidayGarlandEnabled(e.target.checked);}}/>
           </label>
         </div>
         <EffectSpeedSlider style={prefs.style} active={prefs.motion && hasLive} />
