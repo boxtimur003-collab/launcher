@@ -40,9 +40,12 @@ import type { JoinTarget } from './activity';
 import type { BuildArtworkId, BuildIconId } from './buildArtwork';
 import type { BuildManifest, BuildImportOptions } from './buildManifest';
 
+import type { LocalAssistantApi } from './assistantApi';
+
 export type Unsubscribe = () => void;
 
 export interface TimorApi {
+  assistant?: LocalAssistantApi;
   settings: {
     get(): Promise<Settings>;
     set(patch: Partial<Settings>): Promise<Settings>;
