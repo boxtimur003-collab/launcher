@@ -8,7 +8,7 @@ import { nameColor } from '../social/avatars';
 import { flipOn } from '../social/audioDevices';
 import { Avatar } from './Avatar';
 import { attachmentBubbleClass,isAttachmentSticker,parseAttachmentMarker } from '../../shared/chatAttachment';
-import { MsgBody, upload, type Kind } from './media';
+import { MsgBody, upload, type Kind, type ChatScope } from './media';
 import { BuildCard } from './BuildCard';
 import { ChatContextMenu } from './ChatContextMenu';
 import { ChatConfirm } from './ChatConfirm';
@@ -307,6 +307,7 @@ function EmojiPicker(props: { onPick: (e: string) => void; onClose: () => void }
 /** Поле ввода: вложения, смайлики, кружок, голосовое. Поле очищается сразу, не дожидаясь сервера. */
 export function ChatInput(props: {
   placeholder: string;
+  attachmentScope?: ChatScope;
   autoFocus?: boolean;
   onSend: (text: string) => Promise<void>;
   /** Черновик хранится на устройстве отдельно для каждого чата. */
@@ -384,7 +385,7 @@ export function ChatInput(props: {
 
   const sendFile = (blob: Blob, kind: Kind, name: string): void => {
     setNote('Отправляю…');
-    upload(blob, kind, name)
+    upload(blob, kind, name, props.attachmentScope)
       .then(props.onSend)
       .then(
         () => setNote(''),

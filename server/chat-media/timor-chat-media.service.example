@@ -1,0 +1,25 @@
+[Unit]
+Description=Timor authenticated chat attachment storage
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=timor-chat-media
+StateDirectoryMode=0700
+WorkingDirectory=/opt/timor-chat-media
+LoadCredential=firebase-key:/etc/timor-chat-media/firebase-service-account.json
+Environment=GOOGLE_APPLICATION_CREDENTIALS=%d/firebase-key
+Environment=CHAT_MEDIA_DIR=/var/lib/timor-chat-media
+Environment=TIMOR_CHAT_MEDIA_ENABLED=1
+ExecStart=/usr/bin/node /opt/timor-chat-media/main.mjs
+Restart=on-failure
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

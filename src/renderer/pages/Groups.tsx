@@ -178,6 +178,7 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
       {group.settings.membersSend || isAdmin(group, S.uid) ? (
         <ChatInput
           key={channel.id}
+          attachmentScope={{type:'group',groupId:group.id,channelId:channel.id}}
           placeholder={`Написать в #${channel.name}`}
           onSend={send}
           draftKey={`g-${channel.id}`}

@@ -30,6 +30,10 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
+    files: ['server/chat-media/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node, URL: 'readonly', fetch: 'readonly', Blob: 'readonly', Response: 'readonly', Request: 'readonly', ReadableStream: 'readonly' } },
+  },
+  {
     // Тесты запускаются Node.js, а не браузерным окружением.
     files: ['tests/**/*.{js,mjs,cjs,ts}', 'functions/**/*.{js,mjs,cjs}'],
     languageOptions: { globals: { ...globals.node, URL: 'readonly', AbortController: 'readonly' } },

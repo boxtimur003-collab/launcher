@@ -1,0 +1,169 @@
+/** QA-ONLY packaged Electron entry. Not referenced by the production build. */
+import { app, BrowserWindow, dialog, session } from 'electron';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { createHash } from 'node:crypto';
+import type { LocalAssistantApi, LocalAssistantFacts, LocalAssistantOffer, LocalAssistantState } from '../../src/shared/assistantApi';
+
+// Refuse use outside the deliberately packaged, opt-in Windows fixture.
+const SHA = '270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d';
+const SIZE = 1_185_376;
+const report = process.env.TIMOR_ASSISTANT_QA_REPORT;
+const fixture = process.env.TIMOR_ASSISTANT_QA_MODEL;
+if (process.platform !== 'win32' || process.arch !== 'x64' || !app.isPackaged || process.env.TIMOR_ASSISTANT_QA !== '1' || !fixture || !report) {
+  console.error('This entry is only for the isolated opt-in packaged Windows fixture.'); app.exit(2); throw new Error('Unsupported QA invocation');
+}
+const canonical=(p:string)=>fs.realpathSync(p).toLowerCase();
+assert.equal(path.basename(report),'result.json');
+assert.equal(canonical(path.dirname(report)),canonical(path.dirname(path.dirname(process.execPath))), 'report must be inside QA staging');
+const fixturePath = fixture;
+for(const sw of ['disable-background-networking','disable-component-update','no-first-run','disable-sync']) app.commandLine.appendSwitch(sw);
+const fixtureStat = fs.lstatSync(fixturePath);
+assert.ok(fixtureStat.isFile() && !fixtureStat.isSymbolicLink() && fixtureStat.size === SIZE);
+assert.equal(createHash('sha256').update(fs.readFileSync(fixturePath)).digest('hex'), SHA, 'pinned public test model');
+// Production paths.ts derives its folder from appData. Redirect *before* importing ANY
+// production module so even store/logger initialization cannot touch an existing profile.
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'timor-assistant-qa-'));
+const appData = path.join(profile, 'appData');
+const userData = path.join(appData, 'TimorLauncher');
+fs.mkdirSync(userData, { recursive: true });
+app.setPath('appData', appData);
+app.setPath('userData', userData);
+const sessionData=path.join(profile,'session');fs.mkdirSync(sessionData);app.setPath('sessionData',sessionData);
+const checks: string[] = [];
+const tempRoot = path.join(userData, 'assistant-temp');
+const mark = (s: string) => { checks.push(s); console.log('PASS', s); };
+const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+async function until(predicate: () => boolean, label: string, ms = 10000): Promise<void> {
+  const end = Date.now() + ms; while (!predicate()) { if (Date.now() > end) throw new Error('Timeout: ' + label); await wait(25); }
+}
+async function rejected<T>(p: Promise<T>, label: string): Promise<void> {
+  let failed = false; try { await p; } catch { failed = true; }
+  assert.ok(failed, label); mark(label);
+}
+let main: BrowserWindow | null = null;
+let canary: http.Server | null = null;
+let canaryHits = 0;
+const inference = new Set<BrowserWindow>();
+const outgoing: string[] = [];
+let reportWritten = false;
+const writeReport = (ok: boolean, error?: unknown) => {
+  if (reportWritten) return; reportWritten = true;
+  fs.writeFileSync(report, JSON.stringify({ ok, checks, ...(ok ? {} : { error: error instanceof Error ? error.message : String(error) }), runtime: process.versions.electron }, null, 2));
+};
+// Only the explicitly created QA profile is deleted, after the child exits. No real account data.
+process.once('exit', () => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* parent test staging is also cleaned */ } });
+
+async function run(): Promise<void> {
+  const [runner, host, paths, instances, settings, journal, planner, tray] = await Promise.all([
+    import('../../src/main/localAssistantRunner'), import('../../src/main/localAssistant'), import('../../src/main/paths'),
+    import('../../src/main/instances'), import('../../src/main/store'), import('../../src/main/assistantRamJournal'),
+    import('../../src/shared/buildAssistant'), import('../../src/main/tray'),
+  ]);
+  assert.equal(canonical(paths.dataDir),canonical(userData), 'synthetic appData path');
+  assert.ok(!app.isReady(),'register the real scheme before app.ready');
+  runner.registerLocalAiScheme(); // real production scheme, before app.ready
+  await app.whenReady();
+  assert.ok(app.isPackaged && process.platform === 'win32'); mark('packaged Windows guard and isolated data root');
+  // Main test page has no external content or network. Inference uses its own real
+  // isolated session and the runner's unmodified onBeforeRequest rule.
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*','https://*/*'] }, (_details,cb)=>cb({cancel:true}));
+  canary = http.createServer((_req,res)=>{ canaryHits++; res.writeHead(204); res.end(); });
+  await new Promise<void>((res,rej)=>{canary!.once('error',rej);canary!.listen(0,'127.0.0.1',res);});
+  const address = canary.address(); assert.ok(address && typeof address !== 'string');
+  const canaryUrl = `http://127.0.0.1:${address.port}/forbidden`;
+  assert.ok(os.freemem() >= 3 * 1024**3, 'Windows QA needs >=3 GiB free RAM (same real model gate)');
+  settings.setSettings({ ramMb: 1024, closeToTray: true, instancesDir: path.join(userData,'instances') });
+  const recovery = instances.createInstanceRecord({ name:'QA recovery', mcVersion:'1.21.11', loader:'vanilla',loaderVersion:null });
+  instances.updateInstance(recovery.id,{ramMb:2048});
+  const store = new journal.RamJournalStore(path.join(userData,'assistant-ram-journal.json'));
+  store.put({version:1,status:'prepared',target:{id:recovery.id,createdAt:recovery.createdAt,mcVersion:recovery.mcVersion,loader:recovery.loader,loaderVersion:recovery.loaderVersion},before:null,after:2048});
+  const instance = instances.createInstanceRecord({ name:'QA memory',mcVersion:'1.21.11',loader:'vanilla',loaderVersion:null });
+  host.registerLocalAssistant(()=>main);
+  assert.equal(instances.getInstance(recovery.id).ramMb,null);assert.equal(store.get(),null);mark('prepared journal startup recovery restores inherited value');
+  // Actual production preload and host IPC; no social/Firebase renderer is opened.
+  main = new BrowserWindow({ show:false, width:640,height:480, webPreferences:{preload:path.join(__dirname,'../preload/index.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,devTools:false} });
+  const win = main;
+  host.bindLocalAssistantWindow(win);
+  tray.initTray(()=>main,path.join(__dirname,'../../build/icon.png'));
+  assert.ok(tray.trayAvailable(),'Windows fixture must support the production tray path');
+  fs.writeFileSync(path.join(userData,'tray-hint-shown'),'qa'); // no test toast to desktop
+  win.on('close',e=>tray.hideInsteadOfClose(e));
+  win.on('closed',()=>{main=null;});
+  const observe = (_e: Electron.Event,w: BrowserWindow) => {
+    if(w===win) return;
+    inference.add(w); w.once('closed',()=>inference.delete(w));
+    // Observe real network send boundary; do not replace runner's blocking handler.
+    w.webContents.session.webRequest.onBeforeSendHeaders({urls:['http://*/*','https://*/*']},(d,cb)=>{
+      outgoing.push(new URL(d.url).origin);cb({requestHeaders:d.requestHeaders});
+    });
+  };
+  app.on('browser-window-created',observe);
+  await win.loadFile(path.join(__dirname,'../renderer/qa-index.html'));
+  win.show(); await until(()=>win.isVisible()&&!win.isMinimized(),'main visible');
+  const call = <T>(name:keyof LocalAssistantApi,args:unknown[]=[]):Promise<T> => win.webContents.executeJavaScript(`window.timor.assistant[${JSON.stringify(name)}](...${JSON.stringify(args)})`) as Promise<T>;
+  const state = ()=>call<LocalAssistantState>('state');
+  const facts = ()=>call<LocalAssistantFacts>('facts',[instance.id]);
+  const suggest = ()=>call<LocalAssistantOffer|null>('propose',[instance.id,'QA deterministic RAM plan',false]);
+  const modelRun = ()=>call<LocalAssistantOffer|null>('propose',[instance.id,'QA: only safe RAM plan, JSON',true]);
+  const cleaned=()=>inference.size===0&&(!fs.existsSync(tempRoot)||fs.readdirSync(tempRoot).length===0);
+  let s=await state();assert.ok(s.available&&!s.enabled&&!s.busy&&!s.model);mark('assistant defaults off, no model');
+  await rejected(suggest(),'disabled proposal refused');
+  await call('enable',[true]);assert.ok((await state()).enabled);mark('explicit opt-in');
+  const f=await facts(); const limit=planner.assistantRamLimit(f.hardware);assert.ok(limit>=1280, 'enough RAM for distinct safe plan');
+  let plan=await suggest();assert.ok(plan&&plan.newMb>=1024&&plan.newMb<=limit&&plan.newMb%256===0&&plan.usesDefault&&plan.oldMb===1024);
+  assert.equal(instances.getInstance(instance.id).ramMb,null);mark('explicit preview only, real hardware cap, inherited current value untouched');
+  await rejected(call('apply',[instance.id,'forged-token']),'forged approval rejected');
+  await call('apply',[instance.id,plan.token]);assert.equal(instances.getInstance(instance.id).ramMb,plan.newMb);
+  assert.equal(store.get()?.status,'committed');mark('valid approved RAM mutation journal committed');
+  await rejected(call('apply',[instance.id,plan.token]),'one-time approval replay refused');
+  await call('undo');assert.equal(instances.getInstance(instance.id).ramMb,null);assert.equal(store.get(),null);mark('undo restores raw inherited value');
+  plan=await suggest();assert.ok(plan);instances.updateInstance(instance.id,{ramMb:1280});
+  await rejected(call('apply',[instance.id,plan.token]),'stale approval after manual change refused');assert.equal(instances.getInstance(instance.id).ramMb,1280);
+  instances.updateInstance(instance.id,{ramMb:null});plan=await suggest();assert.ok(plan);await call('apply',[instance.id,plan.token]);
+  const changed=plan.newMb===1280?1536:1280;instances.updateInstance(instance.id,{ramMb:changed});
+  await rejected(call('undo'),'undo conflict refuses to overwrite later edit');assert.equal(instances.getInstance(instance.id).ramMb,changed);
+  instances.updateInstance(instance.id,{ramMb:plan.newMb});await call('undo');assert.equal(instances.getInstance(instance.id).ramMb,null);
+  // QA-only replacement for the native open-file dialog; only the pinned fixture is returned.
+  const oldDialog=dialog.showOpenDialog;const pick=async (hash:string)=>{
+    dialog.showOpenDialog=(async()=>({canceled:false,filePaths:[fixturePath]})) as typeof dialog.showOpenDialog;
+    try{await call('pickModel',[hash]);}finally{dialog.showOpenDialog=oldDialog;}
+  };
+  await pick('0'.repeat(64));await rejected(modelRun(),'wrong pinned digest refused before inference');await until(cleaned,'wrong digest temporary copy cleaned');
+  await pick(SHA);assert.equal((await state()).model?.size,SIZE);mark('fixed local GGUF selected via production verification path');
+  // Exercise the real packaged custom protocol directly for an observable JSON result.
+  let isolationCheck:Promise<boolean>|null=null;
+  const onDirect = (_e: Electron.Event,w: BrowserWindow)=>{
+    if(w===win)return;
+    w.webContents.once('did-finish-load',()=>{isolationCheck=w.webContents.executeJavaScript(`Promise.all([fetch(${JSON.stringify(canaryUrl)}).then(()=>false,()=>true),fetch('/package.json').then(r=>r.status===404,()=>false)])`).then((out:unknown)=>Array.isArray(out)&&out.every(x=>x===true),()=>false);});
+  };
+  app.on('browser-window-created',onDirect);
+  const direct=new runner.SandboxAssistantRunner({path:fixturePath,name:'stories260K.gguf',size:SIZE,digest:SHA});
+  const raw=await direct.generate('QA tiny model, return JSON only.',new AbortController().signal);
+  app.off('browser-window-created',onDirect);
+  const parsed=JSON.parse(raw);assert.equal(parsed.version,1);assert.ok(Array.isArray(parsed.actions)&&parsed.actions.length<=1);
+  assert.ok(isolationCheck && await isolationCheck,'real custom protocol denied forbidden path and loopback canary');assert.equal(canaryHits,0);assert.deepEqual(outgoing,[]);
+  await until(cleaned,'direct inference worker/temp cleanup');mark('packaged local custom scheme and actual WASM inference, no HTTP(S) send, forbidden path and loopback fetch denied');
+  const modelPlan=await modelRun();if(modelPlan){assert.equal(modelPlan.source,'model');assert.ok(modelPlan.newMb<=planner.assistantRamLimit((await facts()).hardware));await call('stop');}
+  assert.equal(instances.getInstance(instance.id).ramMb,null);await until(cleaned,'approved model run cleanup');mark('model output cannot apply automatically');
+  async function interrupt(kind:'minimize'|'tray'|'close'){
+    const created=new Promise<BrowserWindow>(resolve=>{const listener=(_e:Electron.Event,w:BrowserWindow)=>{if(w!==win){app.off('browser-window-created',listener);resolve(w)}};app.on('browser-window-created',listener);});
+    const done=modelRun().then(()=>({rejected:false}),()=>({rejected:true}));
+    const worker=await Promise.race([created,wait(10000).then(()=>{throw Error('Inference window not created: '+kind)})]);assert.ok(!worker.isDestroyed());
+    // Return to event loop so runner has stored its window before interrupting.
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    if(kind==='minimize')win.minimize();else win.close();
+    const result=await done;assert.ok(result.rejected,'inference must be interrupted on '+kind);
+    await until(cleaned,'worker and temp cleanup after '+kind,15000);assert.equal(canaryHits,0);assert.deepEqual(outgoing,[]);mark('in-flight inference stopped and cleaned on '+kind);
+  }
+  await interrupt('minimize');assert.ok(win.isMinimized());win.restore();win.show();await until(()=>win.isVisible()&&!win.isMinimized(),'restored main');
+  await interrupt('tray');assert.ok(!win.isDestroyed()&&!win.isVisible());tray.showMainWindow();await until(()=>win.isVisible()&&!win.isMinimized(),'tray restored');
+  settings.setSettings({closeToTray:false});await interrupt('close');assert.ok(win.isDestroyed());
+  app.off('browser-window-created',observe);assert.equal(canaryHits,0);assert.deepEqual(outgoing,[]);mark('all tool activity stayed in isolated fixture');
+}
+app.on('window-all-closed',()=>{/* allow QA to finish checking worker cleanup */});
+const timeout=setTimeout(()=>{writeReport(false,new Error('QA timeout'));app.exit(1);},180_000);
+run().then(()=>{clearTimeout(timeout);writeReport(true);canary?.close();app.exit(0);},err=>{clearTimeout(timeout);writeReport(false,err);console.error(err);canary?.close();app.exit(1);});

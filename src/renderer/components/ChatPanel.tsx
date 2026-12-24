@@ -225,6 +225,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
 
       <ChatInput
         key={friend.id}
+        attachmentScope={{type:'dm',chatId:friend.id}}
         placeholder="Написать сообщение…"
         autoFocus
         onSend={send}

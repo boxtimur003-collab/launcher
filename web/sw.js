@@ -7,7 +7,7 @@ self.addEventListener('activate',event=>{
 });
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
-  if(event.request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/__/'))return;
+  if(event.request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/__/')||url.pathname.startsWith('/chat-media/')||event.request.headers.has('Authorization'))return;
   const keyURL=new URL(url);keyURL.searchParams.delete('tc_update');
   const key=new Request(keyURL.href,{method:'GET',headers:event.request.headers});
   event.respondWith((async()=>{

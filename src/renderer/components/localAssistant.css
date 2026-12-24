@@ -1,0 +1,22 @@
+.local-ai-dock{position:fixed;right:18px;bottom:18px;z-index:42;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100vw - 36px)}
+.app.has-dock .local-ai-dock{bottom:92px}
+.app:has(.dock .task) .local-ai-dock{right:374px}
+.local-ai-bubble{width:48px;height:48px;border-radius:16px;border:1px solid var(--border-strong);background:var(--bg-surface);color:var(--text-primary);display:grid;place-items:center;box-shadow:var(--shadow-float)}
+.local-ai-bubble:hover,.local-ai-bubble:focus-visible{border-color:var(--accent);color:var(--accent)}
+.local-ai-panel{width:350px;max-width:calc(100vw - 36px);max-height:min(580px,calc(100vh - 130px));padding:0;display:flex;flex-direction:column;box-shadow:var(--shadow-float);border:1px solid var(--border-strong);overflow:hidden}
+.local-ai-panel header{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--border-subtle)}
+.local-ai-panel header .grow{display:flex;flex-direction:column;min-width:0}
+.local-ai-avatar{width:36px;height:36px;display:grid;place-items:center;border-radius:12px;background:var(--bg-surface-sunken)}
+.local-ai-content{display:flex;flex-direction:column;gap:10px;padding:12px;overflow:auto}
+.local-ai-content p{margin:0;overflow-wrap:anywhere}
+.local-ai-content .btn{white-space:normal;justify-content:center;text-align:center}
+.local-ai-facts,.local-ai-offer{display:flex;flex-direction:column;gap:5px;padding:10px;background:var(--bg-surface-sunken);border:1px solid var(--border-subtle);border-radius:var(--radius-md)}
+.local-ai-facts small,.local-ai-offer small{overflow-wrap:anywhere}
+.local-ai-offer strong{font-size:20px}
+.local-ai-offer .row{justify-content:flex-end;flex-wrap:wrap}
+.local-ai-optional{border-top:1px solid var(--border-subtle);padding-top:8px}
+.local-ai-optional summary{cursor:pointer;font-size:var(--font-size-sm);padding:3px 0}
+.local-ai-optional[open]>:not(summary){margin:7px 0;width:100%;overflow-wrap:anywhere}
+.local-ai-progress{display:flex;align-items:center;gap:7px}
+.local-ai-progress .btn{margin-left:auto}
+@media(prefers-reduced-motion:no-preference){.local-ai-panel{animation:local-ai-open .16s ease-out}@keyframes local-ai-open{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}}

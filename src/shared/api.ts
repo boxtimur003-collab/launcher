@@ -35,13 +35,16 @@ import type {
   LauncherKind,
 } from './types';
 
+import type { LocalAssistantApi } from './assistantApi';
 import type { JoinTarget } from './activity';
 import type { BuildArtworkId } from './buildArtwork';
 import type { BuildManifest, BuildImportOptions } from './buildManifest';
+import type { LocalBuildOffer,LocalBuildPreview,LocalSendApproval,LocalTransferExpectation } from './localBuildTransfer';
 
 export type Unsubscribe = () => void;
 
 export interface TimorApi {
+  assistant?: LocalAssistantApi;
   settings: {
     get(): Promise<Settings>;
     set(patch: Partial<Settings>): Promise<Settings>;
@@ -150,6 +153,14 @@ export interface TimorApi {
     /** ID проектов Modrinth, уже лежащих в папке инстанса (моды, ресурспаки, шейдеры). */
     installedIds(instanceId: string, kind: Exclude<ContentKind, 'modpack'>): Promise<string[]>;
     removeMod(instanceId: string, fileName: string): Promise<void>;
+  };
+  peerBuild: {
+    enabled():Promise<boolean>;preview(id:string,includeOptions:boolean):Promise<LocalBuildPreview>;
+    prepare(approval:LocalSendApproval,includeOptions:boolean):Promise<{offer:LocalBuildOffer;expected:LocalTransferExpectation}>;
+    accept(offer:LocalBuildOffer,expected:LocalTransferExpectation,senderName:string):Promise<void>;
+    next(id:string):Promise<Uint8Array|null>;frame(id:string,bytes:Uint8Array):Promise<void>;
+    complete(id:string):Promise<void>;install(id:string,options?:BuildImportOptions):Promise<Instance>;
+    finishSend(id:string):Promise<void>;cancel(id?:string):Promise<void>;
   };
   instance: {
     update(id: string, patch: InstancePatch): Promise<Instance>;

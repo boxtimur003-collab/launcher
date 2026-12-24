@@ -11,6 +11,9 @@ import { freshStart } from './freshStart';
 import { BUILD_SHA } from '../shared/config';
 import { initUpdater } from './updater';
 import { getSettings } from './store';
+import { registerLocalAssistant, bindLocalAssistantWindow } from './localAssistant';
+import { registerLocalAiScheme } from './localAssistantRunner';
+registerLocalAiScheme();
 import {
   applyTraySettings,
   hideInsteadOfClose,
@@ -60,7 +63,7 @@ if (!app.requestSingleInstanceLock()) {
           responseHeaders: {
             ...details.responseHeaders,
             'Content-Security-Policy': [
-              "default-src 'self'; img-src 'self' data: https://cdn.modrinth.com; " +
+              "default-src 'self'; img-src 'self' data: blob: https://cdn.modrinth.com; " +
                 "style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; media-src 'self' data: blob: https:; " +
                 'frame-src https://www.youtube.com https://rutube.ru https://embed.reddit.com https://timurcall.web.app; ' +
                 "object-src 'none'; base-uri 'none'; form-action 'none'; " +
@@ -82,6 +85,7 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
     setFetch((url, init) => net.fetch(url, init));
     registerIpc(() => mainWindow);
+    registerLocalAssistant(() => mainWindow);
     createWindow();
     initTray(() => mainWindow, path.join(__dirname, '../../build/icon.png'));
     applyTraySettings(getSettings());
@@ -116,6 +120,7 @@ function createWindow(): void {
       backgroundThrottling: false,
     },
   });
+  bindLocalAssistantWindow(mainWindow);
   mainWindow.once('ready-to-show', () => {
     // автозапуск с Windows: остаёмся в трее, окно покажем по клику или при звонке
     if (!(startedHidden() && trayAvailable())) mainWindow?.show();

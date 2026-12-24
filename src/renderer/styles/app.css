@@ -3296,3 +3296,8 @@ img.instance-art-icon.preset {object-fit:cover!important}
 .icon-choices .build-art-thumb {aspect-ratio:1;max-width:60px;margin:auto}
 .build-art-thumb {display:grid;place-items:center;color:var(--text-secondary)}
 .build-appearance-panel details {margin:8px 0}
+
+.peer-build-box{position:fixed;right:18px;bottom:90px;z-index:90;max-width:min(360px,calc(100vw - 36px));padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface,#25263b);box-shadow:0 12px 30px #0004;display:grid;gap:10px}
+.peer-build-box progress{width:100%;height:8px;accent-color:var(--accent)}
+.peer-build-section{display:grid;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px}
+.peer-build-files{max-height:230px;overflow:auto;overflow-wrap:anywhere;display:grid;gap:8px}

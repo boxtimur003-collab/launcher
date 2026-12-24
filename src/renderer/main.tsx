@@ -23,6 +23,7 @@ import { GroupsProvider } from './social/GroupsProvider';
 import { TurnProvider } from './social/TurnProvider';
 import { OwnerProvider } from './social/OwnerProvider';
 import { StatsProvider } from './social/StatsProvider';
+import { PeerBuildProvider } from './social/PeerBuildProvider';
 import { TunnelProvider } from './social/TunnelProvider';
 import { VoiceProvider } from './social/VoiceProvider';
 
@@ -39,7 +40,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
                 <TunnelProvider>
                   <OwnerProvider>
                     <StatsProvider>
-                      <App />
+                      <PeerBuildProvider><App /></PeerBuildProvider>
                     </StatsProvider>
                   </OwnerProvider>
                 </TunnelProvider>

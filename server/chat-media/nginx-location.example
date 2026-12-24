@@ -1,0 +1,11 @@
+# Insert in the EXISTING HTTPS server block servicing the configured VPS_ORIGIN; don't replace TURN/nginx or cinema config.
+location /chat-media/v1/ {
+  client_max_body_size 21m;
+  proxy_pass http://127.0.0.1:8788;
+  proxy_http_version 1.1;
+  proxy_request_buffering off;
+  proxy_buffering off;
+  proxy_read_timeout 180s;
+  proxy_send_timeout 180s;
+  access_log off;
+}

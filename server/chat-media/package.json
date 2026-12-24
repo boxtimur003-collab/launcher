@@ -1,0 +1,8 @@
+{
+  "name": "timor-chat-media",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": { "firebase-admin": "^13.0.0" },
+  "scripts": { "start": "node main.mjs", "test": "node --test test/*.test.mjs" }
+}

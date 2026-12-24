@@ -70,6 +70,16 @@ service cloud.firestore {
       );
     }
 
+    // Активация нового приватного медиасервера только после проверки VPS.
+    match /config/chatMedia {
+      allow read: if gate() && signedIn();
+      allow create, update: if gate() && isTurnAdmin()
+        && request.resource.data.keys().hasOnly(['enabled', 'protocol'])
+        && request.resource.data.keys().hasAll(['enabled', 'protocol'])
+        && request.resource.data.enabled is bool && request.resource.data.protocol == 1;
+      allow delete: if gate() && isTurnAdmin();
+    }
+
     // Занятые ники: один аккаунт — один ник, изменить или удалить нельзя.
     match /usernames/{name} {
       allow get: if gate() && (signedIn()
@@ -197,6 +207,89 @@ service cloud.firestore {
       // удалить можно только своё сообщение
       allow delete: if gate() && (signedIn() && isFriend() && resource.data.from == request.auth.uid
       );
+    }
+
+    // Experimental local archive transfer: ephemeral signaling only; no file bytes.
+    function peerFriendId(a,b) { return a < b ? a+'_'+b : b+'_'+a; }
+    function peerFriend(a,b) {
+      let f = get(/databases/$(database)/documents/friendships/$(peerFriendId(a,b)));
+      return a!=b && f.data.status=='accepted' && f.data.users.size()==2 && a in f.data.users && b in f.data.users
+        && !exists(/databases/$(database)/documents/deletedAccounts/$(a)) && !exists(/databases/$(database)/documents/deletedAccounts/$(b));
+    }
+    function peerUid(uid) { return uid is string && uid.matches('^[A-Za-z0-9_-]{1,128}$'); }
+    function peerSession(id) { return id is string && id.matches('^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'); }
+    function peerSdp(sdp) {
+      return sdp is string && sdp.size()>=10 && sdp.size()<=16000 && sdp.matches('(?s).* typ relay.*')
+        && !sdp.matches('(?s).* typ (host|srflx|prflx).*');
+    }
+    function peerHeader(d,to) {
+      return d.keys().hasAll(['id','from','to','friendId','issuedAt','expiresAt','bytes','fingerprint','state','offerSdp'])
+        && d.keys().hasOnly(['id','from','to','friendId','issuedAt','expiresAt','bytes','fingerprint','state','offerSdp','answerSdp'])
+        && peerUid(d.from) && peerUid(d.to) && peerSession(d.id) && d.to==to && d.from!=to
+        && d.friendId==peerFriendId(d.from,to) && peerFriend(d.from,to)
+        && d.issuedAt is int && d.issuedAt<=request.time.toMillis()+15000 && d.expiresAt is int
+        && d.expiresAt==d.issuedAt+1800000 && d.expiresAt>request.time.toMillis()
+        && d.bytes is int && d.bytes>=4 && d.bytes<=4294967296 && d.fingerprint is string && d.fingerprint.matches('^[a-f0-9]{128}$')
+        && peerSdp(d.offerSdp) && ((d.state=='offered' && !('answerSdp' in d)) || (d.state=='connecting' && peerSdp(d.answerSdp)));
+    }
+    function peerLockMatches(uid,d) {
+      let l = getAfter(/databases/$(database)/documents/localBuildLocks/$(uid)).data;
+      return l.id==d.id && l.from==d.from && l.to==d.to && l.expiresAt==d.expiresAt;
+    }
+    function peerCapFresh(uid) {
+      let c=get(/databases/$(database)/documents/localBuildCapabilities/$(uid)).data;
+      return c.kind=='windows-exe-peer-build-v1' && c.at is timestamp && c.at>request.time-duration.value(60,'s');
+    }
+    function peerCreate(d,to) {
+      return peerHeader(d,to) && peerCapFresh(d.from) && peerCapFresh(to) && d.state=='offered'
+        && d.from==request.auth.uid && d.issuedAt>=request.time.toMillis()-120000 && peerLockMatches(d.from,d)
+        && getAfter(/databases/$(database)/documents/localBuildRate/$(d.from)).data.id==d.id
+        && getAfter(/databases/$(database)/documents/localBuildRate/$(d.from)).data.at==request.time;
+    }
+    match /localBuildCapabilities/{uid} {
+      allow get: if signedIn() && gate() && (request.auth.uid==uid || peerFriend(request.auth.uid,uid));
+      allow create,update: if signedIn() && gate() && request.auth.uid==uid
+        && request.resource.data.keys().hasOnly(['kind','at']) && request.resource.data.kind=='windows-exe-peer-build-v1' && request.resource.data.at==request.time;
+      allow delete: if signedIn() && request.auth.uid==uid;
+    }
+    match /localBuildTransfers/{to} {
+      allow get: if signedIn() && gate() && ((resource==null && request.auth.uid==to) ||
+        (resource!=null && request.auth.uid in [resource.data.from,to] && peerFriend(resource.data.from,to)));
+      allow create: if signedIn() && gate() && peerCreate(request.resource.data,to);
+      allow update: if signedIn() && gate() && ((resource.data.expiresAt<=request.time.toMillis() && peerCreate(request.resource.data,to)) ||
+        (request.auth.uid==to && resource.data.expiresAt>request.time.toMillis() && resource.data.state=='offered'
+        && request.resource.data.state=='connecting' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','answerSdp'])
+        && peerHeader(request.resource.data,to) && peerCapFresh(resource.data.from) && peerCapFresh(to)
+        && peerLockMatches(to,request.resource.data)));
+      allow delete: if signedIn() && request.auth.uid in [resource.data.from,to];
+    }
+    match /localBuildRate/{uid} {
+      function validPeerRate(d) {
+        let session=getAfter(/databases/$(database)/documents/localBuildTransfers/$(d.to)).data;
+        return request.auth.uid==uid && d.keys().hasOnly(['id','to','at']) && peerSession(d.id) && peerUid(d.to)
+          && d.at==request.time && session.id==d.id && session.from==uid && session.to==d.to && session.state=='offered';
+      }
+      allow get: if signedIn() && gate() && request.auth.uid==uid;
+      allow create: if signedIn() && gate() && validPeerRate(request.resource.data);
+      allow update: if signedIn() && gate() && resource.data.at <=request.time-duration.value(30,'s')
+        && request.resource.data.id!=resource.data.id
+        && getAfter(/databases/$(database)/documents/localBuildTransfers/$(request.resource.data.to)).data.issuedAt>resource.data.at.toMillis()
+        && validPeerRate(request.resource.data);
+    }
+    match /localBuildLocks/{uid} {
+      function validPeerLock(d) {
+        let session=getAfter(/databases/$(database)/documents/localBuildTransfers/$(d.to)).data;
+        return request.auth.uid==uid && uid in [d.from,d.to] && d.keys().hasOnly(['id','from','to','expiresAt'])
+          && peerFriend(d.from,d.to) && d.expiresAt>request.time.toMillis()
+          && session.id==d.id && session.from==d.from && session.to==d.to && session.expiresAt==d.expiresAt
+          && ((uid==d.from && session.state=='offered') || (uid==d.to && session.state=='connecting'));
+      }
+      allow get: if signedIn() && gate() && request.auth.uid==uid;
+      allow create: if signedIn() && gate() && validPeerLock(request.resource.data);
+      allow update: if signedIn() && gate() && resource.data.expiresAt<=request.time.toMillis() && validPeerLock(request.resource.data);
+      allow delete: if signedIn() && request.auth.uid==uid && (resource.data.expiresAt<=request.time.toMillis()
+        || !existsAfter(/databases/$(database)/documents/localBuildTransfers/$(resource.data.to))
+        || getAfter(/databases/$(database)/documents/localBuildTransfers/$(resource.data.to)).data.id!=resource.data.id);
     }
   }
 }

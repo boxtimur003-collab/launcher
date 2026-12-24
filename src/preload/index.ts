@@ -16,6 +16,18 @@ function listen<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 const api: TimorApi = {
+  assistant: {
+    state: () => call('assistant:state'),
+    enable: v => call('assistant:enable',v),
+    pickModel: hash => call('assistant:pickModel',hash),
+    clearModel: () => call('assistant:clearModel'),
+    facts: id => call('assistant:facts',id),
+    propose: (id,q,m) => call('assistant:propose',id,q,m),
+    apply: (id,token) => call('assistant:apply',id,token),
+    undo: () => call('assistant:undo'),
+    stop: () => call('assistant:stop'),
+    draft: (id,kind) => call('assistant:draft',id,kind),
+  },
   overlay: {
     publish: (json) => call('overlay:publish', json),
     frame: (bytes) => call('overlay:frame', bytes),
@@ -106,6 +118,14 @@ const api: TimorApi = {
     listMods: (id) => call('modrinth:listMods', id),
     installedIds: (id, kind) => call('modrinth:installedIds', id, kind),
     removeMod: (id, file) => call('modrinth:removeMod', id, file),
+  },
+  peerBuild: {
+    enabled:()=>call('peerBuild:enabled'),preview:(id,includeOptions)=>call('peerBuild:preview',id,includeOptions),
+    prepare:(approval,includeOptions)=>call('peerBuild:prepare',approval,includeOptions),
+    accept:(offer,expected,senderName)=>call('peerBuild:accept',offer,expected,senderName),
+    next:id=>call('peerBuild:next',id),frame:(id,bytes)=>call('peerBuild:frame',id,bytes),
+    complete:id=>call('peerBuild:complete',id),install:(id,options)=>call('peerBuild:install',id,options),
+    finishSend:id=>call('peerBuild:finishSend',id),cancel:id=>call('peerBuild:cancel',id),
   },
   instance: {
     update: (id, patch) => call('instance:update', id, patch),

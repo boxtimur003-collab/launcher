@@ -92,10 +92,10 @@ export async function describeBuild(inst: Instance, dir: string, fetch: BuildLoo
 }
 
 /** Lookup is independent of the sender: chat never specifies any download URL. */
-export async function resolveBuild(raw: unknown, fetch: BuildLookup): Promise<{ manifest: BuildManifest; files: { artifact: BuildArtifact; url: string }[] }> {
+export async function resolveBuild(raw: unknown, fetch: BuildLookup, allowVerifiedLocal = false): Promise<{ manifest: BuildManifest; files: { artifact: BuildArtifact; url: string }[] }> {
   const manifest = parseBuildManifest(raw);
   if (!manifest) throw new Error('Некорректная карточка сборки.');
-  if (manifest.unavailable.length) throw new Error('Точная сборка недоступна: часть файлов не найдена на Modrinth. Попросите файл .mrpack.');
+  if (manifest.unavailable.length && !allowVerifiedLocal) throw new Error('Точная сборка недоступна: часть файлов не найдена на Modrinth. Попросите файл .mrpack.');
   const found = await lookupAll(manifest.files.map(f => f.sha1), fetch);
   const files = manifest.files.map(artifact => {
     const v = found[artifact.sha1];

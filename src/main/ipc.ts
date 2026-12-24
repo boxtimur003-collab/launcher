@@ -49,6 +49,10 @@ import { log, logFile } from './logger';
 import { transferSettings } from './transfer';
 import { exportMrpack, type Lookup } from './share';
 import { describeBuild, importSharedBuild } from './buildShare';
+import { LocalBuildManager,cleanPeerStaging } from './localBuildManager';
+import { importVerifiedLocalBuild } from './localBuildImport';
+import type { LocalSendApproval,LocalTransferExpectation } from '../shared/localBuildTransfer';
+import { instancesRoot } from './instances';
 import type { BuildManifest, BuildImportOptions } from '../shared/buildManifest';
 import type { BuildArtworkId } from '../shared/buildArtwork';
 import { postJson, sha1File } from './download';
@@ -197,6 +201,46 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     if (isBusy(id) || importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
     return transfer(getInstance(id), from, parts);
   });
+  const peerEnabled=process.platform==='win32'&&app.isPackaged&&process.env.TIMOR_EXPERIMENTAL_LOCAL_BUILD_TRANSFER==='1';
+  const peerStage=path.join(app.getPath('userData'),'peer-build-staging');
+  if(!peerEnabled)void cleanPeerStaging(peerStage).catch(()=>undefined);
+  const peer=peerEnabled?new LocalBuildManager({
+    stagingRoot:peerStage,
+    async describe(id){
+      if(typeof id!=='string'||isBusy(id)||importingWorlds.has(id)||modifyingMods.has(id))throw Error('Сначала закройте игру и дождитесь установки.');
+      instanceDir(id);
+      const parent=await fs.promises.realpath(instancesRoot()),root=path.join(parent,id),d=await fs.promises.lstat(root);
+      if(!d.isDirectory()||d.isSymbolicLink()||await fs.promises.realpath(root)!==root)throw Error('Сборка находится в ссылке.');
+      for(const [name,max] of [['timor-instance.json',256_000],['timor-icon.png',2*1024*1024]] as const){
+        const f=path.join(root,name),stat=await fs.promises.lstat(f).catch((e:NodeJS.ErrnoException)=>{if(name==='timor-icon.png'&&e.code==='ENOENT')return null;throw e;});
+        if(stat&&(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>max))throw Error('Некорректный файл сборки.');
+      }
+      return {root,manifest:await describeBuild(getInstance(id),root)};
+    },
+    async consent(title,message,detail){
+      const win=getWin(),opts:Electron.MessageBoxOptions={type:'warning',title,message,detail,buttons:['Отмена','Подтвердить'],defaultId:0,cancelId:0,noLink:true};
+      const response=win?await dialog.showMessageBox(win,opts):await dialog.showMessageBox(opts);return response.response===1;
+    },
+    async install(dir,offer,options,signal){
+      const key='peer-build:'+offer.id,title='Частная сборка друга';
+      try{reporter('import',key,title)('Проверка состава…',null);
+        const installed=await importVerifiedLocalBuild(dir,offer,options,signal,()=>{emit('instances:changed',null);return reporter('import',key,title);});
+        finish('import',key,title,'Готово','done',installed.id);return installed;
+      }catch(e){finish('import',key,title,(e as Error).message,'error');throw e;}finally{emit('instances:changed',null);}
+    },
+  }):null;
+  const requirePeer=()=>{if(!peer)throw Error('Частная передача пока доступна только в экспериментальном Windows EXE.');return peer;};
+  if(peer)app.once('before-quit',()=>{void peer.cancel();});
+  handle('peerBuild:enabled',()=>peerEnabled);
+  handle('peerBuild:preview',(id:string,includeOptions:boolean)=>requirePeer().preview(id,includeOptions));
+  handle('peerBuild:prepare',(approval:LocalSendApproval,includeOptions:boolean)=>requirePeer().prepareSend(approval,includeOptions));
+  handle('peerBuild:accept',(offer:unknown,expected:LocalTransferExpectation,name:string)=>requirePeer().approveReceive(offer,expected,name));
+  handle('peerBuild:next',(id:string)=>requirePeer().next(id));
+  handle('peerBuild:frame',(id:string,frame:Uint8Array)=>requirePeer().frame(id,frame));
+  handle('peerBuild:complete',(id:string)=>requirePeer().complete(id));
+  handle('peerBuild:install',(id:string,options?:BuildImportOptions)=>requirePeer().install(id,options));
+  handle('peerBuild:finishSend',(id:string)=>requirePeer().finishSend(id));
+  handle('peerBuild:cancel',(id?:string)=>requirePeer().cancel(id));
   handle('instance:describeShare', (id: string) => describeBuild(getInstance(id), instanceDir(id)));
   handle('instance:importShare', async (manifest: BuildManifest, options?: BuildImportOptions) => {
     const key = `share:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;

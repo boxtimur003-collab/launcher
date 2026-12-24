@@ -1,15 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, Send } from 'lucide-react';
 import { Modal } from './ui';
 import { BuildCard } from './BuildCard';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import type { BuildManifest } from '../../shared/buildManifest';
+import {usePeerBuild} from '../social/PeerBuildProvider';
+import {localKey,type LocalBuildPreview} from '../../shared/localBuildTransfer';
 import type { Instance } from '../../shared/types';
 
 export function BuildShareDialog({ inst, close, recipientId }: { inst?: Instance; close(): void; recipientId?: string }): JSX.Element {
   const L = useLauncher();
   const S = useSocial();
+  const peer=usePeerBuild();
+  const [preview,setPreview]=useState<LocalBuildPreview|null>(null);
+  const [approved,setApproved]=useState<string[]>([]);
   const [manifest, setManifest] = useState<BuildManifest | null>(null);
   const [friendId, setFriendId] = useState(recipientId ?? '');
   const [picked,setPicked]=useState(inst?.id??L.selected?.id??L.instances[0]?.id??'');
@@ -18,6 +23,8 @@ export function BuildShareDialog({ inst, close, recipientId }: { inst?: Instance
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const friends = S.friends.filter(f => f.state === 'friend');
+  useEffect(()=>{setPreview(null);setApproved([]);},[picked,friendId,includeOptions]);
+  const peerFriend=friends.find(f=>f.id===friendId);
   const run = async (fn: () => Promise<void>): Promise<void> => {
     setBusy(true); setError('');
     try { await fn(); } catch(e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -54,6 +61,15 @@ export function BuildShareDialog({ inst, close, recipientId }: { inst?: Instance
           L.toast('success', 'Карточка сборки отправлена.');
           L.openDetails(null); S.setActiveChat(friend.id); L.setPage('friends'); close();
         })}><Send size={15} /> Отправить</button>
+        {manifest.unavailable.length>0&&peer.enabled&&peerFriend&&peer.available(peerFriend.otherUid)&&<section className="peer-build-section">
+          <h3>Приватная передача недостающих файлов</h3>
+          <p className="muted small">Только недостающие архивы. Через HostVDS TURN с подтверждением обоих участников, без хранения на сервере. Остальные файлы друг скачает с Modrinth.</p>
+          {!preview?<button className="btn" disabled={busy} onClick={()=>void run(async()=>setPreview(await peer.preview(selected.id,includeOptions)))}>Проверить локальные файлы</button>:<>
+            <p className="muted small">Отметьте каждый файл, который вам разрешено распространять этому другу.</p>
+            <div className="peer-build-files">{preview.files.map(f=>{const k=localKey(f.folder,f.filename);return <label className="row" key={k}><input type="checkbox" checked={approved.includes(k)} onChange={e=>setApproved(old=>e.target.checked?[...old,k]:old.filter(x=>x!==k))}/>{f.folder}/{f.filename} · {(f.size/1048576).toFixed(1)} МБ</label>;})}</div>
+            <button className="btn primary" disabled={busy||!preview.files.length||approved.length!==preview.files.length} onClick={()=>void run(async()=>{await peer.start(selected.id,peerFriend.otherUid,preview,approved,includeOptions);close();})}>Предложить приватный обмен</button>
+          </>}
+        </section>}
       </>}
       {!friends.length && <p className="muted small">Для отправки в чат добавьте друга.</p>}
     </section>
