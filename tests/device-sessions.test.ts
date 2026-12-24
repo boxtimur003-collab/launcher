@@ -28,7 +28,7 @@ test('foreground freshness and targeted prompt eligibility expire independently'
 });
 test('session writes and voluntary targeted prompts do not start media or keep hidden tabs active',async()=>{
   const originalDocument=Object.getOwnPropertyDescriptor(globalThis,'document'),originalWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
-  const doc=Object.assign(new EventTarget(),{visibilityState:'visible'}),win=new EventTarget();
+  let focused=true;const doc=Object.assign(new EventTarget(),{visibilityState:'visible',hasFocus:()=>focused}),win=new EventTarget();
   Object.defineProperty(globalThis,'document',{configurable:true,value:doc});Object.defineProperty(globalThis,'window',{configurable:true,value:win});
   const writes:unknown[]=[],shown:(string|null)[]=[],removed:string[]=[],watched:string[]=[];let touches=0,reads=0,now=1000000;
   let connection:(yes:boolean)=>void=()=>{},prompt:(value:unknown)=>void=()=>{};
@@ -40,9 +40,12 @@ test('session writes and voluntary targeted prompts do not start media or keep h
     connection(true);await tick();assert.equal(writes.length,1);assert.equal(touches,1);assert.equal(reads,1);assert.deepEqual(watched,[controller.sid]);
     prompt({at:now});assert.equal(shown.at(-1),controller.sid);
     doc.visibilityState='hidden';doc.dispatchEvent(new Event('visibilitychange'));await tick();assert.equal(shown.at(-1),null);assert.equal(writes.length,2);assert.equal(touches,2);assert.equal(reads,1);
-    win.dispatchEvent(new Event('focus'));controller.refresh();await tick();assert.equal(writes.length,2);
+    controller.refresh();await tick();assert.equal(writes.length,2);
     now+=121000;doc.visibilityState='visible';doc.dispatchEvent(new Event('visibilitychange'));await tick();assert.equal(shown.at(-1),null);assert.equal(writes.length,3);assert.equal(touches,3);
-    prompt({at:now});assert.equal(shown.at(-1),controller.sid);await controller.dismiss();assert.equal(shown.at(-1),null);
+    prompt({at:now});assert.equal(shown.at(-1),controller.sid);
+    focused=false;win.dispatchEvent(new Event('blur'));await tick();assert.equal(shown.at(-1),null);assert.equal(touches,4);assert.equal(reads,2);
+    focused=true;win.dispatchEvent(new Event('focus'));await tick();assert.equal(shown.at(-1),controller.sid);assert.equal(touches,5);
+    await controller.dismiss();assert.equal(shown.at(-1),null);
   }finally{
     controller.stop();if(originalDocument)Object.defineProperty(globalThis,'document',originalDocument);else Reflect.deleteProperty(globalThis,'document');if(originalWindow)Object.defineProperty(globalThis,'window',originalWindow);else Reflect.deleteProperty(globalThis,'window');
   }

@@ -54,7 +54,9 @@ const sessionId=()=>{const bytes=crypto.getRandomValues(new Uint8Array(16));retu
 export function startDeviceSession({name,device,transport,readPermissions=inspectPermissions,onPrompt=()=>{},now=Date.now,publishActivity=true}){
  const sid=sessionId();let live=true,connected=false,generation=0,timer,expires,request=null,previousForeground=false,last={mic:'unknown',cam:'unknown'};
  const clear=()=>{clearTimeout(timer);clearTimeout(expires)};
- const visible=()=>document.visibilityState==='visible';
+ // Electron disables background throttling for calls; rely on focus as well
+ // so hidden/minimized windows do not keep looking active.
+ const visible=()=>document.visibilityState==='visible'&&(typeof document.hasFocus!=='function'||document.hasFocus());
  const showPrompt=()=>{
   clearTimeout(expires);
   const age=now()-(request?.at??0);
@@ -87,10 +89,10 @@ export function startDeviceSession({name,device,transport,readPermissions=inspec
  const refresh=()=>{if(visible())void run()};
  const visibility=()=>{showPrompt();void run()};
  document.addEventListener('visibilitychange',visibility);
- window.addEventListener('focus',refresh);window.addEventListener('tc-diag',refresh);
+ window.addEventListener('focus',visibility);window.addEventListener('blur',visibility);window.addEventListener('tc-diag',refresh);
  return {
   sid,refresh,
   dismiss:()=>{request=null;showPrompt();return Promise.resolve(transport.dismiss(sid)).catch(()=>{})},
-  stop:()=>{if(!live)return;live=false;generation++;clear();offConnection();offPrompt();onPrompt(null);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',refresh);window.removeEventListener('tc-diag',refresh);void Promise.resolve(transport.remove(sid)).catch(()=>{})}
+  stop:()=>{if(!live)return;live=false;generation++;clear();offConnection();offPrompt();onPrompt(null);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',visibility);window.removeEventListener('blur',visibility);window.removeEventListener('tc-diag',refresh);void Promise.resolve(transport.remove(sid)).catch(()=>{})}
  };
 }
