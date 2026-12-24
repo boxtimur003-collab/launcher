@@ -20,6 +20,8 @@ const TAG = /^(?:android-next-)?v(\d{1,5}\.\d{1,5}\.\d{1,5})$/;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const text = (value: string, limit: number): string => {
+  // Intentionally strip every ASCII control character from untrusted release metadata.
+  // eslint-disable-next-line no-control-regex
   const clean=value.replace(/[\x00-\x1f\x7f]/g,' ').replace(/\s+/g,' ').trim();
   return clean.length>limit?clean.slice(0,limit-1).trimEnd()+'…':clean;
 };
