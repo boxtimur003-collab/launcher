@@ -23,8 +23,9 @@ test('recording gesture: tap alternates mode, hold/release sends, upward lock ke
 });
 
 test('Android appearance validates desktop-compatible style, theme and accent', () => {
-  assert.deepEqual(parseMobileAppearance({ style: 'glass', theme: 'light', accent: 'blue' }), { style: 'glass', theme: 'light', accent: 'blue', motion: true });
-  assert.deepEqual(parseMobileAppearance({ style: 'invalid', theme: 'auto', accent: 'pink' }), { style: 'classic', theme: 'dark', accent: 'green', motion: true });
-  assert.deepEqual(parseMobileAppearance({style: 'bubbles',theme:'light',accent:'amber',motion:false}), {style:'bubbles',theme:'light',accent:'amber',motion:false});
-  assert.deepEqual(parseMobileAppearance(null), { style: 'classic', theme: 'dark', accent: 'green', motion: true });
+  assert.deepEqual(parseMobileAppearance({ style: 'glass', theme: 'light', accent: 'blue' }), { style: 'glass', theme: 'light', accent: 'blue', motion: true, scene: true });
+  assert.deepEqual(parseMobileAppearance({ style: 'invalid', theme: 'auto', accent: 'pink' }), { style: 'classic', theme: 'dark', accent: 'green', motion: true, scene: true });
+  assert.deepEqual(parseMobileAppearance({style: 'bubbles',theme:'light',accent:'amber',motion:false}), {style:'bubbles',theme:'light',accent:'amber',motion:false,scene:true});
+  assert.equal(parseMobileAppearance({ scene: false }).scene, false);
+  assert.deepEqual(parseMobileAppearance(null), { style: 'classic', theme: 'dark', accent: 'green', motion: true, scene: true });
 });
