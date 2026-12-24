@@ -26,3 +26,20 @@ export function resolveDecoration(choice,nativeKind,web=false){
 export function nativeLegacyDecoration(bubbleOverride){return bubbleOverride==='on'?'bubbles':'native';}
 export function webLegacyDecoration(wall){return ['bubbles','stars','particles'].includes(wall)?wall:'native';}
 export function staticWebWall(wall){return ['theme','image','none','dots','grid','aurora'].includes(wall)?wall:'theme';}
+
+// Chat background and the theme's own live wallpaper are independent settings.
+export const CHAT_BACKGROUND_CHOICES=Object.freeze(['bubbles','aurora','grid','none','dots']);
+export function chatBackground(value,legacyDecoration){
+  if(CHAT_BACKGROUND_CHOICES.includes(value)||value==='image')return value;
+  return legacyDecoration==='bubbles'?'bubbles':'none';
+}
+export function liveWallpaperEnabled(map,theme,legacyDecoration){
+  if(themeKey(theme)&&map&&typeof map==='object'&&!Array.isArray(map)&&Object.hasOwn(map,theme)&&typeof map[theme]==='boolean')return map[theme];
+  return legacyDecoration!=='off';
+}
+export function writeLiveWallpaper(map,theme,enabled){
+  const out={};
+  if(map&&typeof map==='object'&&!Array.isArray(map))for(const [k,v] of Object.entries(map).slice(0,40))if(themeKey(k)&&typeof v==='boolean')out[k]=v;
+  if(themeKey(theme))out[theme]=enabled===true;
+  return out;
+}

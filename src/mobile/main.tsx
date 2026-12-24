@@ -1,3 +1,4 @@
+import { watchVisualFeatures } from '../renderer/social/visualFeatures';
 import { Gate } from '../renderer/social/Gate';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
@@ -43,4 +44,5 @@ createRoot(document.getElementById('root') as HTMLElement).render(
   </Gate>,
 );
 
+watchVisualFeatures();
 mountHolidayGarland('mobile');

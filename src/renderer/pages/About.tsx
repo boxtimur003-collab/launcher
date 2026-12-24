@@ -8,6 +8,7 @@ export function About(): JSX.Element {
   const {update:u,check,checking,checkedAt} = useUpdateController();
   const feed=useReleaseNews();
   const [archive,setArchive]=useState(false);
+  const [cleaning,setCleaning]=useState(false);
   const updateText = {
     idle: '',
     checking: 'Проверяю обновления…',
@@ -34,17 +35,16 @@ export function About(): JSX.Element {
         >
           {checking || u?.status === 'checking' ? 'Проверяю…' : 'Проверить обновления'}
         </button>
-        <button
-          className="btn"
-          onClick={() =>
-            void window.timor.updates.cleanup().then(
-              (n) => window.alert(`Освобождено ${(n / 1048576).toFixed(1)} МБ`),
-              (e: Error) => window.alert(e.message),
-            )
-          }
-        >
-          Удалить лишнее
-        </button>
+        <button className="btn" type="button" disabled={cleaning||checking||['checking','downloading','ready'].includes(u?.status??'')}
+          onClick={()=>{
+            setCleaning(true);
+            void window.timor.updates.cleanup().then(r=>{
+              if(r.cancelled)return;
+              const skipped=r.skipped?' Пропущено: '+r.skipped+'.':'';
+              const limited=r.limited?' Есть ещё файлы; при необходимости повторите проверку.':'';
+              window.alert(r.removed?'Удалено файлов: '+r.removed+'. Освобождено около '+(r.freed/1048576).toFixed(1)+' МБ.'+skipped+limited:'Подходящих файлов не удалено.'+skipped+limited);
+            },(e:Error)=>window.alert(e.message)).finally(()=>setCleaning(false));
+          }}>{cleaning?'Проверяю файлы…':'Удалить лишнее'}</button>
         {u && <UpdateButton update={u} />}
         {REPO_URL && (
           <>

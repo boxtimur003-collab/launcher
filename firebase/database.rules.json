@@ -1,5 +1,18 @@
 {
   "rules": {
+    "visualFeatures": {
+      "holidayGarland": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true && !root.child('deletedAccounts').child(auth.uid).exists() && newData.isBoolean()",
+        ".validate": "newData.isBoolean()"
+      },
+      "servicePreview": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true && !root.child('deletedAccounts').child(auth.uid).exists() && newData.isBoolean()",
+        ".validate": "newData.isBoolean()"
+      },
+      "$other": {".validate": false}
+    },
     "watch": {
       "$room": {
         ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && (auth != null && auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
