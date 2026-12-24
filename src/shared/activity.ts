@@ -5,10 +5,12 @@
  */
 import { LOADER_LABEL, type Loader } from './types';
 
-export type PlayWhere = 'menu' | 'single' | 'server' | 'lan';
+export type PlayWhere = 'menu' | 'servers' | 'single' | 'server' | 'lan';
 
 export interface Activity {
   where: PlayWhere;
+  /** Локальное начало текущего сеанса; меняется при переходе в другой мир/сервер. */
+  startedAt?: number;
   /** Название мира (одиночная игра или открытый для сети мир). */
   world?: string;
   /** Локальный идентификатор загруженного мира, никогда не публикуется. */
@@ -66,6 +68,23 @@ export function sameActivity(a: Activity, b: Activity): boolean {
   );
 }
 
+/** Opening a singleplayer world for LAN does not restart its session timer. */
+export function samePlaySession(a: Activity, b: Activity): boolean {
+  if (a.where === 'menu' || a.where === 'servers' || b.where === 'menu' || b.where === 'servers') return a.where === b.where;
+  if (a.where === 'server' || b.where === 'server') {
+    if (a.where !== b.where || !a.server || !b.server) return false;
+    const x = parseHostPort(a.server), y = parseHostPort(b.server);
+    return Boolean(x && y && x.host.toLowerCase() === y.host.toLowerCase() && x.port === y.port);
+  }
+  if (a.session && b.session) return a.session === b.session;
+  // A fallback log can learn the world name/session ID slightly later.
+  return !a.world || !b.world || a.world === b.world;
+}
+
+export function timeActivity(previous: Activity, next: Activity, now: number): Activity {
+  return { ...next, startedAt: samePlaySession(previous, next) ? previous.startedAt ?? now : now };
+}
+
 // ---------- что публикуется для друзей ----------
 
 /** Что друзья видят про игру: лежит в Realtime Database в `status/{uid}`. */
@@ -92,6 +111,8 @@ export function versionLabel(p: Pick<PlayInfo, 'mc' | 'loader'>): string {
 export function describePlaying(p: PlayInfo & { game?: string }): string {
   const v = p.mc ? versionLabel(p) : (p.game ?? 'Minecraft');
   switch (p.where) {
+    case 'servers':
+      return `Играет в ${v} · выбирает сервер`;
     case 'single':
       return `Играет в ${v} · ${p.world ? `мир «${p.world}»` : 'одиночный мир'}`;
     case 'server':
@@ -166,6 +187,7 @@ export function parseModActivity(
   if (typeof a.at !== 'number' || a.at < startedAt || a.at < now - 5000 || a.at > now + 1000)
     return null;
   if (a.where === 'menu') return MENU;
+  if (a.where === 'servers') return { where: 'servers' };
   if (a.where === 'server' && typeof a.server === 'string' && parseHostPort(a.server)) {
     return { where: 'server', server: a.server.slice(0, 130) };
   }

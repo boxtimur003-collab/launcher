@@ -381,7 +381,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         id,
         reporter('launch', key, title),
         {
-          onStart: () => emit('game:start', { instanceId: id } satisfies GameStartEvent),
+          onStart: (startedAt) => emit('game:start', { instanceId: id, startedAt } satisfies GameStartEvent),
           onLog: (line) => emit('game:log', { instanceId: id, line } satisfies GameLogEvent),
           onActivity: (activity) =>
             emit('game:activity', { instanceId: id, activity } satisfies GameActivityEvent),

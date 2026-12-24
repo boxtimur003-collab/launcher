@@ -214,7 +214,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       delete pending[e.instanceId];
       setRunning((r) => new Set(r).add(e.instanceId));
       setLogs((l) => ({ ...l, [e.instanceId]: [] }));
-      setActivity((a) => ({ ...a, [e.instanceId]: MENU }));
+      setActivity((a) => ({ ...a, [e.instanceId]: { ...MENU, startedAt: e.startedAt ?? Date.now() } }));
     });
     const offActivity = window.timor.on.gameActivity((e) =>
       setActivity((a) => ({ ...a, [e.instanceId]: e.activity })),

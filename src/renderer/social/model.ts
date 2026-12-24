@@ -1,4 +1,4 @@
-import type { PlayInfo } from '../../shared/activity';
+import type { TimedPresence } from '../../shared/presenceTiming';
 import type { BuildManifest } from '../../shared/buildManifest';
 import type { WorldChatInvite } from '../../shared/invite';
 
@@ -9,10 +9,7 @@ export interface Friendship {
   state: 'friend' | 'incoming' | 'outgoing';
 }
 
-export interface Presence extends PlayInfo {
-  state: 'online' | 'playing';
-  game?: string;
-}
+export type Presence = TimedPresence;
 
 /** Пропущенный звонок: кто и когда. Хранится до тех пор, пока его не уберёт получатель. */
 export interface MissedCall {

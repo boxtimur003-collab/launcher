@@ -180,7 +180,7 @@ export async function launchInstance(
   id: string,
   report: Report,
   hooks: {
-    onStart: () => void;
+    onStart: (startedAt: number) => void;
     onLog: (line: string) => void;
     onExit: (e: Omit<GameExitEvent, 'instanceId'>) => void;
     onActivity?: (a: Activity) => void;
@@ -288,7 +288,7 @@ async function prepareAndSpawn(
   const child = spawn(plan.java, plan.args, { cwd: plan.cwd, windowsHide: true });
   running.set(id, child);
   saveInstance({ ...inst, lastPlayed: Date.now() });
-  hooks.onStart();
+  hooks.onStart(startedAt);
 
   const watcher = new ActivityWatcher(gameDir, startedAt, (a) => hooks.onActivity?.(a));
   const tail: string[] = [];

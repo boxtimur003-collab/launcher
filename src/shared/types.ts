@@ -177,6 +177,7 @@ export interface GameLogEvent {
 
 export interface GameStartEvent {
   instanceId: string;
+  startedAt?: number;
 }
 
 export interface GameActivityEvent {

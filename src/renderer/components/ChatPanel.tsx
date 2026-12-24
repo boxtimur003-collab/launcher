@@ -1,5 +1,5 @@
 import { useWorldInvites } from '../social/TunnelProvider';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MoreVertical, Phone, Trash2, Users, Package, UserRound, Copy, Globe } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
@@ -26,7 +26,7 @@ import type { BuildManifest } from '../../shared/buildManifest';
 
 export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const L = useLauncher();
-  const { grantFor, chooseRequest, requestAvailable } = useWorldInvites();
+  const { grantFor, chooseRequest, requestAvailable, desktopEligible } = useWorldInvites();
   const S = useSocial();
   const V = useVoice();
   const [menu,setMenu]=useState<MenuPoint|null>(null);
@@ -39,12 +39,14 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const [joinSession,setJoinSession]=useState<string|undefined>(undefined);
   const [importBuild, setImportBuild] = useState<BuildManifest | null>(null);
   const [card, setCard] = useState(false);
+  const profileAnchor = useRef<HTMLButtonElement>(null);
   const [shown, setShown] = useState(40);
   const [compose, setCompose] = useState<{ kind: 'reply' | 'edit'; msg: ChatMessage } | null>(null);
   const [fill, setFill] = useState({ text: '', n: 0 });
   useEffect(() => {
     setShown(40);
     setCompose(null);
+    setCard(false);
   }, [friend.id]);
   const visible = S.messages.slice(-shown);
   const p = S.presence[friend.otherUid];
@@ -55,11 +57,11 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !document.querySelector('[aria-modal=true]')) S.setActiveChat(null);
+      if (e.key === 'Escape' && !card && !document.querySelector('[aria-modal=true]')) S.setActiveChat(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [S]);
+  }, [S, card]);
 
   const send = async (value: string): Promise<void> => {
     const c = compose;
@@ -99,7 +101,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   return (
     <section className="chat card tg-chat-panel" aria-label={`Чат с ${friend.name}`}>
       <header className="chat-head tg-chat-head">
-        <button type="button" className="grow" aria-label="Открыть профиль друга" onClick={() => setCard(true)}
+        <button type="button" className="grow" ref={profileAnchor} aria-label="Открыть профиль друга" aria-expanded={card} aria-haspopup="dialog" onClick={() => setCard(v => !v)}
           style={{ display: 'flex', alignItems: 'center', textAlign: 'left', gap: 10, padding: 0, border: 0, background: 'transparent', color: 'inherit', minWidth: 0 }}>
           <Avatar uid={friend.otherUid} name={friend.name} size={42} online={Boolean(p)} />
           <div className="grow chat-title">
@@ -115,7 +117,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
             <Users size={15} /> Присоединиться
           </button>
         )}
-        {canAskToOpen(p)&&<button className="btn tg-join" disabled={asked.has(friend.otherUid)} onClick={ask}><Globe size={15}/>{asked.has(friend.otherUid)?'Предложение отправлено':'Открыть мир?'}</button>}
+        {canAskToOpen(p)&&desktopEligible.has(friend.otherUid)&&<button className="btn tg-join" disabled={asked.has(friend.otherUid)} onClick={ask}><Globe size={15}/>{asked.has(friend.otherUid)?'Предложение отправлено':'Открыть мир?'}</button>}
         <button className="icon-btn" title="Отправить сборку" aria-label="Отправить сборку" disabled={!L.instances.length} onClick={()=>setSharing(true)}><Package size={18}/></button>
         <button
           className="icon-btn call-start"
@@ -143,9 +145,11 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
         <FriendProfile
           friend={friend}
           presence={p}
+          anchor={profileAnchor}
           onClose={() => setCard(false)}
           onJoin={() => {
             setCard(false);
+            setJoinSession(grantFor(friend.otherUid));
             setJoining(true);
           }}
         />
