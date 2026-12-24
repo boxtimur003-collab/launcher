@@ -6095,7 +6095,7 @@ function TcCallKeeper(){
   return tcH("button",{className:"tc-unmute",onClick:()=>{document.querySelectorAll("audio").forEach(a=>a.srcObject&&a.play().catch(()=>{}));(window.tcCtxs||[]).forEach(c=>c.resume().catch(()=>{}));setStuck(!1)}},"Нажмите, чтобы включить звук собеседников");
 }
 function TcProfileEditor(){
-  const soc=Xo(),pr=rH(soc.uid)||{},[cat,setCat]=te.useState("cat"),[about,setAbout]=te.useState(null),[busy,setBusy]=te.useState(!1);
+  const soc=Xo(),pr=rH(soc.uid)||{},[cat,setCat]=te.useState(()=>HR(pr.avatar||"")?.cat||"cat"),[picking,setPicking]=te.useState(!1),pickedOnce=te.useRef(!1),[about,setAbout]=te.useState(null),[busy,setBusy]=te.useState(!1);
   const aboutVal=about===null?(pr.about||""):about,cur=pr.avatar||"";
   const save=(avatar,ab,msg)=>{setBusy(!0);return soc.saveProfile({avatar,about:ab}).then(()=>ts(msg||"Профиль сохранён."),e=>ts(Cr(e))).finally(()=>setBusy(!1))};
   const upload=f=>{
@@ -6115,10 +6115,11 @@ function TcProfileEditor(){
     tcH("div",{className:"tc-me"},tcH(Xr,{uid:soc.uid,name:soc.name,size:72}),tcH("div",null,tcH("b",null,soc.name),tcH("small",null,"Ваш ник в TimurCalls"))),
     tcH("div",{className:"tc-bgp"},
       tcH("label",{className:"btn small green"},"Загрузить фото",tcH("input",{type:"file",accept:"image/*",hidden:!0,disabled:busy,onChange:e=>{const f=e.target.files&&e.target.files[0];e.target.value="";f&&upload(f)}})),
+      tcH("button",{className:"btn small","aria-expanded":picking,onClick:()=>{if(!pickedOnce.current){pickedOnce.current=true;setCat(HR(cur)?.cat||"cat")}setPicking(v=>!v)}},picking?"Скрыть аватары":"Выбрать другой аватар"),
       cur&&tcH("button",{className:"btn small",disabled:busy,onClick:()=>save("",pr.about||"","Аватар сброшен.")},"Сбросить")),
-    tcH("h4",null,"Или выберите готовый"),
-    tcH("div",{className:"tc-seg tc-avcats"},MI.map(c=>tcH("button",{key:c.id,className:cat===c.id?"on":"",onClick:()=>setCat(c.id)},c.label))),
-    tcH("div",{className:"tc-avgrid"},Array.from({length:yh},(_,i)=>{const id=f9(cat,i);return tcH("button",{key:id,className:"tc-avb"+(cur===id?" on":""),disabled:busy,onClick:()=>save(id,pr.about||"","Аватар выбран.")},tcH("img",{src:f_(id),alt:"",draggable:!1}))})),
+    picking&&tcH("h4",null,"Готовые аватары"),
+    picking&&tcH("div",{className:"tc-seg tc-avcats"},MI.map(c=>tcH("button",{key:c.id,className:cat===c.id?"on":"",onClick:()=>setCat(c.id)},c.label))),
+    picking&&tcH("div",{className:"tc-avgrid"},Array.from({length:yh},(_,i)=>{const id=f9(cat,i);return tcH("button",{key:id,className:"tc-avb"+(cur===id?" on":""),disabled:busy,onClick:()=>save(id,pr.about||"","Аватар выбран.")},tcH("img",{src:f_(id),alt:"",draggable:!1}))})),
     tcH("h4",null,"О себе"),
     tcH("div",{className:"tc-bgp"},tcH("input",{value:aboutVal,maxLength:XG,placeholder:"Пара слов о себе",onChange:e=>setAbout(e.target.value)}),tcH("button",{className:"btn small green",disabled:busy,onClick:()=>save(cur,aboutVal)},"Сохранить")));
 }

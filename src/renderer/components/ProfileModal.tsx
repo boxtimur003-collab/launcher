@@ -16,6 +16,7 @@ import {
   avatarSrc,
   avatarViewSrc,
   cleanAbout,
+  parseAvatarId,
 } from '../social/avatars';
 
 const range = Array.from({ length: AVATARS_PER_CATEGORY }, (_, i) => i);
@@ -27,7 +28,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
   const current = useProfile(S.uid);
   const [avatar, setAvatar] = useState(current.avatar);
   const [about, setAbout] = useState(current.about);
-  const [cat, setCat] = useState(AVATAR_CATEGORIES[0]!.id);
+  const [cat, setCat] = useState(() => parseAvatarId(current.avatar)?.cat ?? AVATAR_CATEGORIES[0]!.id);
   const [busy, setBusy] = useState(false);
   const [asFriend, setAsFriend] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -125,12 +126,12 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
           </div>
         )}
 
-        <div className="row">
+        <div className="row" style={{ flexWrap: 'wrap' }}>
           <button className="btn" onClick={() => file.current?.click()}>
             <ImagePlus size={16} /> Своё фото
           </button>
           <button className="btn" onClick={() => setPicking((v) => !v)} aria-expanded={picking}>
-            <Smile size={16} /> {picking ? 'Скрыть аватары' : 'Выбрать из имеющихся'}
+            <Smile size={16} /> {picking ? 'Скрыть аватары' : 'Выбрать другой аватар'}
           </button>
           <button className="btn" onClick={() => setAvatar('')} disabled={avatar === ''}>
             <RotateCcw size={16} /> По умолчанию
