@@ -1,0 +1,35 @@
+name: Experimental managed Qwen Windows QA
+# Intentionally separate one-model opt-in branch. No release, deploy, PR/main or secrets.
+on:
+  push:
+    branches: ['qa/assistant-qwen-windows-dec24']
+permissions:
+  contents: read
+concurrency:
+  group: assistant-managed-qwen-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-managed-qwen:
+    if: github.ref == 'refs/heads/qa/assistant-qwen-windows-dec24' && github.event_name == 'push'
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked desktop dependencies
+        run: npm ci
+      - name: Verify source and build only app components
+        run: |
+          npm run typecheck
+          npx tsc -p scripts/qa-assistant/tsconfig.json --noEmit
+          npm run lint
+          npm test
+          npm run build:main
+          npm run build:renderer
+      - name: Test real native one-model transfer, resume, hash and local inference
+        run: node scripts/qa-assistant/package.mjs --managed-qwen

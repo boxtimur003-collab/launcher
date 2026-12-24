@@ -12,8 +12,8 @@ const require=createRequire(import.meta.url);
 const asar=require('@electron/asar');
 const SHA='270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d';
 const SIZE=1185376;
-const args=process.argv.slice(2),prepareOnly=args.length===1&&args[0]==='--prepare-only';
-assert.ok(prepareOnly||(args.length===2&&args[0]==='--model'),'usage: node scripts/qa-assistant/package.mjs --prepare-only | --model <pinned fixture>');
+const args=process.argv.slice(2),prepareOnly=args.length===1&&args[0]==='--prepare-only',curated=args.length===1&&args[0]==='--managed-qwen';
+assert.ok(prepareOnly||curated||(args.length===2&&args[0]==='--model'),'usage: node scripts/qa-assistant/package.mjs --prepare-only | --model <pinned fixture> | --managed-qwen');
 if(!prepareOnly){assert.equal(process.platform,'win32','packaged runtime QA only runs on Windows');assert.equal(process.arch,'x64','fixture matches production Windows x64 target');}
 const root=path.resolve(import.meta.dirname,'../..');
 const stage=await fs.mkdtemp(path.join(os.tmpdir(),'timor-assistant-package-qa-'));
@@ -46,9 +46,8 @@ try{
  console.log('Prepared QA-only ASAR with',names.length,'real local runtime assets;', (await fs.stat(out)).size,'bytes. No weights.');
  if(prepareOnly){console.log('Prepare-only fixture passed; no app executed.');}
  else{
-  const model=path.resolve(args[1]),stat=await fs.lstat(model);
-  assert.ok(stat.isFile()&&!stat.isSymbolicLink()&&stat.size===SIZE,'pinned public test fixture only');
-  assert.equal(createHash('sha256').update(await fs.readFile(model)).digest('hex'),SHA);
+  const model=curated?'':path.resolve(args[1]);
+  if(!curated){const stat=await fs.lstat(model);assert.ok(stat.isFile()&&!stat.isSymbolicLink()&&stat.size===SIZE,'pinned public test fixture only');assert.equal(createHash('sha256').update(await fs.readFile(model)).digest('hex'),SHA);}
   // Reuse the locked, locally installed Electron Windows distribution. This is equivalent
   // to an unpacked packaged runtime layout (renamed exe + resources/app.asar), not the
   // developer `electron .` path, no installer/signing/publish steps or production output.
@@ -63,18 +62,19 @@ try{
   const reportPath=path.join(stage,'result.json');
   // Minimal environment: do not inherit credentials, GitHub tokens, user paths, launch args or dev server settings.
   const env={};for(const key of ['SystemRoot','WINDIR','PATH','PATHEXT','COMSPEC','ProgramData','ProgramFiles','ProgramFiles(x86)','PROCESSOR_ARCHITECTURE'])if(process.env[key])env[key]=process.env[key];
-  Object.assign(env,{TEMP:temp,TMP:temp,HOME:home,USERPROFILE:home,APPDATA:roaming,LOCALAPPDATA:local,TIMOR_ASSISTANT_QA:'1',TIMOR_ASSISTANT_QA_MODEL:model,TIMOR_ASSISTANT_QA_REPORT:reportPath});
+  Object.assign(env,{TEMP:temp,TMP:temp,HOME:home,USERPROFILE:home,APPDATA:roaming,LOCALAPPDATA:local,TIMOR_ASSISTANT_QA:'1',TIMOR_ASSISTANT_QA_MODEL:model,TIMOR_ASSISTANT_QA_CURATED:curated?'1':'0',TIMOR_ASSISTANT_QA_REPORT:reportPath});
   const result=await new Promise((resolve,reject)=>{
    const child=spawn(exe,[],{cwd:runtime,env,stdio:'inherit',windowsHide:false});const timer=setTimeout(()=>{
     // Only the PID of this newly spawned QA executable, never other Electron processes.
     if(child.pid){const kill=spawn(path.join(env.SystemRoot??env.WINDIR,'System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{env,stdio:'ignore',windowsHide:true});kill.once('error',()=>child.kill());}else child.kill();
     reject(new Error('packaged QA timeout'));
-   },210000);
+   },curated?720000:210000);
    child.once('error',e=>{clearTimeout(timer);reject(e)});child.once('exit',(code,signal)=>{clearTimeout(timer);resolve({code,signal})});
   });
   report=JSON.parse(await fs.readFile(reportPath,'utf8'));console.log(JSON.stringify(report,null,2));
-  assert.equal(result.code,0,'Windows packaged fixture exit');assert.equal(report.ok,true,'Windows packaged fixture report');assert.ok(report.checks.length>=28,'all intended checks ran');
-  for(const name of ['synthetic unknown crash and archive import are read-only and sanitized','actual local model failure analysis is sanitized read-only with safe fallback','disable/account boundary clears prior failure IDs and model','native bounded calibration selects only catalog IDs without downloading or hardware fingerprint','unlisted model URL rejected before network'])assert.ok(report.checks.includes(name),name);
+  assert.equal(result.code,0,'Windows packaged fixture exit');assert.equal(report.ok,true,'Windows packaged fixture report');assert.ok(report.checks.length>=(curated?15:28),'all intended checks ran');
+  if(curated){for(const name of ['managed explicit consent; live pinned Qwen transfer started','managed download continues while native window minimized','managed partial persisted; actual resume requested exact byte offset','managed Qwen size and independent SHA256 verified; only selected file','real Qwen local GGUF diagnostic inference; no HTTP(S), no repair','managed selection reopens verified cache without network'])assert.ok(report.checks.includes(name),name);}
+  else for(const name of ['synthetic unknown crash and archive import are read-only and sanitized','actual local model failure analysis is sanitized read-only with safe fallback','disable/account boundary clears prior failure IDs and model','native bounded calibration selects only catalog IDs without downloading or hardware fingerprint','unlisted model URL rejected before network'])assert.ok(report.checks.includes(name),name);
  }
 }finally{
  // New private staging only. No user appData or selected source model touched.

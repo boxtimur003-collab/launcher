@@ -6,6 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
+import { MODEL_REPO, MODEL_REVISION, MODEL_LICENSE, findCuratedModel, modelUrl } from '../../src/shared/assistantModelCatalog';
+import { basicAssistantReply } from '../../src/shared/assistantBasic';
+import type { ProgressEvent } from '../../src/shared/types';
 import type { LocalAssistantApi, LocalAssistantFacts, LocalAssistantOffer, LocalAssistantState } from '../../src/shared/assistantApi';
 import type { FailureReport } from '../../src/shared/assistantCrash';
 
@@ -14,17 +17,16 @@ const SHA = '270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d';
 const SIZE = 1_185_376;
 const report = process.env.TIMOR_ASSISTANT_QA_REPORT;
 const fixture = process.env.TIMOR_ASSISTANT_QA_MODEL;
-if (process.platform !== 'win32' || process.arch !== 'x64' || !app.isPackaged || process.env.TIMOR_ASSISTANT_QA !== '1' || !fixture || !report) {
+const curated=process.env.TIMOR_ASSISTANT_QA_CURATED==='1';
+if (process.platform !== 'win32' || process.arch !== 'x64' || !app.isPackaged || process.env.TIMOR_ASSISTANT_QA !== '1' || (!fixture&&!curated) || !report) {
   console.error('This entry is only for the isolated opt-in packaged Windows fixture.'); app.exit(2); throw new Error('Unsupported QA invocation');
 }
 const canonical=(p:string)=>fs.realpathSync(p).toLowerCase();
 assert.equal(path.basename(report),'result.json');
 assert.equal(canonical(path.dirname(report)),canonical(path.dirname(path.dirname(process.execPath))), 'report must be inside QA staging');
-const fixturePath = fixture;
+const fixturePath = fixture??'';
 for(const sw of ['disable-background-networking','disable-component-update','no-first-run','disable-sync']) app.commandLine.appendSwitch(sw);
-const fixtureStat = fs.lstatSync(fixturePath);
-assert.ok(fixtureStat.isFile() && !fixtureStat.isSymbolicLink() && fixtureStat.size === SIZE);
-assert.equal(createHash('sha256').update(fs.readFileSync(fixturePath)).digest('hex'), SHA, 'pinned public test model');
+if(!curated){const fixtureStat=fs.lstatSync(fixturePath);assert.ok(fixtureStat.isFile()&&!fixtureStat.isSymbolicLink()&&fixtureStat.size===SIZE);assert.equal(createHash('sha256').update(fs.readFileSync(fixturePath)).digest('hex'),SHA,'pinned public test model');}
 // Production paths.ts derives its folder from appData. Redirect *before* importing ANY
 // production module so even store/logger initialization cannot touch an existing profile.
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'timor-assistant-qa-'));
@@ -118,6 +120,40 @@ async function run(): Promise<void> {
   await call('calibrate');const setup=(await state()).calibration;assert.ok(setup&&Array.isArray(setup.eligible));assert.deepEqual(Object.keys(setup).sort(),['eligible','reason','recommended','tier']);assert.equal((await state()).model,null);assert.deepEqual(outgoing,[]);assert.equal(canaryHits,0);mark('native bounded calibration selects only catalog IDs without downloading or hardware fingerprint');
   await call('resetSetup');assert.equal((await state()).calibration,null);
 
+  if(curated){
+    // Only public official Qwen Q3 bytes; no fixture weight or user data. Native production
+    // IPC/consent/abort/progress/downloader and inference are used, not replaced by a mock.
+    const model=findCuratedModel('qwen-q3');assert.ok(model);assert.equal(model.size,432041824);assert.equal(model.sha256,'590d2479d401db206fe12a4562294d2de6211e06338a6e34fbad64b32f1469d0');assert.equal(MODEL_REPO,'Qwen/Qwen2.5-0.5B-Instruct-GGUF');assert.equal(MODEL_REVISION,'9217f5db79a29953eb74d5343926648285ec7e67');assert.equal(MODEL_LICENSE,'Apache-2.0');
+    const budget=(await state()).calibration;assert.equal(budget,null);await call('calibrate');assert.ok((await state()).calibration?.eligible.includes(model.id),'Windows QA machine must actually qualify for Q3');
+    assert.match(basicAssistantReply('Привет!'),/без модели/);mark('Russian greeting is the built-in rules helper, not model inference');
+    const dir=path.join(userData,'assistant-models'),partial=path.join(dir,model.file+'.part'),complete=path.join(dir,model.file);
+    const length=()=>{try{return fs.statSync(partial).size;}catch{return 0;}};
+    await win.webContents.executeJavaScript('globalThis.__qaProgress=[];window.timor.on.progress(e=>{if(e.scope==="assistant")globalThis.__qaProgress.push(e);});');
+    const getProgress=()=>win.webContents.executeJavaScript('globalThis.__qaProgress') as Promise<ProgressEvent[]>;
+    const oldBox=dialog.showMessageBox,originalFetch=globalThis.fetch;let consent=0;let closedNetwork=false;const requests:Array<{range:string|null;initial:boolean;status?:number}>=[];
+    // Test-only consent click, not production automatic approval. All real fetch calls are
+    // additionally restricted to this exact public model's pinned initial URL and approved CDN hosts.
+    dialog.showMessageBox=(async(_window:BrowserWindow,options:Electron.MessageBoxOptions)=>{assert.match(options.detail??'',/Qwen\/Qwen2.5-0.5B-Instruct-GGUF/);assert.match(options.detail??'',/Apache-2.0/);assert.ok(options.buttons?.[0]==='Отмена'&&options.defaultId===0);return {response:++consent===1?0:1,checkboxChecked:false};}) as typeof dialog.showMessageBox;
+    globalThis.fetch=(async(input:Parameters<typeof fetch>[0],init?:RequestInit)=>{assert.ok(!closedNetwork,'no main fetch after model verified');const url=new URL(String(input)),initial=url.href===modelUrl(model);assert.ok(initial||(['us.aws.cdn.hf.co','eu.aws.cdn.hf.co','cas-bridge.xethub.hf.co','cdn-lfs.huggingface.co','cdn-lfs-us-1.hf.co'].includes(url.hostname)&&url.protocol==='https:'));assert.equal(init?.credentials,'omit');assert.equal(init?.redirect,'manual');const request={range:new Headers(init?.headers).get('range'),initial,status:0};requests.push(request);const result=await originalFetch(input,init);request.status=result.status;return result;}) as typeof fetch;
+    try{
+      await call('downloadModel',[model.id]);assert.equal(consent,1);assert.equal(requests.length,0);assert.equal((await state()).model,null);mark('native default cancel causes no download or model');
+      const first=call<LocalAssistantState>('downloadModel',[model.id]).then(s=>({ok:true,s}),()=>({ok:false,s:null}));
+      await until(()=>length()>512*1024,'actual Qwen partial begins',120000);assert.ok(requests.some(r=>r.initial&&r.range===null));mark('managed explicit consent; live pinned Qwen transfer started');
+      const before=length();win.minimize();await until(()=>win.isMinimized(),'native window minimized');await until(()=>length()>before||fs.existsSync(complete),'background transfer progressed',30000);assert.ok(length()>before||fs.existsSync(complete));mark('managed download continues while native window minimized');
+      win.restore();win.show();await until(()=>win.isVisible()&&!win.isMinimized(),'native window restored');
+      // On the unlikely very fast provider, fully complete before pause is not a failure of the
+      // app, but it does not count as resume proof: the dedicated test intentionally requires it.
+      assert.ok(!fs.existsSync(complete),'provider finished before interruption; resume not demonstrated');await call('stop');assert.equal((await first).ok,false);const offset=length();assert.ok(offset>0&&offset<model.size&&offset<=64*1024*1024,'resume bandwidth budget; stop rather than redownload a large partial');
+      await call('downloadModel',[model.id]);assert.ok(requests.some(r=>r.initial&&r.range===`bytes=${offset}-`));assert.ok(requests.some(r=>r.range===`bytes=${offset}-`&&[206,200].includes(r.status??0)));mark('managed partial persisted; actual resume requested exact byte offset');
+      const selected=await state();assert.equal(selected.model?.size,model.size);assert.equal(selected.cachedModelId,model.id);const hash=createHash('sha256');for await(const chunk of fs.createReadStream(complete))hash.update(chunk);assert.equal(hash.digest('hex'),model.sha256);assert.equal(fs.statSync(complete).size,model.size);assert.equal(fs.existsSync(partial),false);assert.deepEqual(fs.readdirSync(dir).sort(),[model.file,'selection.json'].sort());mark('managed Qwen size and independent SHA256 verified; only selected file');
+      const progress=await getProgress();assert.ok(progress.some(e=>e.status==='running')&&progress.some(e=>e.status==='done'&&e.percent===100));mark('native Downloads progress emitted start and verified completion');
+      closedNetwork=true;const archived=host.rememberAssistantFailure('import',null,['ZipException: synthetic test archive QA_ONLY_SECRET'],null);assert.ok(archived);const result=await call<FailureReport>('diagnose',[archived,true]);assert.ok(['model','baseline'].includes(result.source));assert.equal(result.cause,'archive');assert.equal(result.repairAvailable,false);assert.doesNotMatch(JSON.stringify(result),/QA_ONLY_SECRET/);assert.equal(await call('repairFailure',[archived]),null);await until(cleaned,'real Qwen temporary inference cleanup',15000);assert.deepEqual(outgoing,[]);assert.equal(canaryHits,0);mark('real Qwen local GGUF diagnostic inference; no HTTP(S), no repair');
+      await call('clearModel');await call('downloadModel',[model.id]);assert.equal((await state()).model?.size,model.size);assert.equal((await state()).cachedModelId,model.id);mark('managed selection reopens verified cache without network');
+      await call('enable',[false]);assert.ok(!(await state()).model);assert.ok(!(await state()).calibration);assert.equal(instances.getInstance(instance.id).ramMb,null);mark('account disable clears selected model and no build mutation');
+    }finally{dialog.showMessageBox=oldBox;globalThis.fetch=originalFetch;}
+    app.off('browser-window-created',observe);assert.deepEqual(outgoing,[]);assert.equal(canaryHits,0);mark('all tool activity stayed in isolated fixture');return;
+  }
+
   const f=await facts(); const limit=planner.assistantRamLimit(f.hardware);assert.ok(limit>=1280, 'enough RAM for distinct safe plan');
   const unknown=host.rememberAssistantFailure('launch',instance.id,['Unknown QA failure C:/QA_Secret/path?token=QA_ONLY_SECRET'],1);assert.ok(unknown);
   const archive=host.rememberAssistantFailure('import',null,['ZipException: C:/QA_Secret/archive.zip token=QA_ONLY_SECRET'],null,{fromMb:1024,toMb:1536});assert.ok(archive);
@@ -193,5 +229,5 @@ async function run(): Promise<void> {
   app.off('browser-window-created',observe);assert.equal(canaryHits,0);assert.deepEqual(outgoing,[]);mark('all tool activity stayed in isolated fixture');
 }
 app.on('window-all-closed',()=>{/* allow QA to finish checking worker cleanup */});
-const timeout=setTimeout(()=>{writeReport(false,new Error('QA timeout'));app.exit(1);},180_000);
+const timeout=setTimeout(()=>{writeReport(false,new Error('QA timeout'));app.exit(1);},curated?660_000:180_000);
 run().then(()=>{clearTimeout(timeout);writeReport(true);canary?.close();app.exit(0);},err=>{clearTimeout(timeout);writeReport(false,err);console.error(err);canary?.close();app.exit(1);});
