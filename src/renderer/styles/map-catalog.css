@@ -1,0 +1,8 @@
+.map-catalog-results{display:grid;gap:8px;margin:12px 0}
+.map-catalog-item{display:flex;align-items:flex-start;gap:11px;padding:12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-surface-sunken)}
+.map-catalog-item>svg{flex:none;color:var(--accent);margin-top:3px}
+.map-catalog-item .grow{min-width:0;display:grid;gap:5px;overflow-wrap:anywhere}
+.map-catalog-item .grow small{color:var(--text-secondary)}
+.map-catalog-actions{flex:none;display:grid;gap:6px;max-width:210px}
+.map-catalog-actions .btn{white-space:normal;text-align:center;justify-content:center}
+@media(max-width:850px){.map-catalog-item{flex-wrap:wrap}.map-catalog-actions{width:100%;max-width:none;display:flex;justify-content:flex-end;flex-wrap:wrap}}

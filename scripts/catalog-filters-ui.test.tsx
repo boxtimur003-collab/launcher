@@ -1,0 +1,13 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {CatalogFilters} from '../src/renderer/components/CatalogFilters';
+import {FALLBACK_CATALOG_CATEGORIES} from '../src/shared/catalogFilters';
+test('catalog filter controls render native accessible controls and categories scoped to current kind',()=>{
+ const html=renderToStaticMarkup(createElement(CatalogFilters,{kind:'mod',categories:FALLBACK_CATALOG_CATEGORIES,options:{categories:['optimization'],sort:'downloads'},hideInstalled:true,setHideInstalled:()=>{},apply:()=>{},disabled:false}));
+ assert.match(html,/Скрыть установленные/);assert.match(html,/Сортировка результатов Modrinth/);assert.match(html,/Оптимизация/);assert.match(html,/Категории · 1/);
+ assert.doesNotMatch(html,/Разрешение|512x\+/);
+ const packs=renderToStaticMarkup(createElement(CatalogFilters,{kind:'modpack',categories:FALLBACK_CATALOG_CATEGORIES,options:{categories:[],sort:'relevance'},hideInstalled:true,setHideInstalled:()=>{},apply:()=>{},disabled:false}));
+ assert.match(packs,/Квесты/);assert.doesNotMatch(packs,/Скрыть установленные/);
+});

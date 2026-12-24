@@ -5,14 +5,14 @@ import { createPortal } from 'react-dom';
 import { Download, FileText, Pause, Play, X } from 'lucide-react';
 import { get, push, ref, set } from 'firebase/database';
 import { rtdb } from '../social/firebase';
+import { attachmentPreviewSize,isAttachmentSticker,parseAttachmentMarker,type AttachmentKind } from '../../shared/chatAttachment';
 
-export type Kind = 'voice' | 'circle' | 'media' | 'file';
-const MARK = /^\[\[file:([\w-]+):(voice|circle|media|file):([^\]]*)\]\]$/;
+export type Kind=AttachmentKind;
 const LABEL = { voice: 'Голосовое сообщение', circle: 'Видеосообщение', media: 'Фото или видео', file: 'Файл' };
 
 export function previewText(text: string): string {
-  const m = MARK.exec(text);
-  return m ? LABEL[m[2] as Kind] : text;
+  const m=parseAttachmentMarker(text);
+  return m?LABEL[m.kind]:text;
 }
 
 /** Загружает файл и возвращает метку для сообщения. */
@@ -263,7 +263,7 @@ function Lightbox({ src, name, onClose }: { src: string; name: string; onClose: 
   return createPortal(
     <div className="lightbox" onClick={onClose}>
       <img src={src} alt={name} onClick={(e) => e.stopPropagation()} />
-      <a className="lightbox-save" href={src} download={name} onClick={(e) => e.stopPropagation()}>
+      <a className="lightbox-save" href={src} download={name} aria-label="Скачать фото" title="Скачать фото" onClick={(e) => e.stopPropagation()}>
         <Download size={18} />
       </a>
       <button className="lightbox-x" aria-label="Закрыть" onClick={onClose}>
@@ -287,7 +287,10 @@ function Attachment({ id, kind, name }: { id: string; kind: Kind; name: string }
   const [error, setError] = useState(false);
   const [big, setBig] = useState(false);
   const [shown, setShown] = useState(false);
+  const sticker=isAttachmentSticker({id,kind,name});
+  const [preview,setPreview]=useState(()=>attachmentPreviewSize(0,0,sticker));
   const [manual, setManual] = useState(false);
+  const mediaError=()=>{setError(true);setSrc('');};
   const holder = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     // грузим только то, что скоро окажется на экране
@@ -330,20 +333,29 @@ function Attachment({ id, kind, name }: { id: string; kind: Kind; name: string }
           className={`att-media${shown ? ' ready' : ''}`}
           src={src}
           alt={name}
-          onLoad={() => setShown(true)}
+          draggable={false}
+          style={{width:preview.width}}
+          onLoad={e=>{setPreview(attachmentPreviewSize(e.currentTarget.naturalWidth,e.currentTarget.naturalHeight,sticker));setShown(true);}}
+          onError={mediaError}
           onClick={() => setBig(true)}
         />
         {big && <Lightbox src={src} name={name} onClose={() => setBig(false)} />}
       </>
     );
-  if (kind === 'media') return <video className="att-media ready" controls playsInline preload="metadata" src={src} />;
+  if(kind==='media')return (
+    <span className="att-video-box" style={{width:Math.max(44,preview.width)}}>
+      <video className="att-media ready" style={{width:preview.width}} controls playsInline preload="metadata" src={src} onError={mediaError}
+        onLoadedMetadata={e=>setPreview(attachmentPreviewSize(e.currentTarget.videoWidth,e.currentTarget.videoHeight))}/>
+      <a className="att-video-save" href={src} download={name} aria-label="Скачать видео" title="Скачать видео" onClick={e=>e.stopPropagation()}><Download size={15}/></a>
+    </span>
+  );
   return (
-    <a className="att-file" href={src} download={name}>
+    <a className="att-file" href={src} download={name} aria-label={`Скачать файл ${name}`}>
       <span className="att-file-ico">
         <FileText size={22} />
       </span>
       <span className="att-file-txt">
-        <b>{name}</b>
+        <b title={name}>{name}</b>
         <small>{sizeOf(src)}</small>
       </span>
       <Download size={18} />
@@ -352,6 +364,6 @@ function Attachment({ id, kind, name }: { id: string; kind: Kind; name: string }
 }
 
 export function MsgBody({ text }: { text: string }): JSX.Element {
-  const m = MARK.exec(text);
-  return m ? <Attachment id={m[1]!} kind={m[2] as Kind} name={m[3]!} /> : <>{text}</>;
+  const m=parseAttachmentMarker(text);
+  return m?<Attachment key={m.id+':'+m.kind} id={m.id} kind={m.kind} name={m.name}/>:<>{text}</>;
 }

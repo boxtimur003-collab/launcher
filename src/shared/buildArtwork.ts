@@ -13,3 +13,8 @@ export function isBuildArtwork(value: unknown): value is BuildArtworkId {
 export function normalizeBuildArtwork(value: unknown): BuildArtworkId | null {
   return isBuildArtwork(value) ? value : null;
 }
+/** Previously a chosen preset covered both surfaces. Preserve that existing choice,
+ * while allowing explicit null (loader/custom icon) independently going forward. */
+export function readIconArtwork(icon: unknown, previousCover: unknown): BuildArtworkId | null {
+  return normalizeBuildArtwork(icon === undefined ? previousCover : icon);
+}

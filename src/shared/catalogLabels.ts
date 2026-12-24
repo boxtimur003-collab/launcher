@@ -1,0 +1,7 @@
+export const CATEGORY_LABELS:Readonly<Record<string,string>>={
+ adventure:'Приключения',cursed:'Необычное',decoration:'Декор',economy:'Экономика',equipment:'Снаряжение',food:'Еда','game-mechanics':'Игровая механика',library:'Библиотеки',magic:'Магия',management:'Управление',minigame:'Мини-игры',mobs:'Мобы',optimization:'Оптимизация',social:'Социальное',storage:'Хранение',technology:'Технологии',transportation:'Транспорт',utility:'Утилиты',worldgen:'Генерация мира',
+ challenging:'Сложные',combat:'Бои','kitchen-sink':'Разнообразные',lightweight:'Лёгкие',multiplayer:'Мультиплеер',quests:'Квесты',modded:'Для модов',realistic:'Реалистичные',simplistic:'Минимализм',themed:'Тематические',tweaks:'Улучшения','vanilla-like':'В стиле Vanilla',
+ audio:'Звук',blocks:'Блоки','core-shaders':'Шейдеры ядра',entities:'Сущности',environment:'Окружение',fonts:'Шрифты',gui:'Интерфейс',items:'Предметы',locale:'Локализация',models:'Модели',cartoon:'Мультяшные',fantasy:'Фэнтези','semi-realistic':'Полуреалистичные',atmosphere:'Атмосфера',bloom:'Свечение','colored-lighting':'Цветное освещение',foliage:'Листва','path-tracing':'Трассировка пути',pbr:'PBR',reflections:'Отражения',shadows:'Тени',high:'Высокая',low:'Низкая',medium:'Средняя',potato:'Очень лёгкие',screenshot:'Для скриншотов',
+};
+export const categoryLabel=(name:string)=>CATEGORY_LABELS[name]??name;
+export const groupLabel=(name:string)=>({categories:'Категории',features:'Особенности',resolutions:'Разрешение','performance impact':'Нагрузка'})[name]??name;

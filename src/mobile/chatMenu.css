@@ -53,8 +53,8 @@
 .mobile-chat .chat-row .mobile-chat-bubble .receipt svg { width: 16px; height: 16px; stroke-width: 2; }
 .mobile-chat .chat-row .mobile-chat-bubble .receipt.read { color: var(--accent); }
 .mobile-chat .chat-row .mobile-chat-bubble .bubble-del { display: none !important; }
-.mobile-chat .chat-row .mobile-chat-bubble:has(.bubble-text img, .bubble-text video, .att-voice, .att-circle-box, .att-file, .build-card) .bubble-text { flex-basis: 100%; }
-.mobile-chat .chat-row .mobile-chat-bubble:has(.bubble-text img, .bubble-text video, .att-voice, .att-circle-box, .att-file, .build-card) .bubble-meta { margin-left: auto; }
+.mobile-chat .chat-row .mobile-chat-bubble:has(.att-voice, .att-circle-box, .build-card) .bubble-text { flex-basis: 100%; }
+.mobile-chat .chat-row .mobile-chat-bubble:has(.att-voice, .att-circle-box, .build-card) .bubble-meta { margin-left: auto; }
 .mobile-chat .chat-row .mobile-chat-bubble.big-emoji .bubble-text { font-size: 44px; line-height: 1.15; }
 .mobile-chat .chat-row .mobile-chat-bubble.big-emoji .bubble-meta,
 .mobile-chat .chat-row .mobile-chat-bubble.sticker-media .bubble-meta { flex: 1 1 100%; }

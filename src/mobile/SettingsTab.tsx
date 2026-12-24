@@ -18,6 +18,8 @@ import { PermissionChecklist } from './PermissionChecklist';
 import { ProfileEdit } from './ProfileEdit';
 import { MobileAppearance, useMobileAppearance } from './AppearancePanel';
 import { latestApk } from './update';
+import { updateCheckMessage } from '../shared/updateCheck';
+import type { AndroidUpdate } from './updateChannel';
 import './mobile-settings.css';
 
 type SettingsPage = 'appearance' | 'calls' | 'connection' | 'updates' | 'admin';
@@ -67,6 +69,8 @@ export function SettingsTab(): JSX.Element {
   const [mic, setMic] = useState(() => loadAudioPrefs().mic);
   const [note, setNote] = useState('');
   const [updateBusy, setUpdateBusy] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [foundUpdate, setFoundUpdate] = useState<AndroidUpdate | null>(null);
   const [editing, setEditing] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -113,16 +117,25 @@ export function SettingsTab(): JSX.Element {
   const update = async (): Promise<void> => {
     if (updateBusy) return;
     setUpdateBusy(true);
-    setNote('Проверяю…');
+    setCheckingUpdate(true);
+    setFoundUpdate(null);
+    setNote('Проверяю обновления…');
     try {
       const found = await latestApk();
-      if (!found) { setNote('У вас последняя версия.'); return; }
-      setNote(`Скачиваю ${found.version}…`);
-      await installUpdate(found.url);
-      setNote('');
+      if (!found) { setNote('Для вашей версии приложения новых обновлений нет.'); return; }
+      setFoundUpdate(found);
+      setNote(`Доступна версия ${found.version}.`);
     } catch (e) {
-      setNote((e as Error).message);
-    } finally { setUpdateBusy(false); }
+      setNote(updateCheckMessage(e));
+    } finally { setCheckingUpdate(false); setUpdateBusy(false); }
+  };
+  const download = async (): Promise<void> => {
+    if (updateBusy || !foundUpdate) return;
+    setUpdateBusy(true);
+    setNote(`Скачиваю ${foundUpdate.version}…`);
+    try { await installUpdate(foundUpdate.url); setNote(''); }
+    catch (e) { setNote((e as Error).message); }
+    finally { setUpdateBusy(false); }
   };
   const cleanup = async (): Promise<void> => {
     if (updateBusy) return;
@@ -193,8 +206,9 @@ export function SettingsTab(): JSX.Element {
               </Section>
             </>}
             {page === 'connection' && <Section title="Диагностика сети"><ConnectionSection className="conn" /></Section>}
-            {page === 'updates' && <Section title={`Установлена версия ${APP_VERSION}`} hint={note || undefined}>
-              <Action icon={RefreshCw} title="Проверить обновления" disabled={!BUILD_REPO || updateBusy} onClick={() => void update()} />
+            {page === 'updates' && <Section title={`Установлена версия ${APP_VERSION}`} hint={note || (!BUILD_REPO ? "Обновления недоступны в этой сборке." : undefined)}>
+              <Action icon={RefreshCw} title={checkingUpdate ? "Проверяю…" : "Проверить обновления"} disabled={!BUILD_REPO || updateBusy} onClick={() => void update()} />
+              {foundUpdate && <Action icon={RefreshCw} title={`Скачать ${foundUpdate.version}`} disabled={updateBusy} onClick={() => void download()} />}
               <Action icon={Trash2} title="Удалить скачанные файлы" hint="Освободить место после обновления"
                 disabled={updateBusy} onClick={() => void cleanup()} />
             </Section>}

@@ -195,21 +195,26 @@ function General({ inst, running }: TabProps): JSX.Element {
         <span className="muted small">Наиграно: {hours} ч.</span>
       </div>
       {showArtwork && <section className="build-appearance-panel" aria-label="Оформление сборки">
-          <h3>Готовые рисунки</h3>
-          <p className="muted small">Рисунок станет обложкой и значком этой сборки. Своя иконка не удаляется.</p>
-          <BuildArtworkPicker value={inst.artwork ?? null} disabled={artBusy} onChange={(artwork: BuildArtworkId | null) => {
+          <h3>Оформление сборки</h3>
+          <p className="muted small">Обложка не обязательна. Значок и обложка независимы; свой файл сохраняется.</p>
+          <details><summary>Обложка</summary><BuildArtworkPicker value={inst.artwork ?? null} disabled={artBusy} onChange={(artwork: BuildArtworkId | null) => {
             if ((inst.artwork ?? null) === artwork) return;
             setArtBusy(true);
             void act(async () => { await window.timor.instance.setArtwork(inst.id, artwork); await L.refresh(); }).finally(() => setArtBusy(false));
-          }}/>
+          }}/></details>
+          <details><summary>Значок</summary><BuildArtworkPicker mode="icon" value={inst.iconArtwork ?? null} disabled={artBusy} onChange={(artwork: BuildArtworkId | null) => {
+            if ((inst.iconArtwork ?? null) === artwork) return;
+            setArtBusy(true);
+            void act(async () => { await window.timor.instance.setIconArtwork(inst.id, artwork); await L.refresh(); }).finally(() => setArtBusy(false));
+          }}/></details>
           <div className="row build-appearance-actions">
             <button type="button" className="btn" disabled={artBusy} onClick={() => {
               setArtBusy(true); void act(async () => { await window.timor.instance.pickIcon(inst.id); await L.refresh(); }).finally(() => setArtBusy(false));
             }}>Загрузить свою иконку</button>
-            {inst.icon && inst.artwork && <button type="button" className="btn" disabled={artBusy} onClick={() => {
-              setArtBusy(true); void act(async () => { await window.timor.instance.setArtwork(inst.id, null); await L.refresh(); }).finally(() => setArtBusy(false));
+            {inst.icon && inst.iconArtwork && <button type="button" className="btn" disabled={artBusy} onClick={() => {
+              setArtBusy(true); void act(async () => { await window.timor.instance.setIconArtwork(inst.id, null); await L.refresh(); }).finally(() => setArtBusy(false));
             }}>Вернуть свою иконку</button>}
-            {inst.icon && !inst.artwork && <button type="button" className="btn" disabled={artBusy} onClick={() => {
+            {inst.icon && !inst.iconArtwork && <button type="button" className="btn" disabled={artBusy} onClick={() => {
               setArtBusy(true); void act(async () => { await window.timor.instance.resetIcon(inst.id); await L.refresh(); }).finally(() => setArtBusy(false));
             }}>Убрать свою иконку</button>}
           </div>

@@ -1,9 +1,11 @@
+import type { CatalogSearchParams } from '../shared/catalogFilters';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getReleaseNews } from './releaseNews';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { addServer, backupWorld, listServers, removeServer, safeChild } from './gamedata';
+import { searchMapPacks,resolveMapPack,downloadAndImportMap } from './worldCatalog';
 import { importWorldZip } from './worldImport';
 import { getSettings, setSettings } from './store';
 import { detectJava, pickJava } from './java';
@@ -17,6 +19,7 @@ import {
   resetInstanceIcon,
   setInstanceIcon,
   setInstanceArtwork,
+  setInstanceIconArtwork,
   updateInstance,
   ensureInstalled,
   getInstance,
@@ -34,6 +37,8 @@ import {
   installMod,
   installModpack,
   installedProjectIds,
+  installedCatalogStatus,
+  listCatalogCategories,
   listMods,
   removeMod,
   searchMods,
@@ -444,7 +449,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
 
   handle(
     'modrinth:search',
-    (p: { query: string; mcVersion: string; loader: Loader; offset: number; kind?: ContentKind }) =>
+    (p: CatalogSearchParams) =>
       searchMods(p),
   );
   handle('modrinth:install', async (instanceId: string, projectId: string, kind?: ContentKind) => {
@@ -472,6 +477,8 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     storeSkin(nick, png, cape),
   );
   handle('modrinth:listMods', (id: string) => listMods(id));
+  handle('modrinth:categories', () => listCatalogCategories());
+  handle('modrinth:catalogInstalled', (id: string, kind: Exclude<ContentKind,'modpack'>) => installedCatalogStatus(id,kind));
   handle('modrinth:installedIds', (id: string, kind: Exclude<ContentKind, 'modpack'>) =>
     installedProjectIds(id, kind),
   );
@@ -510,11 +517,12 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     });
     if (file) {
       setInstanceIcon(id, file);
-      setInstanceArtwork(id, null); // только после успешной загрузки
+      setInstanceIconArtwork(id, null); // обложка остаётся; только после успешной загрузки
     }
   });
   handle('instance:resetIcon', (id: string) => resetInstanceIcon(id));
   handle('instance:setArtwork', (id: string, artwork: BuildArtworkId | null) => setInstanceArtwork(id, artwork));
+  handle('instance:setIconArtwork', (id: string, artwork: BuildArtworkId | null) => setInstanceIconArtwork(id, artwork));
 
   handle('instance:sync', async (id: string, pickFolder: boolean) => {
     stopped(id);
@@ -558,6 +566,28 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         return fs.existsSync(level) ? [{ dirName, lastPlayed: fs.statSync(level).mtimeMs }] : [];
       })
       .sort((a, b) => b.lastPlayed - a.lastPlayed);
+  });
+  handle('world:searchMaps', (id:string,query:string) => {
+    const inst=getInstance(id);
+    return searchMapPacks(query,{mcVersion:inst.mcVersion,loader:inst.loader});
+  });
+  handle('world:installMap', async (id:string,projectId:string,versionId:string) => {
+    const inst=getInstance(id);stopped(id);
+    const target={mcVersion:inst.mcVersion,loader:inst.loader,loaderVersion:inst.loaderVersion};
+    const map=await resolveMapPack(projectId,versionId,target);
+    const opts={type:'warning' as const,buttons:['Отмена','Скачать и проверить'],defaultId:0,cancelId:0,
+      title:'Подтверждение карты',message:`Скачать «${map.title}» в «${inst.name}»?`,
+      detail:`Minecraft ${target.mcVersion}, ${target.loader}; архив ${(map.size/1048576).toFixed(1)} МБ. Установится только встроенный совместимый мир при наличии точных зависимостей. Неизвестные моды, файлы и настройки не копируются. Датапаки могут содержать игровые команды. Если карта требует полный модпак, установка остановится.`};
+    const win=getWin();const response=win?await dialog.showMessageBox(win,opts):await dialog.showMessageBox(opts);
+    if(response.response!==1)return null;
+    const current=getInstance(id);stopped(id);
+    if(current.mcVersion!==target.mcVersion||current.loader!==target.loader||current.loaderVersion!==target.loaderVersion)throw new Error('Сборка изменилась. Выберите карту заново.');
+    const key=`world-map:${id}`,title=`Карта: ${map.title}`;importingWorlds.add(id);
+    try{
+      const result=await downloadAndImportMap(map,instanceDir(id),target,reporter('import',key,title,id));
+      finish('import',key,title,`Добавлен мир «${result.name}»`,'done',id);return result;
+    }catch(e){finish('import',key,title,(e as Error).message,'error',id);throw e;}
+    finally{importingWorlds.delete(id);}
   });
   handle('instance:importWorld', async (id: string) => {
     getInstance(id); stopped(id);

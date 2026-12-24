@@ -1,0 +1,15 @@
+export type NativeDecorChoice='native'|'off'|'bubbles'|'snow'|'leaves'|'petals'|'matrix';
+export type WebDecorChoice=NativeDecorChoice|'stars'|'particles';
+export const COMMON_DECOR_CHOICES:readonly NativeDecorChoice[];
+export const WEB_DECOR_CHOICES:readonly WebDecorChoice[];
+export function validDecorChoice(value:unknown,web?:false):value is NativeDecorChoice;
+export function validDecorChoice(value:unknown,web:true):value is WebDecorChoice;
+export function readDecorChoice(map:unknown,theme:unknown,fallback?:unknown,web?:false):NativeDecorChoice;
+export function readDecorChoice(map:unknown,theme:unknown,fallback:unknown,web:true):WebDecorChoice;
+export function writeDecorChoice(map:unknown,theme:unknown,choice:unknown,web?:false):Partial<Record<string,NativeDecorChoice>>;
+export function writeDecorChoice(map:unknown,theme:unknown,choice:unknown,web:true):Partial<Record<string,WebDecorChoice>>;
+export function resolveDecoration(choice:unknown,nativeKind:unknown,web?:false):Exclude<NativeDecorChoice,'native'|'off'>|null;
+export function resolveDecoration(choice:unknown,nativeKind:unknown,web:true):Exclude<WebDecorChoice,'native'|'off'>|null;
+export function nativeLegacyDecoration(value:unknown):NativeDecorChoice;
+export function webLegacyDecoration(value:unknown):WebDecorChoice;
+export function staticWebWall(value:unknown):'theme'|'image'|'none'|'dots'|'grid'|'aurora';

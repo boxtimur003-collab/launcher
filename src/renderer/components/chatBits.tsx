@@ -7,6 +7,7 @@ import { MAX_MESSAGE } from '../social/model';
 import { nameColor } from '../social/avatars';
 import { flipOn } from '../social/audioDevices';
 import { Avatar } from './Avatar';
+import { attachmentBubbleClass,isAttachmentSticker,parseAttachmentMarker } from '../../shared/chatAttachment';
 import { MsgBody, upload, type Kind } from './media';
 import { BuildCard } from './BuildCard';
 import { ChatContextMenu } from './ChatContextMenu';
@@ -131,8 +132,10 @@ export function MessageRow(props: {
   const counts = new Map<string, number>();
   for (const e of Object.values(props.reactions ?? {})) counts.set(e, (counts.get(e) ?? 0) + 1);
   const bigEmoji = plain && isEmojiMessage(props.text);
-  const stickerMedia = /^\[\[file:[\w-]+:media:[^\]]+\.webp\]\]$/i.test(props.text) || /^\[\[file:[\w-]+:media:[^\]]*(?:sticker|стикер)[^\]]*\.png\]\]$/iu.test(props.text);
-  const circleMedia = /^\[\[file:[\w-]+:circle:/.test(props.text);
+  const attachment=parseAttachmentMarker(props.text);
+  const stickerMedia=isAttachmentSticker(attachment);
+  const circleMedia=attachment?.kind==='circle';
+  const attachmentLayout=attachmentBubbleClass(attachment);
   const textMessage = plain && !bigEmoji && !props.onOpenRequest && !parseInvite(props.text);
   return (
     <div className="chat-row" ref={row}>
@@ -150,7 +153,7 @@ export function MessageRow(props: {
             </small>
           )}
           <div
-            className={`bubble${props.mobile ? ' mobile-chat-bubble' : ''}${props.mine ? ' mine' : ''}${props.pending ? ' pending' : ''}${bigEmoji ? ' big-emoji' : ''}${stickerMedia ? ' sticker-media' : ''}${circleMedia ? ' circle-media' : ''}${textMessage ? ' text-message' : ''}`}
+            className={`bubble${props.mobile ? ' mobile-chat-bubble' : ''}${props.mine ? ' mine' : ''}${props.pending ? ' pending' : ''}${bigEmoji ? ' big-emoji' : ''}${stickerMedia ? ' sticker-media' : ''}${circleMedia ? ' circle-media' : ''}${attachmentLayout}${textMessage ? ' text-message' : ''}`}
             data-mid={props.id}
             ref={bubble}
             aria-haspopup={!props.pending&&(actions.length||props.onReact)?"menu":undefined}

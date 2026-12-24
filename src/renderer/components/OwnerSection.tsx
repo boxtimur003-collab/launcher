@@ -1,3 +1,4 @@
+import { SettingSwitch } from './SettingSwitch';
 /**
  * Раздел настроек «Шутки создателя». Виден только создателю с подтверждённой почтой; запись в базу
  * всё равно разрешают только правила Realtime Database, так что это лишь удобство.
@@ -103,14 +104,7 @@ export function OwnerSection(): JSX.Element | null {
       </p>
 
       <h3 className="owner-h">Скрытый режим</h3>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={L.settings?.ownerHidden === true}
-          onChange={(e) => void L.updateSettings({ ownerHidden: e.target.checked })}
-        />
-        Друзья видят меня не в сети (я их вижу как обычно, рядом со своим статусом у меня значок призрака)
-      </label>
+      <SettingSwitch label="Друзья видят меня не в сети" hint="Вы видите друзей как обычно; рядом с вашим статусом появится значок призрака." checked={L.settings?.ownerHidden===true} onChange={checked=>void L.updateSettings({ownerHidden:checked})}/>
 
       <Report />
 

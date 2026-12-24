@@ -3,8 +3,8 @@
  * Тянете мышкой, чтобы повернуть, колесом меняете размер. Без сторонних библиотек.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, RotateCw, ZoomIn, ZoomOut, UserRound, FlipHorizontal2 } from 'lucide-react';
-import { studioLight } from '../../shared/skinStudio';
+import { RotateCcw, RotateCw, ZoomIn, ZoomOut, UserRound, FlipHorizontal2, Sun, ChevronDown } from 'lucide-react';
+import { DEFAULT_STUDIO_LIGHTING, litStudioChannel, prepareStudioLight, studioLight, type StudioLighting, type StudioLightRig, type LightTemperature } from '../../shared/skinStudio';
 import './skinStudio.css';
 
 type Vec = [number, number, number];
@@ -219,7 +219,7 @@ function pixels(quads: Quad[], skin: HTMLCanvasElement, cape: HTMLCanvasElement 
   return list;
 }
 
-function renderStudio(c: HTMLCanvasElement, texels: Texel[], look: Look): void {
+function renderStudio(c: HTMLCanvasElement, texels: Texel[], look: Look, rig: StudioLightRig): void {
   const g = c.getContext('2d');
   if (!g) return;
   const dpr = c.width / VIEW_W;
@@ -265,12 +265,11 @@ function renderStudio(c: HTMLCanvasElement, texels: Texel[], look: Look): void {
       m = rotate(t.q.mid);
     // Perspective-correct hidden-face culling.
     if (-m[0] * nr[0] - m[1] * nr[1] + (dist - m[2]) * nr[2] <= 0) continue;
-    const light = studioLight(nr);
-    const lit = (value: number) => Math.round(Math.min(255, value * light));
+    const light = studioLight(nr, rig);
     items.push({
       depth: m[2],
       pts: t.q.c.map((p) => project(rotate(p))),
-      fill: `rgba(${lit(t.r)},${lit(t.green)},${lit(t.b)},${t.alpha})`,
+      fill: `rgba(${litStudioChannel(t.r, light, rig.color[0])},${litStudioChannel(t.green, light, rig.color[1])},${litStudioChannel(t.b, light, rig.color[2])},${t.alpha})`,
       alpha: t.alpha,
     });
   }
@@ -302,10 +301,14 @@ export function SkinViewer3D({
   skin,
   cape,
   version,
+  lighting,
+  onLightingChange,
 }: {
   skin: HTMLCanvasElement;
   cape: HTMLCanvasElement | null;
   version: number;
+  lighting: StudioLighting;
+  onLightingChange(value: StudioLighting): void;
 }): JSX.Element {
   const canvas = useRef<HTMLCanvasElement>(null),
     look = useRef<Look>({ ...START });
@@ -314,11 +317,14 @@ export function SkinViewer3D({
     texels = useRef<Texel[]>([]);
   const pending = useRef<number>(),
     spinFrame = useRef<number>();
+  const rig = useMemo(() => prepareStudioLight(lighting), [lighting]);
+  const currentRig = useRef(rig);
+  currentRig.current = rig;
   const [spin, setSpin] = useState(false),
     [motion, setMotion] = useState(canAnimate);
   const draw = () => {
     const c = canvas.current;
-    if (c) renderStudio(c, texels.current, look.current);
+    if (c) renderStudio(c, texels.current, look.current, currentRig.current);
   };
   const request = () => {
     if (pending.current !== undefined) return;
@@ -381,6 +387,7 @@ export function SkinViewer3D({
     texels.current = pixels(quads, skin, cape);
     requestRef.current();
   }, [skin, cape, version, quads]);
+  useEffect(() => { requestRef.current(); }, [rig]);
   useEffect(() => {
     if (!spin || !motion) return;
     let last = 0,
@@ -521,6 +528,29 @@ export function SkinViewer3D({
           <RotateCcw size={17} />
         </button>
       </div>
+      <details className="skin-lighting">
+        <summary><Sun size={16} aria-hidden="true" /><span>Освещение</span><ChevronDown size={16} className="skin-light-chevron" aria-hidden="true" /></summary>
+        <div className="skin-lighting-controls">
+          <label className="skin-light-slider">
+            <span>Яркость</span><output>{lighting.intensity}%</output>
+            <input type="range" min={70} max={135} step={5} value={lighting.intensity}
+              aria-label="Яркость освещения" onChange={e => onLightingChange({...lighting,intensity:Number(e.currentTarget.value)})} />
+          </label>
+          <label className="skin-light-slider">
+            <span>Направление</span><output>{lighting.direction === 0 ? 'Исходное' : `${lighting.direction}°`}</output>
+            <input type="range" min={-180} max={180} step={15} value={lighting.direction}
+              aria-label="Направление света" onChange={e => onLightingChange({...lighting,direction:Number(e.currentTarget.value)})} />
+          </label>
+          <div className="skin-light-presets" role="group" aria-label="Температура света">
+            {([['warm','Тёплый'],['neutral','Нейтральный'],['cool','Холодный']] as [LightTemperature,string][]).map(([temperature,label]) => (
+              <button key={temperature} type="button" className={lighting.temperature===temperature?'on':''}
+                aria-pressed={lighting.temperature===temperature} onClick={() => onLightingChange({...lighting,temperature})}>{label}</button>
+            ))}
+          </div>
+          <div className="skin-light-footer"><small>Только предпросмотр, PNG не изменяется.</small>
+            <button type="button" onClick={() => onLightingChange({...DEFAULT_STUDIO_LIGHTING})}>Сбросить свет</button></div>
+        </div>
+      </details>
     </div>
   );
 }

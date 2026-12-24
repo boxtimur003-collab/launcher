@@ -1,9 +1,11 @@
+import { SettingSwitch } from '../components/SettingSwitch';
 import { holidayGarlandEnabled, setHolidayGarlandEnabled } from '../../../web/assets/holiday-garland.mjs';
 import { GatePin } from '../social/Gate';
 import { AccountManager } from '../components/AccountManager';
 import { autoMedia, clearChatCache } from '../components/media';
 import { ConnectionSection } from '../components/ConnectionSection';
 import { Fold } from '../components/Fold';
+import { AdminBadge } from '../components/AdminBadge';
 import { SettingsArtwork, type SettingsArtName } from '../components/SettingsArtwork';
 import { PartChecks, SourceSelect } from '../components/TransferPicker';
 import { useTurn } from '../social/TurnProvider';
@@ -28,12 +30,10 @@ import { OwnerSection } from '../components/OwnerSection';
 import { NickStyleSection } from '../components/NickStyleSection';
 import { MinecraftNickPicker } from '../components/NickMenu';
 import { settingsGroups, type SettingsGroup } from './settingsGroups';
-import { STYLES, styleFx } from '../../shared/styles';
+import { STYLES } from '../../shared/styles';
 import { loadThemeScene, saveThemeScene } from '../themeScene';
-import { useBubbleOverride, useEffectsMotionAllowed } from '../bubblePreference';
-import { EffectSpeedSlider } from '../components/EffectSpeedSlider';
-import { BubbleHint } from '../components/BubbleHint';
-import type { AccentName, JavaInfo, ThemeName, StyleName } from '../../shared/types';
+import { DecorationSettings } from '../components/DecorationSettings';
+import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
 const GROUP_ICONS: Record<SettingsGroup, SettingsArtName> = {
   account: 'account',
@@ -128,18 +128,9 @@ function AudioSection(): JSX.Element {
       <small className="muted">Уточнение названий ненадолго запрашивает доступ только к выбранному типу устройства. Можно пропустить. Выбор устройства действует сразу.</small>
       <SoundCheck className="btn" />
       <FlipSetting />
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={sound}
-          onChange={(e) => {
-            setSound(e.target.checked);
-            setMsgSound(e.target.checked);
-            if (e.target.checked) playPing();
-          }}
-        />
-        Звук новых сообщений
-      </label>
+      <SettingSwitch label="Звук новых сообщений" checked={sound} onChange={checked=>{
+        setSound(checked);setMsgSound(checked);if(checked)playPing();
+      }}/>
     </>
   );
 }
@@ -150,35 +141,14 @@ function BackgroundSection(): JSX.Element | null {
   if (!s) return null;
   return (
     <>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={s.closeToTray}
-          onChange={(e) => void L.updateSettings({ closeToTray: e.target.checked })}
-        />
-        Крестик сворачивает лаунчер в трей
-      </label>
+      <SettingSwitch label="Крестик сворачивает лаунчер в трей" checked={s.closeToTray} onChange={checked=>void L.updateSettings({closeToTray:checked})}/>
       <small className="muted">
         Пока лаунчер работает (даже в трее), друзья видят вас в сети и могут дозвониться. Закрытый
         полностью лаунчер звонок принять не может: друг оставит пропущенный звонок, и вы увидите его
         при следующем запуске.
       </small>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={s.autostart}
-          onChange={(e) => void L.updateSettings({ autostart: e.target.checked })}
-        />
-        Запускать вместе с Windows (сразу в трее)
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={s.shareActivity}
-          onChange={(e) => void L.updateSettings({ shareActivity: e.target.checked })}
-        />
-        Показывать друзьям, где я играю
-      </label>
+      <SettingSwitch label="Запускать вместе с Windows" hint="Сразу в трее" checked={s.autostart} onChange={checked=>void L.updateSettings({autostart:checked})}/>
+      <SettingSwitch label="Показывать друзьям, где я играю" checked={s.shareActivity} onChange={checked=>void L.updateSettings({shareActivity:checked})}/>
       <small className="muted">
         Версия игры, название мира, публичный адрес сервера и кнопка «Присоединиться». Локальные IP
         не публикуются. Если выключить, друзья увидят только «играет».
@@ -199,17 +169,9 @@ function ChatDataSection(): JSX.Element {
   const [done, setDone] = useState(false);
   return (
     <>
-      <label className="row">
-        <input
-          type="checkbox"
-          checked={auto}
-          onChange={(e) => {
-            setAuto(e.target.checked);
-            localStorage.setItem('timor.autoMedia', e.target.checked ? '1' : '0');
-          }}
-        />
-        <span>Загружать фото, видео и кружки автоматически</span>
-      </label>
+      <SettingSwitch label="Загружать фото, видео и кружки автоматически" checked={auto} onChange={checked=>{
+        setAuto(checked);localStorage.setItem('timor.autoMedia',checked?'1':'0');
+      }}/>
       <small className="muted">
         Сообщения и файлы сохраняются на устройстве, поэтому чат открывается мгновенно.
       </small>
@@ -236,36 +198,13 @@ function MotionSection(): JSX.Element {
   const [holiday,setHoliday]=useState(holidayGarlandEnabled);
   return (
     <>
-      <label className="row">
-        <input type="checkbox" checked={scene} onChange={(e) => { setScene(e.target.checked); saveThemeScene(e.target.checked); }} />
-        <span>Рисованный фон <small className="muted">· пейзаж выбранного стиля</small></span>
-      </label>
-      <label className="row">
-        <input
-          type="checkbox"
-          checked={motion}
-          onChange={(e) => {
-            setMotion(e.target.checked);
-            localStorage.setItem('timor.motion', e.target.checked ? 'on' : 'off');
-            document.documentElement.dataset.motion = e.target.checked ? 'on' : 'off';
-          }}
-        />
-        <span>Плавные анимации</span>
-      </label>
-      <label className="row"><input type="checkbox" checked={holiday} onChange={e=>{setHoliday(e.target.checked);setHolidayGarlandEnabled(e.target.checked);}}/><span>Новогодняя гирлянда <small className="muted">· 1 дек. — 31 янв.</small></span></label>
+      <SettingSwitch label="Рисованный фон" hint="Пейзаж выбранного стиля" checked={scene} onChange={checked=>{setScene(checked);saveThemeScene(checked);}}/>
+      <SettingSwitch label="Плавные анимации" checked={motion} onChange={checked=>{
+        setMotion(checked);localStorage.setItem('timor.motion',checked?'on':'off');
+        document.documentElement.dataset.motion=checked?'on':'off';
+      }}/>
+      <SettingSwitch label="Новогодняя гирлянда" hint="1 декабря — 31 января" checked={holiday} onChange={checked=>{setHoliday(checked);setHolidayGarlandEnabled(checked);}}/>
   </>);
-}
-function BubbleOverlayOption({style}: {style: StyleName}): JSX.Element {
-  const [enabled, setEnabled] = useBubbleOverride();
-  const motionAllowed = useEffectsMotionAllowed();
-  return <>
-    <label className="row">
-    <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-    <span>Пузыри в других темах <small className="muted">· вместо обычных частиц, в цветах темы</small></span>
-  </label>
-    <EffectSpeedSlider style={style} active={enabled || !!styleFx(style)} />
-    <BubbleHint active={motionAllowed && (enabled || styleFx(style) === 'bubbles')} />
-  </>;
 }
 function ProfileSection(): JSX.Element {
   const S = useSocial();
@@ -411,14 +350,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
           <small className="muted">Всего в системе: {(totalMem / 1024).toFixed(1)} ГБ.</small>
         </Fold>
         <Fold title="Сборки и моды" defaultOpen><h3>Автоматическая установка модов</h3>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={s.autoMods}
-              onChange={(e) => void L.updateSettings({ autoMods: e.target.checked })}
-            />
-            Устанавливать моды лаунчера при запуске игры
-          </label>
+          <SettingSwitch label="Устанавливать моды лаунчера при запуске игры" checked={s.autoMods} onChange={checked=>void L.updateSettings({autoMods:checked})}/>
           <small className="muted">
             Скины, игра по сети и панель звонка. Если выключить, при следующем запуске сборки
             лаунчер уберёт эти моды, а после включения вернёт. Моды сервера это не заменяет.
@@ -447,15 +379,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
               onChange={(id) => void L.updateSettings({ baseInstanceId: id || null })}
             />
           </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={s.autoTransfer}
-              disabled={!s.baseInstanceId}
-              onChange={(e) => void L.updateSettings({ autoTransfer: e.target.checked })}
-            />
-            Переносить в новые сборки автоматически
-          </label>
+          <SettingSwitch label="Переносить в новые сборки автоматически" checked={s.autoTransfer} disabled={!s.baseInstanceId} onChange={checked=>void L.updateSettings({autoTransfer:checked})}/>
           <PartChecks
             value={s.transferParts}
             onChange={(transferParts) => void L.updateSettings({ transferParts })}
@@ -505,7 +429,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
               ))}
             </div>
           )}
-        <div className="settings-divider"/><MotionSection/><BubbleOverlayOption style={s.style}/></Fold><Fold title="Имя в чатах" defaultOpen>
+        <div className="settings-divider"/><MotionSection/><DecorationSettings style={s.style}/></Fold><Fold title="Имя в чатах" defaultOpen>
           <NickStyleSection />
         </Fold></>}
         {activeGroup==='communication'&&<><Fold title="Микрофон, динамики и камера">
@@ -517,14 +441,14 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
           <BackgroundSection />
         </Fold><Fold title="Подключение" defaultOpen>
           <ConnectionSection className="stack" />
-        {showTurn&&<><div className="settings-divider"/><h3>Сеть звонков (TURN)</h3>
+        {showTurn&&<><div className="settings-divider"/><h3 className="settings-admin-title">Сеть звонков (TURN) <AdminBadge/></h3>
             <TurnSection />
           </>}</Fold></>}
-        {activeGroup==='admin'&&T.isAdmin&&<><Fold title="Управление аккаунтами" defaultOpen>
+        {activeGroup==='admin'&&T.isAdmin&&<><Fold title="Управление аккаунтами" adminOnly defaultOpen>
             <AccountManager />
-          </Fold><Fold title="ПИН-код и доступ">
+          </Fold><Fold title="ПИН-код и доступ" adminOnly>
             <GatePin />
-          </Fold><Fold title="Пранки">
+          </Fold><Fold title="Пранки" adminOnly>
             <OwnerSection />
           </Fold></>}
         </div>

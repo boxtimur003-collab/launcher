@@ -1,20 +1,26 @@
+import '../styles/map-catalog.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FolderOpen, Globe2, Loader2, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
+import { CatalogFilters } from '../components/CatalogFilters';
+import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
 import { assets } from '../assets';
 import { ModrinthHitCard } from '../components/ModrinthHitCard';
 import { useLauncher } from '../store';
 import { Modal, formatBytes } from '../components/ui';
+import { localMapSearch,mapMatchesTarget,mapPackPage,type MapPackCandidate } from '../../shared/worldCatalog';
 import { LOADER_LABEL, type ContentKind, type Instance, type ModFile, type ModUpdate, type ModrinthHit, type WorldInfo } from '../../shared/types';
 
 type CatalogKind = ContentKind | 'world';
 const KINDS: [CatalogKind, string][] = [
-  ['mod', 'Моды'], ['modpack', 'Модпаки'], ['resourcepack', 'Ресурспаки'], ['shader', 'Шейдеры'], ['world', 'Миры / карты'],
+  ['mod', 'Моды'], ['modpack', 'Модпаки'], ['resourcepack', 'Ресурспаки'], ['shader', 'Шейдеры'], ['world', 'Карты и миры'],
 ];
 type RunOperation = (key: string, operation: () => Promise<void>) => Promise<void>;
 
 export function Modrinth(): JSX.Element {
   const L=useLauncher();
   const [query,setQuery]=useState('');
+  const [hideInstalled,setHideInstalled]=useState(false);
+  const [filterOptions,setFilterOptions]=useState<Partial<Record<ContentKind,CatalogSearchOptions>>>({});
   const [kind,setKind]=useState<CatalogKind>('mod');
   const [operation,setOperation]=useState<string|null>(null);
   const busyRef=useRef(false);
@@ -40,19 +46,38 @@ export function Modrinth(): JSX.Element {
     </div>
     {kind==='world'
       ? <WorldCatalog key={scope} inst={inst} revision={revision} busy={operation!==null}
-        importing={operation===scope} onImport={()=>void runOperation(scope,async()=>{
+        runOperation={runOperation} scope={scope} importing={operation===scope} onImport={()=>void runOperation(scope,async()=>{
           if(!inst)return;const result=await window.timor.instance.importWorld(inst.id);
           if(result)L.toast('success',`Мир «${result.name}» импортирован в «${inst.name}».`);
         })}/>
       : <CatalogContent key={scope} inst={inst} kind={kind} query={query} setQuery={setQuery} revision={revision}
-        operation={operation} scope={scope} runOperation={runOperation}/>}
+        operation={operation} scope={scope} runOperation={runOperation} hideInstalled={hideInstalled} setHideInstalled={setHideInstalled}
+        options={filterOptions[kind]??DEFAULT_CATALOG_OPTIONS} setOptions={next=>setFilterOptions(prev=>({...prev,[kind]:next}))}/>}
   </div>;
 }
 
-function WorldCatalog({inst,revision,busy,importing,onImport}:{
-  inst:Instance|null; revision:number;busy:boolean;importing:boolean;onImport:()=>void;
+function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}:{
+  inst:Instance|null; revision:number;busy:boolean;importing:boolean;onImport:()=>void;runOperation:RunOperation;scope:string;
 }):JSX.Element{
   const L=useLauncher();
+  const [query,setQuery]=useState('');
+  const [results,setResults]=useState<MapPackCandidate[]>(()=>localMapSearch(''));
+  const [compatibleOnly,setCompatibleOnly]=useState(false);
+  const [searching,setSearching]=useState(false);
+  const [searchNote,setSearchNote]=useState('');
+  const [installing,setInstalling]=useState<string|null>(null);
+  const seq=useRef(0);
+  const search=async()=>{
+    if(!inst)return;const request=++seq.current;
+    setSearching(true);setSearchNote('');
+    try{
+      const data=await window.timor.instance.searchMaps(inst.id,query);
+      if(request!==seq.current)return;
+      setResults(data.items);setSearchNote(data.online?'Проверены версии с меткой Better Worlds.':'Показаны карты из проверенного списка авторов.');
+    }catch{if(request===seq.current){setResults(localMapSearch(query));setSearchNote('Modrinth недоступен. Показан сохранённый список.');}}
+    finally{if(request===seq.current)setSearching(false);}
+  };
+  const maps=inst?results.filter(m=>!compatibleOnly||mapMatchesTarget(m,inst)):[];
   const [worlds,setWorlds]=useState<WorldInfo[]|null>(null);
   const [error,setError]=useState('');
   useEffect(()=>{
@@ -62,9 +87,41 @@ function WorldCatalog({inst,revision,busy,importing,onImport}:{
   },[inst,revision]);
   return <section className="card">
     <h2><Globe2 size={20}/> Миры и карты Java Edition</h2>
-    <p className="muted">У Modrinth пока нет отдельного каталога карт. Здесь можно установить ZIP мира, скачанный у автора или сохранённый вами.</p>
+    <p className="muted">Modrinth публикует карты как модпаки. Здесь собраны заявленные авторами карты; поиск дополнительно проверяет специальную метку Better Worlds. Содержимое архива проверяется перед установкой.</p>
     {!inst?<p className="empty">Сначала создайте инстанс.</p>:<>
       <p>Инстанс: <b>{inst.name}</b> · {inst.mcVersion}</p>
+      <div className="row" style={{flexWrap:'wrap'}}>
+        <input aria-label="Поиск карт" placeholder="Например, паркур, Skyblock…" maxLength={100} value={query} onChange={e=>{seq.current++;setSearching(false);setSearchNote('');setQuery(e.target.value);setResults(localMapSearch(e.target.value));}} onKeyDown={e=>{if(e.key==='Enter'&&!searching)void search();}}/>
+        <button className="btn" disabled={searching||busy} onClick={()=>void search()}><Search size={16}/> {searching?'Ищу…':'Найти на Modrinth'}</button>
+        <label className="row"><input type="checkbox" checked={compatibleOnly} onChange={e=>setCompatibleOnly(e.target.checked)}/> Только эта версия и загрузчик</label>
+      </div>
+      {searchNote&&<p className="muted small" role="status">{searchNote}</p>}
+      {maps.length===0&&<p className="muted">Подтверждённых заявленных карт не найдено. Попробуйте другой запрос, версию или локальный ZIP.</p>}
+      <div className="map-catalog-results">
+        {maps.map(map=>{
+          const compatible=mapMatchesTarget(map,inst),key=map.projectId+':'+map.versionId;
+          return <article className="map-catalog-item" key={key}>
+            <Globe2 size={27} aria-hidden="true"/>
+            <div className="grow">
+              <strong>{map.title}</strong>
+              <p className="muted small">{map.description}</p>
+              <small>{LOADER_LABEL[map.loader]} · Minecraft {map.mcVersion} · {formatBytes(map.size)} · {map.archiveListed?'В архиве найден level.dat':map.evidence==='author-map'?'Карта заявлена автором':'Метка Better Worlds'}</small>
+              {map.fullPackOnly?<p className="muted small">Нужен полный модпак: в архиве есть другие файлы или несколько миров.</p>:!compatible&&<p className="muted small">Выберите подходящую сборку для проверки и установки.</p>}
+            </div>
+            <div className="map-catalog-actions">
+              <button className="btn" onClick={()=>void window.timor.system.openExternal(mapPackPage(map.projectId,map.versionId))}>Страница автора</button>
+              <button className="btn primary" disabled={map.fullPackOnly||!compatible||busy||searching||L.running.has(inst.id)} onClick={()=>void runOperation(scope+':'+key,async()=>{
+                setInstalling(key);
+                try{const result=await window.timor.instance.installMap(inst.id,map.projectId,map.versionId);
+                if(result)L.toast('success',`Мир «${result.name}» импортирован в «${inst.name}».`);}
+                finally{setInstalling(null);}
+              })}>{installing===key?<Loader2 size={15} className="spin"/>:<Download size={15}/>} {map.fullPackOnly?'Нужен полный модпак':'Проверить и установить'}</button>
+            </div>
+          </article>;
+        })}
+      </div>
+      <p className="muted small">Если карте нужна полная сборка с модами, проверка остановится. Откройте страницу автора или установите модпак отдельно.</p>
+      <h3>Локальные карты</h3>
       <p className="muted small">Импортируется один мир в отдельную папку saves, существующие миры не заменяются. Используйте карты от проверенных авторов: датапаки могут содержать игровые команды. Уточните совместимость карты с вашей версией Minecraft.</p>
       <div className="row">
         <button className="btn primary" disabled={busy||L.running.has(inst.id)} onClick={onImport}>
@@ -82,12 +139,21 @@ function WorldCatalog({inst,revision,busy,importing,onImport}:{
   </section>;
 }
 
-function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOperation}:{
-  inst:Instance|null;kind:ContentKind;query:string;setQuery:(q:string)=>void;revision:number;operation:string|null;scope:string;runOperation:RunOperation;
+const DEFAULT_CATALOG_OPTIONS:CatalogSearchOptions={categories:[],sort:'relevance'};
+function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOperation,hideInstalled,setHideInstalled,options,setOptions}:{
+  inst:Instance|null;kind:ContentKind;query:string;setQuery:(q:string)=>void;revision:number;operation:string|null;scope:string;runOperation:RunOperation;hideInstalled:boolean;setHideInstalled:(value:boolean)=>void;options:CatalogSearchOptions;setOptions:(next:CatalogSearchOptions)=>void;
 }):JSX.Element{
   const L=useLauncher();
   const [hits,setHits]=useState<ModrinthHit[]>([]);
   const [total,setTotal]=useState(0);
+  const [nextOffset,setNextOffset]=useState(0);
+  const [hasMore,setHasMore]=useState(false);
+  const hitRef=useRef<ModrinthHit[]>([]);
+  const activeSearch=useRef({query,options});
+  const [categories,setCategories]=useState<CatalogCategory[]>(FALLBACK_CATALOG_CATEGORIES);
+  const [installedStatus,setInstalledStatus]=useState<CatalogInstalledStatus|null>(null);
+  const [scanLoading,setScanLoading]=useState(false);
+  const [scanFailed,setScanFailed]=useState(false);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
   const [mods,setMods]=useState<ModFile[]>([]);
@@ -100,35 +166,59 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
   const installing=operation?.startsWith(scope+':')?operation.slice(scope.length+1):null;
   const loadMods=useCallback(async()=>{
     const seq=++loadSeq.current;
+    setInstalledStatus(null);setScanFailed(false);
     if(kind==='modpack'){setHave(new Set(L.instances.map(i=>i.packProject).filter((x):x is string=>!!x)));return;}
-    if(!inst)return;
+    setHave(new Set());if(!inst)return;
+    const target=inst.id;setScanLoading(true);
     const [files,ids]=await Promise.allSettled([
-      kind==='mod'?window.timor.modrinth.listMods(inst.id):Promise.resolve([]),
-      window.timor.modrinth.installedIds(inst.id,kind),
+      kind==='mod'?window.timor.modrinth.listMods(target):Promise.resolve([]),
+      window.timor.modrinth.catalogInstalled(target,kind),
     ]);
     if(seq!==loadSeq.current)return;
-    setMods(files.status==='fulfilled'?files.value:[]);setHave(new Set(ids.status==='fulfilled'?ids.value:[]));
+    setScanLoading(false);
+    setMods(files.status==='fulfilled'?files.value:[]);
+    if(ids.status==='fulfilled'&&ids.value.instanceId===target&&ids.value.kind===kind){
+      setHave(new Set(ids.value.ids));setInstalledStatus(ids.value);
+    }else setScanFailed(true);
   },[inst,kind,L.instances]);
-  const search=useCallback(async(offset:number,append:boolean)=>{
+  const search=useCallback(async(offset:number,append:boolean,criteria=activeSearch.current)=>{
     if(!inst&&kind!=='modpack'||kind==='mod'&&inst?.loader==='vanilla')return;
-    const seq=++searchSeq.current;setLoading(true);setError('');if(!append){setHits([]);setTotal(0);}
+    const seq=++searchSeq.current;setLoading(true);setError('');
+    if(!append){activeSearch.current=criteria;hitRef.current=[];setHits([]);setTotal(0);setNextOffset(0);setHasMore(false);}
     try{
-      const r=await window.timor.modrinth.search({query,mcVersion:inst?.mcVersion??'',loader:inst?.loader??'vanilla',offset,kind});
-      if(seq!==searchSeq.current)return;setHits(h=>append?[...h,...r.hits]:r.hits);setTotal(r.total);
-    }catch(e){if(seq===searchSeq.current){setHits([]);setTotal(0);setError((e as Error).message);}}
+      const r=await window.timor.modrinth.search({query:criteria.query,mcVersion:inst?.mcVersion??'',loader:inst?.loader??'vanilla',offset,kind,categories:criteria.options.categories,sort:criteria.options.sort});
+      if(seq!==searchSeq.current)return;
+      const next=appendCatalogPage(append?hitRef.current:[],r.hits,offset,r.total);
+      hitRef.current=next.hits;setHits(next.hits);setNextOffset(next.nextOffset);setHasMore(next.hasMore);setTotal(r.total);
+    }catch(e){if(seq===searchSeq.current)setError((e as Error).message);}
     finally{if(seq===searchSeq.current)setLoading(false);}
-  },[inst,query,kind]);
-  // The target/version/kind keyed subtree resets; stale responses cannot reach a new target.
+  },[inst,kind]);
+  const applyFilters=(next:CatalogSearchOptions)=>{setOptions(next);void search(0,false,{query,options:next});};
+  // This keyed view follows the selected instance/loader/version. Never carry
+  // a previous instance's installed snapshot or pagination into it.
   useEffect(()=>{
-    void search(0,false);
+    let active=true;
+    void search(0,false,{query,options});
+    void window.timor.modrinth.categories().then(result=>{
+      if(!active)return;setCategories(result);
+      const current=activeSearch.current;
+      const allowed=new Set(result.filter(c=>c.kind===kind).map(c=>c.name));
+      const kept=current.options.categories.filter(c=>allowed.has(c));
+      if(kept.length!==current.options.categories.length){
+        const next={...current.options,categories:kept};setOptions(next);void search(0,false,{query:current.query,options:next});
+      }
+    },()=>undefined);
     // Invalidate all in-flight requests from this keyed view on unmount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    return()=>{searchSeq.current++;};
+    return()=>{active=false;searchSeq.current++;};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
   useEffect(()=>{void loadMods();
+    // Invalidate this instance's in-flight status when the scope changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return()=>{loadSeq.current++;};},[loadMods,revision]);
+  const visibleHits=catalogVisibleHits(hits,hideInstalled,installedStatus,inst?.id??null,kind);
+  const hiddenCount=hits.length-visibleHits.length;
 
   const install=(h:ModrinthHit):Promise<void>=>runOperation(scope+':'+h.project_id,async()=>{
     setUpdates(null);setSelectedUpdates(new Set());
@@ -140,6 +230,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
     const r=await window.timor.modrinth.install(inst.id,h.project_id,kind);
     L.toast('success',`В «${inst.name}» установлено файлов: ${r.installed.length}${r.skipped.length?`, пропущено зависимостей: ${r.skipped.length}`:''}`);
     setHave(x=>new Set(x).add(h.project_id));
+    if(r.installed.length)setInstalledStatus(prev=>prev&&prev.instanceId===inst.id&&prev.kind===kind?{...prev,ids:[...new Set([...prev.ids,h.project_id])]}:prev);
   });
   const targetRunning=!!inst&&L.running.has(inst.id);
   const checking=operation===scope+':check-updates';
@@ -209,7 +300,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
               className="searchbar"
               onSubmit={(e) => {
                 e.preventDefault();
-                void search(0, false);
+                void search(0, false,{query,options});
               }}
             >
               <Search size={18} />
@@ -220,25 +311,35 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
                     : `Поиск для ${LOADER_LABEL[inst?.loader ?? 'vanilla']} ${inst?.mcVersion ?? ''}`
                 }
                 value={query}
+                maxLength={200}
                 onChange={(e) => setQuery(e.target.value)}
               />
               <button className="btn primary" type="submit" disabled={loading}>
                 Найти
               </button>
             </form>
-            {error && <p className="error-text">{error}</p>}
+            <CatalogFilters kind={kind} categories={categories} options={options} hideInstalled={hideInstalled} setHideInstalled={setHideInstalled} apply={applyFilters} disabled={operation!==null}/>
+            <div className="catalog-results-status" aria-live="polite">
+              {total>0&&<span>Загружено {nextOffset} из {total}{hiddenCount? ` · скрыто установленных: ${hiddenCount}`:''}</span>}
+              {kind!=='modpack'&&scanLoading&&<span>Проверяю установленные в этой сборке…</span>}
+              {kind!=='modpack'&&!scanLoading&&scanFailed&&<span>Не удалось проверить установленные. Все результаты остаются видимыми.</span>}
+              {kind!=='modpack'&&!scanLoading&&!!installedStatus?.unresolved&&<span>Не опознано файлов: {installedStatus.unresolved}; они не скрываются.</span>}
+            </div>
+            {error && <p className="error-text" role="alert">{error}</p>}
             <ul className="hits">
-              {hits.map(h=><ModrinthHitCard key={h.project_id} hit={h} installed={have.has(h.project_id)}
+              {visibleHits.map(h=><ModrinthHitCard key={h.project_id} hit={h} installed={have.has(h.project_id)}
                 installing={installing===h.project_id} disabled={operation!==null||!!inst&&kind!=='modpack'&&L.running.has(inst.id)}
                 onInstall={()=>void install(h)}/>)}
             </ul>
             {loading && <p className="muted">Загрузка…</p>}
             {!loading && hits.length === 0 && !error && <p className="muted">Ничего не найдено.</p>}
-            {hits.length < total && !loading && (
-              <button className="btn" onClick={() => void search(hits.length, true)}>
+            {!loading&&hits.length>0&&visibleHits.length===0&&<p className="muted">{hasMore?'На загруженных страницах все опознанные проекты уже установлены. Можно загрузить ещё.':'Все найденные проекты в этой сборке уже установлены.'}</p>}
+            {hasMore && !loading && (
+              <button className="btn" onClick={() => void search(nextOffset, true)}>
                 Показать ещё
               </button>
             )}
+            {error&&!hasMore&&!loading&&<button className="btn" onClick={()=>void search(0,false,activeSearch.current)}>Повторить поиск</button>}
           </section>
           {kind === 'mod' && inst && (
             <aside className="card installed">

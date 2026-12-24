@@ -111,8 +111,10 @@ export interface Instance {
   playSeconds?: number;
   /** Своя иконка (data URL); не сохраняется в метаданных. */
   icon?: string | null;
-  /** Готовый рисунок; собственная иконка остаётся в файле. */
+  /** Необязательная обложка сборки. */
   artwork?: BuildArtworkId | null;
+  /** Независимая готовая иконка; собственная иконка остаётся в файле. */
+  iconArtwork?: BuildArtworkId | null;
   /** ID проекта на Modrinth, если инстанс поставлен как модпак. Нужен, чтобы друг мог скачать такую же сборку. */
   packProject?: string | null;
 }
@@ -154,6 +156,7 @@ export interface InstancePatch {
 
 export interface CreateInstanceInput {
   artwork?: BuildArtworkId | null;
+  iconArtwork?: BuildArtworkId | null;
   /** Откуда перенести настройки; null — не переносить; не задано — как в настройках лаунчера. */
   transfer?: { from: string; parts: TransferParts } | null;
   name: string;

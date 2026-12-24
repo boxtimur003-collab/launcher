@@ -1,0 +1,38 @@
+import type { Loader } from './types';
+/** Modrinth does not have a native world project type. These are author-declared map-bearing modpacks. */
+export interface MapPackCandidate {
+  projectId:string; versionId:string; title:string; mcVersion:string; loader:Loader;
+  size:number; evidence:'author-map'|'better-worlds-marker'; description:string;
+  /** Public ZIP central directory contains level.dat (not a full content/hash validation). */
+  archiveListed?:true;
+  /** Known archive has required non-world overrides or multiple worlds. */
+  fullPackOnly?:true;
+}
+export interface MapPackSearch {items:MapPackCandidate[];online:boolean;}
+export const BETTER_WORLDS_PROJECT_ID='RTVJw4FT';
+export const MAP_ARCHIVE_LIMIT=384*1024*1024;
+const ID=/^[A-Za-z0-9]{8}$/;
+export function isMapId(value:unknown):value is string{return typeof value==='string'&&ID.test(value);}
+export function mapPackPage(projectId:string,versionId?:string):string{
+ return isMapId(projectId)&&(!versionId||isMapId(versionId))?`https://modrinth.com/modpack/${projectId}${versionId?'/version/'+versionId:''}`:'';
+}
+/** Public author descriptions, exact API version IDs / version+loader / primary size checked 2026-12-24.
+ * ZIP central directory range checks for all eight show saves/.../level.dat and non-world overrides; Moon carries two saves. This is not a full download/hash validation. A standalone import is deliberately disabled for these exact versions; use the author’s complete modpack.
+ */
+export const AUTHOR_MAP_PACKS:readonly MapPackCandidate[]=[
+ {archiveListed:true,fullPackOnly:true,projectId:'nvu0RURV',versionId:'Vi0go3mr',title:'Castle — exaroton Parkour Challenge',mcVersion:'1.20.1',loader:'fabric',size:71619953,description:'Паркур-карта «Castle» от команды exaroton для Gamescom 2024.',evidence:'author-map'},
+ {archiveListed:true,fullPackOnly:true,projectId:'LyLmHN6Y',versionId:'zYQiNumt',title:'Moon — exaroton Parkour Challenge',mcVersion:'1.20.1',loader:'fabric',size:64333649,description:'Паркур-карта «Moon» от команды exaroton для Gamescom 2024.',evidence:'author-map'},
+ {archiveListed:true,fullPackOnly:true,projectId:'HeoMgYNm',versionId:'igGwniEY',title:'Survival — exaroton Parkour Challenge',mcVersion:'1.20.1',loader:'fabric',size:147551069,description:'Паркур-карта «Survival» от команды exaroton для Gamescom 2024.',evidence:'author-map'},
+ {archiveListed:true,fullPackOnly:true,projectId:'kbM0NzHW',versionId:'aQp88Fok',title:'Pirates — exaroton Parkour Challenge',mcVersion:'1.20.1',loader:'fabric',size:86391668,description:'Паркур-карта «Pirates» от команды exaroton для Gamescom 2024.',evidence:'author-map'},
+ {archiveListed:true,fullPackOnly:true,projectId:'CPOnO16c',versionId:'kiuyg5l5',title:'Mine — exaroton Parkour Challenge',mcVersion:'1.20.1',loader:'fabric',size:108633321,description:'Паркур-карта «Mine» от команды exaroton для Gamescom 2024.',evidence:'author-map'},
+ {archiveListed:true,fullPackOnly:true,projectId:'pKF1IleB',versionId:'wwPcOF8F',title:'Creative Co-Operation',mcVersion:'1.21.1',loader:'neoforge',size:82263941,description:'Кооперативные испытания в древнем святилище, по описанию автора.',evidence:'author-map'},
+ {archiveListed:true,fullPackOnly:true,projectId:'Qwawo5kw',versionId:'xJEymk9x',title:'Secret Temple',mcVersion:'1.21.4',loader:'fabric',size:19031699,description:'Карта с испытаниями в руинах храма; версия 1.21.4 указана в API, имя файла содержит 1.20.1 — уточните у автора.',evidence:'author-map'},
+ {archiveListed:true,fullPackOnly:true,projectId:'stcQDOlm',versionId:'KY9AMmAa',title:'Next-generation Skyblock',mcVersion:'1.20.1',loader:'fabric',size:4070291,description:'Приключение Skyblock с изменённой картой, заявленное автором.',evidence:'author-map'},
+];
+export function mapMatchesTarget(map:MapPackCandidate,target:{mcVersion:string;loader:Loader}):boolean{
+ return map.mcVersion===target.mcVersion&&map.loader===target.loader;
+}
+export function localMapSearch(query:string):MapPackCandidate[]{
+ const q=query.trim().toLocaleLowerCase('ru');
+ return AUTHOR_MAP_PACKS.filter(m=>!q||[m.title,m.description,m.mcVersion,m.loader].join(' ').toLocaleLowerCase('ru').includes(q));
+}

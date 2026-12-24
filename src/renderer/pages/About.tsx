@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { assets } from '../assets';
 import { APP_VERSION, NEWS_URL, REPO_URL } from '../../shared/config';
-import { UpdateButton, useUpdate } from '../components/UpdateBanner';
+import { UpdateButton, useUpdateController } from '../components/UpdateBanner';
 import { ReleaseArchive,ReleaseArchiveContent,useReleaseNews } from '../components/ReleaseNews';
 
 export function About(): JSX.Element {
-  const u = useUpdate();
+  const {update:u,check,checking,checkedAt} = useUpdateController();
   const feed=useReleaseNews();
   const [archive,setArchive]=useState(false);
   const updateText = {
@@ -28,11 +28,11 @@ export function About(): JSX.Element {
       <div className="row">
         <button
           className="btn"
-          onClick={() => {
-            void window.timor.updates.check();
-          }}
+          type="button"
+          disabled={checking || u?.status === 'checking' || u?.status === 'downloading' || u?.status === 'ready'}
+          onClick={() => void check()}
         >
-          Проверить обновления
+          {checking || u?.status === 'checking' ? 'Проверяю…' : 'Проверить обновления'}
         </button>
         <button
           className="btn"
@@ -57,7 +57,7 @@ export function About(): JSX.Element {
           </>
         )}
       </div>
-      {updateText && <p className="muted">{updateText}</p>}
+      {updateText && <p className="muted" role={u?.status==='error'?'alert':'status'}>{updateText}{checkedAt>0 && !checking && u?.status==='latest' ? ` Проверено в ${new Date(checkedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}.` : ''}</p>}
 
       <section className="card about-release-list" aria-label="История обновлений">
         <div className="card-head"><h2>Обновления</h2><button className="link" onClick={()=>setArchive(true)}>Все обновления</button></div>

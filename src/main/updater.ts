@@ -2,7 +2,7 @@
  * Обновления из GitHub Releases и история коммитов репозитория.
  * Проверка идёт при каждом запуске, скачивание — по кнопке.
  */
-import { app } from 'electron';
+import { app, net } from 'electron';
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { autoUpdater } from 'electron-updater';
@@ -12,6 +12,7 @@ import { fetchJson } from './download';
 import { isNewerVersion, markCommits, type GithubCommit } from './commits';
 import { BUILD_REPO, BUILD_SHA } from '../shared/config';
 import type { CommitPage, UpdateState } from '../shared/types';
+import { boundedUpdateCheck, fetchUpdateJson, installedWindowsVersion, portableWindowsVersion, singleFlight, updateCheckMessage } from '../shared/updateCheck';
 
 let state: UpdateState = {
   status: 'idle',
@@ -34,34 +35,29 @@ export function updateState(): UpdateState {
   return state;
 }
 
-/** Portable-версия не умеет ставить обновления — только сообщаем о них. */
-async function checkPortable(): Promise<void> {
-  set({ status: 'checking' });
-  const r = await fetchJson<{ tag_name: string }>(
-    `https://api.github.com/repos/${BUILD_REPO}/releases/latest`,
-  );
-  const version = r.tag_name.replace(/^v/, '');
-  if (isNewerVersion(version, app.getVersion())) {
-    set({ status: 'available', version, manual: true });
-  } else {
-    set({ status: 'latest' });
-  }
-}
-
-export async function checkForUpdate(): Promise<UpdateState> {
+/** The IPC result is authoritative even when a renderer missed an event. */
+const runCheck = singleFlight(async (): Promise<UpdateState> => {
   if (!app.isPackaged || !BUILD_REPO) {
-    set({ status: 'unsupported', message: 'Обновления работают в сборке из GitHub Actions.' });
-  } else if (!['checking', 'downloading', 'ready'].includes(state.status)) {
-    try {
-      if (isPortable()) await checkPortable();
-      else await autoUpdater.checkForUpdates();
-    } catch (e) {
-      log.warn(`Проверка обновлений: ${(e as Error).message}`);
-      set({ status: 'error', message: 'Не удалось проверить обновления. Подробности в логе.' });
-    }
+    set({ status: 'unsupported', version: null, percent: null, manual: false,
+      message: 'Обновления работают в сборке из GitHub Actions.' });
+    return state;
+  }
+  if (state.status === 'downloading' || state.status === 'ready') return state;
+  const portable = isPortable();
+  set({ status: 'checking', version: null, percent: null, manual: false });
+  try {
+    const version = portable
+      ? portableWindowsVersion(await fetchUpdateJson(net.fetch.bind(net),
+          `https://api.github.com/repos/${BUILD_REPO}/releases/latest`), app.getVersion(), BUILD_REPO)
+      : installedWindowsVersion(await boundedUpdateCheck(autoUpdater.checkForUpdates()), app.getVersion());
+    set({ status: version ? 'available' : 'latest', version, percent: null, manual: portable && !!version });
+  } catch (e) {
+    log.warn(`Проверка обновлений: ${(e as Error).message}`);
+    set({ status: 'error', version: null, percent: null, manual: false, message: updateCheckMessage(e) });
   }
   return state;
-}
+});
+export function checkForUpdate(): Promise<UpdateState> { return runCheck(); }
 
 export async function downloadUpdate(): Promise<void> {
   if (state.status !== 'available' || state.manual) return;
@@ -89,11 +85,10 @@ export function initUpdater(onChange: (s: UpdateState) => void): void {
   notify = onChange;
   if (!app.isPackaged || !BUILD_REPO) return;
   autoUpdater.autoDownload = false;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.allowDowngrade = false;
   // ставим только по кнопке
   autoUpdater.autoInstallOnAppQuit = false;
-  autoUpdater.on('checking-for-update', () => set({ status: 'checking' }));
-  autoUpdater.on('update-not-available', () => set({ status: 'latest' }));
-  autoUpdater.on('update-available', (i) => set({ status: 'available', version: i.version }));
   autoUpdater.on('download-progress', (p) =>
     set({ status: 'downloading', percent: Math.round(p.percent), transferred:p.transferred,total:p.total,bytesPerSecond:p.bytesPerSecond }),
   );
@@ -102,7 +97,9 @@ export function initUpdater(onChange: (s: UpdateState) => void): void {
   });
   autoUpdater.on('error', (e) => {
     log.error('Автообновление', e);
-    set({ status: 'error', message: 'Не удалось обновиться. Подробности в логе.' });
+    // Check errors are handled by the bounded IPC promise; ignore late check events.
+    if (state.status === 'downloading' || state.status === 'ready')
+      set({ status: 'error', message: 'Не удалось обновиться. Подробности в логе.' });
   });
   void checkForUpdate();
 }
