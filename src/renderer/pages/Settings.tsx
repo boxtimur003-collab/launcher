@@ -28,6 +28,7 @@ import { NickStyleSection } from '../components/NickStyleSection';
 import { MinecraftNickPicker } from '../components/NickMenu';
 import { settingsGroups, type SettingsGroup } from './settingsGroups';
 import { STYLES } from '../../shared/styles';
+import { loadThemeScene, saveThemeScene } from '../themeScene';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
 const GROUP_ICONS: Record<SettingsGroup, SettingsArtName> = {
@@ -226,8 +227,14 @@ function ChatDataSection(): JSX.Element {
 }
 
 function MotionSection(): JSX.Element {
+  const [scene,setScene]=useState(loadThemeScene);
   const [motion,setMotion]=useState(localStorage.getItem('timor.motion')!=='off');
   return (
+    <>
+      <label className="row">
+        <input type="checkbox" checked={scene} onChange={(e) => { setScene(e.target.checked); saveThemeScene(e.target.checked); }} />
+        <span>Рисованный фон <small className="muted">· пейзаж выбранного стиля</small></span>
+      </label>
       <label className="row">
         <input
           type="checkbox"
@@ -240,6 +247,7 @@ function MotionSection(): JSX.Element {
         />
         <span>Плавные анимации</span>
       </label>
+    </>
   );
 }
 function ProfileSection(): JSX.Element {
@@ -459,7 +467,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
                 className={`style-tile${s.style === st.id ? ' on' : ''}`}
                 onClick={() => void L.updateSettings({ style: st.id })}
               >
-                <i style={{ background: st.swatch }} />
+                <i data-theme-preview={st.id} aria-hidden="true" />
                 {st.label}
               </button>
             ))}

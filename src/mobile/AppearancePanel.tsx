@@ -47,7 +47,7 @@ export function MobileAppearance(): JSX.Element {
           {STYLES.map(style => (
             <button key={style.id} role="radio" type="button" aria-checked={prefs.style === style.id}
               className={prefs.style === style.id ? 'on' : ''} onClick={() => prefs.update({ style: style.id })}>
-              <span className="settings-style-swatch" style={{ background: style.swatch }} aria-hidden="true">
+              <span className="settings-style-swatch" data-theme-preview={style.id} aria-hidden="true">
                 {prefs.style === style.id && <Check size={14} strokeWidth={2.5} />}
               </span>
               <span>{style.label}</span>
@@ -65,8 +65,12 @@ export function MobileAppearance(): JSX.Element {
         </div>
       </section>}
       <section className="settings-section" aria-label="Движение">
-        <h3>Движение</h3>
+        <h3>Фон и движение</h3>
         <div className="settings-list">
+          <label className="settings-row settings-motion">
+            <span className="settings-row-text"><b>Рисованный фон</b><small>Пейзаж выбранного стиля</small></span>
+            <input type="checkbox" role="switch" checked={prefs.scene} onChange={e => prefs.update({ scene: e.target.checked })} />
+          </label>
           <label className="settings-row settings-motion">
             <span className="settings-row-text"><b>Живой фон</b><small>Падающие детали и лопающиеся пузыри</small></span>
             <input type="checkbox" role="switch" checked={prefs.motion} onChange={e => prefs.update({ motion: e.target.checked })} />

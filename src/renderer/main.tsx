@@ -8,6 +8,8 @@ import './styles/telegram.css';
 import './styles/styles.css';
 import './styles/calls.css';
 import './styles/chat-composer.css';
+import './styles/theme-scenes.css';
+import { applyThemeScene, loadThemeScene } from './themeScene';
 import { App } from './App';
 import { LauncherProvider } from './store';
 import { SocialProvider } from './social/SocialProvider';
@@ -17,6 +19,8 @@ import { OwnerProvider } from './social/OwnerProvider';
 import { StatsProvider } from './social/StatsProvider';
 import { TunnelProvider } from './social/TunnelProvider';
 import { VoiceProvider } from './social/VoiceProvider';
+
+applyThemeScene(loadThemeScene());
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>

@@ -40,7 +40,6 @@ export function Home(): JSX.Element {
       )}
 
       <section className="hero">
-        <img className="hero-art" src={assets.launcherLandscape} alt="" draggable={false} fetchPriority="high" />
         <div className="hero-text">
           <h1>Добро пожаловать в Тимор лаунчер!</h1>
           <p>
