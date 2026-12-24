@@ -2,8 +2,15 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 function Assert-QALab {
-    if($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF -ne 'refs/heads/qa/vpn-tun-proof-dec24' -or $env:TIMOR_TUN_QA_ACTIVATE -ne 'owner-reviewed-disposable-only'){throw 'Not authorized disposable QA'}
-    if(-not $IsWindows -or [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64'){throw 'Windows x64 disposable runner required'}
+    if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_REF -cne 'refs/heads/qa/vpn-tun-proof-dec24' -or $env:TIMOR_TUN_QA_ACTIVATE -cne 'owner-reviewed-disposable-only' -or $env:GITHUB_RUN_ID -notmatch '^[1-9][0-9]{0,20}$'){throw 'Not authorized GitHub-hosted disposable QA'}
+    if(-not $IsWindows -or $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64' -or [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64'){throw 'Windows x64 disposable runner required'}
+    $dir=Join-Path ([System.IO.Path]::GetTempPath()) 'timor-sing-box-1.14.11-windows-x64-qa'
+    $marker=Join-Path $dir '.timor-qa-owner'
+    foreach($p in @($dir,$marker)){
+        $item=Get-Item -LiteralPath $p -Force -ErrorAction Stop
+        if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'QA marker path is redirected'}
+    }
+    if((Get-Content -LiteralPath $marker -Raw) -cne $env:GITHUB_RUN_ID){throw 'QA run ID marker mismatch'}
     if(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'QA administrative token unavailable'}
 }
 function Digest([string]$text){
@@ -11,6 +18,7 @@ function Digest([string]$text){
     try{return [Convert]::ToHexString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()}finally{$sha.Dispose()}
 }
 function Get-QASnapshot {
+     # Snapshot includes selected HKCU proxy fields and WinHTTP report, not every possible application proxy setting.
     # Raw network snapshot retained only in disposable runner journal/memory; never output as logs.
     $adapters=@(Get-NetAdapter -IncludeHidden -ErrorAction Stop | ForEach-Object { [ordered]@{index=[int]$_.ifIndex;guid=[string]$_.InterfaceGuid;name=[string]$_.Name} })
     $addresses=@();$routes=@()
@@ -73,4 +81,26 @@ function Restore-QAOwned([hashtable]$journal){
     }
     # Never remove drivers/adapters, DNS, IPv6, default or persistent records. If adapter is not auto-removed, fail.
     [void](Invoke-QAPolicy @{op='rollback';before=$journal.before;current=(Get-QASnapshot)})
+}
+
+function Assert-QAJournal([hashtable]$j,[string]$name,[string]$nonce){
+    if($j.version -ne 2 -or $j.runId -cne $env:GITHUB_RUN_ID -or $j.name -cne $name -or $j.nonce -cne $nonce -or $name -cnotmatch '^TimorVpnQa-[a-f0-9]{8}$' -or $nonce -cnotmatch '^[a-f0-9]{32}$'){throw 'QA journal identity mismatch'}
+    if($j.parent.pid -le 0 -or $j.parent.startTicks -le 0 -or $j.phase -notin @('prepared','helper-recorded','owned','complete')){throw 'QA journal phase mismatch'}
+}
+function Test-QAProcess([hashtable]$identity,[string]$expectedName){
+    if($null -eq $identity -or $identity.pid -le 0 -or $identity.startTicks -le 0){return $false}
+    $p=Get-Process -Id ([int]$identity.pid) -ErrorAction SilentlyContinue
+    return ($null -ne $p -and -not $p.HasExited -and $p.StartTime.ToUniversalTime().Ticks -eq [long]$identity.startTicks -and $p.ProcessName -ceq $expectedName)
+}
+function Get-QAMarker([hashtable]$j,[hashtable]$watchdog,[string]$kind){
+    if($kind -notin @('READY','ARMED')){throw 'Bad QA marker kind'}
+    $s="$kind|$($j.runId)|$($j.nonce)|$($j.name)|$($j.parent.pid)|$($j.parent.startTicks)|$($watchdog.pid)|$($watchdog.startTicks)"
+    if($kind -ceq 'ARMED'){
+        if($null -eq $j.helper){throw 'No helper journal'}
+        $s+="|$($j.helper.pid)|$($j.helper.startTicks)"
+    }
+    return $s
+}
+function Write-QAMarker([string]$file,[string]$value){
+    $tmp=$file+'.tmp';[IO.File]::WriteAllText($tmp,$value);[IO.File]::Move($tmp,$file,$true)
 }

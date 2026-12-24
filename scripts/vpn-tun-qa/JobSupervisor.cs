@@ -68,7 +68,7 @@ internal static class JobSupervisor
         // Exactly the same bounded synthetic schema as policy.ts. No external server, no user profile, no default route.
         return "{\"log\":{\"disabled\":true},\"inbounds\":[{\"type\":\"tun\",\"tag\":\"qa-tun\",\"interface_name\":\""+name+"\",\"address\":[\"198.18.0.1/30\"],\"mtu\":1280,\"auto_route\":false,\"strict_route\":false,\"auto_redirect\":false,\"dns_mode\":\"disabled\",\"stack\":\"system\"}],\"outbounds\":[{\"type\":\"direct\",\"tag\":\"qa-loopback\"}],\"route\":{\"rules\":[{\"inbound\":[\"qa-tun\"],\"ip_cidr\":[\"198.18.0.2/32\"],\"port\":["+port+"],\"action\":\"route\",\"outbound\":\"qa-loopback\",\"override_address\":\"127.0.0.1\",\"override_port\":"+port+"},{\"action\":\"reject\"}],\"final\":\"qa-loopback\"}}";
     }
-    static int Run(string name,int port,Process parent,EventWaitHandle requestedStop,string directory)
+    static int Run(string name,int port,Process parent,Process watchdog,EventWaitHandle requestedStop,string directory)
     {
         IntPtr job=IntPtr.Zero,read=IntPtr.Zero,write=IntPtr.Zero,nul=IntPtr.Zero,list=IntPtr.Zero,handles=IntPtr.Zero,environment=IntPtr.Zero;
         bool initialized=false,assigned=false;var child=new ProcessInfo();
@@ -96,13 +96,13 @@ internal static class JobSupervisor
             Check(CreateProcess(exe,new StringBuilder("\""+exe+"\" run -c stdin"),IntPtr.Zero,IntPtr.Zero,true,CREATE_SUSPENDED|CREATE_NEW_PROCESS_GROUP|EXTENDED_STARTUPINFO_PRESENT|CREATE_UNICODE_ENVIRONMENT,environment,directory,ref start,out child));
             // Child must never run unless Job Object membership is established first.
             Check(AssignProcessToJobObject(job,child.process));assigned=true;
-            Check(!parent.HasExited);
+            Check(!parent.HasExited&&!watchdog.HasExited);
             Check(ResumeThread(child.thread)!=UInt32.MaxValue);Close(ref child.thread);Close(ref read);
             byte[] data=Encoding.UTF8.GetBytes(Config(name,port));Check(data.Length<4096);
             using(var pipeHandle=new SafeFileHandle(write,true))using(var stream=new FileStream(pipeHandle,FileAccess.Write)){write=IntPtr.Zero;stream.Write(data,0,data.Length);stream.Flush();}
             File.WriteAllText(Path.Combine(directory,name+".started"),child.processId.ToString(System.Globalization.CultureInfo.InvariantCulture));
             var elapsed=Stopwatch.StartNew();
-            while(elapsed.ElapsedMilliseconds<12000&&!parent.HasExited){
+            while(elapsed.ElapsedMilliseconds<12000&&!parent.HasExited&&!watchdog.HasExited){
                 if(WaitForSingleObject(child.process,0)==WAIT_OBJECT_0)return 5; // unexpected child exit
                 if(requestedStop.WaitOne(50)){
                     Check(GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT,child.processId));
@@ -131,19 +131,39 @@ internal static class JobSupervisor
         // Source-only until root explicitly activates a disposable runner workflow. Never user's host.
         try{
             Check(Environment.OSVersion.Platform==PlatformID.Win32NT&&Environment.Is64BitOperatingSystem);
-            Check(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("GITHUB_REF")=="refs/heads/qa/vpn-tun-proof-dec24"&&Environment.GetEnvironmentVariable("TIMOR_TUN_QA_ACTIVATE")=="owner-reviewed-disposable-only");
+            string runId=Environment.GetEnvironmentVariable("GITHUB_RUN_ID")??"";
+            Check(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"&&Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")=="github-hosted"&&Environment.GetEnvironmentVariable("RUNNER_OS")=="Windows"&&Environment.GetEnvironmentVariable("RUNNER_ARCH")=="X64"&&Environment.GetEnvironmentVariable("GITHUB_REF")=="refs/heads/qa/vpn-tun-proof-dec24"&&Environment.GetEnvironmentVariable("TIMOR_TUN_QA_ACTIVATE")=="owner-reviewed-disposable-only"&&Regex.IsMatch(runId,@"^[1-9][0-9]{0,20}$"));
             Check(new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator));
-            Check(args.Length==4&&Regex.IsMatch(args[0],"^TimorVpnQa-[a-f0-9]{8}$"));
-            int port,parentId;long parentTicks;
+            Check(args.Length==7&&Regex.IsMatch(args[0],"^TimorVpnQa-[a-f0-9]{8}$")&&Regex.IsMatch(args[4],"^[a-f0-9]{32}$"));
+            int port,parentId,watchdogId;long parentTicks,watchdogTicks;
             Check(Int32.TryParse(args[1],out port)&&port>1024&&port<=65535);
             Check(Int32.TryParse(args[2],out parentId)&&parentId>0);
             Check(Int64.TryParse(args[3],out parentTicks)&&parentTicks>0);
+            Check(Int32.TryParse(args[5],out watchdogId)&&watchdogId>0&&watchdogId!=parentId);
+            Check(Int64.TryParse(args[6],out watchdogTicks)&&watchdogTicks>0);
             string directory=Path.Combine(Path.GetTempPath(),"timor-sing-box-1.14.11-windows-x64-qa");
             Check(Directory.Exists(directory)&&(File.GetAttributes(directory)&FileAttributes.ReparsePoint)==0);
+            string ownerMarker=Path.Combine(directory,".timor-qa-owner");
+            Check(File.Exists(ownerMarker)&&(File.GetAttributes(ownerMarker)&FileAttributes.ReparsePoint)==0&&File.ReadAllText(ownerMarker)==runId);
             using(var parent=Process.GetProcessById(parentId))
-            using(var stop=EventWaitHandle.OpenExisting("Local\\"+args[0]+"-stop")){
-                Check(parent.StartTime.ToUniversalTime().Ticks==parentTicks&&!parent.HasExited);
-                return Run(args[0],port,parent,stop,directory);
+            using(var watchdog=Process.GetProcessById(watchdogId))
+            using(var me=Process.GetCurrentProcess())
+            using(var launch=EventWaitHandle.OpenExisting("Local\\"+args[0]+"-"+args[4]+"-launch"))
+            using(var stop=EventWaitHandle.OpenExisting("Local\\"+args[0]+"-"+args[4]+"-stop")){
+                Check(parent.ProcessName=="pwsh"&&watchdog.ProcessName=="pwsh");
+                Check(parent.StartTime.ToUniversalTime().Ticks==parentTicks&&watchdog.StartTime.ToUniversalTime().Ticks==watchdogTicks&&!parent.HasExited&&!watchdog.HasExited);
+                // No core process is created until parent journals this exact helper and the independently ready watchdog arms it.
+                Check(launch.WaitOne(8000)&&!parent.HasExited&&!watchdog.HasExited);
+                string marker=Path.Combine(directory,args[0]+"."+args[4]+".watchdog-armed");
+                var f=new FileInfo(marker);
+                Check(f.Exists&&f.Length<1024&&(f.Attributes&FileAttributes.ReparsePoint)==0);
+                double age=(DateTime.UtcNow-f.LastWriteTimeUtc).TotalSeconds;
+                Check(age>=-1&&age<=5);
+                string expected=String.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "ARMED|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}",
+                    runId,args[4],args[0],parentId,parentTicks,watchdogId,watchdogTicks,me.Id,me.StartTime.ToUniversalTime().Ticks);
+                Check(File.ReadAllText(marker)==expected&&!parent.HasExited&&!watchdog.HasExited);
+                return Run(args[0],port,parent,watchdog,stop,directory);
             }
         }catch{return 10;} // fixed code only; no raw exception or config output
     }

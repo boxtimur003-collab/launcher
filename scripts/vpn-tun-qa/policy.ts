@@ -80,3 +80,10 @@ export function ownedCleanupPlan(before:Snapshot,current:Snapshot,own:Ownership)
 }
 /** A residual adapter, address or route is a failure, never an excuse for a broad OS reset. */
 export function verifyTunRollback(before:Snapshot,after:Snapshot):void{if(!stateSame(before,after))failure();}
+export type TransportProof={interfaceIndex:number;source:string;destination:string;routeInterfaceIndex:number;routePrefix:string;routeNextHop:string;selectedSource:string};
+export function proveBoundTransport(before:Snapshot,current:Snapshot,owner:Ownership,proof:TransportProof):void{
+  const verified=proveOwnedTun(before,current,owner.name);
+  if(!sameAdapter(verified,owner)||!Number.isInteger(proof.interfaceIndex)||proof.interfaceIndex<=0||proof.interfaceIndex>0xffffff||
+    proof.interfaceIndex!==owner.index||proof.source!==TEST_ADDRESS||proof.destination!==TEST_DESTINATION||
+    proof.routeInterfaceIndex!==owner.index||proof.routePrefix!==TEST_PREFIX||proof.routeNextHop!=='0.0.0.0'||proof.selectedSource!==TEST_ADDRESS)failure();
+}

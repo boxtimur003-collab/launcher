@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {preflightTun,proveOwnedTun,ownedCleanupPlan,verifyTunRollback,buildTunQaConfig,TEST_ADDRESS,TEST_PREFIX,type Snapshot,type Ownership} from '../scripts/vpn-tun-qa/policy';
+import {preflightTun,proveOwnedTun,ownedCleanupPlan,verifyTunRollback,buildTunQaConfig,proveBoundTransport,TEST_ADDRESS,TEST_PREFIX,type Snapshot,type Ownership} from '../scripts/vpn-tun-qa/policy';
 const name='TimorVpnQa-abcdef12';
 const baseline=():Snapshot=>({
   adapters:[{index:4,name:'Other',guid:'baseline'}],
@@ -40,4 +40,30 @@ test('fail closed on any foreign/default/persistent/IPv6/DNS/proxy change, adapt
   const reuse=during(b);reuse.adapters[1].guid='foreign-reused';assert.throws(()=>ownedCleanupPlan(b,reuse,owner));
   const incomplete=during(b);incomplete.addresses.pop();assert.throws(()=>proveOwnedTun(b,incomplete,name));
   const partial=structuredClone(b);partial.routes.pop();assert.throws(()=>verifyTunRollback(b,partial));
+});
+
+test('bound synthetic TCP proof rejects default fallback, wrong source/interface and vanished route',()=>{
+  const b=baseline(),d=during(b);
+  const proof={interfaceIndex:7,source:TEST_ADDRESS,destination:'198.18.0.2',routeInterfaceIndex:7,routePrefix:TEST_PREFIX,routeNextHop:'0.0.0.0',selectedSource:TEST_ADDRESS};
+  proveBoundTransport(b,d,owner,proof);
+  for(const bad of [
+    {...proof,interfaceIndex:4},{...proof,source:'192.0.2.1'},{...proof,destination:'192.0.2.2'},
+    {...proof,routeInterfaceIndex:4},{...proof,routePrefix:'0.0.0.0/0'},{...proof,routeNextHop:'192.0.2.254'},{...proof,selectedSource:'192.0.2.1'},
+  ])assert.throws(()=>proveBoundTransport(b,d,owner,bad));
+  const missing=during(b);missing.routes.pop();assert.throws(()=>proveBoundTransport(b,missing,owner,proof));
+});
+
+test('native lab source cannot launch core before watchdog proof and privileged job stays inactive',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const run=await readFile('scripts/vpn-tun-qa/Run.ps1','utf8'),watch=await readFile('scripts/vpn-tun-qa/Watchdog.ps1','utf8'),helper=await readFile('scripts/vpn-tun-qa/JobSupervisor.cs','utf8'),workflow=await readFile('.github/workflows/vpn-tun-proof-qa.yml','utf8');
+  assert(run.indexOf('watchdog-ready')<run.indexOf('$helper=Start-Fixed'));
+  assert(run.indexOf("$journal.phase='helper-recorded';Write-QAJournal")<run.indexOf('watchdog-armed'));
+  assert(run.indexOf('watchdog-armed')<run.indexOf('$launch.Set()'));
+  assert(helper.indexOf('launch.WaitOne')<helper.indexOf('return Run(args[0]'));
+  assert(helper.includes('File.ReadAllText(marker)==expected'));
+  assert(helper.includes('RUNNER_ENVIRONMENT')&&helper.includes('GITHUB_RUN_ID'));
+  assert(watch.includes('Assert-QAFrozenJournal')&&watch.includes("before=$baseline;current=(Get-QASnapshot)"));
+  assert(watch.indexOf("before=$baseline;current=(Get-QASnapshot)",watch.indexOf("$j.phase -ceq 'complete'"))<watch.indexOf("Write-QAMarker $result ('PASS|"));
+  assert(run.includes('HostToNetworkOrder')&&run.includes('GetSocketOption')&&run.includes('Find-NetRoute')&&run.includes('sock.Bind')&&!run.includes('GetStringAsync'));
+  assert(workflow.includes('if: ${{ false }}'));
 });
