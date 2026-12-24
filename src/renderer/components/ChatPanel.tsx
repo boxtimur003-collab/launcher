@@ -1,4 +1,3 @@
-import { useWorldInvites } from '../social/TunnelProvider';
 import { useEffect, useRef, useState } from 'react';
 import { MoreVertical, Phone, Trash2, Users, Package, UserRound, Copy, Globe } from 'lucide-react';
 import { useLauncher } from '../store';
