@@ -8,9 +8,13 @@ import {build} from 'esbuild';
 const require=createRequire(import.meta.url),asar=require('@electron/asar');
 const root=path.resolve(import.meta.dirname,'../..');
 const expectedTree='21584cf7e0fc642f80b3de27b5b2f9aae6462a9a';
+const expectedProduct='460d7c30a533b338566a0d6fa1c723379a622b43';
 const git=(...args)=>execFileSync('git',['-C',root,...args],{encoding:'utf8'}).trim();
-const headTree=git('rev-parse','HEAD^{tree}');
-if(headTree!==expectedTree){assert.equal(git('rev-parse','HEAD^1^{tree}'),expectedTree);const files=git('diff','--name-only','HEAD^','HEAD').split('\n');assert.ok(files.every(f=>f.startsWith('scripts/qa-bubbles/')||f==='.github/workflows/chat-scoped-windows-qa.yml'),'QA commit only fixture/workflow additions');}
+assert.equal(git('rev-parse',expectedProduct+'^{tree}'),expectedTree);
+git('merge-base','--is-ancestor',expectedProduct,'HEAD');
+const files=git('diff','--name-only',expectedProduct,'HEAD').split(String.fromCharCode(10)).map(x=>x.trim()).sort();
+assert.deepEqual(files,['.github/workflows/chat-scoped-windows-qa.yml','scripts/qa-bubbles/fixture.tsx','scripts/qa-bubbles/main.mjs','scripts/qa-bubbles/package.mjs']);
+assert.equal(git('diff','--name-only','HEAD','--','src','web/assets'),'','Product source must not be modified after checkout');
 console.log('Verified exact product tree',expectedTree);
 const prepareOnly=process.argv.includes('--prepare-only');
 if(!prepareOnly)assert.equal(process.platform,'win32');
