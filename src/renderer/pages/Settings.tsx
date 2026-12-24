@@ -29,6 +29,7 @@ import { MinecraftNickPicker } from '../components/NickMenu';
 import { settingsGroups, type SettingsGroup } from './settingsGroups';
 import { STYLES } from '../../shared/styles';
 import { loadThemeScene, saveThemeScene } from '../themeScene';
+import { useBubbleOverride } from '../bubblePreference';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
 const GROUP_ICONS: Record<SettingsGroup, SettingsArtName> = {
@@ -249,6 +250,13 @@ function MotionSection(): JSX.Element {
       </label>
     </>
   );
+}
+function BubbleOverlayOption(): JSX.Element {
+  const [enabled, setEnabled] = useBubbleOverride();
+  return <label className="row">
+    <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+    <span>Пузыри в других темах <small className="muted">· вместо обычных частиц, в цветах темы</small></span>
+  </label>;
 }
 function ProfileSection(): JSX.Element {
   const S = useSocial();
@@ -488,7 +496,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
               ))}
             </div>
           )}
-        <div className="settings-divider"/><MotionSection/></Fold><Fold title="Имя в чатах" defaultOpen>
+        <div className="settings-divider"/><MotionSection/><BubbleOverlayOption/></Fold><Fold title="Имя в чатах" defaultOpen>
           <NickStyleSection />
         </Fold></>}
         {activeGroup==='communication'&&<><Fold title="Микрофон, динамики и камера">

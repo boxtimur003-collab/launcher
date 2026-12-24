@@ -113,30 +113,65 @@ function snow(ctx, light, variant) {
   }
 }
 
-function bubble(ctx, light, variant) {
-  const shades = light ? ['#6c8fe0', '#b466ae', '#4b9ca1'] : ['#a8bfff', '#e9a1dc', '#76dcca'];
+// Palette selection changes only existing sprite colors, never bubble count, speed or hit radius.
+const iridescentDark = { shades: ['#a8bfff', '#e9a1dc', '#76dcca'], edge: 'rgba(174,209,255,0.32)', highlight: '#fff', popRing: '#c8e9ff', popFill: '#e5cfff' };
+const iridescentLight = { shades: ['#6c8fe0', '#b466ae', '#4b9ca1'], edge: 'rgba(76,101,176,0.32)', highlight: '#fff', popRing: '#6288bd', popFill: '#9a6dcb' };
+const matrixDark = { shades: ['#70e59a', '#2fbd69', '#a8eb8b'], edge: 'rgba(32,138,69,0.28)', highlight: '#e3ffe5', popRing: '#8df2ac', popFill: '#42d782' };
+const matrixLight = { shades: ['#338e58', '#11633d', '#72a84d'], edge: 'rgba(31,113,62,0.26)', highlight: '#d8ffdf', popRing: '#398c56', popFill: '#278c5d' };
+const autumnDark = { shades: ['#bd9560', '#965a37', '#d0803f'], edge: 'rgba(86,39,13,0.40)', highlight: '#f3d9b4', popRing: '#d2ab76', popFill: '#a9673a' };
+const autumnLight = { shades: ['#a36b34', '#9c4c30', '#da9a46'], edge: 'rgba(115,63,29,0.27)', highlight: '#fff0d6', popRing: '#ac753d', popFill: '#b06442' };
+const cyberDark = { shades: ['#ef6bb3', '#29dce9', '#a182f2'], edge: 'rgba(62,107,153,0.30)', highlight: '#e9eeff', popRing: '#8ce6ec', popFill: '#ea9bcb' };
+const cyberLight = { shades: ['#c63288', '#198f9f', '#805bbd'], edge: 'rgba(85,57,139,0.24)', highlight: '#fff1fd', popRing: '#4ca8b9', popFill: '#bd5898' };
+const winterDark = { shades: ['#a4d8ff', '#7aa8ee', '#cee9f8'], edge: 'rgba(121,179,235,0.29)', highlight: '#f4fbff', popRing: '#a8d7ff', popFill: '#8fb7eb' };
+const winterLight = { shades: ['#4f91cc', '#476cb2', '#7cb0d0'], edge: 'rgba(61,113,181,0.23)', highlight: '#effaff', popRing: '#4f8dc6', popFill: '#6785c6' };
+const animeDark = { shades: ['#efa9d2', '#b98ce8', '#e6bddf'], edge: 'rgba(183,109,194,0.29)', highlight: '#fff2fc', popRing: '#f0b5de', popFill: '#c6a0ec' };
+const animeLight = { shades: ['#b563a2', '#8860bd', '#cf8caa'], edge: 'rgba(131,66,156,0.25)', highlight: '#fff3fa', popRing: '#a971bc', popFill: '#c477ab' };
+const neutralDark = { shades: ['#bfc4d0', '#8e9db5', '#d3b88f'], edge: 'rgba(132,137,156,0.25)', highlight: '#f0f3f5', popRing: '#b2c5db', popFill: '#c8b69b' };
+const neutralLight = { shades: ['#73849a', '#59677b', '#a38457'], edge: 'rgba(91,103,127,0.24)', highlight: '#f3f4f6', popRing: '#778b9c', popFill: '#a18c6b' };
+const gradientDark = { shades: ['#e7a484', '#c88bb7', '#b3a5db'], edge: 'rgba(175,99,124,0.25)', highlight: '#ffe9d9', popRing: '#f0ba98', popFill: '#cc98c7' };
+const gradientLight = { shades: ['#b77754', '#9e659c', '#8d79b5'], edge: 'rgba(142,80,113,0.24)', highlight: '#fff5e9', popRing: '#ae7c71', popFill: '#a678ad' };
+const palettePairs = {
+  glass: [iridescentDark, iridescentLight], bubbles: [iridescentDark, iridescentLight], light: [iridescentDark, iridescentLight],
+  matrix: [matrixDark, matrixLight], forest: [matrixDark, matrixLight],
+  autumn: [autumnDark, autumnLight], sunset: [autumnDark, autumnLight],
+  cyber: [cyberDark, cyberLight], neon: [cyberDark, cyberLight],
+  winter: [winterDark, winterLight], snow: [winterDark, winterLight], midnight: [winterDark, winterLight],
+  anime: [animeDark, animeLight], aurora: [animeDark, animeLight],
+  minimal: [neutralDark, neutralLight], graphite: [neutralDark, neutralLight],
+  gradient: [gradientDark, gradientLight],
+};
+// Static table lookup; style/appearance changes rebuild the three tiny sprites only once.
+export function resolveBubblePalette(theme = 'glass', light = false, accent = '') {
+  if (theme === 'classic') {
+    theme = accent === 'amber' ? 'autumn' : accent === 'blue' ? 'winter' : 'matrix';
+  }
+  return (Object.prototype.hasOwnProperty.call(palettePairs, theme) ? palettePairs[theme] : palettePairs.glass)[light ? 1 : 0];
+}
+
+function bubble(ctx, palette, variant) {
+  const { shades, edge, highlight } = palette;
   const g = ctx.createRadialGradient(-4, -5, 1, 0, 0, 13);
   g.addColorStop(0, 'rgba(255,255,255,0.03)');
   g.addColorStop(.72, 'rgba(255,255,255,0.02)');
-  g.addColorStop(1, light ? 'rgba(76,101,176,0.32)' : 'rgba(174,209,255,0.32)');
+  g.addColorStop(1, edge);
   ctx.beginPath(); ctx.arc(0, 0, 12.3, 0, TAU);
   ctx.fillStyle = g; ctx.fill();
   const rim = ctx.createLinearGradient(-10, -11, 10, 12);
-  rim.addColorStop(0, '#fff'); rim.addColorStop(.24, shades[variant]);
+  rim.addColorStop(0, highlight); rim.addColorStop(.24, shades[variant]);
   rim.addColorStop(.55, shades[(variant + 1) % 3]);
-  rim.addColorStop(.8, shades[(variant + 2) % 3]); rim.addColorStop(1, '#fff');
+  rim.addColorStop(.8, shades[(variant + 2) % 3]); rim.addColorStop(1, highlight);
   ctx.strokeStyle = rim; ctx.lineWidth = .75; ctx.stroke();
   ctx.beginPath(); ctx.arc(0, 0, 10.1, 3.65, 4.65);
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.25; ctx.globalAlpha = .92; ctx.stroke();
+  ctx.strokeStyle = highlight; ctx.lineWidth = 1.25; ctx.globalAlpha = .92; ctx.stroke();
   ctx.beginPath(); ctx.arc(0, 0, 10.65, .35, 1.15);
   ctx.lineWidth = .6; ctx.globalAlpha = .55; ctx.stroke();
 }
 
-export function makeThemeSprites(kind, light = false) {
+export function makeThemeSprites(kind, light = false, bubblePalette = resolveBubblePalette('glass', light)) {
   if (kind === 'leaves') return LEAVES.map(p => sprite(ctx => leaf(ctx, p)));
   if (kind === 'petals') return PETALS.map(p => sprite(ctx => petal(ctx, p)));
   if (kind === 'snow') return SNOW.map((_, i) => sprite(ctx => snow(ctx, light, i)));
-  if (kind === 'bubbles') return SNOW.map((_, i) => sprite(ctx => bubble(ctx, light, i)));
+  if (kind === 'bubbles') return SNOW.map((_, i) => sprite(ctx => bubble(ctx, bubblePalette, i)));
   return [];
 }
 
@@ -208,17 +243,17 @@ export function bubblePop(p, rnd = Math.random) {
   };
 }
 
-export function paintPop(ctx, pop, dt, light = false) {
+export function paintPop(ctx, pop, dt, light = false, bubblePalette = resolveBubblePalette('glass', light)) {
   pop.elapsed += dt;
   const t = Math.min(1, pop.elapsed / .48);
   if (t >= 1) return false;
   const ease = 1 - (1 - t) ** 2;
   ctx.save(); ctx.translate(pop.x, pop.y);
   ctx.globalAlpha = (1 - t) * .85;
-  ctx.strokeStyle = light ? '#6288bd' : '#c8e9ff';
+  ctx.strokeStyle = bubblePalette.popRing;
   ctx.lineWidth = 1.6 * (1 - t) + .4;
   ctx.beginPath(); ctx.arc(0, 0, pop.size * (.72 + ease * .85), 0, TAU); ctx.stroke();
-  ctx.fillStyle = light ? '#9a6dcb' : '#e5cfff';
+  ctx.fillStyle = bubblePalette.popFill;
   for (const drop of pop.drops) {
     const r = pop.size * (1 + ease * drop.speed);
     ctx.beginPath();

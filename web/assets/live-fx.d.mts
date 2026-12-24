@@ -7,7 +7,9 @@ export interface Pop {
   x: number; y: number; size: number; elapsed: number;
   drops: { angle: number; speed: number; radius: number }[];
 }
-export function makeThemeSprites(kind: ParticleKind, light?: boolean): HTMLCanvasElement[];
+export interface BubblePalette { shades: readonly string[]; edge: string; highlight: string; popRing: string; popFill: string }
+export function resolveBubblePalette(theme?: string, light?: boolean, accent?: string): BubblePalette;
+export function makeThemeSprites(kind: ParticleKind, light?: boolean, bubblePalette?: BubblePalette): HTMLCanvasElement[];
 export function particleCount(kind: ParticleKind, w: number, h: number): number;
 export function particleDpr(w: number, h: number, dpr?: number): number;
 export function spawnParticle(kind: ParticleKind, w: number, h: number, anywhere?: boolean, rnd?: () => number): Particle;
@@ -16,5 +18,5 @@ export function particleOutside(p: Particle, w: number, h: number): boolean;
 export function paintParticle(ctx: CanvasRenderingContext2D, p: Particle, sprites: HTMLCanvasElement[], kind: ParticleKind): void;
 export function hitBubble(particles: Particle[], x: number, y: number): number;
 export function bubblePop(p: Particle, rnd?: () => number): Pop;
-export function paintPop(ctx: CanvasRenderingContext2D, pop: Pop, dt: number, light?: boolean): boolean;
+export function paintPop(ctx: CanvasRenderingContext2D, pop: Pop, dt: number, light?: boolean, bubblePalette?: BubblePalette): boolean;
 export function isFreePointerTarget(target: EventTarget | null): boolean;

@@ -1,6 +1,6 @@
 import {presetAvatarArt as tcPresetAvatarArt,PRESET_ART_COUNT as tcPresetArtCount} from "./preset-avatar-art.mjs";
 import {defaultUserAvatarSrc as tcUserArt,defaultGroupAvatarSrc as tcGroupArt} from "./default-avatar-art.mjs";
-import { bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle } from './live-fx.mjs';
+import { bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette } from './live-fx.mjs';
 import {parseInvite as tcCinemaInvite} from './invites.js';
 (function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))r(s);new MutationObserver(s=>{for(const o of s)if(o.type==="childList")for(const l of o.addedNodes)l.tagName==="LINK"&&l.rel==="modulepreload"&&r(l)}).observe(document,{childList:!0,subtree:!0});function t(s){const o={};return s.integrity&&(o.integrity=s.integrity),s.referrerPolicy&&(o.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?o.credentials="include":s.crossOrigin==="anonymous"?o.credentials="omit":o.credentials="same-origin",o}function r(s){if(s.ep)return;s.ep=!0;const o=t(s);fetch(s.href,o)}})();var bm={exports:{}},zc={},Lm={exports:{}},ot={};/**
  * @license React
@@ -5544,13 +5544,14 @@ function tcStartFx() {
   const cb = bg.getContext('2d'), ct = top.getContext('2d'), motion = matchMedia('(prefers-reduced-motion: reduce)');
   if (!cb || !ct) return;
   let W = 0, H = 0, ps = [], bs = [], pops = [], mx = -999, my = -999, raf = 0, last = 0, mode = '', col = '#22c55e', n = 0;
-  let tmode = '', tp = [], cols = [], tSprites = [], bubbleSprites = [], light = false;
+  let tmode = '', tp = [], cols = [], tSprites = [], bubbleSprites = [], light = tcUi.theme === 'light';
+  let bubbleTheme = tcUi.theme, bubbleTone = resolveBubblePalette(bubbleTheme, light, tcUi.accent);
   const R = Math.random, GL = 'アイウエオカキクケコサシスセソ0123456789ABCDEF', FS = 17;
   const seed = () => {
     mode = tcUi.wall; ps = []; pops = [];
     if (!TC_FX.includes(mode)) return;
     if (mode === 'bubbles') {
-      bubbleSprites = makeThemeSprites('bubbles', light);
+      bubbleSprites = makeThemeSprites('bubbles', light, bubbleTone);
       ps = Array.from({ length: particleCount('bubbles', W, H) }, () => spawnParticle('bubbles', W, H, true));
     } else {
       const cnt = Math.min(mode === 'particles' ? 45 : 55, Math.round((W * H) / 22000));
@@ -5585,7 +5586,17 @@ function tcStartFx() {
     if (last && now - last < 33) { kick(); return; }
     const dt = last ? Math.min(.09, (now - last) / 1000) : .033;
     last = now;
-    if (light !== (tcUi.theme === 'light')) { light = tcUi.theme === 'light'; seed(); seedTheme(); }
+    const nextLight = tcUi.theme === 'light';
+    if (bubbleTheme !== tcUi.theme || light !== nextLight) {
+      const wasLight = light;
+      light = nextLight;
+      bubbleTheme = tcUi.theme;
+      const nextTone = resolveBubblePalette(bubbleTheme, light, tcUi.accent);
+      if (mode === 'bubbles' && nextTone !== bubbleTone) bubbleSprites = makeThemeSprites('bubbles', light, nextTone);
+      bubbleTone = nextTone;
+      // Preserve moving particles when changing appearance; only recolor tiny sprites.
+      if (wasLight !== light && tmode && tmode !== 'matrix') tSprites = makeThemeSprites(tmode, light);
+    }
     if (mode !== tcUi.wall) seed();
     if (tmode !== (TC_THEME_FX[tcUi.theme] || '')) seedTheme();
     const fx = TC_FX.includes(mode), tfx = !!tmode;
@@ -5650,7 +5661,7 @@ function tcStartFx() {
         else paintParticle(ct, p, tSprites, tmode);
       }
     }
-    pops = pops.filter(p => paintPop(ct, p, dt, light));
+    pops = pops.filter(p => paintPop(ct, p, dt, light, bubbleTone));
     bs = bs.filter((b) => b.life > 0);
     for (const b of bs) {
       b.x += b.vx * dt * 48; b.y += b.vy * dt * 48; b.vy += 6 * dt; b.vx *= Math.pow(.985, dt * 48); b.life -= dt * 1.2;

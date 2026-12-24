@@ -4,6 +4,7 @@ import { STYLES, styleFx } from '../shared/styles';
 import { DEFAULT_APPEARANCE, type MobileAppearance as Preference } from '../shared/mobileAppearance';
 import { loadMobileAppearance, saveMobileAppearance } from './appearance';
 import { StyleFx } from '../renderer/components/StyleFx';
+import { useBubbleOverride } from '../renderer/bubblePreference';
 
 const AppearanceContext = createContext<Preference & { update(patch: Partial<Preference>): void }>({
   ...DEFAULT_APPEARANCE, update: () => undefined,
@@ -12,7 +13,8 @@ const AppearanceContext = createContext<Preference & { update(patch: Partial<Pre
 export function MobileAppearanceProvider({ children }: { children: ReactNode }): JSX.Element {
   const [prefs, setPrefs] = useState(loadMobileAppearance);
   useEffect(() => { saveMobileAppearance(prefs); }, [prefs]);
-  const fx = styleFx(prefs.style);
+  const [bubbleOverlay] = useBubbleOverride();
+  const fx = bubbleOverlay ? 'bubbles' : styleFx(prefs.style);
   return (
     <AppearanceContext.Provider value={{ ...prefs, update: patch => setPrefs(prev => ({ ...prev, ...patch })) }}>
       {children}
@@ -27,6 +29,7 @@ export function useMobileAppearance(): Preference & { update(patch: Partial<Pref
 
 export function MobileAppearance(): JSX.Element {
   const prefs = useMobileAppearance();
+  const [bubbleOverlay, setBubbleOverlay] = useBubbleOverride();
   return (
     <div className="settings-appearance">
       <section className="settings-section" aria-label="Режим">
@@ -74,6 +77,10 @@ export function MobileAppearance(): JSX.Element {
           <label className="settings-row settings-motion">
             <span className="settings-row-text"><b>Живой фон</b><small>Падающие детали и лопающиеся пузыри</small></span>
             <input type="checkbox" role="switch" checked={prefs.motion} onChange={e => prefs.update({ motion: e.target.checked })} />
+          </label>
+          <label className="settings-row settings-motion">
+            <span className="settings-row-text"><b>Пузыри в других темах</b><small>Вместо обычных частиц, в цветах темы</small></span>
+            <input type="checkbox" role="switch" checked={bubbleOverlay} onChange={e => setBubbleOverlay(e.target.checked)} disabled={!prefs.motion} />
           </label>
         </div>
         <p className="settings-note">Эффекты учитывают настройку уменьшения анимации Android.</p>

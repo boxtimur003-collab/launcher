@@ -12,6 +12,7 @@ import { rtdb } from './firebase';
 import { OwnerFx } from '../components/OwnerFx';
 import { StyleFx } from '../components/StyleFx';
 import { styleFx } from '../../shared/styles';
+import { useBubbleOverride } from '../bubblePreference';
 import {
   emptyOwner,
   isAnnounceFresh,
@@ -209,7 +210,8 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
   useEffect(() => {
     document.documentElement.dataset.style = style;
   }, [style]);
-  const fxKind = styleFx(style);
+  const [bubbleOverlay] = useBubbleOverride();
+  const fxKind = bubbleOverlay ? 'bubbles' : styleFx(style);
 
   const a = on ? data.announce : null;
   const showAnnounce = a && a.at !== dismissed && isAnnounceFresh(a, Date.now(), offset.current);

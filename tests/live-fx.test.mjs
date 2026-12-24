@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bubblePop, hitBubble, isFreePointerTarget, moveParticle, particleCount,
-  particleDpr, particleOutside, spawnParticle,
+  particleDpr, particleOutside, spawnParticle, makeThemeSprites, paintPop, resolveBubblePalette,
 } from '../web/assets/live-fx.mjs';
 const rnd = () => .5;
 
@@ -48,4 +48,42 @@ test('canvas is non-interactive over controls and backing store is bounded', () 
     assert.ok(dpr <= 1.5);
     assert.ok(w * h * dpr * dpr <= 2600000.001);
   }
+});
+
+
+test('bubble colors follow theme without altering geometry, count or Glass iridescence', () => {
+  const glass = resolveBubblePalette('glass', false);
+  assert.deepEqual(glass.shades, ['#a8bfff', '#e9a1dc', '#76dcca']);
+  assert.deepEqual(resolveBubblePalette('glass', true).shades, ['#6c8fe0', '#b466ae', '#4b9ca1']);
+  assert.equal(resolveBubblePalette('unknown'), glass);
+  assert.equal(resolveBubblePalette('bubbles'), glass);
+  const matrix = resolveBubblePalette('matrix'), autumn = resolveBubblePalette('autumn');
+  assert.equal(resolveBubblePalette('matrix'), matrix, 'cached constant palette');
+  assert.notDeepEqual(matrix.shades, glass.shades);
+  assert.notDeepEqual(autumn.shades, glass.shades);
+  const rgb = color => [1,3,5].map(i => parseInt(color.slice(i,i+2),16));
+  for (const color of matrix.shades) { const [r,g,b] = rgb(color); assert.ok(g > r && g > b, 'green'); }
+  for (const color of autumn.shades) { const [r,g,b] = rgb(color); assert.ok(r > g && g > b, 'warm copper'); }
+  assert.equal(resolveBubblePalette('classic', false, 'amber'), autumn);
+  assert.equal(resolveBubblePalette('classic', false, 'green'), matrix);
+  assert.equal(particleCount('bubbles', 3840, 2160), 35);
+  const logs = [];
+  const previous = globalThis.document;
+  try {
+    globalThis.document = { createElement: () => ({ getContext: () => ({
+      translate(){},scale(){},beginPath(){},arc(){},fill(){},stroke(){},save(){},restore(){},
+      createRadialGradient: () => ({addColorStop: (_,c) => logs.push(c)}),
+      createLinearGradient: () => ({addColorStop: (_,c) => logs.push(c)}),
+    }) }) };
+    assert.equal(makeThemeSprites('bubbles', false, matrix).length, 3);
+    assert.ok(logs.includes(matrix.edge) && logs.includes(matrix.shades[0]));
+    assert.equal(makeThemeSprites('bubbles', false, autumn).length, 3);
+    assert.ok(logs.includes(autumn.edge) && logs.includes(autumn.shades[0]));
+  } finally { if (previous === undefined) delete globalThis.document; else globalThis.document = previous; }
+  const ctx = {save(){},translate(){},beginPath(){},arc(){},stroke(){},fill(){},restore(){}};
+  const particle = spawnParticle('bubbles', 360, 800, true, rnd);
+  assert.equal(paintPop(ctx, bubblePop(particle, rnd), .1, false, autumn), true);
+  assert.equal(ctx.strokeStyle, autumn.popRing);
+  assert.equal(ctx.fillStyle, autumn.popFill);
+  assert.equal(paintPop(ctx, bubblePop(particle, rnd), .5, false, matrix), false, 'same .48s pop lifetime');
 });

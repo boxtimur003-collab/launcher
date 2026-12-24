@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { StyleFxKind } from '../../shared/styles';
 import {
   bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle,
-  paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle,
+  paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette,
   type Particle, type Pop,
 } from '../../../web/assets/live-fx.mjs';
 
@@ -20,8 +20,11 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
     const ctx: CanvasRenderingContext2D = context;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let w = 0, h = 0, raf = 0, last = 0, n = 0;
-    let light = document.documentElement.dataset.theme === 'light';
-    let sprites = kind === 'matrix' ? [] : makeThemeSprites(kind, light);
+    const root = document.documentElement;
+    const allowsMotion = (): boolean => !document.hidden && !motion.matches && root.dataset.motion !== 'off';
+    let light = root.dataset.theme === 'light';
+    let palette = resolveBubblePalette(root.dataset.style ?? 'classic', light, root.dataset.accent);
+    let sprites = kind === 'matrix' ? [] : makeThemeSprites(kind, light, palette);
     let parts: Particle[] = [];
     let pops: Pop[] = [];
     let cols: { row: number; speed: number; length: number; seed: number }[] = [];
@@ -31,7 +34,7 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
       ctx.clearRect(0, 0, w, h);
     };
     const kick = (): void => {
-      if (!raf && !document.hidden && !motion.matches) raf = requestAnimationFrame(frame);
+      if (!raf && allowsMotion()) raf = requestAnimationFrame(frame);
     };
     const resize = (): void => {
       w = window.innerWidth;
@@ -54,7 +57,7 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
 
     function frame(t: number): void {
       raf = 0;
-      if (motion.matches || document.hidden) return;
+      if (!allowsMotion()) { halt(); return; }
       kick();
       if (last && t - last < 33) return;
       const dt = last ? Math.min(.09, (t - last) / 1000) : .033;
@@ -86,11 +89,11 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
         if (particleOutside(p, w, h)) parts[i] = spawnParticle(kind, w, h);
         else paintParticle(ctx, p, sprites, kind);
       }
-      pops = pops.filter(p => paintPop(ctx, p, dt, light));
+      pops = pops.filter(p => paintPop(ctx, p, dt, light, palette));
     }
 
     const click = (e: MouseEvent): void => {
-      if (kind !== 'bubbles' || e.button !== 0 || motion.matches || document.hidden || !isFreePointerTarget(e.target)) return;
+      if (kind !== 'bubbles' || e.button !== 0 || !allowsMotion() || !isFreePointerTarget(e.target)) return;
       const index = hitBubble(parts, e.clientX, e.clientY);
       if (index < 0) return;
       if (pops.length < 20) pops.push(bubblePop(parts[index]));
@@ -98,15 +101,19 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
       kick();
     };
     const visibility = (): void => {
-      if (motion.matches || document.hidden) halt(); else kick();
+      if (!allowsMotion()) halt(); else kick();
     };
     const appearance = new MutationObserver(() => {
-      const next = document.documentElement.dataset.theme === 'light';
-      if (next === light) return;
+      const next = root.dataset.theme === 'light';
+      const nextPalette = resolveBubblePalette(root.dataset.style ?? 'classic', next, root.dataset.accent);
+      const changed = next !== light || (kind === 'bubbles' && nextPalette !== palette);
       light = next;
-      sprites = kind === 'matrix' ? [] : makeThemeSprites(kind, light);
+      palette = nextPalette;
+      if (changed) sprites = kind === 'matrix' ? [] : makeThemeSprites(kind, light, palette);
+      // Do not start a paint loop behind the native reduced-motion toggle.
+      visibility();
     });
-    appearance.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    appearance.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-style', 'data-accent', 'data-motion'] });
     window.addEventListener('resize', resize);
     window.addEventListener('click', click, { passive: true });
     document.addEventListener('visibilitychange', visibility);
