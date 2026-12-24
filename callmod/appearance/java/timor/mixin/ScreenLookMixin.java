@@ -26,7 +26,7 @@ public abstract class ScreenLookMixin {
     @Inject(method = "extractPanorama", at = @At("HEAD"), cancellable = true)
     private void timor$panorama(GuiGraphicsExtractor g, float delta, CallbackInfo ci) {
         if (MenuLook.title((Screen)(Object)this)) {
-            MenuLook.draw(g);
+            MenuLook.drawTitle(g);
             ci.cancel();
         }
     }
@@ -34,7 +34,7 @@ public abstract class ScreenLookMixin {
     // Only explicit world and server selection screens, never inventory or loading.
     @Inject(method = "extractBackground", at = @At("RETURN"))
     private void timor$background(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (MenuLook.base((Screen)(Object)this)) MenuLook.draw(g);
+        if (MenuLook.base((Screen)(Object)this)) MenuLook.drawStatic(g);
     }
 
     @Inject(method = "extractRenderState", at = @At("RETURN"))

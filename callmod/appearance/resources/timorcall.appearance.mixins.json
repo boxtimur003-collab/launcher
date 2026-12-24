@@ -6,7 +6,8 @@
   "client": [
     "ScreenLookMixin",
     "GuiArtFramesMixin",
-    "MinecraftArtReloadMixin"
+    "MinecraftArtReloadMixin",
+    "TitleFpsMixin"
   ],
   "injectors": {
     "defaultRequire": 0

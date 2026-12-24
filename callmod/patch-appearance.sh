@@ -25,13 +25,14 @@ M="$J/MenuLook.java"
 X="$J/mixin/ScreenLookMixin.java"
 F="$J/mixin/GuiArtFramesMixin.java"
 Q="$J/mixin/MinecraftArtReloadMixin.java"
+T="$J/mixin/TitleFpsMixin.java"
 C="$R/timorcall.appearance.mixins.json"
 case "$MC" in
   1.21.11*)
-    sed -i 's/GuiGraphicsExtractor/GuiGraphics/g; s/\.gui\.setScreen(/.setScreen(/g; s/\.gui\.screen()/.screen/g; s/g\.text(/g.drawString(/g; s/extractRenderState/render/g; s/extractContents/renderContents/g; s/extractBackground/renderBackground/g; s/extractPanorama/renderPanorama/g; s/extractMenuBackground/renderMenuBackground/g' "$A" "$B" "$M" "$X" "$F"
+    sed -i 's/GuiGraphicsExtractor/GuiGraphics/g; s/\.gui\.setScreen(/.setScreen(/g; s/\.gui\.screen()/.screen/g; s/\.gui\.overlay()/.getOverlay()/g; s/g\.text(/g.drawString(/g; s/extractRenderState/render/g; s/extractContents/renderContents/g; s/extractBackground/renderBackground/g; s/extractPanorama/renderPanorama/g; s/extractMenuBackground/renderMenuBackground/g' "$A" "$B" "$M" "$X" "$F"
     ;;
   26.1|26.1.*)
-    sed -i 's/\.gui\.setScreen(/.setScreen(/g; s/\.gui\.screen()/.screen/g' "$A" "$B" "$M"
+    sed -i 's/\.gui\.setScreen(/.setScreen(/g; s/\.gui\.screen()/.screen/g; s/\.gui\.overlay()/.getOverlay()/g' "$A" "$B" "$M"
     ;;
   26.3*)
     sed -i 's|Lcom/mojang/blaze3d/pipeline/RenderPipeline;|Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;|g' "$F"
@@ -48,7 +49,7 @@ if [[ "$MC" == 26.* && "$LOADER" == fabric ]]; then
 fi
 # Absent/official runtime mappings in Forge and non-obfuscated 26.x; Loom remaps only 1.21.11.
 if [[ "$LOADER" == forge || "$MC" == 26.* ]]; then
-  sed -i -E 's/@Mixin\(([A-Za-z]+)\.class\)/@Mixin(value = \1.class, remap = false)/' "$X" "$F" "$Q"
+  sed -i -E 's/@Mixin\(([A-Za-z]+)\.class\)/@Mixin(value = \1.class, remap = false)/' "$X" "$F" "$Q" "$T"
 fi
 
 case "$LOADER" in

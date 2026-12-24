@@ -2,7 +2,7 @@
   "ru_ru": {
     "timorcall.appearance": "Оформление",
     "timorcall.appearance.enabled": "Оформление: %s",
-    "timorcall.appearance.animation": "Анимация: %s",
+    "timorcall.appearance.animation": "Анимация главного меню: %s",
     "timorcall.appearance.title": "Главное меню: %s",
     "timorcall.appearance.pause": "Значки паузы: %s",
     "timorcall.appearance.inventory": "Инвентарь: %s",
@@ -36,7 +36,7 @@
   "en_us": {
     "timorcall.appearance": "Appearance",
     "timorcall.appearance.enabled": "Appearance: %s",
-    "timorcall.appearance.animation": "Animation: %s",
+    "timorcall.appearance.animation": "Title animation: %s",
     "timorcall.appearance.title": "Title screen: %s",
     "timorcall.appearance.pause": "Pause icons: %s",
     "timorcall.appearance.inventory": "Inventory: %s",
@@ -70,7 +70,7 @@
   "uk_ua": {
     "timorcall.appearance": "Оформлення",
     "timorcall.appearance.enabled": "Оформлення: %s",
-    "timorcall.appearance.animation": "Анімація: %s",
+    "timorcall.appearance.animation": "Анімація головного меню: %s",
     "timorcall.appearance.title": "Головне меню: %s",
     "timorcall.appearance.pause": "Значки паузи: %s",
     "timorcall.appearance.inventory": "Інвентар: %s",

@@ -2,7 +2,6 @@ package timor;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Random;
 import java.util.Map;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.client.Minecraft;
@@ -35,15 +34,8 @@ public final class MenuLook {
     private static final Identifier SAKURA = Identifier.fromNamespaceAndPath("timorcall", PREFIX + "sakura.png");
     private static final Path FILE = Path.of(System.getProperty("user.home"), ".timorlauncher", "appearance.properties");
     private static LookOptions options = LookOptions.load(FILE);
-    private static final int[] DENSITY = {8, 16, 26};
     private static final int[] SHADE = {0x350D1620, 0x680D1620, 0x970D1620};
-    private static final int MAX_PARTICLES = 26;
-    // Fixed seed for repeatability; positions are normalized and never mutated during rendering.
-    private static final Particle[] PARTICLES = particles();
-    private static final long START = System.nanoTime();
-
-    record Particle(double x, double phase, double speed, double wave, double sway,
-                    double angle, double spin, double scale, int kind) {}
+    private static final TitleParticles PARTICLES = new TitleParticles();
 
     private MenuLook() {}
 
@@ -54,27 +46,20 @@ public final class MenuLook {
         catch (IOException | SecurityException e) { return false; }
     }
 
-    private static Particle[] particles() {
-        Random random = new Random(0x54494D4F52L);
-        Particle[] particles = new Particle[MAX_PARTICLES];
-        for (int i = 0; i < particles.length; i++) {
-            // Prefer the two sides, leaving the center behind game controls quiet.
-            boolean left = (i & 1) == 0;
-            double x = random.nextDouble() * 0.39 + (left ? -0.02 : 0.63);
-            particles[i] = new Particle(
-                x, random.nextDouble(), 0.055 + random.nextDouble() * 0.075,
-                0.35 + random.nextDouble() * 0.8, 0.012 + random.nextDouble() * 0.027,
-                random.nextDouble() * Math.PI * 2, (random.nextDouble() - .5) * 1.4,
-                0.65 + random.nextDouble() * .75, i % 3
-            );
-        }
-        return particles;
+    public static boolean active(Screen s) {
+        Minecraft mc = Minecraft.getInstance();
+        return mc != null && mc.gui.screen() == s && mc.gui.overlay() == null;
     }
 
-    public static boolean active(Screen s) { return Minecraft.getInstance().gui.screen() == s; }
+    public static boolean titleAnimation() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc != null && mc.level == null && mc.gui.overlay() == null
+            && mc.gui.screen() instanceof TitleScreen
+            && options.enabled && options.title && options.animated;
+    }
 
     public static boolean title(Screen s) {
-        return active(s) && options.enabled && options.title && s instanceof TitleScreen;
+        return active(s) && Minecraft.getInstance().level == null && options.enabled && options.title && s instanceof TitleScreen;
     }
 
     public static boolean base(Screen s) {
@@ -135,7 +120,7 @@ public final class MenuLook {
         Identifier art = ICONS.get(name);
         if (art == null || size < 1) return;
         g.blit(art, x, y, x + size, y + size, 0, 1, 0, 1);
-        if (highlighted && options.animated) {
+        if (highlighted && titleAnimation()) {
             int color = 0xFFF7D89C;
             g.fill(x + size - 3, y + 1, x + size - 1, y + 2, color);
             g.fill(x + size - 2, y, x + size - 1, y + 3, color);
@@ -143,7 +128,7 @@ public final class MenuLook {
         }
     }
 
-    public static void draw(GuiGraphicsExtractor g) {
+    public static void drawStatic(GuiGraphicsExtractor g) {
         int w = g.guiWidth(), h = g.guiHeight();
         if (w <= 0 || h <= 0) return;
         // Aspect-cover, centered; no stretched landscape on ultrawide or portrait displays.
@@ -160,37 +145,34 @@ public final class MenuLook {
         g.blit(ART[options.theme], 0, 0, w, h, u0, u1, v0, v1);
         g.fill(0, 0, w, h, SHADE[options.shade]);
         g.fillGradient(0, 0, w, h, 0x08060C12, 0x66060C12);
-        if (!options.animated) return;
-        // The real-time clock makes navigation and low FPS independent from particle speed.
-        double t = (System.nanoTime() - START) * 1e-9;
-        double height = h + 40.0;
-        double baseSize = Math.max(8, Math.min(25, Math.min(w, h) * .042));
-        for (int i = 0; i < DENSITY[options.density]; i++) {
-            Particle p = PARTICLES[i];
-            double y = ((p.phase + p.speed * t) % 1) * height - 20;
-            if (options.theme == 3 && options.shape == 0) y = height - y - 40;
-            double x = (p.x + Math.sin(t * p.wave + p.angle) * p.sway) * w;
-            float rotation = (float)(p.angle + t * p.spin + Math.sin(t * .6 + p.angle) * .45);
-            int size = Math.max(6, (int)Math.round(baseSize * p.scale));
-            float flutter = .48f + .52f * (float)Math.abs(Math.cos(t * p.wave + p.angle));
-            int pixelW = Math.max(3, (int)(size * flutter));
+    }
+
+    /** Called exclusively from the active title-screen panorama hook. */
+    public static void drawTitle(GuiGraphicsExtractor g) {
+        drawStatic(g);
+        if (!titleAnimation()) { PARTICLES.reset(); return; }
+        int count = PARTICLES.sample(System.nanoTime(), g.guiWidth(), g.guiHeight(),
+            options.density, options.theme, options.shape);
+        for (int i = 0; i < count; i++) {
+            int kind = PARTICLES.kind[i];
             Identifier texture = switch (options.shape) {
-                case 1 -> p.kind == 0 ? GOLD : MAPLE;
+                case 1 -> kind == 0 ? GOLD : MAPLE;
                 case 2 -> SAKURA;
                 default -> switch (options.theme) {
                     case 1 -> SAKURA;
                     case 2 -> ICONS.get("snow");
                     case 3 -> ICONS.get("bubble");
                     case 4 -> ICONS.get("density");
-                    default -> p.kind == 0 ? MAPLE : p.kind == 1 ? GOLD : SAKURA;
+                    default -> kind == 0 ? MAPLE : kind == 1 ? GOLD : SAKURA;
                 };
             };
+            int w = PARTICLES.width[i], h = PARTICLES.height[i];
             var pose = g.pose();
             pose.pushMatrix();
             try {
-                pose.translate((float)x, (float)y);
-                pose.rotate(rotation);
-                g.blit(texture, -pixelW / 2, -size / 2, pixelW - pixelW / 2, size - size / 2, 0, 1, 0, 1);
+                pose.translate(PARTICLES.x[i], PARTICLES.y[i]);
+                pose.rotate(PARTICLES.angle[i]);
+                g.blit(texture, -w / 2, -h / 2, w - w / 2, h - h / 2, 0, 1, 0, 1);
             } finally { pose.popMatrix(); }
         }
     }

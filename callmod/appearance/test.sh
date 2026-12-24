@@ -6,6 +6,8 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 javac -encoding UTF-8 -d "$TMP/classes" "$ROOT/appearance/java/timor/LookOptions.java" "$ROOT/appearance/tests/LookOptionsTest.java"
 java -cp "$TMP/classes" timor.LookOptionsTest
+javac -encoding UTF-8 -d "$TMP/classes" "$ROOT/appearance/java/timor/TitleParticles.java" "$ROOT/appearance/tests/TitleParticlesTest.java"
+java -cp "$TMP/classes" timor.TitleParticlesTest
 # Retain the prior released ringtone state/lease checks in the same CI entrypoint.
 javac -encoding UTF-8 -d "$TMP/classes" "$ROOT/src/main/java/timor/CallAlertSound.java" "$ROOT/tests/AlertSoundTest.java"
 java -cp "$TMP/classes" timor.AlertSoundTest
@@ -25,6 +27,11 @@ for mc in 1.19.2 1.21.11 26.1 26.2 26.3 26.4; do
     fi
     test -f "$j/mixin/ScreenLookMixin.java"
     test -f "$j/MenuLook.java"
+    test -f "$j/mixin/TitleFpsMixin.java"
+    grep -q 'MenuLook.drawTitle(g)' "$j/mixin/ScreenLookMixin.java"
+    grep -q 'MenuLook.drawStatic(g)' "$j/AppearanceScreen.java"
+    grep -q 'if (MenuLook.base.*MenuLook.drawStatic(g)' "$j/mixin/ScreenLookMixin.java"
+    ! grep -q 'MenuLook.drawTitle(g)' "$j/AppearanceScreen.java"
     jq -e '.client[0] == "ScreenLookMixin" and .package == "timor.mixin"' "$r/timorcall.appearance.mixins.json" >/dev/null
     for lang in en_us ru_ru uk_ua; do
       jq -e 'has("timorcall.appearance") and has("key.timorcall.menu")' "$r/assets/timorcall/lang/$lang.json" >/dev/null

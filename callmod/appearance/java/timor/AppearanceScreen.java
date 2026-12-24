@@ -70,7 +70,7 @@ final class AppearanceScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        if (MenuLook.active(this) && MenuLook.options().enabled && Minecraft.getInstance().level == null) MenuLook.draw(g);
+        if (MenuLook.active(this) && MenuLook.options().enabled && Minecraft.getInstance().level == null) MenuLook.drawStatic(g);
         else super.extractBackground(g, mouseX, mouseY, delta);
     }
 
