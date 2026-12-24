@@ -13,6 +13,7 @@ export default defineConfig({
     outDir: resolve(__dirname, 'dist/renderer'),
     emptyOutDir: true,
     target: 'chrome130',
+    rollupOptions: { input: { main: resolve(__dirname, 'src/renderer/index.html'), assistant: resolve(__dirname, 'src/renderer/assistant-inference.html') } },
   },
   server: { port: 5173, strictPort: true },
 });

@@ -11,6 +11,9 @@ import { freshStart } from './freshStart';
 import { BUILD_SHA } from '../shared/config';
 import { initUpdater } from './updater';
 import { getSettings } from './store';
+import { registerLocalAssistant, bindLocalAssistantWindow } from './localAssistant';
+import { registerLocalAiScheme } from './localAssistantRunner';
+registerLocalAiScheme();
 import {
   applyTraySettings,
   hideInsteadOfClose,
@@ -82,6 +85,7 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
     setFetch((url, init) => net.fetch(url, init));
     registerIpc(() => mainWindow);
+    registerLocalAssistant(() => mainWindow);
     createWindow();
     initTray(() => mainWindow, path.join(__dirname, '../../build/icon.png'));
     applyTraySettings(getSettings());
@@ -116,6 +120,7 @@ function createWindow(): void {
       backgroundThrottling: false,
     },
   });
+  bindLocalAssistantWindow(mainWindow);
   mainWindow.once('ready-to-show', () => {
     // автозапуск с Windows: остаёмся в трее, окно покажем по клику или при звонке
     if (!(startedHidden() && trayAvailable())) mainWindow?.show();

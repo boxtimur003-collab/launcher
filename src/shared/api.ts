@@ -32,6 +32,7 @@ import type {
   LauncherKind,
 } from './types';
 
+import type { LocalAssistantApi } from './assistantApi';
 import type { JoinTarget } from './activity';
 import type { BuildArtworkId } from './buildArtwork';
 import type { BuildManifest, BuildImportOptions } from './buildManifest';
@@ -39,6 +40,7 @@ import type { BuildManifest, BuildImportOptions } from './buildManifest';
 export type Unsubscribe = () => void;
 
 export interface TimorApi {
+  assistant?: LocalAssistantApi;
   settings: {
     get(): Promise<Settings>;
     set(patch: Partial<Settings>): Promise<Settings>;
