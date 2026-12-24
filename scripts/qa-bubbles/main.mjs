@@ -2,20 +2,32 @@ import {app,BrowserWindow,session} from 'electron';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import {mkdirSync,writeFileSync} from 'node:fs';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const output=process.env.TIMOR_BUBBLE_QA_REPORT;
 assert.equal(process.platform,'win32');
 assert.ok(output);
-app.setPath('userData',path.join(process.env.TEMP,'bubble-private-profile'));
-app.on('window-all-closed',()=>{});
+const report={ok:false,checks:[],metrics:{},stage:'start'};
 let w;
-const report={ok:false,checks:[],metrics:{}};
+const checkpoint=stage=>{report.stage=stage;writeFileSync(output,JSON.stringify(report,null,2));console.log('QA',stage);};
+const watchdog=setTimeout(()=>{report.error='native QA watchdog at '+report.stage;checkpoint(report.stage);app.exit(1);},45000);
 try{
+ checkpoint('main started');
+ assert.equal(app.isPackaged,true);
+ const profile=path.join(process.env.TEMP,'bubble-private-profile');
+ mkdirSync(profile,{recursive:true});
+ app.setPath('userData',profile);
+ for(const sw of ['disable-background-networking','disable-component-update','no-first-run','disable-sync'])app.commandLine.appendSwitch(sw);
+ app.on('window-all-closed',()=>{});
+ checkpoint('waiting for app ready');
  await app.whenReady();
+ checkpoint('app ready');
  // Synthetic test only: no Firebase, no calls, no account, no requests to external endpoints.
  session.defaultSession.webRequest.onBeforeRequest((d,cb)=>cb({cancel:!d.url.startsWith('file://')}));
  w=new BrowserWindow({width:1180,height:760,minWidth:980,minHeight:640,frame:false,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,backgroundThrottling:false}});
+ checkpoint('native window created');
  await w.loadFile(path.join(app.getAppPath(),'fixture.html'));
+ checkpoint('renderer loaded');
  w.show();w.focus();w.webContents.focus();
  const js=s=>w.webContents.executeJavaScript(s);
  const snapshot=()=>js('window.qa.snapshot()');
@@ -24,6 +36,7 @@ try{
  assert.equal(initial.active,'on','native active/focus flag must enable drawing');
  assert.equal(initial.focus,true,'native window must be focused');
  assert.ok(initial.centers.length>0);
+ checkpoint('window focused and pixels painted');
  const move=(x,y)=>w.webContents.sendInputEvent({type:'mouseMove',x:Math.round(x),y:Math.round(y),movementX:0,movementY:0});
  const metrics=[];
  for(const fast of [false,true]){
@@ -53,6 +66,7 @@ try{
    assert.ok(Number.isFinite(dx)&&dx>(fast?16:9),`horizontal escape dx=${dx} fast=${fast}`);
    assert.ok(firstAt!==undefined&&firstAt<=200,`native trajectory visible within 200ms; observed ${firstAt}`);
    metrics.push({fast,dx,firstAt,paintCount:data.frames-start.frames});
+   report.metrics.response=metrics;checkpoint('measured '+(fast?'fast':'balanced'));
  }
  report.metrics.response=metrics;
  assert.ok(metrics[1].dx>metrics[0].dx*1.15,'fast mode must visibly increase response in the native window');
@@ -73,6 +87,7 @@ try{
  report.ok=true;
 }catch(e){report.error=String(e?.stack??e);console.error(report.error);}
 finally{
+ clearTimeout(watchdog);
  await fs.writeFile(output,JSON.stringify(report,null,2));
  if(w&&!w.isDestroyed())w.destroy();
  app.exit(report.ok?0:1);
