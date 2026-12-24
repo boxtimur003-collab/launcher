@@ -6,6 +6,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import type {CleanupHandleOps} from '../src/main/updateCleanup';
+import {removeCapturedAssistantFile} from '../src/main/assistantTemp';
 import {MODEL_CATALOG,MODEL_CAP,MODEL_REVISION,allowsModel,selectModel,findCuratedModel,isManagedModelReady,modelUrl,type CuratedModel,type ModelBudget} from '../src/shared/assistantModelCatalog';
 import {basicAssistantReply} from '../src/shared/assistantBasic';
 import {calibrateModel,downloadCuratedModel,responseOffset,safeModelRedirect,readModelPreference,saveModelPreference,removeOtherCurated,type ModelFetch} from '../src/main/assistantModelSetup';
@@ -59,6 +60,7 @@ test('main native consent, background downloads separated from inference and acc
 test('captured cache cleanup rejects replacement and never traverses a linked model directory',()=>inTmp(async root=>{
  const old=MODEL_CATALOG[1],other=path.join(root,old.file);await fs.writeFile(other,'old');let called=0;
  const swapped:CleanupHandleOps={async inspect(paths){assert.deepEqual(paths,[other]);const original=await fs.stat(other);await fs.rename(other,other+'.original');await fs.writeFile(other,'new unrelated replacement');return [{path:other,size:original.size,fingerprint:'fixture'}];},async remove(){called++;return [true];}};
- await assert.rejects(removeOtherCurated(root,MODEL_CATALOG[0],ctrl().signal,swapped),/безопасно/);assert.equal(called,0);assert.equal(await fs.readFile(other,'utf8'),'new unrelated replacement');assert.equal(await fs.readFile(other+'.original','utf8'),'old');
+ await removeOtherCurated(root,MODEL_CATALOG[0],ctrl().signal,swapped);assert.equal(await fs.readFile(other,'utf8'),'old','disabled quantization is never removed');
+ const base=await fs.realpath(root),rootId=await fs.lstat(base,{bigint:true}),oldStamp=await fs.lstat(other,{bigint:true});assert.equal(await removeCapturedAssistantFile(base,rootId,other,oldStamp,swapped),false);assert.equal(called,0);assert.equal(await fs.readFile(other,'utf8'),'new unrelated replacement');assert.equal(await fs.readFile(other+'.original','utf8'),'old');
  const alias=path.join(root,'alias');const outside=path.join(root,'outside');await fs.mkdir(outside);await fs.writeFile(path.join(outside,old.file),'keep');await fs.symlink(outside,alias,process.platform==='win32'?'junction':'dir');await assert.rejects(removeOtherCurated(alias,MODEL_CATALOG[0],ctrl().signal,cleanup),/Папка моделей/);assert.equal(await fs.readFile(path.join(outside,old.file),'utf8'),'keep');
 }));

@@ -89,5 +89,5 @@ export async function saveModelPreference(root:string,id:CuratedModel['id']|null
 }
 /** Called only after explicit native confirmation of replacing a captured managed cache. */
 export async function removeOtherCurated(root:string,keep:CuratedModel,signal:AbortSignal,cleanup:CleanupHandleOps=windowsCleanupOps):Promise<void>{
- const c=await dir(root);for(const old of MODEL_CATALOG){if(old.id===keep.id)continue;for(const name of [old.file,old.file+'.part']){check(signal);const f=path.join(c.root,name),captured=await ordinary(c,f);if(captured&&!await removeCapturedAssistantFile(c.root,c.id,f,captured,cleanup))throw Error('Не удалось безопасно удалить предыдущую модель; файл оставлен.');}}
+ const c=await dir(root);for(const old of MODEL_CATALOG){if(old.id===keep.id||!isManagedModelReady(old.id))continue;for(const name of [old.file,old.file+'.part']){check(signal);const f=path.join(c.root,name),captured=await ordinary(c,f);if(captured&&!await removeCapturedAssistantFile(c.root,c.id,f,captured,cleanup))throw Error('Не удалось безопасно удалить предыдущую модель; файл оставлен.');}}
 }
