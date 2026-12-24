@@ -1,3 +1,4 @@
+import { watchDiagnosticLease } from '../../../web/assets/device-sessions.mjs';
 import { conversationVisible } from '../../shared/contextMenu';
 import { withTimeout } from './connection';
 /** Аккаунт, друзья и статус «в сети». Живёт всё время, пока открыт лаунчер. */
@@ -352,9 +353,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   // Default off until the exact account-deletion cleanup is deployed. Read only the rollout flag.
   useEffect(()=>{
     setDiagGate(null);if(!uid||status!=='ready')return;
-    let live=true;
-    const off=onValue(ref(rtdb,'diagRollout'),snap=>{if(live)setDiagGate({uid,enabled:snap.val()===true})},()=>{if(live)setDiagGate(null)});
-    return()=>{live=false;off();};
+    return watchDiagnosticLease((next,failed)=>onValue(ref(rtdb,'diagRollout'),snap=>next(snap.val()),failed),enabled=>setDiagGate({uid,enabled}));
   },[uid,status]);
 
   // Last active is independent of the connection/game status: calls may remain connected in the background.

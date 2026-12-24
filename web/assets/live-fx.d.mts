@@ -24,3 +24,5 @@ export function hitBubble(particles: Particle[], x: number, y: number): number;
 export function bubblePop(p: Particle, rnd?: () => number): Pop;
 export function paintPop(ctx: CanvasRenderingContext2D, pop: Pop, dt: number, light?: boolean, bubblePalette?: BubblePalette): boolean;
 export function isFreePointerTarget(target: EventTarget | null): boolean;
+
+export function bindBubblePointer(win: Window, doc: Document, callbacks: {active():boolean; point(x:number,y:number):void; clear():void; hit(x:number,y:number):Particle|null|undefined; pop(particle:Particle):void}):()=>void;

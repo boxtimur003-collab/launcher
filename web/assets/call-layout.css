@@ -5,19 +5,19 @@
 .call-layout-header button{display:inline-flex!important;align-items:center;gap:5px;min-height:32px;padding:4px 9px;border:1px solid #8885;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;flex:none}
 .call-layout-header button:disabled{opacity:.5;cursor:default}
 .call-layout-stage{position:relative;display:block!important;flex:1 1 0;min-height:0;min-width:0;overflow:hidden;isolation:isolate;touch-action:pan-y}
-.call-layout-stage>[data-call-item]{position:absolute!important;inset:auto;display:grid;place-items:center;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;aspect-ratio:auto!important;overflow:hidden;background:#101114;border-radius:12px;box-sizing:border-box;box-shadow:none;transform:none!important}
+.call-layout-stage>[data-call-item]{position:absolute!important;inset:auto;display:grid;place-items:center;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;aspect-ratio:auto!important;overflow:hidden;background:var(--call-tile,var(--bg-surface-raised,var(--card,#262a30)));border:1px solid var(--call-line,var(--border-subtle,var(--line,#ffffff18)));container-type:inline-size;border-radius:12px;box-sizing:border-box;box-shadow:none;transform:none!important}
 .call-layout-stage>[data-call-item]>video{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;max-width:none!important;aspect-ratio:auto!important;object-fit:contain!important;background:#101114;border-radius:0!important}
 .call-layout-stage>[data-call-item].flip>video{transform:scaleX(-1)!important}
 .call-layout-stage>[data-call-item].call-layout-crop:not(.screen)>video{object-fit:cover!important}
-.call-layout-stage>[data-call-item].speaking{outline:2px solid #25c36b;outline-offset:-2px}
-.call-layout-stage>[data-call-target]{outline:3px dashed #a7b9ff!important;outline-offset:-4px}
+.call-layout-stage>[data-call-item].speaking{outline:2px solid var(--call-green,var(--accent,var(--green,#25c36b)));outline-offset:-2px}
+.call-layout-stage>[data-call-target]{outline:3px dashed var(--call-green,var(--accent,var(--green,#a7b9ff)))!important;outline-offset:-4px}
 .call-layout-stage>[data-call-item]>.av{width:min(38%,136px)!important;height:auto!important;aspect-ratio:1}
 .call-layout-stage>[data-call-item]>.av img{width:100%;height:100%;object-fit:cover}
 .call-layout-stage>[data-call-item] figcaption{position:absolute;bottom:6px;left:50%;right:auto;transform:translateX(-50%);white-space:nowrap;max-width:calc(100% - 86px);overflow:hidden;text-overflow:ellipsis;background:#121216bb;color:white;padding:3px 8px;border-radius:9px;font-size:12px}
 .call-layout-stage>[data-call-item] .cv-state,.call-layout-stage>[data-call-item] .tstate{top:40px!important;left:5px!important;max-width:calc(100% - 10px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .call-layout-stage .cv-tools,.call-layout-stage .tc-call-tile-tools{position:absolute!important;top:5px!important;right:5px!important;display:flex;gap:3px;opacity:1!important;z-index:2;max-width:calc(100% - 43px)}
 .call-layout-stage .cv-tools button,.call-layout-stage .tc-call-tile-tools button,.call-layout-handle{display:grid!important;place-items:center;flex:none;width:32px!important;height:32px!important;min-width:0!important;min-height:0!important;padding:0!important;border:1px solid #ffffff22;border-radius:8px;background:#15161be0!important;color:#fff!important;box-shadow:0 1px 5px #0005;cursor:pointer;user-select:none;-webkit-user-select:none}
-.call-layout-stage button:focus-visible,.call-layout-header button:focus-visible{outline:2px solid #a7b9ff;outline-offset:1px}
+.call-layout-stage button:focus-visible,.call-layout-header button:focus-visible{outline:2px solid var(--call-green,var(--accent,var(--green,#a7b9ff)));outline-offset:1px}
 .call-layout-handle{position:absolute;z-index:3;touch-action:none}
 .call-layout-move{top:5px;left:5px;cursor:grab}
 .call-layout-resize{bottom:5px;right:5px;cursor:nwse-resize}
@@ -68,3 +68,20 @@
  .call-layout-header button{min-height:26px}
 }
 @media(prefers-reduced-motion:reduce){.call-layout-stage *{animation:none!important;transition:none!important}}
+
+/* Video controls retain a dark matte for contrast over arbitrary camera pixels.
+   Avatar tiles and focus rings use the selected theme. Compact controls fit small grids. */
+@container(max-width:176px){
+ .call-layout-stage .cv-tools,.call-layout-stage .tc-call-tile-tools{gap:2px;max-width:calc(100% - 32px);right:3px!important;top:3px!important;flex-wrap:wrap;justify-content:flex-end}
+ .call-layout-stage .cv-tools button,.call-layout-stage .tc-call-tile-tools button,.call-layout-handle{width:26px!important;height:26px!important;border-radius:6px}
+ .call-layout-stage button svg{width:15px;height:15px}
+ .call-layout-move{top:3px;left:3px}
+ .call-layout-resize{right:3px;bottom:3px}
+ .call-layout-stage>[data-call-item] figcaption{bottom:3px;max-width:calc(100% - 60px);padding:2px 4px;font-size:10px}
+}
+/* Web full-screen uses the same call subtree; sidebar is not part of the call viewport.
+   Other web overlays retain their higher modal stacking order. */
+html[data-call-fullscreen='on'] .main > .call,
+html[data-call-fullscreen='on'] .main .call:has(>.call-main){
+ position:fixed;inset:0;z-index:35;display:flex;width:100%;height:100%;background:var(--bg);color:var(--txt);
+}

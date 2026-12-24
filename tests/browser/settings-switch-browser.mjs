@@ -9,9 +9,14 @@ const binary=process.env.CHROMIUM;if(!binary)throw Error('Set CHROMIUM to a loca
 const profile=await mkdtemp(join(tmpdir(),'settings-switch-browser-'));
 const fixtureUrl=new URL('../../scripts/settings-switch-fixture.tsx',import.meta.url),fixture=await readFile(fixtureUrl,'utf8');
 const web=await readFile(new URL('../../web/assets/chat-tc2.js',import.meta.url),'utf8');
-const webSwitch=web.slice(web.indexOf('function TcNativeSwitch('),web.indexOf('function TcSwitch('));
-await build({stdin:{contents:fixture+'\n'+webSwitch,resolveDir:new URL('.',fixtureUrl).pathname,sourcefile:'settings-switch-fixture.tsx',loader:'tsx'},outfile:join(profile,'fixture.js'),bundle:true,platform:'browser',format:'iife',jsx:'automatic'});
-const css=['../../src/renderer/styles/tokens.css','../../src/renderer/styles/app.css','../../src/renderer/styles/styles.css','../../web/assets/setting-switch.css'].map(name=>'<link rel="stylesheet" href="'+new URL(name,import.meta.url).href+'">').join('');
+const webSwitch=web.slice(web.indexOf('const TC_SETTING_GLYPHS='),web.indexOf('function TcSwitch('));
+const registryStart=web.indexOf('const TcIc = {}'),registryEnd=web.indexOf('\n\n',registryStart);
+const registry=web.slice(registryStart,registryEnd);
+// Reuse the web bundle's literal Lucide node arrays, with the same SVG defaults for the fixture.
+const nnSource=`function nn(_name,nodes){return ({size=24,strokeWidth=2,...props})=>tcH('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth,strokeLinecap:'round',strokeLinejoin:'round',...props},nodes.map(([tag,a])=>tcH(tag,a)));}`;
+const combined=fixture.replace('const checks:string[]=',nnSource+'\n'+registry+'\n'+webSwitch+'\nconst checks:string[]=');
+await build({stdin:{contents:combined,resolveDir:new URL('.',fixtureUrl).pathname,sourcefile:'settings-switch-fixture.tsx',loader:'tsx'},outfile:join(profile,'fixture.js'),bundle:true,platform:'browser',format:'iife',jsx:'automatic'});
+const css=['../../src/renderer/styles/tokens.css','../../src/renderer/styles/app.css','../../src/renderer/styles/styles.css','../../web/assets/setting-switch.css','../../web/assets/setting-row-icons.css'].map(name=>'<link rel="stylesheet" href="'+new URL(name,import.meta.url).href+'">').join('');
 await writeFile(join(profile,'fixture.html'),'<!doctype html><html data-theme="dark"><head><meta charset="utf-8">'+css+'</head><body><div id="root"></div><pre id="results" style="position:fixed;left:-10000px"></pre><script src="fixture.js"></script></body></html>');
 const chrome=spawn(binary,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-zygote','--single-process','--allow-file-access-from-files','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
 try {

@@ -1,4 +1,4 @@
-import { AUTHOR_MAP_PACKS,BETTER_WORLDS_PROJECT_ID,MAP_ARCHIVE_LIMIT,isMapId,type MapPackCandidate } from '../shared/worldCatalog';
+import { AUTHOR_MAP_PACKS,BETTER_WORLDS_PROJECT_ID,MAP_ARCHIVE_LIMIT,isMapId,safeMapImage,type MapPackCandidate } from '../shared/worldCatalog';
 import type { Loader } from '../shared/types';
 const SHA1=/^[a-f0-9]{40}$/i,SHA512=/^[a-f0-9]{128}$/i;
 export const isRecord=(x:unknown):x is Record<string,unknown>=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -20,5 +20,8 @@ export function mapVersionFromApi(project:unknown,version:unknown,target:{mcVers
   !url.pathname.startsWith(`/data/${project.id}/versions/${version.id}/`)||!url.pathname.endsWith('.mrpack'))return null;
  return {projectId:project.id,versionId:version.id,title:safeText(project.title,100)||curated?.title||'Карта',
   mcVersion:target.mcVersion,loader:target.loader,size:file.size,evidence:curated?'author-map':'better-worlds-marker',
-  description:curated?.description??safeText(project.description,240),archiveListed:curated?.archiveListed,fullPackOnly:curated?.fullPackOnly,url:url.href,sha1:file.hashes.sha1.toLowerCase(),sha512:file.hashes.sha512.toLowerCase()};
+  description:curated?.description??safeText(project.description,240),
+  iconUrl:safeMapImage(project.icon_url,project.id)??undefined,
+  gallery:Array.isArray(project.gallery)?[...new Set(project.gallery.slice(0,40).flatMap(g=>isRecord(g)?safeMapImage(g.url,project.id as string)??[]:[]))].slice(0,4):[],
+  archiveListed:curated?.archiveListed,fullPackOnly:curated?.fullPackOnly,url:url.href,sha1:file.hashes.sha1.toLowerCase(),sha512:file.hashes.sha512.toLowerCase()};
 }

@@ -8,6 +8,7 @@ import { useLauncher } from '../store';
 import { useTurn } from '../social/TurnProvider';
 import { socialError } from '../social/errors';
 import { probeTurn } from '../social/turnProbe';
+import { TurnRelayCheck } from './TurnRelayCheck';
 import { Modal } from './ui';
 import {
   summarizeProbes,
@@ -184,6 +185,7 @@ export function TurnSection(): JSX.Element | null {
         </small>
       )}
 
+      <TurnRelayCheck />
       <label>
         Адреса серверов (по одному в строке, только turn: и turns:)
         <textarea

@@ -115,7 +115,7 @@ test('bubble evasion is capped, throttled and leaves center hits and touch catch
   moveBubbles([b], 0, .033, 60, 100);
   assert.ok(b.reactionX > 0);
   assert.ok(b.evadeCooldown > 0);
-  assert.ok(Math.hypot(b.reactionX,b.reactionY) <= 58.0001);
+  assert.ok(Math.hypot(b.reactionX,b.reactionY) <= 132.0001);
   const before = b.reactionX;
   moveBubbles([b], 0, .033, 140, 100);
   assert.ok(b.reactionX > 0 && b.reactionX < before);
@@ -125,6 +125,16 @@ test('bubble evasion is capped, throttled and leaves center hits and touch catch
   assert.equal(hitBubble([touch], 100, 100), 0);
 });
 
+test('pointer approach starts before the edge and visibly escapes, then decays into catchable pause', () => {
+  const b={...spawnParticle('bubbles',360,800,true,rnd),x:180,y:200,vx:0,vy:0,phase:0,flutter:0};
+  const x=b.x, pointer=x-b.size-70;
+  moveBubbles([b],0,.033,pointer,b.y);
+  assert.ok(b.reactionX>=75);assert.ok(b.evadeCooldown>=.79);
+  for(let i=0;i<8;i++)moveBubbles([b],0,.033,pointer,b.y);
+  assert.ok(b.x-x>=15);assert.ok(b.reactionX<75 && b.evadeCooldown>0);
+  for(let i=0;i<15;i++)moveBubbles([b],0,.033,NaN,NaN);
+  assert.ok(b.reactionX<15);assert.equal(hitBubble([b],b.x,b.y),0);
+});
 test('bubble collisions separate gently with bounded work and temporary squash', () => {
   const a = {...spawnParticle('bubbles',360,800,true,rnd),x:100,y:100,size:20,vx:0,vy:0};
   const b = {...a};

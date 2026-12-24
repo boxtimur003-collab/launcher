@@ -1,4 +1,4 @@
-/* Only explicit boolean settings; selection checkboxes and permissions are untouched. */
+/* Shared boolean switch and distinct themed selection checkbox. */
 label.setting-switch {
   display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:center;
   gap:12px; min-height:44px; width:100%; min-width:0; margin:0; padding:7px 10px;
@@ -10,7 +10,7 @@ label.setting-switch {
 .setting-switch-copy { min-width:0; display:grid; gap:3px; }
 .setting-switch-label { font-size:var(--font-size-sm,14px); font-weight:550; line-height:1.35; overflow-wrap:anywhere; }
 .setting-switch-copy small { color:var(--text-secondary,var(--mut,#a1a7b3)); font-size:var(--font-size-xs,12px); line-height:1.35; overflow-wrap:anywhere; }
-label.setting-switch > input[type="checkbox"][role="switch"] {
+label.setting-switch > input[type="checkbox"][role="switch"], input.switch-input[type="checkbox"][role="switch"] {
   appearance:none; -webkit-appearance:none; box-sizing:border-box; display:block;
   position:relative; justify-self:end; align-self:center; flex:none; margin:0;padding:0;
   width:44px; min-width:44px; max-width:44px; height:26px;
@@ -18,20 +18,20 @@ label.setting-switch > input[type="checkbox"][role="switch"] {
   border-radius:999px; background:var(--bg-surface-raised,var(--card2,#363c49)); color:inherit;
   cursor:pointer; transition:background .16s ease,border-color .16s ease;
 }
-.setting-switch > input[type="checkbox"][role="switch"]::after {
+.setting-switch > input[type="checkbox"][role="switch"]::after, input.switch-input[type="checkbox"][role="switch"]::after {
   content:""; position:absolute; top:3px;left:3px;width:18px;height:18px; border-radius:50%;
   background:var(--text-secondary,var(--mut,#aab0bc)); transition:transform .16s ease,background .16s ease;
 }
-.setting-switch > input[type="checkbox"][role="switch"]:checked {
+.setting-switch > input[type="checkbox"][role="switch"]:checked, input.switch-input[type="checkbox"][role="switch"]:checked {
   background:var(--accent,var(--green,#62c78b)); border-color:var(--accent,var(--green,#62c78b));
 }
-.setting-switch > input[type="checkbox"][role="switch"]:checked::after {
+.setting-switch > input[type="checkbox"][role="switch"]:checked::after, input.switch-input[type="checkbox"][role="switch"]:checked::after {
   background:var(--accent-contrast,var(--ink,#fff)); transform:translateX(18px);
 }
-.setting-switch > input[type="checkbox"][role="switch"]:focus-visible {
+.setting-switch > input[type="checkbox"][role="switch"]:focus-visible, input.switch-input[type="checkbox"][role="switch"]:focus-visible {
   outline:2px solid var(--accent,var(--green,#62c78b));outline-offset:3px;
 }
-.setting-switch > input[type="checkbox"][role="switch"]:disabled { cursor:default; }
+.setting-switch > input[type="checkbox"][role="switch"]:disabled, input.switch-input[type="checkbox"][role="switch"]:disabled { cursor:default; }
 @media (prefers-reduced-motion:reduce) {
   .setting-switch > input[type="checkbox"][role="switch"],.setting-switch > input[type="checkbox"][role="switch"]::after { transition:none; }
 }
@@ -60,3 +60,25 @@ html[data-wall="theme"][data-decoration="bubbles"] .chat { background:transparen
 }
 html[data-theme="light"] .settings-admin-badge {color:#75500d;border-color:#a9783680;background:#f7e7c8;}
 .settings-admin-title {display:flex;align-items:center;gap:4px;flex-wrap:wrap;}
+
+input[type="checkbox"]:not([role="switch"]){
+ appearance:none;-webkit-appearance:none;box-sizing:border-box;display:inline-grid;place-content:center;
+ flex:0 0 22px;width:22px;min-width:22px;height:22px;padding:0;margin:0;
+ background:var(--bg-surface-raised,var(--card2,#30343c));border:1.5px solid var(--text-secondary,var(--mut,#98a3b3));
+ border-radius:6px;color:var(--accent-contrast,var(--ink,#fff));cursor:pointer;
+ transition:background .16s ease,border-color .16s ease;
+}
+input[type="checkbox"]:not([role="switch"]):checked{background:var(--accent,var(--green,#62c78b));border-color:var(--accent,var(--green,#62c78b))}
+input[type="checkbox"]:not([role="switch"]):checked::after{content:"";width:10px;height:5px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+input[type="checkbox"]:not([role="switch"]):indeterminate{background:var(--accent,var(--green,#62c78b));border-color:var(--accent,var(--green,#62c78b))}
+input[type="checkbox"]:not([role="switch"]):indeterminate::after{content:"";width:10px;height:2px;background:currentColor;border-radius:1px}
+input[type="checkbox"]:not([role="switch"]):focus-visible{outline:2px solid var(--accent,var(--green,#62c78b));outline-offset:3px}
+input[type="checkbox"]:not([role="switch"]):disabled,input.switch-input:disabled{opacity:.55;cursor:not-allowed}
+label.choice-check{box-sizing:border-box;display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;padding:6px 8px;border-radius:var(--radius-md,10px);min-width:0;text-align:left;overflow-wrap:anywhere;cursor:pointer;color:var(--text-primary,var(--txt,#f5f5f7))}
+label.choice-check:hover,label.choice-check:focus-within{background:var(--accent-soft,var(--card2,#30343c))}
+label.choice-check:has(input:disabled){opacity:.7;cursor:default}
+@media (prefers-reduced-motion:reduce){input[type="checkbox"]:not([role="switch"]),input.switch-input,input.switch-input::after{transition:none}}
+html[data-motion="off"] input[type="checkbox"]:not([role="switch"]),html[data-motion="off"] input.switch-input,html[data-motion="off"] input.switch-input::after{transition:none}
+.invite .hall label.setting-switch,.hall-next label.setting-switch{display:grid;gap:12px;max-width:100%}
+.invite .hall label.setting-switch > input[type="checkbox"][role="switch"] {width:44px;height:26px}
+.hall-next label.setting-switch{max-width:320px}

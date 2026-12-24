@@ -42,3 +42,11 @@ test('surface imports, safe-area/non-interactive rules, bounded glow and reduced
   assert.match(css,/html\[data-theme="light"\]/);assert.doesNotMatch(css,/filter:blur|position:sticky/);
   for(const path of ['../src/renderer/main.tsx','../src/mobile/main.tsx','../web/assets/chat-tc2.js'])assert.match(readFileSync(new URL(path,import.meta.url),'utf8'),/mountHolidayGarland\(/);
 });
+
+test('soft staggered garland has visible contrast, no strobe, and honors ambient pause',()=>{
+ const css=readFileSync(new URL('../web/assets/holiday-garland.css',import.meta.url),'utf8');
+ assert.match(css,/animation:holiday-glow 4\.8s ease-in-out infinite/);
+ assert.match(css,/@keyframes holiday-glow \{ 0%,100% \{ opacity:\.34; \} 42%,58% \{ opacity:1;/);
+ assert.equal([...css.matchAll(/animation-delay:(-?[\d.]+)s/g)].length,4);
+ assert.match(css,/data-ambient-active="off"/);
+});

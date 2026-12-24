@@ -4,7 +4,7 @@ import { SettingSwitch } from './SettingSwitch';
  * всё равно разрешают только правила Realtime Database, так что это лишь удобство.
  */
 import { useState } from 'react';
-import { Bomb, Gem, PartyPopper, Skull, Snowflake } from 'lucide-react';
+import { Bomb, Gem, PartyPopper, Skull, Snowflake, Ghost } from 'lucide-react';
 import { get, limitToLast, query, ref, remove, serverTimestamp, set } from 'firebase/database';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
@@ -104,7 +104,7 @@ export function OwnerSection(): JSX.Element | null {
       </p>
 
       <h3 className="owner-h">Скрытый режим</h3>
-      <SettingSwitch label="Друзья видят меня не в сети" hint="Вы видите друзей как обычно; рядом с вашим статусом появится значок призрака." checked={L.settings?.ownerHidden===true} onChange={checked=>void L.updateSettings({ownerHidden:checked})}/>
+      <SettingSwitch icon={Ghost} label="Друзья видят меня не в сети" hint="Вы видите друзей как обычно; рядом с вашим статусом появится значок призрака." checked={L.settings?.ownerHidden===true} onChange={checked=>void L.updateSettings({ownerHidden:checked})}/>
 
       <Report />
 

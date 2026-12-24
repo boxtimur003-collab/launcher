@@ -1,7 +1,7 @@
 import { SettingSwitch } from '../renderer/components/SettingSwitch';
 import { holidayGarlandEnabled, setHolidayGarlandEnabled } from '../../web/assets/holiday-garland.mjs';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Check, Moon, Sun } from 'lucide-react';
+import { Check, Moon, Sun, Image, Sparkles, Lightbulb } from 'lucide-react';
 import { STYLES } from '../shared/styles';
 import { DEFAULT_APPEARANCE, type MobileAppearance as Preference } from '../shared/mobileAppearance';
 import { loadMobileAppearance, saveMobileAppearance } from './appearance';
@@ -75,9 +75,9 @@ export function MobileAppearance(): JSX.Element {
       <section className="settings-section" aria-label="Движение">
         <h3>Фон и движение</h3>
         <div className="settings-list">
-          <SettingSwitch label="Рисованный фон" hint="Пейзаж выбранного стиля" checked={prefs.scene} onChange={checked=>prefs.update({scene:checked})}/>
-          <SettingSwitch label="Анимации эффектов" hint="Выключение не меняет выбранную тему и декор." checked={prefs.motion} onChange={checked=>prefs.update({motion:checked})}/>
-          <SettingSwitch label="Новогодняя гирлянда" hint="С 1 декабря по 31 января" checked={holiday} onChange={checked=>{setHoliday(checked);setHolidayGarlandEnabled(checked);}}/>
+          <SettingSwitch icon={Image} label="Рисованный фон" hint="Пейзаж выбранного стиля" checked={prefs.scene} onChange={checked=>prefs.update({scene:checked})}/>
+          <SettingSwitch icon={Sparkles} label="Анимации эффектов" hint="Выключение не меняет выбранную тему и декор." checked={prefs.motion} onChange={checked=>prefs.update({motion:checked})}/>
+          <SettingSwitch icon={Lightbulb} label="Новогодняя гирлянда" hint="С 1 декабря по 31 января" checked={holiday} onChange={checked=>{setHoliday(checked);setHolidayGarlandEnabled(checked);}}/>
         </div>
         <DecorationSettings style={prefs.style} motion={prefs.motion}/>
         <p className="settings-note">Эффекты учитывают настройку уменьшения анимации Android.</p>

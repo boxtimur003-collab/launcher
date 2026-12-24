@@ -10,7 +10,7 @@ import { dropManagedMods } from './managed-mods';
 import { writeFileAtomic } from './atomic';
 import { sharedTasks } from './shared-task';
 import type { CreateInstanceInput, Instance, InstancePatch } from '../shared/types';
-import { isBuildArtwork, normalizeBuildArtwork, readIconArtwork, type BuildArtworkId } from '../shared/buildArtwork';
+import { isBuildArtwork, normalizeBuildArtwork, readIconArtwork, isBuildIcon, normalizeBuildIcon, type BuildArtworkId, type BuildIconId } from '../shared/buildArtwork';
 
 const META_FILE = 'timor-instance.json';
 const ICON_FILE = 'timor-icon.png';
@@ -113,7 +113,7 @@ export function createInstanceRecord(
     source: 'manual',
     group: null,
     artwork: normalizeBuildArtwork(input.artwork),
-    iconArtwork: normalizeBuildArtwork(input.iconArtwork),
+    iconArtwork: normalizeBuildIcon(input.iconArtwork),
     ...extra,
   };
   saveInstance(inst);
@@ -193,8 +193,8 @@ export function setInstanceArtwork(id: string, value: BuildArtworkId | null): vo
   saveInstance({ ...getInstance(id), artwork: value });
 }
 
-export function setInstanceIconArtwork(id: string, value: BuildArtworkId | null): void {
-  if (value !== null && !isBuildArtwork(value)) throw new Error('Неизвестный рисунок значка.');
+export function setInstanceIconArtwork(id: string, value: BuildIconId | null): void {
+  if (value !== null && !isBuildIcon(value)) throw new Error('Неизвестный рисунок значка.');
   saveInstance({ ...getInstance(id), iconArtwork: value });
 }
 

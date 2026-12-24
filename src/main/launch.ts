@@ -42,6 +42,7 @@ import type { Activity, JoinTarget } from '../shared/activity';
 import { ActivityWatcher } from './gameWatch';
 import { analyzeCrash, isCrashClue } from '../shared/crashDiagnosis';
 import { snapshotCrashArtifacts, freshCrashLines } from './crashArtifacts';
+import { activeModArchives, inspectLaunchFiles, explainPreparation, type LaunchStage } from './launchPreflight';
 
 function substitute(s: string, vars: Record<string, string>): string {
   return s.replace(/\$\{([^}]+)\}/g, (m, k: string) => vars[k] ?? m);
@@ -193,8 +194,17 @@ export async function launchInstance(
   if (isFilling(id)) throw new Error('Дождитесь, пока закончится импорт.');
   if (preparing.has(id)) throw new Error('Эта сборка уже запускается.');
   preparing.add(id);
+  let stage: LaunchStage = 'install';
+  let started=false;
   try {
-    await prepareAndSpawn(id, report, hooks, join);
+    await prepareAndSpawn(id, report, { ...hooks, onStart: at => { started=true; hooks.onStart(at); } }, join, next => { stage=next; });
+  } catch (e) {
+    if (!started) {
+      const diagnosis=explainPreparation(e,stage);
+      hooks.onExit({code:null,signal:null,phase:'preflight',tail:[String((e as Error).message??'').slice(0,2000)],diagnosis});
+      throw new Error(diagnosis.title);
+    }
+    throw e;
   } finally {
     preparing.delete(id);
   }
@@ -204,7 +214,8 @@ async function prepareAndSpawn(
   id: string,
   report: Report,
   hooks: Parameters<typeof launchInstance>[2],
-  join?: JoinTarget,
+  join: JoinTarget | undefined,
+  setStage: (stage: LaunchStage) => void,
 ): Promise<void> {
   const settings = getSettings();
   if (!settings.nicknameConfigured) throw new Error('У вас не установлен ник Minecraft. Сначала выберите игровой ник.');
@@ -213,14 +224,22 @@ async function prepareAndSpawn(
   inst = await ensureInstalled(inst, (m, p) => report(m, p === null ? null : p * 0.8));
   if (!inst.versionId) throw new Error('Версия инстанса не установлена.');
 
+  setStage('version');
   report('Подготовка запуска…', 82);
   const v = await loadVersion(inst.versionId);
+  setStage('files');
+  report('Проверка файлов игры и загрузчика…', 83);
+  const {classpath,natives}=collectLibraries(v);
+  const gameDir = instanceDir(id);
+  await inspectLaunchFiles([{file:versionJarPath(v.jarId),size:v.downloads?.client?.size,sha1:v.downloads?.client?.sha1,archive:true},
+    ...[...classpath,...natives].map(l=>({file:l.file,size:l.size,sha1:l.sha1,archive:/\.(jar|zip)$/i.test(l.file)}))]);
+  setStage('java');
   const javaMajor = v.javaVersion?.majorVersion ?? 8;
   const java = await pickJava(javaMajor, inst.javaPath, (m, p) =>
-    report(m, p === null ? null : 82 + p * 0.1),
+    report(m, p === null ? null : 84 + p * 0.08),
   );
 
-  const gameDir = instanceDir(id);
+  setStage('prepare');
   const ram = inst.ramMb ?? settings.ramMb;
   const plan = buildLaunchPlan(v, inst.versionId, gameDir, java, ram, settings.nickname, join);
   log.info(
@@ -301,6 +320,10 @@ async function prepareAndSpawn(
     }
   }
 
+  setStage('files');
+  report('Проверка архивов активных модов…', 94);
+  await inspectLaunchFiles(await activeModArchives(gameDir),{maxFiles:400,hashBytes:0,ms:2500});
+  setStage('prepare');
   report('Запуск Minecraft…', 95);
   const artifactsBefore = snapshotCrashArtifacts(gameDir);
   const startedAt = Date.now();
@@ -313,6 +336,7 @@ async function prepareAndSpawn(
   const tail: string[] = [];
   const clues: string[] = [];
   const onLine = (line: string): void => {
+    line=line.slice(0,8000);
     tail.push(line);
     if (tail.length > 200) tail.shift();
     if (isCrashClue(line)) { clues.push(line.slice(0,2500)); if (clues.length > 80) clues.shift(); }

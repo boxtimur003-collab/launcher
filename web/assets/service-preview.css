@@ -1,0 +1,12 @@
+/* One compact framed visual rail. No active external tabs or interactive provider content. */
+.service-preview-rail { display:flex; flex:none; width:fit-content; max-width:calc(100% - 24px); margin:4px 12px 8px; padding:5px; box-sizing:border-box; border:1px solid var(--border-subtle,var(--line)); border-radius:14px; background:var(--bg-surface-sunken,var(--rail)); overflow:hidden; }
+.service-preview-track { display:flex; min-width:0; align-items:center; gap:5px; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; }
+.service-preview-track::-webkit-scrollbar { display:none; }
+.service-preview-circle { position:relative;display:grid;place-items:center;box-sizing:border-box;width:36px;height:36px;flex:0 0 36px;padding:0;border:1px solid var(--border-subtle,var(--line));border-radius:50%;background:var(--bg-surface,var(--card));color:var(--text-primary,var(--txt));font:700 11px/1 system-ui,sans-serif; }
+.service-preview-native { border-color:var(--accent,var(--green)); color:var(--accent,var(--green));background:var(--accent-soft,var(--green2)); }
+.service-preview-circle img { display:block;width:27px;height:27px;object-fit:contain;border-radius:7px; }
+.service-preview-circle .brand-pickaxe { width:27px;height:27px;border:0;border-radius:7px;background:transparent;box-shadow:none; }
+.service-preview-circle .brand-pickaxe img { width:25px;height:25px; }
+.service-preview-placeholder { border-style:dashed; color:var(--text-secondary,var(--mut)); cursor:not-allowed; }
+.service-preview-placeholder svg { width:19px;height:19px; }
+.service-preview-placeholder:focus-visible { outline:2px solid var(--accent,var(--green));outline-offset:-3px; }

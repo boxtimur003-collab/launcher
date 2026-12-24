@@ -1,12 +1,12 @@
 /** Deterministic local diagnosis after a game process has failed. No log text is executed. */
-export type CrashSource='console'|'minecraft-log'|'crash-report'|'jvm-report';
+export type CrashSource='preflight'|'console'|'minecraft-log'|'crash-report'|'jvm-report';
 export interface CrashLine { source:CrashSource; text:string }
 export type CrashKind='java-start'|'java-version'|'jvm-option'|'heap-memory'|'native-memory'|'missing-dependency'|'mod-version'|'duplicate-mod'|'mod-conflict'|'graphics'|'native-crash'|'disk-space'|'damaged-file'|'file-access'|'unknown';
 export type CrashFix={kind:'memory';fromMb:number;toMb:number}|{kind:'remove-jvm-option';option:string};
 export interface CrashDiagnosis {kind:CrashKind;confidence:'clear'|'likely'|'unknown';title:string;explanation:string;steps:string[];evidence:CrashLine[];fix?:CrashFix}
 export interface CrashContext {ramMb?:number;totalMb?:number;freeMb?:number;customHeap?:boolean;customJvmArgs?:string[]}
 export interface CrashInput {lines:CrashLine[];code?:number|null;signal?:string|null;context?:CrashContext}
-const SPARK=/unsupportedclassversion|class file version|java (?:version|runtime environment)|requires? (?:.*(?:java|minecraft|forge|fabric loader|neoforge|quilt loader)|.*(?:missing|not installed))|missing (?:mandatory |required )?dependenc|incompatible mod|mod resolution|duplicate mod|duplicatemodsfound|mixin(?:apply|transform|injection|target)|invalidmixin|injectionerror|nosuchmethoderror|noclassdeffounderror|classnotfoundexception|outofmemoryerror|heap space|gc overhead|could not reserve|native memory allocation|insufficient memory|unable to create native thread|unrecognized vm option|unrecognised vm option|invalid (?:maximum|initial) heap size|multiple garbage collectors|improperly specified vm option|could not create the java virtual machine|не удалось запустить java|glfw error|does not appear to support opengl|opengl.*(?:not supported|unsupported)|failed to create window|exception_access_violation|segmentation fault|problematic frame|no space left on device|not enough space on the disk|недостаточно места|zip(?:exception| end)|invalid loc header|accessdeniedexception|permission denied|actual version|expected range|requested by|mod id:|currently,.*not installed/i;
+const SPARK=/unsupportedclassversion|class file version|java (?:version|runtime environment)|requires? (?:.*(?:java|minecraft|forge|fabric loader|neoforge|quilt loader)|.*(?:missing|not installed))|missing (?:mandatory |required )?dependenc|incompatible mod|mod resolution|duplicate mod|duplicatemodsfound|mixin(?:apply|transform|injection|target)|invalidmixin|injectionerror|nosuchmethoderror|noclassdeffounderror|classnotfoundexception|outofmemoryerror|heap space|gc overhead|could not reserve|native memory allocation|insufficient memory|unable to create native thread|unrecognized vm option|unrecognised vm option|invalid (?:maximum|initial) heap size|multiple garbage collectors|improperly specified vm option|could not create the java virtual machine|не удалось запустить java|glfw error|does not appear to support opengl|opengl.*(?:not supported|unsupported)|failed to create window|exception_access_violation|segmentation fault|problematic frame|no space left on device|not enough space on the disk|недостаточно места|zip(?:exception| end)|invalid loc header|could not find or load main class|unable to access jarfile|error opening zip file or jar manifest missing|accessdeniedexception|permission denied|actual version|expected range|requested by|mod id:|currently,.*not installed/i;
 export function isCrashClue(line:string):boolean{return SPARK.test(line.slice(0,2500))}
 function tidy(raw:string):string {
   // Remove ANSI escape/control bytes from plain-text rendering.
@@ -92,12 +92,14 @@ function analyzeCrashEvidence(input:CrashInput):CrashDiagnosis {
  ['Проверьте актуальный драйвер видеокарты с официального сайта производителя и перезагрузите компьютер.','Попробуйте запуск без шейдеров и тяжёлых графических модов. Не скачивайте случайные DLL.'],[driver,gpu]);
  const disk=find(/no space left on device|there is not enough space on the disk|not enough disk space|недостаточно места на диске|device full/i);
  if(disk)return result('disk-space','clear','На диске закончилось место','Minecraft или Java не смогли записать нужный файл из-за нехватки места.',['Проверьте свободное место на диске сборки и лаунчера.','Освободите место безопасным способом; сохранения не удаляются автоматически.'],[disk]);
- const zip=find(/ZipException:.*(?:zip END header not found|invalid LOC header|error in opening zip file|invalid entry|invalid CEN header)|zip END header not found|invalid LOC header/i);
+ const zip=find(/ZipException:.*(?:zip END header not found|invalid LOC header|error in opening zip file|invalid entry|invalid CEN header)|zip END header not found|invalid LOC header|error opening zip file or jar manifest missing/i);
  if(zip)return result('damaged-file','likely','Похоже, повреждён архив мода или библиотеки','Java не смогла открыть ZIP/JAR-файл. Возможно, он был загружен не полностью.',['Найдите имя файла рядом со строкой ошибки в полном журнале.','Перекачайте именно этот файл из проверенного источника, сохранив резервную копию. Не удаляйте всю сборку.'],[zip]);
  const mixin=find(/MixinApplyError|MixinTransformerError|InvalidMixinException|InjectionError|Mixin (?:apply|transformation).*failed|Mixin .{0,180} from mod .*failed|NoSuchMethodError|AbstractMethodError/i);
  if(mixin){const named=find(/from mod\s+[a-z0-9_.-]+|\b[a-z0-9_.-]+\.mixins?\.json/i);const mod=quotedMod(mixin.text)??(named&&quotedMod(named.text));
  return result('mod-conflict','likely','Похоже, конфликтуют моды',mod?`Строки ошибки указывают на мод «${mod}». Он может конфликтовать с другим модом или версией игры.`:'В журнале есть ошибка изменения кода игры (Mixin) или вызова отсутствующего метода. Часто это несовместимость модов, но виновника нельзя гарантировать.',
  ['Проверьте совместимость последних обновлённых или добавленных модов; начните с тех, которые названы в журнале.','Отключайте подозрительные моды по одному через настройки сборки и проверяйте повторный запуск.'],[mixin,named]);}
+ const entrypoint=find(/Could not find or load main class|Unable to access jarfile/i);
+ if(entrypoint)return result('missing-dependency','likely','Java не нашла точку запуска игры','Java не смогла прочитать основной класс или архив запуска. Возможна потеря библиотеки или неверная версия загрузчика.',['Проверьте клиентский JAR и библиотеки точной версии Minecraft и загрузчика.','Если файлы не удаётся восстановить, подготовьте новую копию сборки, не удаляя оригинальную.'],[entrypoint]);
  const missingClass=find(/(?:NoClassDefFoundError|ClassNotFoundException):\s*[^\s]+/i);
  if(missingClass)return result('mod-conflict','likely','Не удалось загрузить часть кода игры или мода','Java не нашла нужный класс. Это может быть недостающая библиотека, несовместимость модов или повреждённый файл.',['Найдите мод или библиотеку, связанную с указанным классом.','Проверьте обязательные зависимости и версии модов.'],[missingClass]);
  const permission=find(/(?:AccessDeniedException|FileSystemException):.*(?:access is denied|permission denied)|(?:AccessDeniedException):\s*[^\s]+|java\.io\.FileNotFoundException:.*(?:access is denied|permission denied)/i);
@@ -113,4 +115,18 @@ export function analyzeCrash(input:CrashInput):CrashDiagnosis{
  const reports=input.lines.filter(x=>x.source==='crash-report'||x.source==='jvm-report');
  if(reports.length){const d=analyzeCrashEvidence({...input,lines:reports});if(d.kind!=='unknown')return d;}
  return analyzeCrashEvidence(input);
+}
+
+/** Copy only static labels and counts; arbitrary Java output, filenames, custom
+ * JVM arguments, user IDs, addresses, tokens and chat text NEVER leave the local log. */
+export function safeCrashReport(d: CrashDiagnosis, phase: 'preflight'|'runtime', code: number|null):string{
+ const labels:Record<CrashKind,string>={
+ 'java-start':'Java не запускается','java-version':'Несовместимая версия Java','jvm-option':'Недопустимый параметр Java',
+ 'heap-memory':'Не хватает выделенной памяти','native-memory':'Не хватает системной памяти','missing-dependency':'Отсутствует обязательный файл или зависимость',
+ 'mod-version':'Несовместимая версия мода/загрузчика','duplicate-mod':'Повторяющийся мод','mod-conflict':'Возможный конфликт модов',
+ graphics:'Графика / драйвер','native-crash':'Авария Java / нативной библиотеки','disk-space':'Недостаточно места',
+ 'damaged-file':'Повреждённый или изменённый файл','file-access':'Отказ в доступе',unknown:'Точная причина неизвестна'};
+ return ['Timor Launcher — диагностика Minecraft',`Этап: ${phase==='preflight'?'Подготовка до запуска':'Работа Minecraft'}`,
+  `Причина: ${labels[d.kind]??labels.unknown}`,`Уверенность: ${d.confidence==='clear'?'Явный признак':d.confidence==='likely'?'Вероятная причина':'Недостаточно данных'}`,
+  `Код выхода: ${typeof code==='number'&&Number.isSafeInteger(code)?code:'не получен'}`,'Подробности доступны локально в окне диагностики. Личные данные и строки журнала не включены.'].join('\n');
 }

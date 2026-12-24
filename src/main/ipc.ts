@@ -50,7 +50,7 @@ import { transferSettings } from './transfer';
 import { exportMrpack, type Lookup } from './share';
 import { describeBuild, importSharedBuild } from './buildShare';
 import type { BuildManifest, BuildImportOptions } from '../shared/buildManifest';
-import type { BuildArtworkId } from '../shared/buildArtwork';
+import type { BuildArtworkId, BuildIconId } from '../shared/buildArtwork';
 import { postJson, sha1File } from './download';
 import {
   checkForUpdate,
@@ -522,7 +522,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
   handle('instance:resetIcon', (id: string) => resetInstanceIcon(id));
   handle('instance:setArtwork', (id: string, artwork: BuildArtworkId | null) => setInstanceArtwork(id, artwork));
-  handle('instance:setIconArtwork', (id: string, artwork: BuildArtworkId | null) => setInstanceIconArtwork(id, artwork));
+  handle('instance:setIconArtwork', (id: string, artwork: BuildIconId | null) => setInstanceIconArtwork(id, artwork));
 
   handle('instance:sync', async (id: string, pickFolder: boolean) => {
     stopped(id);

@@ -187,7 +187,7 @@ export function mountLibrary({root,auth,turnUrls,play,removed,note,canDelete=asy
   }
   if(playlistRoot){
     panel=el('section','','hall');const heading=el('strong','Плейлисты VK');
-    const toggle=(title)=>{const label=el('label',title),input=el('input');input.type='checkbox';label.prepend(input);return [label,input]};
+    const toggle=(title)=>{const label=el('label','','setting-switch'),input=el('input');input.type='checkbox';input.setAttribute('role','switch');label.append(el('span',title,'setting-switch-label'),input);return [label,input]};
     const [searchLabel,st]=toggle('Автоматически находить плейлист'),[nextLabel,nt]=toggle('Автоматически загружать следующее видео');searchToggle=st;nextToggle=nt;
     playlistInput=el('input');playlistInput.placeholder='Ссылка на плейлист VK';playlistInput.setAttribute('aria-label','Ссылка на плейлист VK');
     const search=el('button','Найти плейлист'),line=el('div','','cinema-form');line.append(playlistInput,search);

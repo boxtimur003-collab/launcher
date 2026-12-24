@@ -8,7 +8,6 @@ import { InstanceMenu } from '../components/InstanceMenu';
 import { PlayButton } from '../components/PlayButton';
 import { assets } from '../assets';
 import { InstanceArtwork } from '../components/InstanceArtwork';
-import { buildCover } from '../buildArtwork';
 import { useLauncher } from '../store';
 import { timeAgo } from '../components/ui';
 import { LOADER_LABEL } from '../../shared/types';
@@ -17,7 +16,6 @@ import { MODRINTH_URL } from '../../shared/config';
 export function Home(): JSX.Element {
   const L = useLauncher();
   const sel = L.selected;
-  const cover = sel ? buildCover(sel) : null;
   const [sharing, setSharing] = useState<Instance | null>(null);
   const showBanner = L.prism && L.prism.instances.length > 0 && !L.settings?.prismBannerDismissed;
 
@@ -42,8 +40,7 @@ export function Home(): JSX.Element {
         </div>
       )}
 
-      <section className={`hero ${cover ? 'has-instance-cover' : 'no-instance-cover'}`}>
-        {cover && <img className="hero-art" src={cover} alt="" decoding="async" draggable={false}/> }
+      <section className="hero theme-hero">
         <div className="hero-text">
           <h1>Добро пожаловать в Тимор лаунчер!</h1>
           <p>

@@ -318,7 +318,7 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
               <button className="btn" disabled={choiceFriends.length>100} onClick={()=>setChoice({...choice,ids:choiceFriends.map(f=>f.id)})}>Все</button>
               <button className="btn" onClick={()=>setChoice({...choice,ids:[]})}>Снять</button>
             </div>
-            <div style={{maxHeight:240,overflowY:'auto'}}>{choiceFriends.map(f=><label key={f.id} className="row" style={{padding:8}}>
+            <div style={{maxHeight:240,overflowY:'auto'}}>{choiceFriends.map(f=><label key={f.id} className="choice-check" style={{padding:8}}>
               <input type="checkbox" checked={choice.ids.includes(f.id)} onChange={e=>setChoice({...choice,ids:e.target.checked?[...choice.ids,f.id].slice(0,100):choice.ids.filter(id=>id!==f.id)})}/>{f.name}
             </label>)}</div>
             <button className="btn primary" onClick={()=>{if(localSession&&localWorld!==undefined){queueSelection({friendIds:choice.ids.filter(id=>choiceFriends.some(f=>f.id===id)),world:localWorld,session:localSession});}setChoice(null);}}>Подтвердить</button>

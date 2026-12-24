@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { AlertCircle, Clipboard, FileText, FolderOpen, HelpCircle, RefreshCw, Settings2, Wrench } from 'lucide-react';
 import { Modal } from './ui';
 import { useLauncher, type Launcher } from '../store';
-import { analyzeCrash, removeRejectedJvmArg, type CrashSource } from '../../shared/crashDiagnosis';
+import { analyzeCrash, removeRejectedJvmArg, safeCrashReport, type CrashSource } from '../../shared/crashDiagnosis';
 import type { GameExitEvent, InstancePatch } from '../../shared/types';
-const SOURCE:Record<CrashSource,string>={console:'Вывод игры','minecraft-log':'Журнал Minecraft','crash-report':'Отчёт о сбое','jvm-report':'Отчёт Java'};
+const SOURCE:Record<CrashSource,string>={preflight:'Проверка перед запуском',console:'Вывод игры','minecraft-log':'Журнал Minecraft','crash-report':'Отчёт о сбое','jvm-report':'Отчёт Java'};
 function CrashDetails({L,crash}:{L:Launcher;crash:GameExitEvent}):JSX.Element{
  const instance=L.instances.find(i=>i.id===crash.instanceId),name=instance?.name??crash.instanceId;
  const diagnosis=useMemo(()=>crash.diagnosis??analyzeCrash({code:crash.code,signal:crash.signal,lines:crash.tail.map(text=>({source:'console',text}))}),[crash]);
@@ -24,12 +24,12 @@ function CrashDetails({L,crash}:{L:Launcher;crash:GameExitEvent}):JSX.Element{
  const restore=async():Promise<void>=>{if(!undo||busy||running)return;setBusy(true);try{
   await window.timor.instance.update(crash.instanceId,undo);await L.refresh();setUndo(null);setApplied(false);setNote('Предыдущие настройки восстановлены.');
  }catch(e){setNote(`Не удалось отменить изменение: ${(e as Error).message}`)}finally{setBusy(false)}};
- const mark=diagnosis.confidence==='clear'?'Явный признак в журнале':diagnosis.confidence==='likely'?'Вероятная причина':'Недостаточно данных';
+ const mark=diagnosis.confidence==='clear'?(crash.phase==='preflight'?'Выявлено при подготовке':'Явный признак в журнале'):diagnosis.confidence==='likely'?'Вероятная причина':'Недостаточно данных';
  const global=['java-start','java-version','native-memory'].includes(diagnosis.kind),mod=['missing-dependency','mod-version','duplicate-mod','mod-conflict','damaged-file'].includes(diagnosis.kind);
- return <Modal title={`Сбой Minecraft · ${name}`} onClose={L.closeCrash} wide footer={<div className="crash-footer">
+ return <Modal title={`${crash.phase==='preflight'?'Не удалось подготовить запуск':'Сбой Minecraft'} · ${name}`} onClose={L.closeCrash} wide footer={<div className="crash-footer">
   <button className="btn" onClick={L.closeCrash}>Закрыть</button>{instance&&<button className="btn primary" disabled={busy||running} onClick={()=>{L.closeCrash();void L.play(crash.instanceId)}}><RefreshCw size={16}/> Запустить снова</button>}
  </div>}>
-  <section className="crash-summary" data-confidence={diagnosis.confidence}><div className="crash-title"><span className="crash-badge">{diagnosis.confidence==='unknown'?<HelpCircle size={20}/>:<AlertCircle size={20}/>}</span><div><small>{mark}</small><h3>{diagnosis.title}</h3></div></div><p>{diagnosis.explanation}</p><small className="crash-exit">Код выхода: {crash.code??crash.signal??'не получен'}</small></section>
+  <section className="crash-summary" data-confidence={diagnosis.confidence}><div className="crash-title"><span className="crash-badge">{diagnosis.confidence==='unknown'?<HelpCircle size={20}/>:<AlertCircle size={20}/>}</span><div><small>{mark}</small><h3>{diagnosis.title}</h3></div></div><p>{diagnosis.explanation}</p><small className="crash-exit">{crash.phase==='preflight'?'Minecraft ещё не был запущен':`Код выхода: ${crash.code??crash.signal??'не получен'}`}</small></section>
   <section className="crash-section"><h3>Что можно сделать</h3><ol>{diagnosis.steps.map(step=><li key={step}>{step}</li>)}</ol>
     {instance&&<div className="crash-actions"><button className="btn" onClick={()=>{L.closeCrash();L.openDetails(instance.id)}}><Settings2 size={16}/> Настройки сборки</button>
     {global&&<button className="btn" onClick={()=>{L.closeCrash();L.setPage('settings')}}><Settings2 size={16}/> Общая Java</button>}
@@ -40,8 +40,8 @@ function CrashDetails({L,crash}:{L:Launcher;crash:GameExitEvent}):JSX.Element{
   </section>}
   {note&&<div className="crash-feedback" role="status">{note}{undo&&<button className="btn" disabled={busy||running} onClick={()=>void restore()}>Отменить исправление</button>}</div>}
   {diagnosis.evidence.length>0&&<section className="crash-section"><h3>Почему такой вывод</h3>{diagnosis.evidence.map((line,i)=><div className="crash-evidence" key={i}><small>{SOURCE[line.source]}</small><code>{line.text}</code></div>)}</section>}
-  <details className="crash-raw"><summary><FileText size={17}/> Последние строки вывода игры</summary><pre className="logbox">{crash.tail.length?crash.tail.join('\n'):'Нет строк вывода.'}</pre><button className="btn" onClick={()=>void action(()=>navigator.clipboard.writeText(crash.tail.join('\n')),'Последние строки скопированы.')}><Clipboard size={16}/> Скопировать вывод</button></details>
-  <div className="crash-actions">{instance&&<><button className="btn" onClick={()=>void action(()=>window.timor.instance.openSub(instance.id,'logs'))}><FolderOpen size={16}/> Журнал игры</button>
+  <details className="crash-raw"><summary><FileText size={17}/> {crash.phase==='preflight'?'Локальные подробности подготовки':'Последние строки вывода игры'} (могут содержать личные данные)</summary><pre className="logbox">{crash.tail.length?crash.tail.join('\n'):'Нет строк вывода.'}</pre></details>
+  <div className="crash-actions"><button className="btn" onClick={()=>void action(()=>navigator.clipboard.writeText(safeCrashReport(diagnosis,crash.phase??'runtime',crash.code)),'Краткая диагностика скопирована без личных данных.')}><Clipboard size={16}/> Скопировать безопасный отчёт</button>{instance&&<><button className="btn" onClick={()=>void action(()=>window.timor.instance.openSub(instance.id,'logs'))}><FolderOpen size={16}/> Журнал игры</button>
    <button className="btn" onClick={()=>void action(()=>window.timor.instance.openSub(instance.id,'crash-reports'))}><FolderOpen size={16}/> Отчёты о сбоях</button>
    {diagnosis.evidence.some(line=>line.source==='jvm-report')&&<button className="btn" onClick={()=>void action(()=>window.timor.instances.openFolder(instance.id))}><FolderOpen size={16}/> Отчёт Java в папке сборки</button>}</>}
    <button className="btn" onClick={()=>void action(()=>window.timor.system.openLogs())}><FolderOpen size={16}/> Журнал лаунчера</button>

@@ -1,5 +1,6 @@
 'use strict';
 const {isOwner,validUid}=require('./account-policy.cjs');
+const {startDiagnosticMaintenance}=require('./diagnostic-retention.cjs');
 function accept(job,now){
   if(!job||job.claimed||!Number.isFinite(job.at)||job.at>now+3000||now-job.at>15000||typeof job.payload!=='string'||job.payload.length>7000)return null;
   try{
@@ -56,6 +57,9 @@ function start(db,auth,handlers){
   }
   const cleanup=()=>void Promise.all([sweep(jobs),sweep(replies)]).catch(fail);
   cleanup();setInterval(cleanup,120000);
+  // Opt-in must be configured only after the account deletion handler and RTDB
+  // rules have been deployed and verified. Both are required for diagnostics.
+  startDiagnosticMaintenance(db,{enabled:process.env.CINEMA_DIAGNOSTICS==='enabled'&&process.env.CINEMA_ACCOUNTS==='enabled',report:msg=>console.warn(msg)});
   console.log('Cinema worker started. No inbound port.');
 }
 module.exports={accept,start};

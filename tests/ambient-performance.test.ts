@@ -39,3 +39,14 @@ test('native focus loss suspends ambient effects even if Electron visibility sta
   win.dispatchEvent(new Event('focus'));
   assert.equal(doc.documentElement.dataset.ambientActive,undefined);
 });
+
+test('native blur always suspends and a one-shot post-focus recheck restores only genuine focus', async () => {
+ const win=new EventTarget();let focused=true;const doc=new EventTarget() as EventTarget & {hidden:boolean;hasFocus:()=>boolean;documentElement:{dataset:Record<string,string>}};
+ doc.hidden=false;doc.hasFocus=()=>focused;doc.documentElement={dataset:{}};
+ const dispose=mountAmbientActivity(win,doc);
+ win.dispatchEvent(new Event('blur'));assert.equal(doc.documentElement.dataset.ambientActive,'off');
+ await Promise.resolve();assert.equal(doc.documentElement.dataset.ambientActive,'off');
+ focused=false;win.dispatchEvent(new Event('focus'));assert.equal(doc.documentElement.dataset.ambientActive,'off');
+ focused=true;await Promise.resolve();assert.equal(doc.documentElement.dataset.ambientActive,'on');
+ win.dispatchEvent(new Event('focus'));dispose();await Promise.resolve();assert.equal(doc.documentElement.dataset.ambientActive,undefined);
+});

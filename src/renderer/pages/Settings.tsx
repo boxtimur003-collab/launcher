@@ -1,3 +1,4 @@
+import { ServicePreviewSetting } from '../components/ServicePreview';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { holidayGarlandEnabled, setHolidayGarlandEnabled } from '../../../web/assets/holiday-garland.mjs';
 import { GatePin } from '../social/Gate';
@@ -18,6 +19,7 @@ import {
   FolderOpen,
   ImagePlus,
   RefreshCw,
+  Volume2, PanelBottom, Power, Gamepad2, Download, Image, Sparkles, Lightbulb, Puzzle, CopyCheck,
 } from 'lucide-react';
 import { useLauncher } from '../store';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audioDevices';
@@ -128,7 +130,7 @@ function AudioSection(): JSX.Element {
       <small className="muted">Уточнение названий ненадолго запрашивает доступ только к выбранному типу устройства. Можно пропустить. Выбор устройства действует сразу.</small>
       <SoundCheck className="btn" />
       <FlipSetting />
-      <SettingSwitch label="Звук новых сообщений" checked={sound} onChange={checked=>{
+      <SettingSwitch icon={Volume2} label="Звук новых сообщений" checked={sound} onChange={checked=>{
         setSound(checked);setMsgSound(checked);if(checked)playPing();
       }}/>
     </>
@@ -141,14 +143,14 @@ function BackgroundSection(): JSX.Element | null {
   if (!s) return null;
   return (
     <>
-      <SettingSwitch label="Крестик сворачивает лаунчер в трей" checked={s.closeToTray} onChange={checked=>void L.updateSettings({closeToTray:checked})}/>
+      <SettingSwitch icon={PanelBottom} label="Крестик сворачивает лаунчер в трей" checked={s.closeToTray} onChange={checked=>void L.updateSettings({closeToTray:checked})}/>
       <small className="muted">
         Пока лаунчер работает (даже в трее), друзья видят вас в сети и могут дозвониться. Закрытый
         полностью лаунчер звонок принять не может: друг оставит пропущенный звонок, и вы увидите его
         при следующем запуске.
       </small>
-      <SettingSwitch label="Запускать вместе с Windows" hint="Сразу в трее" checked={s.autostart} onChange={checked=>void L.updateSettings({autostart:checked})}/>
-      <SettingSwitch label="Показывать друзьям, где я играю" checked={s.shareActivity} onChange={checked=>void L.updateSettings({shareActivity:checked})}/>
+      <SettingSwitch icon={Power} label="Запускать вместе с Windows" hint="Сразу в трее" checked={s.autostart} onChange={checked=>void L.updateSettings({autostart:checked})}/>
+      <SettingSwitch icon={Gamepad2} label="Показывать друзьям, где я играю" checked={s.shareActivity} onChange={checked=>void L.updateSettings({shareActivity:checked})}/>
       <small className="muted">
         Версия игры, название мира, публичный адрес сервера и кнопка «Присоединиться». Локальные IP
         не публикуются. Если выключить, друзья увидят только «играет».
@@ -169,7 +171,7 @@ function ChatDataSection(): JSX.Element {
   const [done, setDone] = useState(false);
   return (
     <>
-      <SettingSwitch label="Загружать фото, видео и кружки автоматически" checked={auto} onChange={checked=>{
+      <SettingSwitch icon={Download} label="Загружать фото, видео и кружки автоматически" checked={auto} onChange={checked=>{
         setAuto(checked);localStorage.setItem('timor.autoMedia',checked?'1':'0');
       }}/>
       <small className="muted">
@@ -198,12 +200,12 @@ function MotionSection(): JSX.Element {
   const [holiday,setHoliday]=useState(holidayGarlandEnabled);
   return (
     <>
-      <SettingSwitch label="Рисованный фон" hint="Пейзаж выбранного стиля" checked={scene} onChange={checked=>{setScene(checked);saveThemeScene(checked);}}/>
-      <SettingSwitch label="Плавные анимации" checked={motion} onChange={checked=>{
+      <SettingSwitch icon={Image} label="Рисованный фон" hint="Пейзаж выбранного стиля" checked={scene} onChange={checked=>{setScene(checked);saveThemeScene(checked);}}/>
+      <SettingSwitch icon={Sparkles} label="Плавные анимации" checked={motion} onChange={checked=>{
         setMotion(checked);localStorage.setItem('timor.motion',checked?'on':'off');
         document.documentElement.dataset.motion=checked?'on':'off';
       }}/>
-      <SettingSwitch label="Новогодняя гирлянда" hint="1 декабря — 31 января" checked={holiday} onChange={checked=>{setHoliday(checked);setHolidayGarlandEnabled(checked);}}/>
+      <SettingSwitch icon={Lightbulb} label="Новогодняя гирлянда" hint="1 декабря — 31 января" checked={holiday} onChange={checked=>{setHoliday(checked);setHolidayGarlandEnabled(checked);}}/>
   </>);
 }
 function ProfileSection(): JSX.Element {
@@ -350,7 +352,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
           <small className="muted">Всего в системе: {(totalMem / 1024).toFixed(1)} ГБ.</small>
         </Fold>
         <Fold title="Сборки и моды" defaultOpen><h3>Автоматическая установка модов</h3>
-          <SettingSwitch label="Устанавливать моды лаунчера при запуске игры" checked={s.autoMods} onChange={checked=>void L.updateSettings({autoMods:checked})}/>
+          <SettingSwitch icon={Puzzle} label="Устанавливать моды лаунчера при запуске игры" checked={s.autoMods} onChange={checked=>void L.updateSettings({autoMods:checked})}/>
           <small className="muted">
             Скины, игра по сети и панель звонка. Если выключить, при следующем запуске сборки
             лаунчер уберёт эти моды, а после включения вернёт. Моды сервера это не заменяет.
@@ -379,7 +381,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
               onChange={(id) => void L.updateSettings({ baseInstanceId: id || null })}
             />
           </label>
-          <SettingSwitch label="Переносить в новые сборки автоматически" checked={s.autoTransfer} disabled={!s.baseInstanceId} onChange={checked=>void L.updateSettings({autoTransfer:checked})}/>
+          <SettingSwitch icon={CopyCheck} label="Переносить в новые сборки автоматически" checked={s.autoTransfer} disabled={!s.baseInstanceId} onChange={checked=>void L.updateSettings({autoTransfer:checked})}/>
           <PartChecks
             value={s.transferParts}
             onChange={(transferParts) => void L.updateSettings({ transferParts })}
@@ -436,6 +438,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
           <AudioSection />
         </Fold><Fold title="Чаты и данные" defaultOpen>
           <ChatDataSection />
+          <ServicePreviewSetting />
         </Fold></>}
         {activeGroup==='system'&&<><Fold title="Работа в фоне и игровая активность" defaultOpen>
           <BackgroundSection />
