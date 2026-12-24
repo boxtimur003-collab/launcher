@@ -1,3 +1,4 @@
+import { FailureAssistantButton } from './FailureAssistantButton';
 import { AlertTriangle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { useLauncher } from '../store';
 
@@ -24,6 +25,7 @@ export function ProgressDock(): JSX.Element {
               )}
             </div>
             <p>{t.message}</p>
+            {t.status==='error'&&<FailureAssistantButton id={t.assistantFailureId}/> }
             {t.status === 'running' && (
               <div className={`bar${t.percent === null ? ' indeterminate' : ''}`}>
                 <span style={{ width: `${Math.round(t.percent ?? 0)}%` }} />

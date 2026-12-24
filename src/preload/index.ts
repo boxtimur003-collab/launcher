@@ -16,6 +16,20 @@ function listen<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 const api: TimorApi = {
+  assistant: {
+    state: () => call('assistant:state'),
+    enable: v => call('assistant:enable',v),
+    pickModel: hash => call('assistant:pickModel',hash),
+    clearModel: () => call('assistant:clearModel'),
+    facts: id => call('assistant:facts',id),
+    propose: (id,q,m) => call('assistant:propose',id,q,m),
+    diagnose: (id,m) => call('assistant:diagnose',id,m),
+    repairFailure: id => call('assistant:repairFailure',id),
+    apply: (id,token) => call('assistant:apply',id,token),
+    undo: () => call('assistant:undo'),
+    stop: () => call('assistant:stop'),
+    draft: (id,kind) => call('assistant:draft',id,kind),
+  },
   overlay: {
     publish: (json) => call('overlay:publish', json),
     frame: (bytes) => call('overlay:frame', bytes),

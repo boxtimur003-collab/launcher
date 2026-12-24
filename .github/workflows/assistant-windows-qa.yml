@@ -1,0 +1,60 @@
+name: Experimental packaged Windows crash assistant QA
+# Only the uniquely named QA branch may trigger this isolated job. No main/PR, release, deploy or publish.
+on:
+  push:
+    branches: ['qa/assistant-crash-windows-dec24']
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Run isolated experimental packaged Windows assistant smoke
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: assistant-windows-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-assistant-qa:
+    if: github.ref == 'refs/heads/qa/assistant-crash-windows-dec24' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.confirm))
+    runs-on: windows-latest
+    timeout-minutes: 14
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked desktop dependencies
+        run: npm ci
+      - name: Verify source and build only app components
+        run: |
+          npm run typecheck
+          npx tsc -p scripts/qa-assistant/tsconfig.json --noEmit
+          npm run lint
+          npm test
+          npm run build:main
+          npm run build:renderer
+      - name: Pin tiny public vendor test model (never bundled)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $model = Join-Path $env:RUNNER_TEMP 'timor-qa-stories260K.gguf'
+          Invoke-WebRequest -Uri 'https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf' -OutFile $model
+          if ((Get-Item $model).Length -ne 1185376) { throw 'Fixture size mismatch' }
+          if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne '270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d') { throw 'Fixture SHA256 mismatch' }
+          "TIMOR_QA_MODEL=$model" >> $env:GITHUB_ENV
+      - name: Run real unpacked packaged Electron smoke (fresh synthetic profile)
+        shell: pwsh
+        run: |
+          node scripts/qa-assistant/package.mjs --model "$env:TIMOR_QA_MODEL"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Remove test model
+        if: always()
+        shell: pwsh
+        run: |
+          $model = Join-Path $env:RUNNER_TEMP 'timor-qa-stories260K.gguf'
+          if (Test-Path $model) { Remove-Item -LiteralPath $model -Force }

@@ -168,6 +168,7 @@ export interface CreateInstanceInput {
 export type ProgressScope = 'create' | 'import' | 'launch' | 'modrinth';
 
 export interface ProgressEvent {
+  assistantFailureId?: string;
   key: string;
   scope: ProgressScope;
   instanceId?: string;
@@ -193,6 +194,7 @@ export interface GameActivityEvent {
 }
 
 export interface GameExitEvent {
+  assistantFailureId?: string;
   instanceId: string;
   code: number | null;
   signal: string | null;
