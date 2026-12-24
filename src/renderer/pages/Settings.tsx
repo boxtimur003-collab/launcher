@@ -29,8 +29,9 @@ import { MinecraftNickPicker } from '../components/NickMenu';
 import { settingsGroups, type SettingsGroup } from './settingsGroups';
 import { STYLES, styleFx } from '../../shared/styles';
 import { loadThemeScene, saveThemeScene } from '../themeScene';
-import { useBubbleOverride } from '../bubblePreference';
+import { useBubbleOverride, useEffectsMotionAllowed } from '../bubblePreference';
 import { EffectSpeedSlider } from '../components/EffectSpeedSlider';
+import { BubbleHint } from '../components/BubbleHint';
 import type { AccentName, JavaInfo, ThemeName, StyleName } from '../../shared/types';
 
 const GROUP_ICONS: Record<SettingsGroup, SettingsArtName> = {
@@ -254,12 +255,14 @@ function MotionSection(): JSX.Element {
 }
 function BubbleOverlayOption({style}: {style: StyleName}): JSX.Element {
   const [enabled, setEnabled] = useBubbleOverride();
+  const motionAllowed = useEffectsMotionAllowed();
   return <>
     <label className="row">
     <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
     <span>Пузыри в других темах <small className="muted">· вместо обычных частиц, в цветах темы</small></span>
   </label>
     <EffectSpeedSlider style={style} active={enabled || !!styleFx(style)} />
+    <BubbleHint active={motionAllowed && (enabled || styleFx(style) === 'bubbles')} />
   </>;
 }
 function ProfileSection(): JSX.Element {

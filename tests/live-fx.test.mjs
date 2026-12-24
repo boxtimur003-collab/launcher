@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bubblePop, hitBubble, isFreePointerTarget, moveParticle, particleCount,
+  bubblePop, hitBubble, isFreePointerTarget, moveParticle, moveBubbles, paintParticle, particleCount,
   particleDpr, particleOutside, spawnParticle, makeThemeSprites, paintPop, resolveBubblePalette, normalizeFxSpeed, themeFxSpeed,
 } from '../web/assets/live-fx.mjs';
 const rnd = () => .5;
@@ -103,4 +103,43 @@ test('theme speeds are independent, finite, bounded and do not alter frame budge
   moveParticle(b, .1 * normalizeFxSpeed(1.5));
   assert.ok(Math.abs((b.y - start)/(a.y - start)-3) < 1e-8);
   assert.equal(particleCount('bubbles', 3840, 2160), 35);
+});
+
+
+test('bubble evasion is capped, throttled and leaves center hits and touch catchable', () => {
+  const b = { ...spawnParticle('bubbles', 360, 800, true, rnd), x: 100, y: 100, vx: 0, vy: 0 };
+  const direct = {...b};
+  moveBubbles([direct], 0, .033, 100, 100);
+  assert.equal(direct.evadeCooldown, 0);
+  assert.equal(hitBubble([direct], 100, 100), 0);
+  moveBubbles([b], 0, .033, 60, 100);
+  assert.ok(b.reactionX > 0);
+  assert.ok(b.evadeCooldown > 0);
+  assert.ok(Math.hypot(b.reactionX,b.reactionY) <= 58.0001);
+  const before = b.reactionX;
+  moveBubbles([b], 0, .033, 140, 100);
+  assert.ok(b.reactionX > 0 && b.reactionX < before);
+  const touch = {...direct};
+  moveBubbles([touch], 0, .033);
+  assert.equal(touch.evadeCooldown, 0);
+  assert.equal(hitBubble([touch], 100, 100), 0);
+});
+
+test('bubble collisions separate gently with bounded work and temporary squash', () => {
+  const a = {...spawnParticle('bubbles',360,800,true,rnd),x:100,y:100,size:20,vx:0,vy:0};
+  const b = {...a};
+  moveBubbles([a,b], 0,.033);
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>0);
+  assert.ok(a.squash>0 && a.squash<=.11);
+  assert.ok(Math.hypot(a.reactionX,a.reactionY)<=58.0001);
+  const transforms=[];
+  paintParticle({save(){},restore(){},translate(){},rotate(){},drawImage(){},scale(x,y){transforms.push(x,y);}},a,[{}],'bubbles');
+  assert.ok(transforms[0]<1 && transforms[1]>1);
+  for(let i=0;i<20;i++) moveBubbles([a,b],0,.033);
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>=(a.size+b.size)*.79-.001);
+  assert.equal(a.squash,0);
+  const many=Array.from({length:36},(_,index)=>({...a,x:index*100,y:100, reactionX:0,reactionY:0}));
+  const excess={...many[35]};
+  moveBubbles(many,.033,.033);
+  assert.deepEqual(many[35],excess,'hard cap on physics');
 });

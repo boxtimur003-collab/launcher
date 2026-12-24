@@ -546,3 +546,6 @@ html[data-wall=image] .chat{background-image:var(--tc-bgimg);background-size:cov
 .tc-fx-speed>span{display:flex;justify-content:space-between;gap:12px;align-items:center}
 .tc-fx-speed output{color:var(--green);font-variant-numeric:tabular-nums}
 .tc-fx-speed input[type=range]{width:100%;accent-color:var(--green);appearance:auto;margin:0;padding:0}
+
+.tc-bubble-hint{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0}
+.tc-bubble-hint .btn{flex:none}

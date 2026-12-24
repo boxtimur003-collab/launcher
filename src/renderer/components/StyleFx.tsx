@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import type { StyleFxKind } from '../../shared/styles';
 import {
-  bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle,
+  bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, moveBubbles,
   paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, normalizeFxSpeed,
   type Particle, type Pop,
 } from '../../../web/assets/live-fx.mjs';
@@ -22,6 +22,7 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
     const ctx: CanvasRenderingContext2D = context;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let w = 0, h = 0, raf = 0, last = 0, n = 0;
+    let pointerX = NaN, pointerY = NaN, pointerAt = -Infinity;
     const root = document.documentElement;
     const allowsMotion = (): boolean => !document.hidden && !motion.matches && root.dataset.motion !== 'off';
     let light = root.dataset.theme === 'light';
@@ -33,6 +34,7 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
     const halt = (): void => {
       cancelAnimationFrame(raf);
       raf = last = 0;
+      pointerX = pointerY = NaN; pointerAt = -Infinity;
       ctx.clearRect(0, 0, w, h);
     };
     const kick = (): void => {
@@ -86,15 +88,26 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
         ctx.globalAlpha = 1;
         return;
       }
+      if (kind === 'bubbles') {
+        const approaching = t - pointerAt <= 700;
+        moveBubbles(parts, motionDt, dt, approaching ? pointerX : NaN, approaching ? pointerY : NaN);
+      }
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
-        moveParticle(p, motionDt);
+        if (kind !== 'bubbles') moveParticle(p, motionDt);
         if (particleOutside(p, w, h)) parts[i] = spawnParticle(kind, w, h);
         else paintParticle(ctx, p, sprites, kind);
       }
       pops = pops.filter(p => paintPop(ctx, p, dt, light, palette));
     }
 
+    const clearPointer = (): void => { pointerX = pointerY = NaN; pointerAt = -Infinity; };
+    const point = (e: PointerEvent): void => {
+      if (kind !== 'bubbles' || e.pointerType === 'touch' || !allowsMotion() || !isFreePointerTarget(e.target)) {
+        clearPointer(); return;
+      }
+      pointerX = e.clientX; pointerY = e.clientY; pointerAt = performance.now();
+    };
     const click = (e: MouseEvent): void => {
       if (kind !== 'bubbles' || e.button !== 0 || !allowsMotion() || !isFreePointerTarget(e.target)) return;
       const index = hitBubble(parts, e.clientX, e.clientY);
@@ -119,6 +132,11 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
     appearance.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-style', 'data-accent', 'data-motion'] });
     window.addEventListener('resize', resize);
     window.addEventListener('click', click, { passive: true });
+    if (kind === 'bubbles') {
+      window.addEventListener('pointermove', point, { passive: true });
+      window.addEventListener('pointercancel', clearPointer);
+      document.addEventListener('pointerleave', clearPointer);
+    }
     document.addEventListener('visibilitychange', visibility);
     motion.addEventListener('change', visibility);
     resize();
@@ -127,6 +145,9 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
       appearance.disconnect();
       window.removeEventListener('resize', resize);
       window.removeEventListener('click', click);
+      window.removeEventListener('pointermove', point);
+      window.removeEventListener('pointercancel', clearPointer);
+      document.removeEventListener('pointerleave', clearPointer);
       document.removeEventListener('visibilitychange', visibility);
       motion.removeEventListener('change', visibility);
     };

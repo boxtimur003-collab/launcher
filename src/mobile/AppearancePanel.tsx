@@ -6,6 +6,7 @@ import { loadMobileAppearance, saveMobileAppearance } from './appearance';
 import { StyleFx } from '../renderer/components/StyleFx';
 import { useBubbleOverride, useEffectsMotionAllowed, useFxSpeed } from '../renderer/bubblePreference';
 import { EffectSpeedSlider } from '../renderer/components/EffectSpeedSlider';
+import { BubbleHint } from '../renderer/components/BubbleHint';
 
 const AppearanceContext = createContext<Preference & { update(patch: Partial<Preference>): void }>({
   ...DEFAULT_APPEARANCE, update: () => undefined,
@@ -88,6 +89,7 @@ export function MobileAppearance(): JSX.Element {
           </label>
         </div>
         <EffectSpeedSlider style={prefs.style} active={prefs.motion && hasLive} />
+        <BubbleHint active={prefs.motion && motionAllowed && (bubbleOverlay || styleFx(prefs.style) === 'bubbles')} />
         <p className="settings-note">Эффекты учитывают настройку уменьшения анимации Android.</p>
       </section>
     </div>

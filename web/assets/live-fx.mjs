@@ -217,6 +217,69 @@ export function moveParticle(p, dt) {
   p.y += p.vy * dt;
 }
 
+const BUBBLE_CAP = 35, REACTION_CAP = 58;
+function addBubbleImpulse(p, dx, dy) {
+  let x = (p.reactionX || 0) + dx, y = (p.reactionY || 0) + dy;
+  const length2 = x * x + y * y;
+  if (length2 > REACTION_CAP * REACTION_CAP) {
+    const k = REACTION_CAP / Math.sqrt(length2); x *= k; y *= k;
+  }
+  p.reactionX = x; p.reactionY = y;
+}
+
+/** Bounded bubble-only physics. The pointer is a brief optional nudge, not a clickable object. */
+export function moveBubbles(particles, motionDt, realDt = motionDt, pointerX = NaN, pointerY = NaN) {
+  const count = Math.min(BUBBLE_CAP, particles.length);
+  const dt = Math.max(0, Math.min(.135, Number.isFinite(motionDt) ? motionDt : 0));
+  const rt = Math.max(0, Math.min(.09, Number.isFinite(realDt) ? realDt : 0));
+  const pointer = Number.isFinite(pointerX) && Number.isFinite(pointerY);
+  for (let i = 0; i < count; i++) {
+    const p = particles[i];
+    moveParticle(p, dt);
+    p.evadeCooldown = Math.max(0, (p.evadeCooldown || 0) - rt);
+    p.squash = Math.max(0, (p.squash || 0) - rt * .85);
+    const damping = Math.max(0, 1 - 4.1 * rt);
+    p.reactionX = (p.reactionX || 0) * damping;
+    p.reactionY = (p.reactionY || 0) * damping;
+    if (pointer && p.evadeCooldown === 0) {
+      const dx = p.x - pointerX, dy = p.y - pointerY;
+      const d2 = dx * dx + dy * dy, reach = p.size * 1.65 + 14;
+      // Close taps/clicks still hit: no invulnerability or instant teleport.
+      if (d2 < reach * reach && d2 > (p.size * .42) ** 2) {
+        const d = Math.sqrt(d2), strength = 27 + 23 * (1 - d / reach);
+        addBubbleImpulse(p, dx / d * strength, dy / d * strength);
+        p.evadeCooldown = .55;
+      }
+    }
+    p.x += p.reactionX * rt;
+    p.y += p.reactionY * rt;
+  }
+  // With the fixed 35-sprite budget, two passes cost at most 1190 pair checks per painted frame.
+  // Gentle positional separation prevents stacked bubbles; velocity impulses are capped independently.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < count; i++) {
+      const a = particles[i];
+      for (let j = i + 1; j < count; j++) {
+        const b = particles[j], dx = a.x - b.x, dy = a.y - b.y;
+        const minimum = (a.size + b.size) * .79, d2 = dx * dx + dy * dy;
+        if (d2 >= minimum * minimum) continue;
+        const d = Math.sqrt(d2);
+        // Coincident centers get a stable direction, never division by zero.
+        const nx = d > .001 ? dx / d : ((i + j) & 1 ? 1 : 0);
+        const ny = d > .001 ? dy / d : ((i + j) & 1 ? 0 : 1);
+        const overlap = minimum - d, push = Math.min(7, overlap * .52);
+        a.x += nx * push; a.y += ny * push; b.x -= nx * push; b.y -= ny * push;
+        if (pass === 0 && overlap > .35) {
+          const impulse = Math.min(13, 4 + overlap * .4);
+          addBubbleImpulse(a, nx * impulse, ny * impulse);
+          addBubbleImpulse(b, -nx * impulse, -ny * impulse);
+          a.squash = Math.max(a.squash, .11); b.squash = Math.max(b.squash, .11);
+        }
+      }
+    }
+  }
+}
+
 export function particleOutside(p, w, h) {
   const pad = p.size * 2;
   return p.x < -pad || p.x > w + pad || (p.vy > 0 ? p.y > h + pad : p.y < -pad);
@@ -227,7 +290,8 @@ export function paintParticle(ctx, p, sprites, kind) {
   if (!img) return;
   const size = p.size * 2;
   const flutter = kind === 'leaves' || kind === 'petals' ? .42 + Math.abs(Math.cos(p.phase)) * .58 : 1;
-  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle); ctx.scale(flutter, 1);
+  const squash = kind === 'bubbles' ? Math.min(.11, Math.max(0, p.squash || 0)) : 0;
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle); ctx.scale(flutter * (1 - squash), 1 + squash * .7);
   ctx.globalAlpha = p.alpha; ctx.drawImage(img, -p.size, -p.size, size, size); ctx.restore();
 }
 

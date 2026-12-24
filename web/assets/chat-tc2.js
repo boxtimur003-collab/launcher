@@ -1,6 +1,6 @@
 import {presetAvatarArt as tcPresetAvatarArt,PRESET_ART_COUNT as tcPresetArtCount} from "./preset-avatar-art.mjs";
 import {defaultUserAvatarSrc as tcUserArt,defaultGroupAvatarSrc as tcGroupArt} from "./default-avatar-art.mjs";
-import { bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, themeFxSpeed, normalizeFxSpeed } from './live-fx.mjs';
+import { bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, moveBubbles, paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, themeFxSpeed, normalizeFxSpeed } from './live-fx.mjs';
 import {parseInvite as tcCinemaInvite} from './invites.js';
 (function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))r(s);new MutationObserver(s=>{for(const o of s)if(o.type==="childList")for(const l of o.addedNodes)l.tagName==="LINK"&&l.rel==="modulepreload"&&r(l)}).observe(document,{childList:!0,subtree:!0});function t(s){const o={};return s.integrity&&(o.integrity=s.integrity),s.referrerPolicy&&(o.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?o.credentials="include":s.crossOrigin==="anonymous"?o.credentials="omit":o.credentials="same-origin",o}function r(s){if(s.ep)return;s.ep=!0;const o=t(s);fetch(s.href,o)}})();var bm={exports:{}},zc={},Lm={exports:{}},ot={};/**
  * @license React
@@ -5176,6 +5176,14 @@ function TcEffectSpeed({ set }) {
       onChange:e => set({ fxSpeeds: { ...(tcUi.fxSpeeds && typeof tcUi.fxSpeeds === 'object' ? tcUi.fxSpeeds : {}), [tcUi.theme]: normalizeFxSpeed(Number(e.target.value)) } }) }),
     tcH('small', { className:'muted' }, 'Только для выбранной темы'));
 }
+let tcBubbleHintDismissed = false;
+function TcBubbleHint() {
+  const [closed, setClosed] = te.useState(() => { try { return tcBubbleHintDismissed || sessionStorage.getItem('tc.bubbleHint') === '1'; } catch { return tcBubbleHintDismissed; } });
+  if (closed || tcUi.wall !== 'bubbles' || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  return tcH('div', { className:'tc-bubble-hint' },
+    tcH('small', { className:'muted' }, 'Попробуйте поймать пузырёк на свободном фоне. На телефоне — касанием.'),
+    tcH('button', { type:'button', className:'btn small', onClick:()=>{tcBubbleHintDismissed=true;try{sessionStorage.setItem('tc.bubbleHint','1')}catch{}setClosed(true)} }, 'Понятно'));
+}
 function tcThemeTile(id, set) {
   const [name, , acc] = TC_THEMES[id];
   return tcH('button', { key: id, className: 'tc-theme' + (tcUi.theme === id ? ' on' : ''), 'data-t': id, 'aria-pressed': tcUi.theme === id, onClick: () => set({ theme: id }) },
@@ -5282,6 +5290,7 @@ function TcSettings({ initial, onClose }) {
           tcH('span', { className: 'tc-wp', 'data-w': id }, TC_FX.includes(id) && tcH('em', null, 'live')), n))),
       tcH(TcBgPicker, { key: 'bgp', set }),
       tcH(TcEffectSpeed, { key: 'fxspeed', set }),
+      tcH(TcBubbleHint, { key: 'bubblehint' }),
       tcH('h4', { key: 'g' }, 'Размер текста'),
       tcH('div', { key: 'h', className: 'tc-seg' }, [['s', 'Мелкий'], ['m', 'Обычный'], ['l', 'Крупный']].map(([id, n]) => tcH('button', { key: id, className: tcUi.font === id ? 'on' : '', onClick: () => set({ font: id }) }, n))),
       tcH('h4', { key: 'i' }, 'Форма сообщений'),
@@ -5563,6 +5572,7 @@ function tcStartFx() {
   let tmode = '', tp = [], cols = [], tSprites = [], bubbleSprites = [], light = tcUi.theme === 'light';
   let bubbleTheme = tcUi.theme, bubbleTone = resolveBubblePalette(bubbleTheme, light, tcUi.accent);
   let lastPrefs = null, speed = 1;
+  let bx = NaN, by = NaN, bubblePointerAt = -Infinity;
   const R = Math.random, GL = 'アイウエオカキクケコサシスセソ0123456789ABCDEF', FS = 17;
   const seed = () => {
     mode = tcUi.wall; ps = []; pops = [];
@@ -5595,6 +5605,7 @@ function tcStartFx() {
   const halt = () => {
     cancelAnimationFrame(raf); raf = last = 0;
     cb.clearRect(0, 0, W, H); ct.clearRect(0, 0, W, H);
+    bx = by = NaN; bubblePointerAt = -Infinity;
     bs = []; pops = [];
   };
   const frame = (now) => {
@@ -5638,9 +5649,10 @@ function tcStartFx() {
       cb.globalAlpha = 1;
     }
     if (fx && mode === 'bubbles') {
+      const approaching = now - bubblePointerAt <= 700;
+      moveBubbles(ps, motionDt, dt, approaching ? bx : NaN, approaching ? by : NaN);
       for (let i = 0; i < ps.length; i++) {
         const p = ps[i];
-        moveParticle(p, motionDt);
         if (particleOutside(p, W, H)) ps[i] = spawnParticle('bubbles', W, H);
         else paintParticle(cb, p, bubbleSprites, 'bubbles');
       }
@@ -5702,8 +5714,16 @@ function tcStartFx() {
   };
   const visibility = () => { if (motion.matches || document.hidden) halt(); else kick(); };
   addEventListener('resize', size);
-  addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, { passive: true });
-  document.addEventListener('pointerleave', () => { mx = my = -999; });
+  const clearBubblePointer = () => { bx = by = NaN; bubblePointerAt = -Infinity; };
+  addEventListener('pointermove', (e) => {
+    mx = e.clientX; my = e.clientY;
+    if (mode === 'bubbles' && e.pointerType !== 'touch' && !motion.matches && !document.hidden
+      && isFreePointerTarget(e.target) && e.target.closest('.msgs,.blank,.chat')) {
+      bx = e.clientX; by = e.clientY; bubblePointerAt = performance.now();
+    } else clearBubblePointer();
+  }, { passive: true });
+  addEventListener('pointercancel', clearBubblePointer);
+  document.addEventListener('pointerleave', () => { mx = my = -999; clearBubblePointer(); });
   addEventListener('click', (e) => {
     if (e.button !== 0 || motion.matches || document.hidden || !isFreePointerTarget(e.target) || !e.target.closest('.msgs,.blank,.chat')) return;
     if (mode === 'bubbles') {

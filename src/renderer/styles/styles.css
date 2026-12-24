@@ -767,3 +767,7 @@
 .effect-speed-slider input[type=range]{width:100%;margin:0;accent-color:var(--accent);appearance:auto}
 .effect-speed-slider small{font-size:11px;color:var(--text-secondary)}
 .theme-live-badge{display:inline-block;margin-inline-start:5px;padding:1px 5px;border-radius:4px;background:var(--accent-soft);color:var(--text-primary);font-size:9px;font-weight:650;line-height:1.4;vertical-align:middle}
+
+.bubble-hint{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:5px 0;color:var(--text-secondary)}
+.bubble-hint small{font-size:11px;line-height:1.35}
+.bubble-hint button{flex:none;padding:5px 8px;color:var(--accent);background:none;border:0;cursor:pointer}
