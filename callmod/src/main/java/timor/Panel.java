@@ -25,10 +25,10 @@ class Panel {
     private static final Path DIR = Path.of(System.getProperty("user.home"), ".timorlauncher");
     private static final int BG = 0xEE1C2030, CARD = 0xFF2A2F42, ACCENT = 0xFF6C5CE7, GREEN = 0xFF2EBD6B, RED = 0xFFE5484D, WHITE = 0xFFFFFFFF, GRAY = 0xFF9AA0B4;
     private static final int[] COLORS = {0xFF5B7CFA, 0xFFE0705A, 0xFF3BA776, 0xFFB565C9, 0xFFD89A2B, 0xFF2FA4B8};
-    private static final int W = 220, H = 190;
+    private static final int W = SocialLook.WIDTH, H = SocialLook.HEIGHT;
     private static final KeyMapping.Category GROUP = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("timorcall", "main"));
 
-    final KeyMapping key = new KeyMapping("key.timorcall.menu", InputConstants.Type.KEYSYM, InputConstants.KEY_P, GROUP);
+    final KeyMapping key = new KeyMapping("key.timorcall.menu", InputConstants.Type.KEYSYM, InputConstants.KEY_M, GROUP);
     final KeyMapping micKey = new KeyMapping("key.timorcall.mic", InputConstants.Type.KEYSYM, InputConstants.KEY_N, GROUP);
     final KeyMapping camKey = new KeyMapping("key.timorcall.camera", InputConstants.Type.KEYSYM, InputConstants.KEY_B, GROUP);
 
@@ -69,6 +69,43 @@ class Panel {
     private long readAt, since;
     private int tab, page, wx = -1, wy, grabX, grabY, mx, my, drag, dragDX, dragDY;
     private boolean wasDown, click, live, dragging;
+    private boolean focusPanel, activateFocus;
+    private int focusIndex, focusCount, focusCursor, sliderDelta;
+    private final boolean[] navHeld = new boolean[7];
+
+    private boolean keyDown(int code) {
+        return code > 0 && InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), code);
+    }
+
+    private boolean navTap(int code, int i) {
+        boolean down = keyDown(code), tap = down && !navHeld[i];
+        navHeld[i] = down;
+        return tap;
+    }
+
+    private void navigation(boolean phone) {
+        boolean tabbed=navTap(InputConstants.KEY_TAB,0);
+        boolean up=navTap(InputConstants.KEY_UP,1);
+        boolean down=navTap(InputConstants.KEY_DOWN,2);
+        boolean enter=navTap(InputConstants.KEY_RETURN,3);
+        boolean space=navTap(InputConstants.KEY_SPACE,4);
+        boolean left=navTap(InputConstants.KEY_LEFT,5);
+        boolean right=navTap(InputConstants.KEY_RIGHT,6);
+        if (!phone) { activateFocus=false; sliderDelta=0; return; }
+        boolean shift=keyDown(InputConstants.KEY_LSHIFT)||keyDown(InputConstants.KEY_RSHIFT);
+        if (up || (tabbed && shift)) focusIndex=SocialLook.wrapFocus(focusIndex-1,focusCount);
+        if (down || (tabbed && !shift)) focusIndex=SocialLook.wrapFocus(focusIndex+1,focusCount);
+        if (enter || space) activateFocus=true;
+        if(left)sliderDelta=-5;
+        if(right)sliderDelta=5;
+    }
+
+    private String menuKeyLabel() {
+        // Existing custom mappings stay in Minecraft options; show the actual current binding.
+        String binding=key.saveString();
+        if (binding.equals("key.keyboard.m")) return "M / Ь";
+        return key.getTranslatedKeyMessage().getString();
+    }
 
     private void send(String action, String arg) {
         try {
@@ -98,7 +135,7 @@ class Panel {
 
     private boolean tapped(KeyMapping k, int i, boolean menu) {
         int code = InputConstants.getKey(k.saveString()).getValue();
-        boolean down = code > 0 && InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), code);
+        boolean down = k.saveString().startsWith("key.keyboard.") && keyDown(code);
         boolean result = menu && down && !held[i];
         held[i] = down;
         return result;
@@ -120,6 +157,7 @@ class Panel {
         // в меню игра не считает нажатия клавиш, там опрашиваем клавиатуру сами
         boolean menu = screen instanceof TitleScreen || screen instanceof PauseScreen
                 || screen instanceof JoinMultiplayerScreen || screen instanceof PhoneScreen;
+        navigation(screen instanceof PhoneScreen);
         boolean mic = tapped(micKey, 0, menu), cam = tapped(camKey, 1, menu), pressed = tapped(key, 2, menu);
         while (micKey.consumeClick()) mic = true;
         while (camKey.consumeClick()) cam = true;
@@ -131,6 +169,7 @@ class Panel {
             ask = null;
             tab = 0;
             page = 0;
+            focusIndex=0; focusCount=0; activateFocus=false; sliderDelta=0;
             mc.gui.setScreen(new PhoneScreen(this, screen));
         }
     }
@@ -185,6 +224,77 @@ class Panel {
         box(g, x, y, w, 18, 7, over(x, y, w, 18) ? color | 0x00181818 : color);
         center(g, s, x + w / 2, y + 5, WHITE);
         return hit(x, y, w, 18);
+    }
+
+    private static String trim(String s,int width) {
+        if(s==null)return "";
+        var font=Minecraft.getInstance().font;
+        if(font.width(s)<=width)return s;
+        return font.plainSubstrByWidth(s,Math.max(1,width-font.width("…")))+"…";
+    }
+
+    private SocialLook.Palette palette() { return SocialLook.palette(cfg.theme); }
+
+    /** Inset and raised 1px edges evoke blocks/slots without texture atlases, blur or large gradients. */
+    private void tile(GuiGraphicsExtractor g,int x,int y,int w,int h,int fill,boolean raised) {
+        var p=palette();
+        g.fill(x,y,x+w,y+h,p.dark());
+        g.fill(x+1,y+1,x+w-1,y+h-1,fill);
+        int upper=raised?p.light():p.shade(), lower=raised?p.shade():p.light();
+        g.fill(x+1,y+1,x+w-1,y+2,upper);
+        g.fill(x+1,y+2,x+2,y+h-1,upper);
+        g.fill(x+1,y+h-2,x+w-1,y+h-1,lower);
+        g.fill(x+w-2,y+2,x+w-1,y+h-2,lower);
+    }
+
+    private void materialFrame(GuiGraphicsExtractor g,int x,int y) {
+        var p=palette();
+        g.fill(x+3,y+3,x+W+3,y+H+3,0x66000000);
+        tile(g,x,y,W,H,p.panel(),true);
+        tile(g,x+4,y+4,W-8,25,p.tile(),true);
+        // Fixed small chips in the material edge; no random allocations or animated full-screen shader.
+        for(int i=0;i<18;i++){
+            int px=x+7+(i*37)%(W-14);
+            int py=y+5+(i*11)%4;
+            g.fill(px,py,px+2,py+1,(i%3==0)?p.light():p.shade());
+        }
+        g.fill(x+6,y+H-18,x+W-6,y+H-17,p.shade());
+    }
+
+    private boolean panelButton(GuiGraphicsExtractor g,String label,int x,int y,int w,int h,boolean selected,boolean danger) {
+        var p=palette();
+        int slot=focusCursor++;
+        boolean focused=focusPanel&&slot==focusIndex;
+        boolean hover=over(x,y,w,h);
+        int fill=danger?0xFF71373B:(selected?SocialLook.lighten(p.tile(),17):p.tile());
+        tile(g,x,y,w,h,hover?SocialLook.lighten(fill,13):fill,true);
+        if(selected||focused) {
+            int color=focused?WHITE:p.accent();
+            g.fill(x+2,y+2,x+w-2,y+3,color);
+            if(focused) {
+                g.fill(x+2,y+h-3,x+w-2,y+h-2,color);
+                g.fill(x+2,y+3,x+3,y+h-3,color);
+                g.fill(x+w-3,y+3,x+w-2,y+h-3,color);
+            }
+        }
+        center(g,trim(label,w-10),x+w/2,y+(h-8)/2,WHITE);
+        if(hit(x,y,w,h)){
+            if(focusPanel)focusIndex=slot;
+            return true;
+        }
+        if(focused&&activateFocus){
+            activateFocus=false;
+            return true;
+        }
+        return false;
+    }
+
+    private void panelFooter(GuiGraphicsExtractor g,String message,int x,int y) {
+        center(g,trim(message,W-18),x+W/2,y+H-12,palette().muted());
+    }
+
+    private void stateDot(GuiGraphicsExtractor g,int x,int y,int color) {
+        g.fill(x+1,y,x+4,y+5,color);g.fill(x,y+1,x+5,y+4,color);
     }
 
     private final java.util.Map<String, int[]> pixCache = new java.util.HashMap<>();
@@ -288,32 +398,43 @@ class Panel {
         mx = (int) (mc.mouseHandler.xpos() * win.getGuiScaledWidth() / Math.max(1, win.getScreenWidth()));
         my = (int) (mc.mouseHandler.ypos() * win.getGuiScaledHeight() / Math.max(1, win.getScreenHeight()));
         boolean phone = screen instanceof PhoneScreen;
-        if (cfg.on) worldInvite(g, mc);
-        if (!cfg.on && !phone) return;
+        if(!cfg.on&&!phone)return;
+        // A request is drawn last: it remains visible and receives its own click even above the social panel.
+        int inviteWidth=Math.min(256,g.guiWidth()-12);
+        boolean inviteClick=cfg.on&&activeInvite(mc)!=null&&inviteWidth>=130&&click&&over((g.guiWidth()-inviteWidth)/2,28,inviteWidth,62);
+        if(inviteClick)click=false;
         if (cfg.on && cfg.bar && mc.level != null) bar(g);
-        if (call == null) {
-            if (phone) center(g, "Лаунчер не запущен", g.guiWidth() / 2, g.guiHeight() / 2, GRAY);
-        } else if (live && (phone || call.incoming != null || call.outgoing != null || (call.label != null && call.label.startsWith("Звоним: ")))) window(g);
-        else mini(g);
+        if (phone) window(g,true);
+        else if (call!=null&&live&&(call.incoming!=null||call.outgoing!=null||(call.label!=null&&call.label.startsWith("Звоним: ")))) window(g,false);
+        else if(call!=null) mini(g);
+        if(cfg.on){
+            if(inviteClick)click=true;
+            worldInvite(g,mc);
+        }
     }
 
-    /** Notification visible in-game, interactive when the owner opens Chat (T) or Phone (P). */
+    private WorldRequest activeInvite(Minecraft mc) {
+        WorldRequest i=call==null?null:call.worldRequest;
+        if(i==null||i.open||i.id==null||i.id.equals(answeredWorld)||mc.level==null||mc.getSingleplayerServer()==null
+            ||!world.worldName(mc).equals(i.world)||!world.session(mc).equals(i.session)
+            ||System.currentTimeMillis()-i.at>10000)return null;
+        return i;
+    }
+
+    /** Notification visible in-game, interactive when the owner opens Chat or the call panel. */
     private void worldInvite(GuiGraphicsExtractor g, Minecraft mc) {
-        WorldRequest i = call == null ? null : call.worldRequest;
-        if (i == null || i.open || i.id == null || i.id.equals(answeredWorld)
-                || mc.level == null || mc.getSingleplayerServer() == null
-                || !world.worldName(mc).equals(i.world) || !world.session(mc).equals(i.session)) return;
-        if (System.currentTimeMillis() - i.at > 10000) return;
+        WorldRequest i=activeInvite(mc);
+        if(i==null)return;
         int w = Math.min(256, g.guiWidth() - 12);
         if (w < 130) return;
         int x = (g.guiWidth() - w) / 2, y = 28;
         paintTheme(g, x, y, w, 62, 9);
         String name = mc.font.plainSubstrByWidth(i.name == null ? "Друг" : i.name, w - 24);
-        text(g, name + " хочет зайти", x + 10, y + 7, WHITE);
-        text(g, "Открыть этот мир друзьям?", x + 10, y + 20, WHITE);
+        text(g, trim(name + " хочет играть",w-20), x + 10, y + 7, WHITE);
+        text(g, "Открыть мир по запросу?", x + 10, y + 20, WHITE);
         if (live) {
             int bw = (w - 30) / 2;
-            if (button(g, "Открыть", x + 10, y + 34, bw, GREEN)) {
+            if (button(g, "Открыть мир", x + 10, y + 34, bw, GREEN)) {
                 answeredWorld = i.id;
                 send("world-accept", i.id);
             }
@@ -321,7 +442,7 @@ class Panel {
                 answeredWorld = i.id;
                 send("world-decline", i.id);
             }
-        } else center(g, "Откройте чат (T), чтобы ответить", x + w / 2, y + 42, GRAY);
+        } else center(g, trim("Чат (T) или "+menuKeyLabel()+" — ответить",w-12), x + w / 2, y + 42, GRAY);
     }
 
     private void micIcon(GuiGraphicsExtractor g, int x, int y, int color) {
@@ -411,7 +532,7 @@ class Panel {
             String title = call.incoming != null ? "Входящий: " + call.incoming
                 : "Звоним: " + (call.outgoing != null ? call.outgoing : call.label.substring("Звоним: ".length()));
             center(g, Minecraft.getInstance().font.plainSubstrByWidth(title, w - 12), x + w / 2, y + 5, call.incoming != null ? GREEN : WHITE);
-            center(g, "P — открыть звонок", x + w / 2, y + 16, GRAY);
+            center(g, trim(menuKeyLabel()+" — открыть звонок", w-12), x + w / 2, y + 16, GRAY);
         } else {
             int at = x + 8;
             if (faces) for (Person p : call.people) {
@@ -439,153 +560,177 @@ class Panel {
         if (button(g, "Звук", x + 2 * w + 4, y, w, call.deafened ? RED : CARD)) send("deafen", "");
     }
 
-    private void window(GuiGraphicsExtractor g) {
-        if (wx < 0) {
-            wx = 8;
-            wy = 24;
-        }
-        if (dragging) {
-            wx = mx - grabX;
-            wy = my - grabY;
-        }
-        wx = Math.max(0, Math.min(wx, g.guiWidth() - W));
-        wy = Math.max(0, Math.min(wy, g.guiHeight() - H));
-        int x = wx, y = wy;
-        box(g, x, y, W, H, 12, BGS[cfg.theme]);
-        text(g, "Telegram Calls", x + 10, y + 8, WHITE);
-        if (button(g, "×", x + W - 24, y + 3, 18, CARD)) {
-            Minecraft mc = Minecraft.getInstance();
-            var s = mc.gui.screen();
-            if (s instanceof PhoneScreen) s.onClose();
-        }
-        if (click && over(x, y, W - 26, 22)) {
-            dragging = true;
-            grabX = mx - x;
-            grabY = my - y;
-        }
-        if (call.incoming != null) {
-            face(g, call.incoming, null, true, x + W / 2 - 22, y + 36, 44);
-            center(g, call.incoming, x + W / 2, y + 90, WHITE);
-            center(g, "Звонит вам…", x + W / 2, y + 102, GRAY);
-            if (button(g, "Принять", x + 20, y + 130, 85, GREEN)) send("accept", "");
-            if (button(g, "Отклонить", x + 115, y + 130, 85, RED)) send("decline", "");
-            return;
-        }
-        if (call.outgoing != null || (call.label != null && call.label.startsWith("Звоним: "))) {
-            String target = call.outgoing != null ? call.outgoing : call.label.substring("Звоним: ".length());
-            face(g, target, null, false, x + W / 2 - 22, y + 36, 44);
-            center(g, target, x + W / 2, y + 90, WHITE);
-            center(g, "Ожидаем ответа…", x + W / 2, y + 104, GRAY);
-            if (button(g, "Отменить звонок", x + 36, y + 130, W - 72, RED)) send("leave", "");
-            return;
-        }
-        boolean in = call.people != null;
-        String[] tabs = {in ? "Звонок" : "Из друзей", "Из групп", "Настройки"};
-        for (int i = 0; i < 3; i++)
-            if (button(g, tabs[i], x + 8 + i * 69, y + 24, 66, tab == i ? ACCENTS[cfg.theme] : CARD)) {
-                ask = null;
-                tab = i;
-                page = 0;
+    private void window(GuiGraphicsExtractor g,boolean phone) {
+        float fit=SocialLook.fit(g.guiWidth(),g.guiHeight());
+        int gw=(int)(g.guiWidth()/fit),gh=(int)(g.guiHeight()/fit);
+        int ox=mx,oy=my;
+        mx=(int)(mx/fit);my=(int)(my/fit);
+        if(wx<0){wx=(gw-W)/2;wy=(gh-H)/2;}
+        if(dragging){wx=mx-grabX;wy=my-grabY;}
+        wx=SocialLook.clamp(wx,0,gw-W);wy=SocialLook.clamp(wy,0,gh-H);
+        int x=wx,y=wy;
+        focusPanel=phone;focusCursor=0;
+        g.pose().pushMatrix();g.pose().scale(fit,fit);
+        try {
+            materialFrame(g,x,y);
+            stateDot(g,x+12,y+10,call==null?GRAY:GREEN);
+            text(g,"Timor · Связь",x+22,y+9,WHITE);
+            if(panelButton(g,"×",x+W-26,y+7,18,16,false,false)){
+                Minecraft mc=Minecraft.getInstance();
+                var screen=mc.gui.screen();
+                if(screen instanceof PhoneScreen)screen.onClose();
+                return;
             }
-        if (tab == 2) settings(g, x, y);
-        else if (tab == 0 && in) talk(g, x, y);
-        else list(g, x, y);
+            if(click&&over(x+4,y+4,W-34,25)){
+                dragging=true;grabX=mx-x;grabY=my-y;click=false;
+            }
+            if(call!=null&&call.incoming!=null){
+                face(g,call.incoming,null,true,x+W/2-24,y+48,48);
+                center(g,trim(call.incoming,W-30),x+W/2,y+106,WHITE);
+                center(g,"Входящий звонок",x+W/2,y+122,palette().muted());
+                if(panelButton(g,"Принять",x+16,y+160,(W-36)/2,24,true,false))send("accept","");
+                if(panelButton(g,"Отклонить",x+W/2+2,y+160,(W-36)/2,24,false,true))send("decline","");
+                panelFooter(g,"Tab — выбор  ·  Enter — действие",x,y);
+                return;
+            }
+            if(call!=null&&(call.outgoing!=null||(call.label!=null&&call.label.startsWith("Звоним: ")))){
+                String target=call.outgoing!=null?call.outgoing:call.label.substring("Звоним: ".length());
+                face(g,target,null,false,x+W/2-24,y+48,48);
+                center(g,trim(target,W-30),x+W/2,y+106,WHITE);
+                center(g,"Ожидание ответа…",x+W/2,y+122,palette().muted());
+                if(panelButton(g,"Отменить звонок",x+44,y+160,W-88,24,false,true))send("leave","");
+                panelFooter(g,menuKeyLabel()+" — закрыть панель",x,y);
+                return;
+            }
+            boolean in=call!=null&&call.people!=null;
+            String[] tabs={in?"Звонок":"Друзья","Каналы","Настройки"};
+            int tw=(W-16-2*SocialLook.GAP)/3;
+            for(int i=0;i<3;i++)if(panelButton(g,tabs[i],x+8+i*(tw+SocialLook.GAP),y+33,tw,20,tab==i,false)){
+                ask=null;tab=i;page=0;activateFocus=false;
+            }
+            if(tab==2)settings(g,x,y);
+            else if(call==null){
+                center(g,"Нет связи с лаунчером",x+W/2,y+98,WHITE);
+                center(g,"Запустите Timor Launcher",x+W/2,y+116,palette().muted());
+            }
+            else if(tab==0&&in)talk(g,x,y);
+            else list(g,x,y);
+            panelFooter(g,"Tab / ↑ ↓ — выбор  ·  Enter — действие",x,y);
+        } finally {
+            g.pose().popMatrix();
+            mx=ox;my=oy;
+            if(focusPanel){
+                focusCount=focusCursor;focusIndex=SocialLook.wrapFocus(focusIndex,focusCount);
+                activateFocus=false;sliderDelta=0;
+            }
+            focusPanel=false;
+        }
     }
 
-    private void talk(GuiGraphicsExtractor g, int x, int y) {
-        long s = (System.currentTimeMillis() - since) / 1000;
-        String clock = String.format("%02d:%02d", s / 60, s % 60);
-        if (call.video) readFrame();
-        if (call.video && frame != null) {
-            text(g, clock, x + 100, y + 8, GRAY);
-            box(g, x + 36, y + 46, 148, 83, 4, 0xFF000000);
-            drawFrame(g, x + 40, y + 48, 140f / fw);
-            tools(g, x + 10, y + 140, 46);
-            if (button(g, "Выйти", x + 158, y + 140, 52, RED)) send("leave", "");
-            return;
-        }
-        center(g, clock, x + W / 2, y + 48, WHITE);
-        int n = Math.min(4, call.people.length), at = x + W / 2 - n * 26;
-        for (int i = 0; i < n; i++, at += 52) {
-            Person p = call.people[i];
-            face(g, p.name, p.av, p.speaking, at + 10, y + 66, 32);
-            center(g, Minecraft.getInstance().font.plainSubstrByWidth(p.name, 50), at + 26, y + 103, WHITE);
-        }
-        if (call.people.length > n) center(g, "ещё " + (call.people.length - n), x + W / 2, y + 118, GRAY);
-        tools(g, x + 10, y + 140, 46);
-        if (button(g, "Выйти", x + 158, y + 140, 52, RED)) send("leave", "");
+    private void callControls(GuiGraphicsExtractor g,int x,int y){
+        int w=(W-20-3*SocialLook.GAP)/4;
+        if(panelButton(g,call.muted?"Мик выкл":"Мик",x+10,y,w,22,!call.muted,call.muted))send("mute","");
+        if(panelButton(g,call.camera?"Кам вкл":"Кам",x+10+w+SocialLook.GAP,y,w,22,call.camera,false))send("camera","");
+        if(panelButton(g,call.deafened?"Без звука":"Звук",x+10+2*(w+SocialLook.GAP),y,w,22,!call.deafened,call.deafened))send("deafen","");
+        if(panelButton(g,"Выйти",x+10+3*(w+SocialLook.GAP),y,w,22,false,true))send("leave","");
     }
 
-    private void list(GuiGraphicsExtractor g, int x, int y) {
-        boolean rooms = tab == 1;
-        if (rooms && ask != null) {
-            center(g, ask.name, x + W / 2, y + 66, WHITE);
-            center(g, "Подключиться к голосовому каналу?", x + W / 2, y + 84, GRAY);
-            if (button(g, "Подключиться", x + 20, y + 120, 95, ACCENTS[cfg.theme])) {
-                send("join", ask.id);
-                ask = null;
-                tab = 0;
+    private void talk(GuiGraphicsExtractor g,int x,int y){
+        long elapsed=Math.max(0,(System.currentTimeMillis()-since)/1000);
+        String clock=String.format("%02d:%02d",elapsed/60,elapsed%60);
+        center(g,clock,x+W/2,y+59,WHITE);
+        if(call.video)readFrame();
+        if(call.video&&frame!=null){
+            tile(g,x+44,y+72,W-88,94,0xFF000000,false);
+            drawFrame(g,x+47,y+75,(W-94)/(float)fw);
+        }else{
+            int n=Math.min(4,call.people.length),at=x+W/2-n*54/2;
+            for(int i=0;i<n;i++,at+=54){
+                Person p=call.people[i];
+                if(p==null)continue;
+                face(g,p.name,p.av,p.speaking,at+10,y+86,34);
+                center(g,trim(p.name,50),at+27,y+128,WHITE);
             }
-            if (button(g, "Отмена", x + 125, y + 120, 75, CARD)) ask = null;
-            return;
+            if(call.people.length>n)center(g,"ещё "+(call.people.length-n),x+W/2,y+147,palette().muted());
+            if(n==0)center(g,"Ожидаем участников…",x+W/2,y+102,palette().muted());
         }
-        int total = rooms ? (call.rooms == null ? 0 : call.rooms.length) : (call.friends == null ? 0 : call.friends.length);
-        page = page * 4 < total ? page : 0;
-        if (total == 0) center(g, rooms ? "Нет голосовых каналов" : "Пока нет друзей", x + W / 2, y + 80, GRAY);
-        for (int i = page * 4, at = y + 47; i < Math.min(total, page * 4 + 4); i++, at += 25) {
-            String id = rooms ? call.rooms[i].id : call.friends[i].id;
-            String name = rooms ? call.rooms[i].name : call.friends[i].name;
-            box(g, x + 8, at, W - 16, 22, 8, CARD);
-            face(g, name, rooms ? null : call.friends[i].av, !rooms && call.friends[i].online, x + 13, at + 3, 16);
-            text(g, Minecraft.getInstance().font.plainSubstrByWidth(name, 110), x + 36, at + 7, WHITE);
-            if (button(g, rooms ? "Войти " + call.rooms[i].count : "Позвонить", x + W - 74, at + 2, 62, ACCENTS[cfg.theme])) {
-                if (rooms) ask = call.rooms[i];
-                else send("call", id);
-            }
-        }
-        if (total > 4 && button(g, "Дальше ›", x + 75, y + 148, 70, CARD)) page++;
+        callControls(g,x,y+177);
     }
 
-    private void settings(GuiGraphicsExtractor g, int x, int y) {
-        int on = ACCENTS[cfg.theme];
-        if (button(g, "Звонки: " + (cfg.on ? "вкл" : "выкл"), x + 8, y + 46, 100, cfg.on ? on : CARD)) {
-            cfg.on = !cfg.on;
-            save();
-        }
-        if (button(g, "Бар: " + (cfg.bar ? "вкл" : "выкл"), x + 112, y + 46, 100, cfg.bar ? on : CARD)) {
-            cfg.bar = !cfg.bar;
-            save();
-        }
-        String[] themes = {"Графит", "Сияние", "Океан", "Лес"};
-        for (int i = 0; i < 4; i++)
-            if (button(g, themes[i], x + 8 + i * 52, y + 67, 48, i == cfg.theme ? ACCENTS[i] : CARD)) {
-                cfg.theme = i;
-                save();
+    private void list(GuiGraphicsExtractor g,int x,int y){
+        boolean rooms=tab==1;
+        if(rooms&&ask!=null){
+            center(g,trim(ask.name,W-26),x+W/2,y+79,WHITE);
+            center(g,"Войти в голосовой канал?",x+W/2,y+97,palette().muted());
+            if(panelButton(g,"Подключиться",x+18,y+132,112,25,true,false)){
+                send("join",ask.id);ask=null;tab=0;
             }
-        text(g, "Размер " + cfg.scale + "%", x + 10, y + 92, WHITE);
-        int sx = x + 90, sw = 116, at = sx + (cfg.scale - 50) * sw / 100;
-        g.fill(sx, y + 95, sx + sw, y + 97, CARD);
-        g.fill(sx, y + 95, at, y + 97, on);
-        box(g, at - 4, y + 92, 8, 8, 4, WHITE);
-        if (wasDown && over(sx - 4, y + 88, sw + 8, 16)) {
-            int v = Math.max(50, Math.min(150, 50 + (mx - sx) * 100 / sw));
-            if (v != cfg.scale) {
-                cfg.scale = v;
-                save();
+            if(panelButton(g,"Отмена",x+136,y+132,W-154,25,false,false))ask=null;
+            return;
+        }
+        int total=rooms?(call.rooms==null?0:call.rooms.length):(call.friends==null?0:call.friends.length);
+        page=SocialLook.page(page,total);
+        if(total==0)center(g,rooms?"Нет голосовых каналов":"Пока нет друзей",x+W/2,y+105,palette().muted());
+        for(int i=page*4,at=y+58;i<Math.min(total,page*4+4);i++,at+=30){
+            Room room=rooms?call.rooms[i]:null;Friend friend=rooms?null:call.friends[i];
+            if(rooms?room==null:friend==null)continue;
+            String id=rooms?room.id:friend.id,name=rooms?room.name:friend.name;
+            tile(g,x+8,at,W-16,27,palette().tile(),false);
+            face(g,name,rooms?null:friend.av,false,x+13,at+4,18);
+            text(g,trim(name,W-122),x+37,at+4,WHITE);
+            if(rooms)text(g,room.count+" в голосе",x+37,at+15,palette().muted());
+            else {
+                stateDot(g,x+37,at+16,friend.online?GREEN:GRAY);
+                text(g,friend.online?"В сети":"Не в сети",x+45,at+14,palette().muted());
+            }
+            if(id!=null&&panelButton(g,rooms?"Войти":"Звонок",x+W-83,at+4,68,19,false,false)){
+                if(rooms)ask=room;else send("call",id);
             }
         }
-        String[] ids = {"medium", "small", "faces", "mini"}, names = {"Иконки + кнопки", "Только кнопки", "Только иконки", "Говорящие"};
-        for (int i = 0; i < 4; i++)
-            if (button(g, names[i], x + 8 + (i % 2) * 104, y + 108 + (i / 2) * 21, 100, ids[i].equals(call.size) ? on : CARD)) look(ids[i], call.x, call.y);
-        if (button(g, "Сброс позиции", x + 8, y + 150, 100, CARD)) {
-            cfg.barX = cfg.barY = cfg.miniX = cfg.miniY = -1;
-            save();
+        int pages=SocialLook.pages(total);
+        if(pages>1){
+            if(panelButton(g,"‹",x+14,y+182,34,18,false,false))page=SocialLook.page(page-1,total);
+            center(g,(page+1)+" / "+pages,x+W/2,y+187,palette().muted());
+            if(panelButton(g,"›",x+W-48,y+182,34,18,false,false))page=SocialLook.page(page+1,total);
+        }else if(total>0)center(g,"Всего: "+total,x+W/2,y+187,palette().muted());
+    }
+
+    private void settings(GuiGraphicsExtractor g,int x,int y){
+        int half=(W-20-4)/2;
+        if(panelButton(g,"Звонки: "+(cfg.on?"вкл":"выкл"),x+10,y+58,half,20,cfg.on,false)){cfg.on=!cfg.on;save();}
+        if(panelButton(g,"Бар: "+(cfg.bar?"вкл":"выкл"),x+14+half,y+58,half,20,cfg.bar,false)){cfg.bar=!cfg.bar;save();}
+        String[] themes={"Графит","Сияние","Океан","Лес"};
+        int tw=(W-20-3*SocialLook.GAP)/4;
+        for(int i=0;i<4;i++)if(panelButton(g,themes[i],x+10+i*(tw+SocialLook.GAP),y+82,tw,19,i==cfg.theme,false)){cfg.theme=i;save();}
+        int sx=x+100,sw=W-114,at=sx+(cfg.scale-50)*sw/100;
+        int slot=focusCursor++;
+        boolean focused=focusPanel&&slot==focusIndex;
+        text(g,"Размер "+cfg.scale+"%",x+12,y+109,WHITE);
+        tile(g,sx-4,y+105,sw+8,13,palette().tile(),false);
+        if(focused)g.fill(sx-3,y+106,sx+sw+3,y+107,WHITE);
+        g.fill(sx,y+111,sx+sw,y+113,palette().shade());
+        g.fill(sx,y+111,Math.max(sx+1,at),y+113,palette().accent());
+        g.fill(at-3,y+108,at+4,y+116,palette().accent());
+        if(wasDown&&over(sx-4,y+103,sw+8,18)){
+            if(click&&focusPanel)focusIndex=slot;
+            int value=SocialLook.scale(50+(mx-sx)*100/sw);
+            if(value!=cfg.scale){cfg.scale=value;save();}
+            click=false;
+        }else if(focused&&sliderDelta!=0){
+            int value=SocialLook.scale(cfg.scale+sliderDelta);
+            if(value!=cfg.scale){cfg.scale=value;save();}
+            sliderDelta=0;
         }
-        if (button(g, "Звук: " + (cfg.ring ? "вкл" : "выкл"), x + 112, y + 150, 100, cfg.ring ? on : CARD)) {
-            cfg.ring = !cfg.ring;
-            save();
+        if(call!=null){
+            String[] ids={"medium","small","faces","mini"},names={"Иконки + кнопки","Только кнопки","Только иконки","Говорящие"};
+            for(int i=0;i<4;i++)if(panelButton(g,names[i],x+10+(i%2)*(half+4),y+124+(i/2)*23,half,20,ids[i].equals(call.size),false))look(ids[i],call.x,call.y);
+        }else center(g,"Режим панели — при подключении",x+W/2,y+143,palette().muted());
+        if(panelButton(g,"Сброс позиции",x+10,y+177,half,22,false,false)){
+            cfg.barX=cfg.barY=cfg.miniX=cfg.miniY=-1;wx=-1;save();
         }
-        text(g, Minecraft.getInstance().font.plainSubstrByWidth("Тяните бар и панель мышкой в чате", W - 20), x + 10, y + 173, GRAY);
+        if(panelButton(g,"Звук: "+(cfg.ring?"вкл":"выкл"),x+14+half,y+177,half,22,cfg.ring,false)){
+            cfg.ring=!cfg.ring;save();
+        }
     }
 
     private void look(String size, double px, double py) {

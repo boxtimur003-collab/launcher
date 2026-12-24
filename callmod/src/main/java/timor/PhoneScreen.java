@@ -11,7 +11,7 @@ class PhoneScreen extends Screen {
     private final Screen parent;
 
     PhoneScreen(Panel panel, Screen parent) {
-        super(Component.literal("Звонки"));
+        super(Component.literal("Timor · Связь"));
         this.panel = panel;
         this.parent = parent;
     }
