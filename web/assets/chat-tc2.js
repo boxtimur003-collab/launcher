@@ -5077,6 +5077,7 @@ const TC_THEMES = {
   matrix: ['Матрица', '#07200f', '#2bd96a'],
   minimal: ['Минимализм', '#1a1a1c', '#ff9a2e'],
   gradient: ['Градиент', '#32265c', '#ffb36b'],
+  bubbles: ['Пузыри', '#253f53', '#99cce8'],
 };
 const TC_BASE = ['graphite', 'midnight', 'aurora', 'forest', 'sunset', 'light'];
 /* эффект, который рисует сама тема: снег, лепестки, листья, матричный дождь */
@@ -5085,7 +5086,7 @@ const TC_ACCENTS = ['#22c55e', '#5aa2ff', '#c084fc', '#f472b6', '#fb923c', '#fac
 const TC_WALLS = { image: 'Своя картинка', none: 'Без фона', dots: 'Точки', grid: 'Сетка', aurora: 'Сияние', particles: 'Частицы', stars: 'Звёзды', bubbles: 'Пузыри' };
 const TC_FX = ['particles', 'stars', 'bubbles'];
 const TC_DEF = {
-  v: 5, theme: 'glass', accent: '', wall: 'stars', font: 'm', round: 'pill', ring: true, keys: true,
+  v: 5, theme: 'glass', accent: '', wall: 'stars', scene: true, font: 'm', round: 'pill', ring: true, keys: true,
   joinMuted: false, msgNotify: true, msgSound: true, msgPreview: true, noise: true, echo: true, agc: true, mirrorCircle: true,
 };
 let tcUi = { ...TC_DEF };
@@ -5096,7 +5097,7 @@ const tcMicOpts = () => ({ echoCancellation: tcUi.echo, noiseSuppression: tcUi.n
 function tcApply() {
   const r = document.documentElement;
   window.tcFxKick?.();
-  r.dataset.theme = tcUi.theme; r.dataset.fx = TC_THEME_FX[tcUi.theme] || ''; r.dataset.wall = tcUi.wall; r.dataset.fs = tcUi.font; r.dataset.round = tcUi.round;
+  r.dataset.theme = tcUi.theme; r.dataset.scene = tcUi.scene === false ? 'off' : 'on'; r.dataset.fx = TC_THEME_FX[tcUi.theme] || ''; r.dataset.wall = tcUi.wall; r.dataset.fs = tcUi.font; r.dataset.round = tcUi.round;
   if (tcUi.accent) {
     const n = parseInt(tcUi.accent.slice(1), 16), lum = ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114);
     r.style.setProperty('--green', tcUi.accent);
@@ -5179,7 +5180,7 @@ async function tcBeep(sink) {
 /* ---------- настройки ---------- */
 function TcSwitch({ k, label, hint }) {
   const [, up] = te.useState(0);
-  return tcH('button', { className: 'tc-row', onClick: () => { tcSet({ [k]: !tcUi[k] }); up((x) => x + 1); } },
+  return tcH('button', { className: 'tc-row', type: 'button', role: 'switch', 'aria-checked': !!tcUi[k], onClick: () => { tcSet({ [k]: !tcUi[k] }); up((x) => x + 1); } },
     tcH('span', { className: 'grow' }, tcH('b', null, label), hint && tcH('small', null, hint)),
     tcH('i', { className: 'tc-sw' + (tcUi[k] ? ' on' : '') }));
 }
@@ -5192,7 +5193,7 @@ function TcSelect({ label, kind, items, onPick }) {
 }
 function tcThemeTile(id, set) {
   const [name, , acc] = TC_THEMES[id];
-  return tcH('button', { key: id, className: 'tc-theme' + (tcUi.theme === id ? ' on' : ''), 'data-t': id, onClick: () => set({ theme: id }) },
+  return tcH('button', { key: id, className: 'tc-theme' + (tcUi.theme === id ? ' on' : ''), 'data-t': id, 'aria-pressed': tcUi.theme === id, onClick: () => set({ theme: id }) },
     tcH('span', { className: 'tc-prev' }, tcH('i', { style: { background: acc } }), tcH('i', { className: 'c' }), tcH('i', { className: 'c w' }), TC_THEME_FX[id] && tcH('em', null, 'live')), name);
 }
 function TcPin() {
@@ -5289,6 +5290,7 @@ function TcSettings({ initial, onClose }) {
       tcH('div', { key: 'd', className: 'tc-sw-row' },
         tcH('button', { className: 'tc-dot auto' + (!tcUi.accent ? ' on' : ''), title: 'Из темы', onClick: () => set({ accent: '' }) }, 'A'),
         TC_ACCENTS.map((c) => tcH('button', { key: c, className: 'tc-dot' + (tcUi.accent === c ? ' on' : ''), style: { background: c }, onClick: () => set({ accent: c }), 'aria-label': c }))),
+      tcH(TcSwitch, { key: 'theme-scene', k: 'scene', label: 'Рисованный фон темы', hint: 'Статичный пейзаж. Своя картинка и «Без фона» остаются без изменений.' }),
       tcH('h4', { key: 'e' }, 'Фон чата'),
       tcH('div', { key: 'f', className: 'tc-walls' }, Object.entries(TC_WALLS).map(([id, n]) =>
         tcH('button', { key: id, className: 'tc-wall' + (tcUi.wall === id ? ' on' : ''), onClick: () => set({ wall: id }) },

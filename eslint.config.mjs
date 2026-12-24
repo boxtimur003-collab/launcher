@@ -31,7 +31,7 @@ export default tseslint.config(
   },
   {
     // Тесты запускаются Node.js, а не браузерным окружением.
-    files: ['tests/**/*.{js,mjs,cjs,ts}', 'functions/**/*.{js,mjs,cjs}'],
+    files: ['tests/**/*.{js,mjs,cjs,ts}', 'functions/**/*.{js,mjs,cjs}', 'server/chat-media/**/*.mjs'],
     languageOptions: { globals: { ...globals.node, URL: 'readonly', AbortController: 'readonly' } },
   },
   {
