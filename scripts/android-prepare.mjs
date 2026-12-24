@@ -102,6 +102,13 @@ for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
   }
 }
 
+// Use the branded launcher icon in the OS launch screen, not Capacitor's placeholder.
+edit(`${res}/values/styles.xml`, /<item name="android:background">@drawable\/splash<\/item>/,
+  `<item name="windowSplashScreenBackground">#151517</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="android:windowBackground">#151517</item>`);
+
 // Maven Central отвечает 429 (Too Many Requests) на общие адреса GitHub-раннеров, и сборка падает
 // на скачивании плагина Android. Ставим зеркало Maven Central от Google первым в списке:
 // в корневой build.gradle (плагин Android и зависимости) и в общий init-скрипт Gradle
