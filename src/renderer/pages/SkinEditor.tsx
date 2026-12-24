@@ -1,8 +1,20 @@
 /** Редактор скина: рисуем прямо на персонаже спереди и сзади или на развёртке. */
-import { useEffect, useRef, useState, type PointerEvent as Press } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as Press } from 'react';
 import { get, ref, set } from 'firebase/database';
-import { Brush, Download, Eraser, PaintBucket, Pipette, Trash2, Undo2, Upload } from 'lucide-react';
-import { SkinViewer3D } from '../components/SkinViewer3D';
+import {
+  Brush,
+  Download,
+  Eraser,
+  PaintBucket,
+  Pipette,
+  Trash2,
+  Undo2,
+  Upload,
+  Shirt,
+  Check,
+  Layers,
+} from 'lucide-react';
+import { SkinViewer3D, starterSkin } from '../components/SkinViewer3D';
 import { rtdb } from '../social/firebase';
 import { useSocial } from '../social/SocialProvider';
 import { useLauncher } from '../store';
@@ -16,25 +28,82 @@ const VIEWS = {
     label: 'Спереди',
     w: 16,
     h: 32,
-    base: at([[8, 8, 8, 8, 4, 0], [20, 20, 8, 12, 4, 8], [44, 20, 4, 12, 0, 8], [36, 52, 4, 12, 12, 8], [4, 20, 4, 12, 4, 20], [20, 52, 4, 12, 8, 20]]),
-    outer: at([[40, 8, 8, 8, 4, 0], [20, 36, 8, 12, 4, 8], [44, 36, 4, 12, 0, 8], [52, 52, 4, 12, 12, 8], [4, 36, 4, 12, 4, 20], [4, 52, 4, 12, 8, 20]]),
+    base: at([
+      [8, 8, 8, 8, 4, 0],
+      [20, 20, 8, 12, 4, 8],
+      [44, 20, 4, 12, 0, 8],
+      [36, 52, 4, 12, 12, 8],
+      [4, 20, 4, 12, 4, 20],
+      [20, 52, 4, 12, 8, 20],
+    ]),
+    outer: at([
+      [40, 8, 8, 8, 4, 0],
+      [20, 36, 8, 12, 4, 8],
+      [44, 36, 4, 12, 0, 8],
+      [52, 52, 4, 12, 12, 8],
+      [4, 36, 4, 12, 4, 20],
+      [4, 52, 4, 12, 8, 20],
+    ]),
   },
   back: {
     label: 'Сзади',
     w: 16,
     h: 32,
-    base: at([[24, 8, 8, 8, 4, 0], [32, 20, 8, 12, 4, 8], [52, 20, 4, 12, 12, 8], [44, 52, 4, 12, 0, 8], [12, 20, 4, 12, 8, 20], [28, 52, 4, 12, 4, 20]]),
-    outer: at([[56, 8, 8, 8, 4, 0], [32, 36, 8, 12, 4, 8], [52, 36, 4, 12, 12, 8], [60, 52, 4, 12, 0, 8], [12, 36, 4, 12, 8, 20], [12, 52, 4, 12, 4, 20]]),
+    base: at([
+      [24, 8, 8, 8, 4, 0],
+      [32, 20, 8, 12, 4, 8],
+      [52, 20, 4, 12, 12, 8],
+      [44, 52, 4, 12, 0, 8],
+      [12, 20, 4, 12, 8, 20],
+      [28, 52, 4, 12, 4, 20],
+    ]),
+    outer: at([
+      [56, 8, 8, 8, 4, 0],
+      [32, 36, 8, 12, 4, 8],
+      [52, 36, 4, 12, 12, 8],
+      [60, 52, 4, 12, 0, 8],
+      [12, 36, 4, 12, 8, 20],
+      [12, 52, 4, 12, 4, 20],
+    ]),
   },
-  sheet: { label: 'Развёртка', w: 64, h: 64, base: at([[0, 0, 64, 64, 0, 0]]), outer: at([[0, 0, 64, 64, 0, 0]]) },
+  sheet: {
+    label: 'Развёртка',
+    w: 64,
+    h: 64,
+    base: at([[0, 0, 64, 64, 0, 0]]),
+    outer: at([[0, 0, 64, 64, 0, 0]]),
+  },
 };
 /** Вкладки редактора: три вида для рисования и просмотр в 3D. */
 type Tab = keyof typeof VIEWS | 'view3d';
-const TOOLS = { brush: ['Кисть', Brush], erase: ['Ластик', Eraser], fill: ['Заливка', PaintBucket], pick: ['Пипетка', Pipette] } as const;
-const PALETTE = ['#f1c7a3', '#c68642', '#8d5524', '#3b2414', '#ffffff', '#9aa0a6', '#202124', '#e5484d', '#f28c28', '#f5d547', '#3fbf5f', '#2a9d8f', '#3b82f6', '#27408b', '#8b5cf6', '#ec4899'];
+const TOOLS = {
+  brush: ['Кисть', Brush],
+  erase: ['Ластик', Eraser],
+  fill: ['Заливка', PaintBucket],
+  pick: ['Пипетка', Pipette],
+} as const;
+const PALETTE = [
+  '#f1c7a3',
+  '#c68642',
+  '#8d5524',
+  '#3b2414',
+  '#ffffff',
+  '#9aa0a6',
+  '#202124',
+  '#e5484d',
+  '#f28c28',
+  '#f5d547',
+  '#3fbf5f',
+  '#2a9d8f',
+  '#3b82f6',
+  '#27408b',
+  '#8b5cf6',
+  '#ec4899',
+];
 const SCALE = 16;
 
-const hex = (d: Uint8ClampedArray): string => `#${[0, 1, 2].map((i) => d[i]!.toString(16).padStart(2, '0')).join('')}`;
+const hex = (d: Uint8ClampedArray): string =>
+  `#${[0, 1, 2].map((i) => d[i]!.toString(16).padStart(2, '0')).join('')}`;
 
 export function SkinEditor(): JSX.Element {
   const { uid } = useSocial();
@@ -43,12 +112,7 @@ export function SkinEditor(): JSX.Element {
   const [skin] = useState(() => {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
-    const g = c.getContext('2d', { willReadFrequently: true })!;
-    // заготовка, чтобы не начинать с пустоты: кожа, рубашка, брюки
-    (['#c68642', '#2a9d8f', '#c68642', '#c68642', '#27408b', '#27408b'] as const).forEach((color, i) => {
-      g.fillStyle = color;
-      for (const v of [VIEWS.front, VIEWS.back]) g.fillRect(...(v.base[i]!.slice(0, 4) as [number, number, number, number]));
-    });
+    starterSkin(c);
     return c;
   });
   const view = useRef<HTMLCanvasElement>(null);
@@ -69,10 +133,12 @@ export function SkinEditor(): JSX.Element {
     undo.current = [...undo.current.slice(-49), g.getImageData(0, 0, 64, 64)];
   };
 
-  const openCape = (src: string): void => {
+  const openCape = (src: string, current = () => true): void => {
     const img = new Image();
     img.onload = () => {
-      if (img.width !== 64 || img.height !== 32) return L.toast('error', 'Плащ должен быть PNG ровно 64×32.');
+      if (!current()) return;
+      if (img.width !== 64 || img.height !== 32)
+        return L.toast('error', 'Плащ должен быть PNG ровно 64×32.');
       const c = document.createElement('canvas');
       c.width = 64;
       c.height = 32;
@@ -82,12 +148,13 @@ export function SkinEditor(): JSX.Element {
     img.src = src;
   };
 
-  const open = (src: string): void => {
+  const open = (src: string, current = () => true, rememberPrevious = true): void => {
     const img = new Image();
     img.onload = () => {
+      if (!current()) return;
       if (img.width !== 64 || (img.height !== 64 && img.height !== 32))
         return L.toast('error', 'Нужен PNG 64×64 или 64×32.');
-      remember();
+      if (rememberPrevious) remember();
       g.clearRect(0, 0, 64, 64);
       g.drawImage(img, 0, 0);
       if (img.height === 32) {
@@ -101,12 +168,16 @@ export function SkinEditor(): JSX.Element {
   };
 
   useEffect(() => {
-    if (!nick) return;
     let alive = true;
+    starterSkin(skin);
+    undo.current = [];
+    setCape(null);
+    redraw();
+    if (!nick) return;
     const apply = (png: string | null, capePng: string | null): void => {
       if (!alive) return;
-      if (png) open(`data:image/png;base64,${png}`);
-      if (capePng) openCape(`data:image/png;base64,${capePng}`);
+      if (png) open(`data:image/png;base64,${png}`, () => alive, false);
+      if (capePng) openCape(`data:image/png;base64,${capePng}`, () => alive);
     };
     // Сначала кэш на диске: он обновляется при входе в игру, поэтому редактор не ходит в базу
     // при каждом открытии. В базу идём только один раз, если в кэше этого ника ещё ничего нет.
@@ -148,7 +219,12 @@ export function SkinEditor(): JSX.Element {
       const step = side === 'sheet' ? 8 : 1;
       for (let i = 0; i < w; i += step)
         for (let j = 0; j < h; j += step)
-          out.strokeRect((dx + i) * SCALE + 0.5, (dy + j) * SCALE + 0.5, step * SCALE, step * SCALE);
+          out.strokeRect(
+            (dx + i) * SCALE + 0.5,
+            (dy + j) * SCALE + 0.5,
+            step * SCALE,
+            step * SCALE,
+          );
     });
   }, [skin, shape, parts, outer, side, version, tab]);
 
@@ -157,7 +233,9 @@ export function SkinEditor(): JSX.Element {
     const box = e.currentTarget.getBoundingClientRect();
     const vx = Math.floor(((e.clientX - box.left) / box.width) * shape.w);
     const vy = Math.floor(((e.clientY - box.top) / box.height) * shape.h);
-    const part = parts.find(([, , w, h, dx, dy]) => vx >= dx && vx < dx + w && vy >= dy && vy < dy + h);
+    const part = parts.find(
+      ([, , w, h, dx, dy]) => vx >= dx && vx < dx + w && vy >= dy && vy < dy + h,
+    );
     if (!part) return;
     const [px, py, w, h, dx, dy] = part;
     const x = px + vx - dx;
@@ -203,15 +281,21 @@ export function SkinEditor(): JSX.Element {
   const save = (): void => {
     if (!uid) return L.toast('error', 'Сначала войдите в аккаунт.');
     const png = skin.toDataURL('image/png').split(',')[1]!;
-    if (png.length >= 30_000) return L.toast('error', 'Скин слишком тяжёлый. Уберите шум и мелкие детали.');
+    if (png.length >= 30_000)
+      return L.toast('error', 'Скин слишком тяжёлый. Уберите шум и мелкие детали.');
     const capePng = cape ? cape.toDataURL('image/png').split(',')[1]! : null;
     if (capePng && capePng.length >= 30_000) return L.toast('error', 'Плащ слишком тяжёлый.');
     // скин привязан к нику, поэтому сохраняем его под всеми никами игрока
-    const nicks = [...new Set([nick, ...(L.settings?.nicknames ?? []).map((n) => n.toLowerCase())])].filter((n) =>
-      /^[a-z0-9_]{3,16}$/.test(n),
-    );
-    if (!nicks.length) return L.toast('error', 'Ник должен состоять из 3–16 латинских букв, цифр или _.');
-    void Promise.allSettled(nicks.map((n) => set(ref(rtdb, `skins/${n}`), capePng ? { uid, png, cape: capePng } : { uid, png }))).then((r) => {
+    const nicks = [
+      ...new Set([nick, ...(L.settings?.nicknames ?? []).map((n) => n.toLowerCase())]),
+    ].filter((n) => /^[a-z0-9_]{3,16}$/.test(n));
+    if (!nicks.length)
+      return L.toast('error', 'Ник должен состоять из 3–16 латинских букв, цифр или _.');
+    void Promise.allSettled(
+      nicks.map((n) =>
+        set(ref(rtdb, `skins/${n}`), capePng ? { uid, png, cape: capePng } : { uid, png }),
+      ),
+    ).then((r) => {
       const busy = nicks.filter((_, i) => r[i]!.status === 'rejected');
       // то, что записалось в базу, сразу кладём в кэш: игра и редактор возьмут это без скачивания
       nicks.forEach((n, i) => {
@@ -224,56 +308,127 @@ export function SkinEditor(): JSX.Element {
   };
 
   return (
-    <div className="skin">
-      <div className="skin-tools">
+    <div className="skin skin-studio">
+      <header className="skin-editor-head">
+        <div>
+          <div className="skin-editor-kicker">
+            <Shirt size={15} /> Мастерская Minecraft
+          </div>
+          <h1>Редактор скина</h1>
+          <p className="muted">
+            Создайте свой образ или проверьте готовую текстуру в студийном свете.
+          </p>
+        </div>
+        <div className="skin-format-badge">
+          <span>PNG</span>
+          <strong>64 × 64</strong>
+          <small>Скин Minecraft</small>
+        </div>
+      </header>
+      <section className="skin-tools skin-work-card" aria-label="Инструменты рисования">
+        <h2>Инструменты</h2>
         {(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map((k) => {
           const [label, Icon] = TOOLS[k];
           return (
-            <button key={k} className={tool === k ? 'on' : ''} onClick={() => setTool(k)}>
+            <button
+              key={k}
+              type="button"
+              aria-pressed={tool === k}
+              disabled={tab === 'view3d'}
+              className={tool === k ? 'on' : ''}
+              onClick={() => setTool(k)}
+            >
               <Icon size={18} /> {label}
             </button>
           );
         })}
-        <button onClick={back}>
+        <button type="button" disabled={!undo.current.length} onClick={back}>
           <Undo2 size={18} /> Отменить
         </button>
-      </div>
-      <div className="skin-stage">
-        <div className="skin-tabs">
+        {tab === 'view3d' && (
+          <small className="muted skin-tools-note">Выберите плоский вид, чтобы рисовать.</small>
+        )}
+      </section>
+      <section className="skin-stage skin-work-card" aria-label="Область редактирования">
+        <div className="skin-tabs" role="group" aria-label="Вид скина">
+          <button
+            type="button"
+            aria-pressed={tab === 'view3d'}
+            className={tab === 'view3d' ? 'on' : ''}
+            onClick={() => setTab('view3d')}
+          >
+            3D
+          </button>
           {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((k) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+            <button
+              key={k}
+              type="button"
+              aria-pressed={tab === k}
+              className={tab === k ? 'on' : ''}
+              onClick={() => setTab(k)}
+            >
               {VIEWS[k].label}
             </button>
           ))}
-          <button className={tab === 'view3d' ? 'on' : ''} onClick={() => setTab('view3d')}>
-            3D
-          </button>
         </div>
         {tab === 'view3d' ? (
           <SkinViewer3D skin={skin} cape={cape} version={version} />
         ) : (
-          <canvas
-            ref={view}
-            onPointerDown={(e) => paint(e, true)}
-            onPointerMove={(e) => paint(e, false)}
-          />
+          <div className="skin-paint-stage">
+            <canvas
+              ref={view}
+              className="skin-paint-canvas"
+              aria-label={'Рисование: ' + shape.label}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                paint(e, true);
+              }}
+              onPointerMove={(e) => paint(e, false)}
+            />
+          </div>
         )}
         {tab !== 'view3d' && side !== 'sheet' && (
-          <label>
-            <input type="checkbox" checked={outer} onChange={(e) => setOuter(e.target.checked)} /> Рисовать
-            на втором слое (одежда, шлем)
+          <label className="skin-layer-control">
+            <Layers size={17} />
+            <span>
+              Второй слой<small className="muted">Одежда, шлем</small>
+            </span>
+            <input type="checkbox" checked={outer} onChange={(e) => setOuter(e.target.checked)} />
           </label>
         )}
-      </div>
-      <div className="skin-side">
-        <div className="skin-palette">
+      </section>
+      <aside className="skin-side skin-work-card">
+        <div className="skin-side-heading">
+          <h2>Палитра</h2>
+          <span className="skin-color-value" style={{ '--swatch': color } as CSSProperties}>
+            {color.toUpperCase()}
+          </span>
+        </div>
+        <div className="skin-palette" role="group" aria-label="Цвета">
           {PALETTE.map((c) => (
-            <button key={c} title={c} className={c === color ? 'on' : ''} style={{ background: c }} onClick={() => setColor(c)} />
+            <button
+              key={c}
+              title={c}
+              aria-label={'Цвет ' + c}
+              aria-pressed={c === color}
+              className={c === color ? 'on' : ''}
+              style={{ background: c }}
+              onClick={() => setColor(c)}
+            />
           ))}
         </div>
-        <label>
-          Свой цвет <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+        <label className="skin-custom-color">
+          Свой цвет{' '}
+          <input
+            aria-label="Свой цвет"
+            type="color"
+            value={color}
+            onChange={(e) => setColor(e.target.value)}
+          />
         </label>
+        <div className="skin-side-divider" />
+        <h2>Файлы и плащ</h2>
         <label className="btn">
           <Upload size={16} /> Открыть PNG
           <input
@@ -322,13 +477,15 @@ export function SkinEditor(): JSX.Element {
         >
           <Download size={16} /> Скачать PNG
         </button>
-        <button className="btn primary" onClick={save}>
-          Сохранить скин
+        <button className="btn primary skin-save" onClick={save}>
+          <Check size={17} /> Сохранить скин
         </button>
-        <small className="muted">
-          Скин и плащ сохраняются вместе и видны в сборках с Fabric, Forge, Quilt и NeoForge у тех, кто играет через Тимор лаунчер. Плащ: PNG ровно 64×32. В чистой (vanilla) сборке скины не работают.
+        <small className="muted skin-help">
+          Скин и плащ сохраняются вместе и видны в сборках с Fabric, Forge, Quilt и NeoForge у тех,
+          кто играет через Тимор лаунчер. Плащ: PNG ровно 64×32. В чистой (vanilla) сборке скины не
+          работают.
         </small>
-      </div>
+      </aside>
     </div>
   );
 }
