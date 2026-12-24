@@ -1,5 +1,6 @@
 import type { PlayInfo } from '../../shared/activity';
 import type { BuildManifest } from '../../shared/buildManifest';
+import type { WorldChatInvite } from '../../shared/invite';
 
 export interface Friendship {
   id: string;
@@ -57,6 +58,7 @@ export interface ChatMessage {
   at: number;
   pending: boolean;
   build?: BuildManifest;
+  worldInvite?: WorldChatInvite;
   /** Ответ на сообщение: цитата. */
   reply?: { id: string; name: string; text: string };
   edited?: boolean;

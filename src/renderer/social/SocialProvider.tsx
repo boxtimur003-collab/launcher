@@ -53,6 +53,7 @@ import { socialError } from './errors';
 import { cleanAbout, isValidAvatar } from './avatars';
 import { playPing } from './ringtone';
 import { buildStatus } from '../../shared/activity';
+import { parseWorldChatInvite, type WorldChatInvite } from '../../shared/invite';
 import { buildSummary, parseBuildManifest, type BuildManifest } from '../../shared/buildManifest';
 import { useLauncher } from '../store';
 
@@ -81,6 +82,7 @@ interface Social {
   last: Record<string, ChatMessage>;
   send(f: Friendship, text: string, reply?: ChatMessage['reply']): Promise<void>;
   sendBuild(f: Friendship, build: BuildManifest): Promise<void>;
+  sendWorldInvite(f: Friendship, invite: WorldChatInvite): Promise<void>;
   editMessage(f: Friendship, id: string, text: string): Promise<void>;
   /** Ставит реакцию; та же реакция второй раз снимает её. */
   react(f: Friendship, m: ChatMessage, emoji: string): Promise<void>;
@@ -106,6 +108,7 @@ type ChatDoc = {
   text: string;
   at: Timestamp | null;
   build?: string;
+  worldInvite?: unknown;
   reply?: ChatMessage['reply'];
   edited?: boolean;
   reactions?: Record<string, string>;
@@ -114,6 +117,7 @@ type ChatDoc = {
 function toMessage(d: QueryDocumentSnapshot): ChatMessage {
   const data = d.data({ serverTimestamps: 'estimate' }) as ChatDoc;
   const build = parseBuildManifest(data.build);
+  const worldInvite=parseWorldChatInvite(data.worldInvite);
   return {
     id: d.id,
     from: data.from,
@@ -121,6 +125,7 @@ function toMessage(d: QueryDocumentSnapshot): ChatMessage {
     at: data.at?.toMillis() ?? Date.now(),
     pending: d.metadata.hasPendingWrites,
     ...(build ? { build } : {}),
+    ...(worldInvite ? { worldInvite } : {}),
     ...(data.reply ? { reply: data.reply } : {}),
     ...(data.edited ? { edited: true } : {}),
     ...(data.reactions ? { reactions: data.reactions } : {}),
@@ -517,6 +522,14 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         if (!uid || f.state !== 'friend' || !build) throw new Error('Не удалось отправить сборку.');
         await addDoc(collection(db, 'chats', f.id, 'messages'), {
           from: uid, text: buildSummary(build), at: serverTimestamp(), build: JSON.stringify(build),
+        });
+      },
+      async sendWorldInvite(f, raw) {
+        const worldInvite=parseWorldChatInvite(raw);
+        if (!uid || f.state!=='friend' || !worldInvite) throw new Error('Не удалось отправить приглашение.');
+        await addDoc(collection(db,'chats',f.id,'messages'), {
+          from:uid,text:`Приглашение в мир «${worldInvite.world}». Откройте Timor Launcher (EXE).`,
+          at:serverTimestamp(),worldInvite,
         });
       },
       async editMessage(f, id, raw) {

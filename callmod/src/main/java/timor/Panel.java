@@ -18,10 +18,16 @@ import net.minecraft.sounds.SoundSource;
 /** Плавающее окно голосового чата. Мышь опрашиваем сами, поэтому оно кликается и поверх чата. */
 class Panel {
     static class Person { String name, av; boolean speaking; }
-    static class Friend { String id, name, av; boolean online; }
+    static class Friend { String id, name, av; boolean online, desktop; }
     static class Room { String id, name; int count; }
     static class WorldRequest { String id, name, world, session; long at; boolean open; }
-    static class Call { WorldRequest worldRequest; long at; String size, incoming, incomingKey, outgoing, label; double x, y; boolean muted, deafened, camera, video, ringing, connected; Person[] people; Friend[] friends; Room[] rooms; }
+    static class HostState { String world, session; boolean ready; String[] selectedIds; }
+    static class HostFeedback { String session, friendId, message; long at; }
+    static class Call { WorldRequest worldRequest; HostState worldHost; HostFeedback worldHostFeedback; long at; String size, incoming, incomingKey, outgoing, label; double x, y; boolean muted, deafened, camera, video, ringing, connected; Person[] people; Friend[] friends; Room[] rooms; }
+
+    private static Panel singleton;
+    Panel() { singleton = this; }
+    static Panel current() { return singleton; }
 
     private static final Path DIR = Path.of(System.getProperty("user.home"), ".timorlauncher");
     private static final int BG = 0xEE1C2030, CARD = 0xFF2A2F42, ACCENT = 0xFF6C5CE7, GREEN = 0xFF2EBD6B, RED = 0xFFE5484D, WHITE = 0xFFFFFFFF, GRAY = 0xFF9AA0B4;
@@ -123,6 +129,46 @@ class Panel {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    String lanWorld(Minecraft mc) { return world.worldName(mc); }
+    String lanSession(Minecraft mc) { return world.session(mc); }
+    boolean openLan(Minecraft mc, String name, String session) { return world.openLocal(mc, name, session); }
+
+    /** Friend roster is already restricted to accepted friendships by the local launcher. */
+    Friend[] lanFriends() {
+        read();
+        return call == null || call.friends == null ? new Friend[0] : call.friends.clone();
+    }
+
+    boolean lanInviteReady(Minecraft mc) {
+        read();
+        HostState state = call == null ? null : call.worldHost;
+        return mc.level != null && mc.getSingleplayerServer() != null &&
+            state != null && state.ready && world.worldName(mc).equals(state.world) && world.session(mc).equals(state.session);
+    }
+
+    String[] lanSelected() {
+        read();
+        HostState state = call == null ? null : call.worldHost;
+        return state == null || state.selectedIds == null ? new String[0] : state.selectedIds.clone();
+    }
+
+    boolean setLanAccess(Minecraft mc, java.util.Set<String> ids, String name, String session) {
+        if (!lanInviteReady(mc) || ids.size() > 100 || !world.worldName(mc).equals(name) ||
+            !world.session(mc).equals(session)) return false;
+        java.util.Set<String> eligible = new java.util.HashSet<>();
+        for (Friend friend : lanFriends()) if (friend != null && friend.desktop && friend.id != null) eligible.add(friend.id);
+        if (!eligible.containsAll(ids)) return false;
+        return send("world-set-access", new Gson().toJson(Map.of("friendIds", ids, "world", name, "session", session)));
+    }
+
+    String lanInviteFeedback(String session) {
+        read();
+        HostFeedback feedback = call == null ? null : call.worldHostFeedback;
+        if (feedback == null || !session.equals(feedback.session) ||
+            Math.abs(System.currentTimeMillis() - feedback.at) > 15000) return "";
+        return feedback.message == null ? "" : feedback.message;
     }
 
     private void read() {
@@ -673,11 +719,21 @@ class Panel {
                 return;
             }
             boolean in=call!=null&&call.people!=null;
-            String[] tabs={in?"Звонок":"Друзья","Каналы","Настройки"};
-            int tw=(W-16-2*SocialLook.GAP)/3;
-            for(int i=0;i<3;i++)if(panelButton(g,tabs[i],x+8+i*(tw+SocialLook.GAP),y+33,tw,20,tab==i,false)){
+            // TIMOR_LAN_BEGIN — stripped only for the legacy 1.19.x build.
+            Minecraft mc = Minecraft.getInstance();
+            boolean ownWorld = mc.level != null && mc.getSingleplayerServer() != null;
+            String[] tabs=ownWorld?new String[]{in?"Звонок":"Друзья","Каналы","Настройки","Мир"}
+                :new String[]{in?"Звонок":"Друзья","Каналы","Настройки"};
+            int tw=(W-16-(tabs.length-1)*SocialLook.GAP)/tabs.length;
+            for(int i=0;i<tabs.length;i++)if(panelButton(g,tabs[i],x+8+i*(tw+SocialLook.GAP),y+33,tw,20,tab==i,false)){
+                if (i==3) {
+                    // Change screens on the client thread; don't interfere with vanilla or other mod LAN menus.
+                    mc.execute(() -> mc.gui.setScreen(new LanScreen(this, mc.gui.screen())));
+                    return;
+                }
                 ask=null;tab=i;page=0;activateFocus=false;
             }
+            // TIMOR_LAN_END
             if(tab==2)settings(g,x,y);
             else if(call==null){
                 center(g,"Нет связи с лаунчером",x+W/2,y+98,WHITE);

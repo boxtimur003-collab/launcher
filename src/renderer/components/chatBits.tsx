@@ -15,6 +15,7 @@ import { animateChatRemoval } from './chatExit';
 import { canForwardText } from '../../shared/contextMenu';
 import type { BuildManifest } from '../../shared/buildManifest';
 import { MobileMessageMenu, useMobileMessagePress } from '../../mobile/messageMenu';
+import type { WorldChatInvite } from '../../shared/invite';
 import { isEmojiMessage, recordDrag, RECORD_HOLD_MS, releaseRecording, switchRecordingKind, type RecordingKind } from '../../shared/chatInteraction';
 
 export const time = (ms: number): string =>
@@ -79,6 +80,8 @@ export function MessageRow(props: {
   mobile?: boolean;
   removing?: boolean;
   build?: BuildManifest;
+  worldInvite?: WorldChatInvite;
+  onOpenWorldInvite?: () => void;
   onOpenBuild?: (build: BuildManifest) => void;
   /** Показать аватар и ник (первое сообщение серии). */
   head: boolean;
@@ -108,7 +111,7 @@ export function MessageRow(props: {
   const touchOrigin = useRef<{ x: number; y: number } | null>(null);
   const lastLongPress = useRef(0);
   useEffect(() => () => window.clearTimeout(press.current), []);
-  const plain = !props.build && !/^\[\[file:/.test(props.text);
+  const plain = !props.build && !props.worldInvite && !/^\[\[file:/.test(props.text);
   const actions: MsgAction[] = [];
   if (props.onReply) actions.push({ label: 'Ответить', icon: <Reply size={16} />, run: props.onReply });
   if (plain)
@@ -195,7 +198,12 @@ export function MessageRow(props: {
                 <span>{props.reply.text}</span>
               </button>
             )}
-            {props.build ? <BuildCard build={props.build} onOpen={props.onOpenBuild} /> :
+            {props.worldInvite ? <div className="stack">
+              <b>Приглашение в мир</b>
+              <span>«{props.worldInvite.world}»</span>
+              {!props.mine && <button className="btn primary" disabled={!props.onOpenWorldInvite}
+                onClick={props.onOpenWorldInvite}>{props.onOpenWorldInvite?'Присоединиться':'Доступ закрыт / нужен EXE'}</button>}
+            </div> : props.build ? <BuildCard build={props.build} onOpen={props.onOpenBuild} /> :
               <span className="bubble-text">{plain ? <Linkified text={props.text} /> : <MsgBody text={props.text} />}</span>}
             <small className="bubble-meta">
               {props.edited && <em>изм.</em>}

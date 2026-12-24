@@ -38,6 +38,7 @@ const api: TimorApi = {
   },
   system: {
     totalMemMb: () => call('system:totalMem'),
+    windowsDesktop: () => call('system:windowsDesktop'),
     openExternal: (url) => call('system:openExternal', url),
     pickFolder: (title) => call('system:pickFolder', title),
     pickJava: () => call('system:pickJava'),

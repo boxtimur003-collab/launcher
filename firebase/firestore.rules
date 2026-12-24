@@ -152,7 +152,7 @@ service cloud.firestore {
       allow read: if gate() && (signedIn() && isFriend()
       );
       allow create: if gate() && (signedIn() && isFriend()
-        && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'reply', 'build'])
+        && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'reply', 'build', 'worldInvite'])
         && request.resource.data.from == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() >= 1
@@ -161,6 +161,15 @@ service cloud.firestore {
         && (!('build' in request.resource.data)
             || (request.resource.data.build is string && request.resource.data.build.size() >= 2
                 && request.resource.data.build.size() <= 180000))
+        && (!('worldInvite' in request.resource.data)
+            || (!('build' in request.resource.data) && !('reply' in request.resource.data)
+                && request.resource.data.worldInvite is map
+                && request.resource.data.worldInvite.keys().hasOnly(['world','session'])
+                && request.resource.data.worldInvite.keys().hasAll(['world','session'])
+                && request.resource.data.worldInvite.world is string
+                && request.resource.data.worldInvite.world.size() <= 40
+                && request.resource.data.worldInvite.session is string
+                && request.resource.data.worldInvite.session.matches('^[a-f0-9-]{36}$')))
         && (!('reply' in request.resource.data)
             || (request.resource.data.reply is map
                 && request.resource.data.reply.keys().hasOnly(['id', 'name', 'text'])
@@ -173,6 +182,7 @@ service cloud.firestore {
       allow update: if gate() && (signedIn() && isFriend()
         && ((resource.data.from == request.auth.uid
              && !('build' in resource.data)
+             && !('worldInvite' in resource.data)
              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited'])
              && request.resource.data.text is string
              && request.resource.data.text.size() >= 1

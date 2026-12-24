@@ -116,6 +116,8 @@ export function CallPublisher(): null {
       const data = {
         at: Date.now(),
         worldRequest: W.worldRequest ? { ...W.worldRequest, at: Date.now() } : null,
+        worldHost: W.worldHost,
+        worldHostFeedback: W.worldHostFeedback,
         muted: V.state?.muted ?? false,
         deafened: V.state?.deafened ?? false,
         camera: V.state?.video === 'camera',
@@ -130,6 +132,7 @@ export function CallPublisher(): null {
             id: f.id,
             name: f.name,
             online: Boolean(S.presence[f.otherUid]),
+            desktop: W.desktopEligible.has(f.otherUid),
             av: avatarPixels(f.otherUid, f.name),
           })),
         people,

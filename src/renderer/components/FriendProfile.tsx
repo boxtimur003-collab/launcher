@@ -39,10 +39,10 @@ export function FriendProfile(props: {
   const L = useLauncher();
   const { friend, presence: p } = props;
   const { about } = useProfile(friend.otherUid);
-  const { askToOpen, asked } = useWorldInvites();
+  const { askToOpen, asked, desktopEligible, grantFor } = useWorldInvites();
   const [busy, setBusy] = useState(false);
   const playing = p?.state === 'playing';
-  const target = joinTarget(p);
+  const target = p?.where==='lan' && !grantFor(friend.otherUid) ? null : joinTarget(p);
   const sent = asked.has(friend.otherUid);
 
   const ask = (): void => {
@@ -59,7 +59,7 @@ export function FriendProfile(props: {
       onClose={props.onClose}
       footer={
         <>
-          {canAskToOpen(p) && (
+          {canAskToOpen(p) && desktopEligible.has(friend.otherUid) && (
             <button className="btn" disabled={busy || sent} onClick={ask}>
               <Globe size={15} /> {sent ? 'Предложение отправлено' : 'Предложить открыть мир'}
             </button>

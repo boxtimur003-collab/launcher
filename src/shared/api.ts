@@ -45,6 +45,8 @@ export interface TimorApi {
   };
   system: {
     totalMemMb(): Promise<number>;
+    /** True only for a native packaged Windows application. */
+    windowsDesktop?(): Promise<boolean>;
     openExternal(url: string): Promise<void>;
     pickFolder(title: string): Promise<string | null>;
     pickJava(): Promise<string | null>;

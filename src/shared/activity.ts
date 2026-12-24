@@ -121,6 +121,8 @@ export function parseHostPort(raw: string): JoinTarget | null {
 export function joinTarget(p: PlayInfo | undefined): JoinTarget | null {
   if (!p) return null;
   if (p.where === 'server' && p.server && publicServer(p.server)) return parseHostPort(p.server);
+  // A relay marker signals a possible tunnel, never a remote network address.
+  if (p.where === 'lan' && p.lan === 'relay') return { host: '127.0.0.1', port: 1 };
   if (p.where === 'lan' && p.lan) return parseHostPort(p.lan);
   return null;
 }
@@ -225,6 +227,6 @@ export function buildStatus(
   if (a.where === 'server' && a.server && publicServer(a.server))
     out['server'] = a.server.slice(0, 130);
   // без локальной сети тоже можно зайти (через туннель), поэтому IP не обязателен
-  if (a.where === 'lan' && a.lanPort) out['lan'] = `127.0.0.1:${a.lanPort}`;
+  if (a.where === 'lan' && a.lanPort) out['lan'] = 'relay';
   return out;
 }

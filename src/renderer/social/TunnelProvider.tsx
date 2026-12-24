@@ -1,12 +1,13 @@
 /** Держит туннель: раздаёт свой открытый мир друзьям и подключает к миру друга. */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { onValue, ref, remove, serverTimestamp, set } from 'firebase/database';
+import { onDisconnect, onValue, ref, remove, serverTimestamp, set } from 'firebase/database';
 import { rtdb } from './firebase';
 import { socialError } from './errors';
 import { useLauncher } from '../store';
 import { WorldInviteBanner } from '../components/WorldInviteBanner';
 import { JoinModal } from '../components/JoinModal';
-import { isFresh, parseInvites, type InviteKind, type WorldInvite } from '../../shared/invite';
+import { isFresh, matchesHostAccess, parseHostAccessCommand, parseInvites, type HostAccessCommand, type InviteKind, type WorldInvite } from '../../shared/invite';
+import { useWorldPermissions } from './worldPermissions';
 import { joinTarget } from '../../shared/activity';
 import type { Friendship } from './model';
 import { useSocial } from './SocialProvider';
@@ -16,7 +17,7 @@ import { useWorldBuildPublisher } from './worldBuilds';
 import { hostWorld, joinWorld, type Link } from './tunnel';
 import type { JoinTarget } from '../../shared/activity';
 
-type Join = (hostUid: string) => Promise<JoinTarget>;
+type Join = (hostUid: string, expectedSession?: string) => Promise<JoinTarget>;
 const Ctx = createContext<Join | null>(null);
 
 interface Invites {
@@ -25,6 +26,11 @@ interface Invites {
   /** Кому предложение уже отправлено (uid друга), чтобы не слать его снова и снова. */
   asked: ReadonlySet<string>;
   worldRequest: { id: string; name: string; world: string; session: string; open: boolean } | null;
+  /** Local-only acknowledgement; no addresses or credentials are put in the game bridge. */
+  worldHost: { world: string; session: string; ready: boolean; selectedIds: string[] } | null;
+  worldHostFeedback: { session: string; friendId: string; message: string; at: number } | null;
+  desktopEligible: ReadonlySet<string>;
+  grantFor(hostUid: string): string | undefined;
   worldAction(action: string, arg: string): void;
 }
 const InviteCtx = createContext<Invites | null>(null);
@@ -50,6 +56,18 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
   const S = useSocial();
   const T = useTurn();
   const uid = S.status === 'ready' ? S.uid : null;
+  const friendKey = S.friends.filter(f=>f.state==='friend').map(f=>f.otherUid).sort().join(',');
+  const permissions = useWorldPermissions(uid,friendKey,L.settings?.ownerHidden===true);
+  const desktopRef=useRef(permissions.eligible);desktopRef.current=permissions.eligible;
+  const ownDesktopRef=useRef(permissions.desktop);ownDesktopRef.current=permissions.desktop;
+  const localPlaying = L.instances.filter(i=>L.running.has(i.id));
+  const localActivity = localPlaying.length===1 ? L.activity[localPlaying[0]!.id] : undefined;
+  const localSession = localActivity?.where==='lan'||localActivity?.where==='single' ? localActivity.session : undefined;
+  const localWorld = localActivity?.where==='lan'||localActivity?.where==='single' ? localActivity.world : undefined;
+  const grantMap = useRef<Record<string,string>>({});
+  const [selectedIds,setSelectedIds]=useState<string[]>([]);
+  const [grantReady,setGrantReady]=useState(false);
+
   useWorldBuildPublisher(uid);
   const servers = useRef(T.servers);
   servers.current = T.servers;
@@ -72,7 +90,7 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
       L.settings?.ownerHidden === true
     )
       return;
-    const link = hostWorld(uid, lanPort, () => friendIds.current, buildIceServers(servers.current));
+    const link = hostWorld(uid, lanPort, (guest) => friendIds.current.includes(guest) && desktopRef.current.has(guest) ? grantMap.current[guest] : undefined, buildIceServers(servers.current));
     return () => link.close();
   }, [uid, lanPort, turnKey, L.settings?.shareActivity, L.settings?.ownerHidden]);
 
@@ -93,15 +111,15 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
   }, [running]);
 
   const join = useCallback<Join>(
-    async (hostUid) => {
-      if (!uid) throw new Error('Войдите в аккаунт.');
+    async (hostUid, expectedSession) => {
+      if (!uid || !ownDesktopRef.current) throw new Error('Для входа нужен Timor Launcher (Windows EXE).');
       if (!hasTurn(servers.current))
         throw new Error('Для безопасного входа в мир требуется TURN. Обратитесь к администратору.');
       guest.current?.close();
       guest.current = null;
       started.current = false;
       base.current = runningNow.current;
-      const link = await joinWorld(hostUid, uid, buildIceServers(servers.current));
+      const link = await joinWorld(hostUid, uid, buildIceServers(servers.current), expectedSession);
       guest.current = link;
       // игра не запустилась — не держим порт открытым вечно
       setTimeout(() => {
@@ -115,202 +133,176 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
     [uid],
   );
 
-  // ---------- приглашения открыть мир ----------
-  const [invites, setInvites] = useState<WorldInvite[]>([]);
-  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
-  /** Кто ждёт, пока я открою мир: им отправим «открыл», как только мир откроется. */
-  const waiting = useRef(new Map<string, number>());
-  const [opening, setOpening] = useState<{
-    id: string;
-    name: string;
-    world: string;
-    session: string;
-    open: boolean;
-  } | null>(null);
-  const localPlaying = L.instances.filter((i) => L.running.has(i.id));
-  const localActivity = localPlaying.length === 1 ? L.activity[localPlaying[0]!.id] : undefined;
-  const localWorld = localActivity?.where === 'single' ? localActivity.world : undefined;
-  const localSession = localActivity?.where === 'single' ? localActivity.session : undefined;
-  /** Друг, к которому заходим по приглашению «открыл». */
-  const [joinFriend, setJoinFriend] = useState<string | null>(null);
-  const lanNow = useRef<number | undefined>(undefined);
-  lanNow.current = lanPort;
-  const myName = S.status === 'ready' ? S.name : '';
+  // Private permission list belongs to one actual integrated-world session.
+  const share = L.settings?.shareActivity !== false && L.settings?.ownerHidden !== true;
+  const [opening,setOpening] = useState<Invites['worldRequest']>(null);
+  const [pending,setPending] = useState<HostAccessCommand|null>(null);
+  const [worldHostFeedback,setWorldHostFeedback] = useState<Invites['worldHostFeedback']>(null);
+  const applying=useRef(false);
+  const generation=useRef(0);
+  const [invites,setInvites]=useState<WorldInvite[]>([]);
+  const [asked,setAsked]=useState<ReadonlySet<string>>(new Set());
+  const [joinFriend,setJoinFriend]=useState<string|null>(null);
+  const myName=S.status==='ready'?S.name:'';
+  const worldHost=localWorld!==undefined&&localSession ? {
+    world:localWorld,session:localSession,
+    ready:Boolean(uid&&permissions.desktop&&grantReady&&share&&hasTurn(servers.current)&&!applying.current),
+    selectedIds,
+  }:null;
+  const latest=useRef({uid,localActivity,permissions,S,share,worldHost});
+  latest.current={uid,localActivity,permissions,S,share,worldHost};
 
-  useEffect(() => {
-    if (!uid) {
-      setInvites([]);
-      waiting.current.clear();
-      setOpening(null);
-      return;
-    }
-    return onValue(
-      ref(rtdb, `worldInvites/${uid}`),
-      (snap) => setInvites(parseInvites(snap.val() as Record<string, unknown> | null)),
-      () => undefined,
-    );
-  }, [uid]);
+  // Clear grants on logout/world change/connection loss, and register disconnect cleanup.
+  useEffect(()=>{
+    generation.current++;
+    grantMap.current={};setSelectedIds([]);setGrantReady(false);setPending(null);setOpening(null);setWorldHostFeedback(null);
+    if(!uid)return;
+    const node=ref(rtdb,`worldAccess/${uid}`);
+    let disposed=false, serial=0;
+    const off=onValue(ref(rtdb,'.info/connected'),snap=>{
+      const token=++serial;
+      generation.current++;
+      grantMap.current={};setSelectedIds([]);setGrantReady(false);
+      if(!snap.val()){setPending(null);setOpening(null);return;}
+      void onDisconnect(node).remove().then(()=>remove(node)).then(()=>{
+        if(!disposed&&serial===token&&localSession&&share&&permissions.desktop)setGrantReady(true);
+      }).catch(()=>undefined);
+    });
+    return()=>{disposed=true;serial++;generation.current++;off();grantMap.current={};void remove(node).catch(()=>undefined);};
+  },[uid,localSession,share,permissions.desktop]);
 
-  const drop = useCallback(
-    (from: string) => {
-      if (uid) void remove(ref(rtdb, `worldInvites/${uid}/${from}`)).catch(() => undefined);
-    },
-    [uid],
-  );
+  const feedback=(command:HostAccessCommand,message:string):void=>{
+    setWorldHostFeedback({session:command.session,friendId:'*',message,at:Date.now()});
+  };
 
-  // старые приглашения чистим молча
-  useEffect(() => {
-    invites.filter((i) => !isFresh(i)).forEach((i) => drop(i.from));
-  }, [invites, drop]);
+  function validatedRecipients(command:HostAccessCommand) {
+    const current=latest.current;
+    if(!current.uid||!current.share||!current.permissions.desktop||!current.worldHost?.ready||
+       !matchesHostAccess(command,current.localActivity))return null;
+    const recipients=command.friendIds.map(id=>current.S.friends.find(f=>f.id===id&&f.state==='friend'&&current.permissions.eligible.has(f.otherUid)));
+    return recipients.every((f):f is Friendship=>Boolean(f)) ? recipients : null;
+  }
 
-  // мир открылся: сообщаем всем, кто просил
-  useEffect(() => {
-    if (
-      !uid ||
-      !lanPort ||
-      L.settings?.shareActivity === false ||
-      L.settings?.ownerHidden === true ||
-      waiting.current.size === 0
-    )
-      return;
-    for (const [to, at] of waiting.current) {
-      if (Date.now() - at < 120_000 && friendIds.current.includes(to))
-        void sendInvite(to, uid, myName, 'open').catch(() => undefined);
-    }
-    waiting.current.clear();
-    setOpening(null);
-  }, [uid, lanPort, myName, L.settings?.shareActivity, L.settings?.ownerHidden]);
+  const queueSelection=(command:HostAccessCommand):void=>{
+    const recipients=validatedRecipients(command);
+    if(!recipients){feedback(command,'Доступен только текущий мир и друзья сейчас в EXE.');return;}
+    if(applying.current||pending||opening){feedback(command,'Подождите завершения текущего действия.');return;}
+    // Removed friends immediately lose the local tunnel permission, even before Firebase acknowledgement.
+    const wanted=new Set(recipients.map(f=>f.otherUid));
+    for(const peer of Object.keys(grantMap.current)) if(!wanted.has(peer))delete grantMap.current[peer];
+    setSelectedIds(recipients.filter(f=>Boolean(grantMap.current[f.otherUid])).map(f=>f.id));
+    setPending(command);
+    if(localActivity?.where==='single'){
+      setOpening({id:'local:'+crypto.randomUUID(),name:'',world:command.world,session:command.session,open:true});
+      feedback(command,'Открываю мир для сети…');
+    }else feedback(command,'Сохраняю выбранный доступ…');
+  };
 
-  const askToOpen = useCallback<Invites['askToOpen']>(
-    async (friend) => {
-      if (!uid) throw new Error('Войдите в аккаунт.');
-      try {
-        await sendInvite(friend.otherUid, uid, myName, 'ask');
-      } catch (e) {
-        throw new Error(socialError(e));
+  useEffect(()=>{
+    if(!pending||localActivity?.where!=='lan'||!matchesHostAccess(pending,localActivity)||applying.current)return;
+    const command=pending;
+    const recipients=validatedRecipients(command);
+    if(!recipients||!uid){setPending(null);setOpening(null);feedback(command,'Друг больше не в EXE или мир изменился.');return;}
+    applying.current=true;
+    setPending(null);setOpening(null);
+    const epoch=generation.current;
+    const before={...grantMap.current};
+    const next=Object.fromEntries(recipients.map(f=>[f.otherUid,before[f.otherUid]??crypto.randomUUID()]));
+    const work=async()=>{
+      await set(ref(rtdb,`worldAccess/${uid}`),Object.fromEntries(Object.entries(next).map(([peer,session])=>[peer,{session}])));
+      if(epoch!==generation.current||latest.current.uid!==uid||!matchesHostAccess(command,latest.current.localActivity))return;
+      grantMap.current=next;
+      setSelectedIds(recipients.map(f=>f.id));
+      // Send a private chat message only to newly selected, currently eligible friends.
+      const fresh=recipients.filter(f=>!before[f.otherUid]&&latest.current.permissions.eligible.has(f.otherUid)&&latest.current.S.friends.some(current=>current.id===f.id&&current.state==='friend'));
+      const sent=await Promise.allSettled(fresh.map(f=>S.sendWorldInvite(f,{world:command.world,session:next[f.otherUid]!})));
+      if(epoch!==generation.current)return;
+      const success=sent.filter(r=>r.status==='fulfilled').length;
+      feedback(command,success===fresh.length ? `Доступ: ${recipients.length}, приглашений: ${success}.` : `Доступ сохранён; доставлено приглашений: ${success}/${fresh.length}.`);
+    };
+    void work().catch(()=> {
+      if(epoch===generation.current){
+        // Fail closed on grant write errors. Never allow a recipient based on stale UI state.
+        grantMap.current={};setSelectedIds([]);void remove(ref(rtdb,`worldAccess/${uid}`)).catch(()=>undefined);
+        feedback(command,'Не удалось сохранить доступ. Попробуйте снова.');
       }
-      setAsked((a) => new Set(a).add(friend.otherUid));
-      setTimeout(
-        () =>
-          setAsked((a) => {
-            const n = new Set(a);
-            n.delete(friend.otherUid);
-            return n;
-          }),
-        60_000,
-      );
-    },
-    [uid, myName],
-  );
+    }).finally(()=>{applying.current=false;});
+    // One explicit selection produces one authorization write.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[pending,localActivity,uid]);
 
-  const current = invites.find(
-    (i) => isFresh(i) && S.friends.some((f) => f.state === 'friend' && f.otherUid === i.from),
-  );
-  const currentId =
-    current && localSession ? `${current.from}:${current.at}:${localSession}` : null;
-  const accept = (i: WorldInvite): void => {
+  useEffect(()=>{
+    if(!uid){setInvites([]);return;}
+    return onValue(ref(rtdb,`worldInvites/${uid}`),snap=>setInvites(parseInvites(snap.val() as Record<string,unknown>|null)),()=>undefined);
+  },[uid]);
+  const drop=useCallback((from:string)=>{
+    if(uid)void remove(ref(rtdb,`worldInvites/${uid}/${from}`)).catch(()=>undefined);
+  },[uid]);
+  useEffect(()=>{invites.filter(i=>!isFresh(i)).forEach(i=>drop(i.from));},[invites,drop]);
+  const askToOpen=useCallback<Invites['askToOpen']>(async(friend)=>{
+    if(!uid||!permissions.desktop||!permissions.eligible.has(friend.otherUid))throw new Error('Для приглашения оба друга должны быть сейчас в Windows EXE.');
+    try{await sendInvite(friend.otherUid,uid,myName,'ask');}catch(e){throw new Error(socialError(e));}
+    setAsked(previous=>new Set(previous).add(friend.otherUid));
+    setTimeout(()=>setAsked(previous=>{const next=new Set(previous);next.delete(friend.otherUid);return next;}),60_000);
+  },[uid,myName,permissions.desktop,permissions.eligible]);
+  const current=invites.find(i=>isFresh(i)&&S.friends.some(f=>f.state==='friend'&&f.otherUid===i.from)&&
+    (i.kind==='open'?Boolean(permissions.grants[i.from]):permissions.eligible.has(i.from)));
+  const inviter=current?S.friends.find(f=>f.otherUid===current.from):undefined;
+  const currentId=current&&localSession?`${current.from}:${current.at}:${localSession}`:null;
+  const accept=(i:WorldInvite):void=>{
+    if(i.kind==='open'){
+      drop(i.from);
+      if(permissions.grants[i.from])setJoinFriend(i.from);
+      return;
+    }
+    const friend=S.friends.find(f=>f.otherUid===i.from&&f.state==='friend');
+    if(!friend||!localSession||localWorld===undefined||!worldHost?.ready||!permissions.eligible.has(friend.otherUid)){
+      L.toast('error','Откройте одиночный мир в EXE и проверьте настройки доступа.');return;
+    }
+    // A request acceptance grants only the explicitly confirmed friend plus existing authorized recipients.
     drop(i.from);
-    if (i.kind === 'open') {
-      setJoinFriend(i.from);
-      return;
-    }
-    if (!uid) return;
-    if (L.settings?.shareActivity === false || L.settings?.ownerHidden === true) {
-      L.toast(
-        'error',
-        'Включите «Показывать друзьям, где я играю» в настройках: иначе друг не сможет зайти в ваш мир.',
-      );
-      return;
-    }
-    if (lanNow.current) {
-      void sendInvite(i.from, uid, myName, 'open').catch(() => undefined);
-      L.toast('success', `Мир уже открыт. ${i.name} получил уведомление.`);
-      return;
-    }
-    if (localWorld && localSession) {
-      // Only a deliberate owner action reaches this branch. The game double-checks the actual world.
-      const id = `${i.from}:${i.at}:${localSession}`;
-      const friend = S.friends.find((f) => f.otherUid === i.from && f.state === 'friend');
-      if (!friend) return;
-      waiting.current.set(i.from, Date.now());
-      setOpening({ id, name: friend.name, world: localWorld, session: localSession, open: true });
-      L.toast('info', 'Открываю текущий мир для друзей…');
-      return;
-    }
-    if (!L.instances.some((x) => L.running.has(x.id))) {
-      L.toast(
-        'info',
-        'Запустите игру, зайдите в мир и откройте его для сети (Esc → «Открыть для сети»).',
-      );
-    } else {
-      L.toast('info', 'В игре нажмите Esc → «Открыть для сети». Друг получит уведомление сразу.');
-    }
-    waiting.current.set(i.from, Date.now());
+    queueSelection({friendIds:[...new Set([...selectedIds,friend.id])],world:localWorld,session:localSession});
   };
-
-  const jf = joinFriend ? S.friends.find((f) => f.otherUid === joinFriend) : undefined;
-  const jp = jf ? S.presence[jf.otherUid] : undefined;
-  const inviter = current ? S.friends.find((f) => f.otherUid === current.from) : undefined;
-  const worldRequest =
-    L.settings?.shareActivity === false || L.settings?.ownerHidden === true
-      ? null
-      : (opening ??
-        (current?.kind === 'ask' && currentId && inviter && localWorld && localSession
-          ? {
-              id: currentId,
-              name: inviter.name,
-              world: localWorld,
-              session: localSession,
-              open: false,
-            }
-          : null));
-  const worldAction = (action: string, arg: string): void => {
-    if (current && currentId === arg && current.kind === 'ask') {
-      if (action === 'world-accept') accept(current);
-      if (action === 'world-decline') drop(current.from);
+  const worldRequest=share?(opening??(current?.kind==='ask'&&currentId&&inviter&&localActivity?.where==='single'&&localWorld!==undefined&&localSession&&worldHost?.ready?
+    {id:currentId,name:inviter.name,world:localWorld,session:localSession,open:false}:null)):null;
+  const worldAction=(action:string,arg:string):void=>{
+    if(action==='world-set-access'){
+      const command=parseHostAccessCommand(arg);
+      if(command)queueSelection(command);
+      return;
     }
-    if (action === 'world-result' && opening && arg.startsWith(opening.id + '|')) {
-      if (arg.endsWith('|error')) {
-        L.toast('error', 'Мод не смог открыть мир. Откройте его вручную через меню паузы.');
-      } else {
-        L.toast('success', 'Мир открыт. Друзья могут присоединиться.');
+    if(current&&currentId===arg&&current.kind==='ask'){
+      if(action==='world-accept')accept(current);
+      if(action==='world-decline')drop(current.from);
+    }
+    if(action==='world-result'&&opening&&arg.startsWith(opening.id+'|')){
+      if(arg.endsWith('|error')){
+        if(pending)feedback(pending,'Мод не смог открыть мир. Откройте вручную и повторите выбор.');
+        setPending(null);setOpening(null);
       }
-      setOpening(null);
     }
   };
-  const toast = L.toast;
-  useEffect(() => {
-    if (!opening) return;
-    if (
-      L.settings?.shareActivity === false ||
-      L.settings?.ownerHidden === true ||
-      localWorld !== opening.world ||
-      localSession !== opening.session
-    ) {
-      setOpening(null);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      toast('info', 'Мод не ответил. Откройте мир через меню паузы, и друг получит приглашение.');
-      setOpening(null);
-    }, 10000);
-    return () => window.clearTimeout(timer);
-  }, [opening, localWorld, localSession, L.settings?.shareActivity, L.settings?.ownerHidden, toast]);
-
+  useEffect(()=>{
+    if(!opening)return;
+    const timer=window.setTimeout(()=>{
+      if(pending)feedback(pending,'Мод не ответил. Повторите открытие.');
+      setPending(null);setOpening(null);
+    },10000);
+    return()=>window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[opening]);
+  const jf=joinFriend?S.friends.find(f=>f.otherUid===joinFriend):undefined;
+  const jp=jf?S.presence[jf.otherUid]:undefined;
+  const grantFor=(hostUid:string)=>permissions.grants[hostUid]?.session;
   return (
     <Ctx.Provider value={join}>
-      <InviteCtx.Provider value={{ askToOpen, asked, worldRequest, worldAction }}>
+      <InviteCtx.Provider value={{askToOpen,asked,worldRequest,worldHost,worldHostFeedback,
+        desktopEligible:permissions.eligible,grantFor,worldAction}}>
         {children}
-        {current && inviter && (
-          <WorldInviteBanner
-            // имя берём из списка друзей: в самом приглашении его пишет отправитель, там можно подписаться чужим
-            invite={{ ...current, name: inviter.name }}
-            ready={current.kind === 'ask' || Boolean(joinTarget(S.presence[current.from]))}
-            onAccept={() => accept(current)}
-            onDecline={() => drop(current.from)}
-          />
-        )}
-        {jf && jp && <JoinModal friend={jf} presence={jp} onClose={() => setJoinFriend(null)} />}
+        {current&&inviter&&<WorldInviteBanner invite={{...current,name:inviter.name}}
+          ready={current.kind==='ask'?Boolean(worldHost?.ready):Boolean(permissions.grants[current.from]&&joinTarget(S.presence[current.from]))}
+          onAccept={()=>accept(current)} onDecline={()=>drop(current.from)}/>}
+        {jf&&jp&&permissions.grants[jf.otherUid]&&<JoinModal friend={jf} presence={jp} onClose={()=>setJoinFriend(null)}/>}
       </InviteCtx.Provider>
     </Ctx.Provider>
   );

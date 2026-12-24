@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 source ./gradle-retry.sh
 rm -rf work && mkdir work && cp -r src work/
 bash patch-world.sh "$MC" work/src/main/java/timor/WorldBridge.java
+bash patch-lan.sh "$MC" work/src/main/java/timor
 J=work/src/main/java/timor/CallHud.java
 P=work/src/main/java/timor/Panel.java
 sed -i "s/@MC@/$MC/" work/src/main/resources/fabric.mod.json
@@ -48,6 +49,7 @@ dependencies {
 tasks.withType(JavaCompile).configureEach { options.release = $RELEASE; options.encoding = 'UTF-8' }
 G
 bash ./patch-appearance.sh "$MC" fabric work
+bash ./patch-lan-entry.sh "$MC" fabric work
 (cd work && gradle_retry gradle build --no-daemon "${GR_OPTS[@]}")
 mkdir -p dist
 cp "$(ls work/build/libs/*.jar | grep -v sources | head -1)" "dist/timor-call-$MC.jar"

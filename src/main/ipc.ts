@@ -240,6 +240,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
 
   handle('system:totalMem', () => Math.floor(os.totalmem() / 1024 / 1024));
+  handle('system:windowsDesktop', () => process.platform === 'win32' && app.isPackaged);
   handle('system:openExternal', async (url: string) => {
     if (!isSafeExternal(url)) throw new Error('Недопустимая ссылка.');
     await shell.openExternal(url);

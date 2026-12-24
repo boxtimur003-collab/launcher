@@ -39,3 +39,67 @@ export const INVITE_TTL_MS = 10 * 60_000;
 export function isFresh(i: WorldInvite, now = Date.now()): boolean {
   return i.at === 0 || now - i.at < INVITE_TTL_MS;
 }
+
+/** In-game host invite stays local until a currently accepted friend is selected.
+ * The loaded world identity must match the launcher's fresh activity, not merely a display name. */
+export interface HostInviteCommand {
+  friendId: string;
+  world: string;
+  session: string;
+}
+
+export function parseHostInviteCommand(raw: string): HostInviteCommand | null {
+  if (typeof raw !== 'string' || raw.length > 700) return null;
+  try {
+    const value = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!value || Array.isArray(value) || Object.keys(value).length !== 3) return null;
+    const { friendId, world, session } = value;
+    if (typeof friendId !== 'string' || !friendId || friendId.length > 260 ||
+        typeof world !== 'string' || world.length > 40 ||
+        typeof session !== 'string' || !/^[a-f0-9-]{36}$/.test(session)) return null;
+    return { friendId, world, session };
+  } catch {
+    return null;
+  }
+}
+
+export function matchesHostInvite(command: HostInviteCommand, activity: import('./activity').Activity | undefined): boolean {
+  return activity?.where === 'lan' && activity.world === command.world &&
+    activity.session === command.session &&
+    typeof activity.lanPort === 'number' && Number.isInteger(activity.lanPort) &&
+    activity.lanPort >= 1 && activity.lanPort <= 65535;
+}
+
+export interface HostAccessCommand {
+  friendIds: string[];
+  world: string;
+  session: string;
+}
+export function parseHostAccessCommand(raw: string): HostAccessCommand | null {
+  if (typeof raw !== 'string' || raw.length > 30_000) return null;
+  try {
+    const value = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!value || Array.isArray(value) || Object.keys(value).length !== 3) return null;
+    const {friendIds,world,session}=value;
+    if (!Array.isArray(friendIds) || friendIds.length>100 ||
+        !friendIds.every(id=>typeof id==='string' && id.length>0 && id.length<=260) ||
+        new Set(friendIds).size!==friendIds.length ||
+        typeof world!=='string' || world.length>40 ||
+        typeof session!=='string' || !/^[a-f0-9-]{36}$/.test(session)) return null;
+    return {friendIds:friendIds as string[],world,session};
+  }catch{return null;}
+}
+export function matchesHostAccess(command:HostAccessCommand,activity:import('./activity').Activity|undefined):boolean {
+  return (activity?.where==='lan'||activity?.where==='single') &&
+    activity.world===command.world && activity.session===command.session;
+}
+
+/** Private chat card. A token is only a session label; the live RTDB grant is still authoritative. */
+export interface WorldChatInvite { world: string; session: string }
+export function parseWorldChatInvite(raw: unknown): WorldChatInvite | null {
+  if (!raw || typeof raw!=='object' || Array.isArray(raw)) return null;
+  const x=raw as Record<string,unknown>;
+  if (Object.keys(x).length!==2 || typeof x.world!=='string' || x.world.length>40 ||
+      typeof x.session!=='string' || !/^[a-f0-9-]{36}$/.test(x.session)) return null;
+  return {world:x.world,session:x.session};
+}

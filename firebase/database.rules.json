@@ -160,8 +160,8 @@
         ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $host))",
         "$guest": {
           ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $host || auth.uid === $guest)))",
-          ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $host || (auth.uid === $guest && (!newData.exists() || root.child('allow').child($host).child($guest).val() === true)))))",
-          ".validate": "newData.hasChildren(['offer'])",
+          ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $host || (auth.uid === $guest && (!newData.exists() || (root.child('allow').child($host).child($guest).val() === true && root.child('worldAccess').child($host).child($guest).child('session').exists() && newData.child('session').val() === root.child('worldAccess').child($host).child($guest).child('session').val() && root.child('desktopPresence').child($guest).child('kind').val() === 'windows-exe' && root.child('desktopPresence').child($guest).child('at').val() >= now - 60000))))))",
+          ".validate": "newData.hasChildren(['offer','session'])",
           "offer": {
             ".validate": "newData.isString() && newData.val().length <= 20000"
           },
@@ -170,6 +170,9 @@
           },
           "$other": {
             ".validate": false
+          },
+          "session": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9-]{36}$/)"
           }
         }
       }
@@ -778,9 +781,41 @@
     },
     "worldBuilds": {
       "$uid": {
-        ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $uid || (root.child('allow').child($uid).child(auth.uid).val() === true && (root.child('status').child($uid).child('where').val() === 'lan' || (root.child('status').child($uid).child('where').val() === 'server' && root.child('status').child($uid).child('server').exists()))))))",
+        ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $uid || (root.child('allow').child($uid).child(auth.uid).val() === true && ((root.child('status').child($uid).child('where').val() === 'lan' && root.child('worldAccess').child($uid).child(auth.uid).exists()) || (root.child('status').child($uid).child('where').val() === 'server' && root.child('status').child($uid).child('server').exists()))))))",
         ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid))",
         ".validate": "newData.isString() && newData.val().length <= 181000"
+      }
+    },
+    "desktopPresence": {
+      "$uid": {
+        ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $uid || root.child('allow').child($uid).child(auth.uid).val() === true)))",
+        ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $uid))",
+        ".validate": "newData.hasChildren(['kind','at'])",
+        "kind": {
+          ".validate": "newData.val() === 'windows-exe'"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "worldAccess": {
+      "$host": {
+        ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $host))",
+        ".write": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.uid === $host)",
+        "$guest": {
+          ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && (auth.uid === $host || auth.uid === $guest)))",
+          ".validate": "newData.hasChildren(['session']) && root.child('allow').child($host).child($guest).val() === true && root.child('desktopPresence').child($guest).child('kind').val() === 'windows-exe' && root.child('desktopPresence').child($guest).child('at').val() >= now - 60000",
+          "session": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9-]{36}$/)"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
       }
     }
   }

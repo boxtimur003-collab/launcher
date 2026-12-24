@@ -1,3 +1,4 @@
+import { useWorldInvites } from '../social/TunnelProvider';
 import { Cinema, useCinemaAccess } from '../components/Cinema';
 import { GroupTile } from '../components/Avatar';
 import { useState, type FormEvent } from 'react';
@@ -164,6 +165,7 @@ function Side({
   const S = useSocial();
   const V = useVoice();
   const L = useLauncher();
+  const { grantFor } = useWorldInvites();
   const [busy, run] = useRun();
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
@@ -376,7 +378,7 @@ function Side({
             }
             const when = missed ? shortWhen(missed.at) : lastMsg ? shortWhen(lastMsg.at) : '';
             const active = S.activeChat === f.id;
-            const canJoin = Boolean(joinTarget(p));
+            const canJoin = Boolean(joinTarget(p)) && (p?.where!=='lan'||Boolean(grantFor(f.otherUid)));
             return (
               <li key={f.id} id={'friend-'+f.id}>
                 <button aria-haspopup="menu" onContextMenu={e=>{e.preventDefault();setContext({kind:'friend',id:f.id,point:menuPoint(e)})}} onKeyDown={e=>keyboardMenu(e,point=>setContext({kind:'friend',id:f.id,point}))}

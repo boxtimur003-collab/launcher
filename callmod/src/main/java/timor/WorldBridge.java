@@ -30,7 +30,7 @@ final class WorldBridge {
     String worldName(Minecraft mc) {
         var integrated = mc.getSingleplayerServer();
         if (integrated == null) return "";
-        String name = integrated.getWorldData().getLevelName();
+        String name = integrated.getWorldData().getLevelName().trim();
         return name.length() > 40 ? name.substring(0, 40) : name;
     }
 
@@ -76,21 +76,30 @@ final class WorldBridge {
         if (request.at < now - 10000 || request.at > now + 1000) return null;
         if (mc.level == null || mc.getSingleplayerServer() == null || !worldName(mc).equals(request.world) || !session(mc).equals(request.session)) return null;
         lastCommand = request.id;
+        return openLocal(mc, request.world, request.session) ? "ok" : "error";
+    }
+
+    /** Only an explicit button click in our screen can call this local publishing method.
+     * Keeps the same native LAN API and world/session guard as accepted incoming requests. */
+    boolean openLocal(Minecraft mc, String expectedWorld, String expectedSession) {
+        if (mc.level == null || mc.getSingleplayerServer() == null ||
+            expectedSession == null || expectedSession.isEmpty() ||
+            !worldName(mc).equals(expectedWorld) || !session(mc).equals(expectedSession)) return false;
         try {
             var server = mc.getSingleplayerServer();
-            if (server.isPublished()) return "ok";
+            if (server.isPublished()) return true;
             int port;
             try (ServerSocket socket = new ServerSocket(0)) {
                 port = socket.getLocalPort();
             }
-            // Do not change the world's game mode or grant cheats.
+            // Native LAN only; never modify a router, expose a public IP, or grant cheats.
             if (server.publishServer(null, false, port)) {
                 lastReported = 0;
                 report(mc);
-                return "ok";
+                return true;
             }
         } catch (Exception ignored) {
         }
-        return "error";
+        return false;
     }
 }

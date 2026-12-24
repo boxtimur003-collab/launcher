@@ -1,3 +1,4 @@
+import { useWorldInvites } from '../social/TunnelProvider';
 import { useEffect, useState } from 'react';
 import { MoreVertical, Phone, Trash2, Users, Package, UserRound, Copy, Globe } from 'lucide-react';
 import { useLauncher } from '../store';
@@ -25,6 +26,7 @@ import type { BuildManifest } from '../../shared/buildManifest';
 
 export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const L = useLauncher();
+  const { grantFor } = useWorldInvites();
   const S = useSocial();
   const V = useVoice();
   const [menu,setMenu]=useState<MenuPoint|null>(null);
@@ -34,6 +36,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const {askToOpen,asked}=useWorldInvites();
   const ask=()=>void askToOpen(friend).then(()=>L.toast('success','Предложение открыть мир отправлено.')).catch(e=>L.toast('error',socialError(e)));
   const [joining, setJoining] = useState(false);
+  const [joinSession,setJoinSession]=useState<string|undefined>(undefined);
   const [importBuild, setImportBuild] = useState<BuildManifest | null>(null);
   const [card, setCard] = useState(false);
   const [shown, setShown] = useState(40);
@@ -107,8 +110,8 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
             </small>
           </div>
         </button>
-        {p && joinTarget(p) && (
-          <button className="btn primary tg-join" onClick={() => setJoining(true)}>
+        {p && joinTarget(p) && (p.where!=='lan'||grantFor(friend.otherUid)) && (
+          <button className="btn primary tg-join" onClick={() => {setJoinSession(grantFor(friend.otherUid));setJoining(true);}}>
             <Users size={15} /> Присоединиться
           </button>
         )}
@@ -148,7 +151,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
         />
       )}
       {importBuild && <ImportBuildDialog build={importBuild} close={() => setImportBuild(null)} />}
-      {joining && p && <JoinModal friend={friend} presence={p} onClose={() => setJoining(false)} />}
+      {joining && p && <JoinModal friend={friend} presence={p} expectedSession={joinSession} onClose={() => setJoining(false)} />}
 
       <ChatScroll
         className="chat-list"
@@ -182,6 +185,8 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
               name={friend.name}
               text={m.text}
               build={m.build}
+              worldInvite={m.worldInvite}
+              onOpenWorldInvite={!mine && m.worldInvite && grantFor(friend.otherUid)===m.worldInvite.session && p?.where==='lan' ? ()=>{setJoinSession(m.worldInvite!.session);setJoining(true);} : undefined}
               onOpenBuild={setImportBuild}
               at={m.at}
               pending={m.pending}
