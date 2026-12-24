@@ -771,3 +771,12 @@
 .bubble-hint{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:5px 0;color:var(--text-secondary)}
 .bubble-hint small{font-size:11px;line-height:1.35}
 .bubble-hint button{flex:none;padding:5px 8px;color:var(--accent);background:none;border:0;cursor:pointer}
+
+/* Preserve all theme choices and static artwork while the launcher is inactive.
+   This is independent of functional animation/progress/call signaling. */
+:root[data-ambient-active='off'] .style-fx { visibility: hidden; }
+:root[data-ambient-active='off'] .holiday-garland__bulb,
+:root[data-ambient-active='off'] .brand-pickaxe-glint {
+  animation: none !important;
+}
+:root[data-ambient-active='off'] .brand-pickaxe-glint { opacity: 0; }

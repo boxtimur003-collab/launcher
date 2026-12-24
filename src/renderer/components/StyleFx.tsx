@@ -1,5 +1,6 @@
 /** Shared lightweight art for seasonal effects. Pointer events reach the actual app, never the canvas. */
 import { useEffect, useRef } from 'react';
+import { ambientBudget } from '../ambientPerformance';
 import type { StyleFxKind } from '../../shared/styles';
 import {
   bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, moveBubbles,
@@ -21,10 +22,11 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
     if (!canvas || !context) return;
     const ctx: CanvasRenderingContext2D = context;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let w = 0, h = 0, raf = 0, last = 0, n = 0;
+    let w = 0, h = 0, raf = 0, timer = 0, last = 0, n = 0;
+    let delay = 24;
     let pointerX = NaN, pointerY = NaN, pointerAt = -Infinity;
     const root = document.documentElement;
-    const allowsMotion = (): boolean => !document.hidden && !motion.matches && root.dataset.motion !== 'off';
+    const allowsMotion = (): boolean => !document.hidden && !motion.matches && root.dataset.motion !== 'off' && root.dataset.ambientActive !== 'off';
     let light = root.dataset.theme === 'light';
     let palette = resolveBubblePalette(root.dataset.style ?? 'classic', light, root.dataset.accent);
     let sprites = kind === 'matrix' ? [] : makeThemeSprites(kind, light, palette);
@@ -33,27 +35,39 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
     let cols: { row: number; speed: number; length: number; seed: number }[] = [];
     const halt = (): void => {
       cancelAnimationFrame(raf);
-      raf = last = 0;
+      window.clearTimeout(timer);
+      timer = raf = last = 0;
+      pops = [];
       pointerX = pointerY = NaN; pointerAt = -Infinity;
       ctx.clearRect(0, 0, w, h);
     };
     const kick = (): void => {
-      if (!raf && allowsMotion()) raf = requestAnimationFrame(frame);
+      // Decoration doesn't need a callback on every 60–240Hz refresh. Wait, then
+      // align a single paint to the compositor; no busy loop or accumulated catch-up.
+      if (!raf && !timer && allowsMotion()) timer = window.setTimeout(() => {
+        timer = 0;
+        if (allowsMotion()) raf = requestAnimationFrame(frame);
+      }, last ? Math.max(delay, 30 - (performance.now() - last)) : 0);
     };
     const resize = (): void => {
       w = window.innerWidth;
       h = window.innerHeight;
-      const dpr = particleDpr(w, h, window.devicePixelRatio || 1);
+      const desktop = root.dataset.ambientActive !== undefined;
+      const budget = ambientBudget(navigator.hardwareConcurrency, (navigator as Navigator & {deviceMemory?: number}).deviceMemory,
+        window.devicePixelRatio || 1, w, h);
+      const dpr = desktop ? budget.dpr : particleDpr(w, h, window.devicePixelRatio || 1);
+      const density = desktop ? budget.density : 1;
+      delay = desktop ? budget.delay : 24;
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (kind === 'matrix') {
-        cols = Array.from({ length: Math.min(140, Math.ceil(w / FONT)) }, () => ({
+        cols = Array.from({ length: Math.min(140, Math.max(1, Math.ceil(w / FONT * density))) }, () => ({
           row: Math.random() * (h / FONT), speed: 3 + Math.random() * 6,
           length: 5 + Math.floor(Math.random() * 8), seed: Math.floor(Math.random() * 300),
         }));
       } else {
-        parts = Array.from({ length: particleCount(kind, w, h) }, () => spawnParticle(kind, w, h, true));
+        parts = Array.from({ length: Math.max(1, Math.round(particleCount(kind, w, h) * density)) }, () => spawnParticle(kind, w, h, true));
       }
       pops = [];
       kick();
@@ -62,11 +76,10 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
     function frame(t: number): void {
       raf = 0;
       if (!allowsMotion()) { halt(); return; }
-      kick();
-      if (last && t - last < 33) return;
       const dt = last ? Math.min(.09, (t - last) / 1000) : .033;
       const motionDt = dt * speedRef.current;
       last = t;
+      kick();
       ctx.clearRect(0, 0, w, h);
       if (kind === 'matrix') {
         n++;
@@ -129,7 +142,7 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
       // Do not start a paint loop behind the native reduced-motion toggle.
       visibility();
     });
-    appearance.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-style', 'data-accent', 'data-motion'] });
+    appearance.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-style', 'data-accent', 'data-motion', 'data-ambient-active'] });
     window.addEventListener('resize', resize);
     window.addEventListener('click', click, { passive: true });
     if (kind === 'bubbles') {

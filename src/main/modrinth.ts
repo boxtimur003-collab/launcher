@@ -6,6 +6,7 @@ import { writeFileAtomic } from './atomic';
 import { selectUpdatePlan } from '../shared/modUpdates';
 import { downloadFile, fetchJson, postJson, sha1File, USER_AGENT, type Report } from './download';
 import { safeChild } from './gamedata';
+import { isLegacyLanJar } from './legacyLan';
 import { importMrpack } from './mrpack';
 import { runtimeDir } from './paths';
 import { getInstance, instanceDir } from './instances';
@@ -249,8 +250,12 @@ export function listMods(instanceId: string): ModFile[] {
   if (!fs.existsSync(dir)) return [];
   return fs
     .readdirSync(dir, { withFileTypes: true })
-    .filter((f) => f.isFile() && /\.jar(\.disabled)?$/i.test(f.name))
-    .map((f) => ({ fileName: f.name, size: fs.statSync(path.join(dir, f.name)).size }))
+    .filter((f) => f.isFile() && /\.jar(\.disabled|\.timor-off)?$/i.test(f.name))
+    .map((f) => {
+      const file = path.join(dir, f.name);
+      return { fileName: f.name, size: fs.statSync(file).size, legacyLan: isLegacyLanJar(file) };
+    })
+    .filter((f) => !/\.timor-off$/i.test(f.fileName) || f.legacyLan)
     .sort((a, b) => a.fileName.localeCompare(b.fileName));
 }
 
@@ -262,7 +267,8 @@ export function removeMod(instanceId: string, fileName: string): void {
 
 export function toggleMod(instanceId: string, fileName: string): void {
   const file = safeChild(path.join(instanceDir(instanceId), 'mods'), fileName);
-  const next = /\.disabled$/i.test(file) ? file.replace(/\.disabled$/i, '') : `${file}.disabled`;
+  const retired = /\.timor-off$/i.test(file) && isLegacyLanJar(file);
+  const next = retired ? file.replace(/\.timor-off$/i, '') : /\.disabled$/i.test(file) ? file.replace(/\.disabled$/i, '') : `${file}.disabled`;
   if (fs.existsSync(next)) throw new Error('Файл с таким именем уже есть в папке mods.');
   fs.renameSync(file, next);
 }

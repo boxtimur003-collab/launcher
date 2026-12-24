@@ -62,7 +62,7 @@ test('после смены версии убираются только сво�
     fs.writeFileSync(path.join(mods, n), 'x');
   }
   dropManagedMods(dir);
-  assert.deepEqual(fs.readdirSync(mods).sort(), ['mcwifipnp.jar.disabled', 'sodium.jar']);
+  assert.deepEqual(fs.readdirSync(mods).sort(), ['mcwifipnp-1.jar', 'mcwifipnp.jar.disabled', 'sodium.jar']);
   writeFileAtomic(path.join(dir, 'a.json'), '1');
   writeFileAtomic(path.join(dir, 'a.json'), '2');
   assert.equal(fs.readFileSync(path.join(dir, 'a.json'), 'utf8'), '2');

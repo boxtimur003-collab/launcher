@@ -2,6 +2,7 @@
 """Fail packaging when an integration JAR is missing, corrupt, or lacks modern features."""
 from pathlib import Path
 import sys
+import json
 import zipfile
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else 'resources/callmod')
@@ -20,6 +21,8 @@ for version in VERSIONS:
             assert 'timor/CallAlertSound.class' in entries, f'Missing prior call alerts in {name}'
             assert ('META-INF/mods.toml' if flavor else 'fabric.mod.json') in entries, f'Missing loader metadata in {name}'
             if version in APPEARANCE_VERSIONS:
+                assert {'timor/LanScreen.class', 'timor/mixin/LanPauseMixin.class'} <= entries, f'Missing native LAN chooser in {name}'
+                assert 'LanPauseMixin' in json.loads(jar.read('timorcall.appearance.mixins.json'))['client'], f'Native LAN chooser mixin not registered in {name}'
                 assert {'timor/MenuLook.class', 'timor/AppearanceScreen.class', 'timor/mixin/ScreenLookMixin.class',
                         'timorcall.appearance.mixins.json', 'assets/timorcall/textures/gui/appearance/autumn.png'} <= entries, f'Incomplete appearance assets in {name}'
         print(f'Verified {name}')
