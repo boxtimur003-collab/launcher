@@ -21,7 +21,7 @@ function safeParts(name: string, directory: boolean): string[] {
   const parts = clean.split('/');
   if (!clean || clean.length > 500 || parts.length > 20 || parts.some(p =>
     !p || p === '.' || p === '..' || p.length > 100 ||
-    /[\\\x00-\x1f<>:"|?*\ufffd]/.test(p) || /[. ]$/.test(p) || WINDOWS_RESERVED.test(p))) {
+    /[\\<>:"|?*\ufffd]/.test(p) || Array.from(p).some(c => c.charCodeAt(0) < 32) || /[. ]$/.test(p) || WINDOWS_RESERVED.test(p))) {
     invalid('Небезопасный путь в архиве карты.');
   }
   return parts;
@@ -89,7 +89,7 @@ function packArchive(data:Buffer):number {
   return records.reduce((n,r)=>n+r.entry.header.size,0);
 }
 function safeName(name:string):string {
-  const clean=name.replace(/[\\/:*?"<>|\x00-\x1f\ufffd]/g,'_').trim().replace(/[. ]+$/,'').slice(0,68).replace(/[. ]+$/,'');
+  const clean=Array.from(name,c=>c.charCodeAt(0)<32?'_':c).join('').replace(/[\\/:*?"<>|\ufffd]/g,'_').trim().replace(/[. ]+$/,'').slice(0,68).replace(/[. ]+$/,'');
   return !clean||clean==='.'||clean==='..'||WINDOWS_RESERVED.test(clean)?'Minecraft world':clean;
 }
 function reserveWorld(saves:string,title:string):string {

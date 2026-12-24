@@ -116,10 +116,14 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
   // The target/version/kind keyed subtree resets; stale responses cannot reach a new target.
   useEffect(()=>{
     void search(0,false);
+    // Invalidate all in-flight requests from this keyed view on unmount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     return()=>{searchSeq.current++;};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
-  useEffect(()=>{void loadMods();return()=>{loadSeq.current++;};},[loadMods,revision]);
+  useEffect(()=>{void loadMods();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return()=>{loadSeq.current++;};},[loadMods,revision]);
 
   const install=(h:ModrinthHit):Promise<void>=>runOperation(scope+':'+h.project_id,async()=>{
     if(kind==='modpack'){
