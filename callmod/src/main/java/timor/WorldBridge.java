@@ -8,6 +8,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 
 /** Local-only reporting of the real game state, not inferred from potentially stale log lines. */
 final class WorldBridge {
@@ -49,7 +50,7 @@ final class WorldBridge {
         status.put("at", now);
         var local = mc.getSingleplayerServer();
         var remote = mc.getCurrentServer();
-        if (mc.level == null) { status.put("where", "menu"); session(mc); }
+        if (mc.level == null) { status.put("where", mc.gui.screen() instanceof JoinMultiplayerScreen ? "servers" : "menu"); session(mc); }
         else if (local != null) {
             status.put("where", local.isPublished() ? "lan" : "single");
             status.put("world", worldName(mc));
