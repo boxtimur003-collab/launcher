@@ -1,6 +1,5 @@
-import { ServicePreviewSetting } from '../components/ServicePreview';
+import { GlobalVisualSettings } from '../components/GlobalVisualSettings';
 import { SettingSwitch } from '../components/SettingSwitch';
-import { holidayGarlandEnabled, setHolidayGarlandEnabled } from '../../../web/assets/holiday-garland.mjs';
 import { GatePin } from '../social/Gate';
 import { AccountManager } from '../components/AccountManager';
 import { autoMedia, clearChatCache } from '../components/media';
@@ -19,7 +18,7 @@ import {
   FolderOpen,
   ImagePlus,
   RefreshCw,
-  Volume2, PanelBottom, Power, Gamepad2, Download, Image, Sparkles, Lightbulb, Puzzle, CopyCheck,
+  Volume2, PanelBottom, Power, Gamepad2, Download, Image, Sparkles, Puzzle, CopyCheck,
 } from 'lucide-react';
 import { useLauncher } from '../store';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audioDevices';
@@ -197,7 +196,6 @@ function ChatDataSection(): JSX.Element {
 function MotionSection(): JSX.Element {
   const [scene,setScene]=useState(loadThemeScene);
   const [motion,setMotion]=useState(localStorage.getItem('timor.motion')!=='off');
-  const [holiday,setHoliday]=useState(holidayGarlandEnabled);
   return (
     <>
       <SettingSwitch icon={Image} label="Рисованный фон" hint="Пейзаж выбранного стиля" checked={scene} onChange={checked=>{setScene(checked);saveThemeScene(checked);}}/>
@@ -205,7 +203,6 @@ function MotionSection(): JSX.Element {
         setMotion(checked);localStorage.setItem('timor.motion',checked?'on':'off');
         document.documentElement.dataset.motion=checked?'on':'off';
       }}/>
-      <SettingSwitch icon={Lightbulb} label="Новогодняя гирлянда" hint="1 декабря — 31 января" checked={holiday} onChange={checked=>{setHoliday(checked);setHolidayGarlandEnabled(checked);}}/>
   </>);
 }
 function ProfileSection(): JSX.Element {
@@ -438,7 +435,6 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
           <AudioSection />
         </Fold><Fold title="Чаты и данные" defaultOpen>
           <ChatDataSection />
-          <ServicePreviewSetting />
         </Fold></>}
         {activeGroup==='system'&&<><Fold title="Работа в фоне и игровая активность" defaultOpen>
           <BackgroundSection />
@@ -451,7 +447,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
             <AccountManager />
           </Fold><Fold title="ПИН-код и доступ" adminOnly>
             <GatePin />
-          </Fold><Fold title="Пранки" adminOnly>
+          </Fold><Fold title="Видимость для всех" adminOnly><GlobalVisualSettings /></Fold><Fold title="Пранки" adminOnly>
             <OwnerSection />
           </Fold></>}
         </div>

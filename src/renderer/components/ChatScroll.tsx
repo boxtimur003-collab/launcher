@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {StyleFx} from './StyleFx';
+import {useChatBackground,useChatFast,useFxSpeed,useChatFxSurface,useCurrentFxStyle,useEffectsMotionAllowed} from '../bubblePreference';
+import {useDecorationKind} from './DecorationSettings';
 import { ChevronDown } from 'lucide-react';
 
 /**
@@ -16,6 +19,9 @@ export function ChatScroll(props: {
   onTop?: () => void;
   children: ReactNode;
 }): JSX.Element {
+  useChatFxSurface();
+  const style=useCurrentFxStyle(), [wall]=useChatBackground(style),[fast]=useChatFast(style),[speed]=useFxSpeed(style);
+  const base=useDecorationKind(style),motion=useEffectsMotionAllowed();
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -51,7 +57,8 @@ export function ChatScroll(props: {
   }, []);
 
   return (
-    <div className="chat-wrap">
+    <div className="chat-wrap" data-chat-wall={wall}>
+      {motion&&(base||wall==='bubbles')&&<StyleFx kind={base} bubbles={wall==='bubbles'} fast={fast} speed={speed} scoped/>}
       <div
         className={props.className}
         ref={box}

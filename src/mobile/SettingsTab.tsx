@@ -1,4 +1,4 @@
-import { ServicePreviewSetting } from '../renderer/components/ServicePreview';
+import { GlobalVisualSettings } from '../renderer/components/GlobalVisualSettings';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, LogOut, Mic, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
 import { Avatar } from '../renderer/components/Avatar';
@@ -173,7 +173,6 @@ export function SettingsTab(): JSX.Element {
               <Action art="updates" title="Обновления" hint={`Версия ${APP_VERSION}`}
                 destination="updates" onClick={() => open('updates')} />
             </Section>
-            <Section title="Чаты"><ServicePreviewSetting /></Section>
             <Section title="Аккаунт" art="account">
               {owner && <Action art="admin" title="Управление" hint="Доступ и аккаунты" destination="admin" onClick={() => open('admin')} />}
               <Action icon={LogOut} title="Выйти из аккаунта" danger onClick={() => void S.logout()} />
@@ -215,7 +214,7 @@ export function SettingsTab(): JSX.Element {
               <Action icon={Trash2} title="Удалить скачанные файлы" hint="Освободить место после обновления"
                 disabled={updateBusy} onClick={() => void cleanup()} />
             </Section>}
-            {page === 'admin' && owner && <div className="settings-admin"><GatePin /><AccountManager openWebsite={openAccountsWebsite} /></div>}
+            {page === 'admin' && owner && <div className="settings-admin"><GatePin /><GlobalVisualSettings /><AccountManager openWebsite={openAccountsWebsite} /></div>}
           </div>
         )}
       </div>

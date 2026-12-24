@@ -1,6 +1,5 @@
-/** Original local-only winter decoration. No network, images, canvas or audio. */
-export const HOLIDAY_KEY='timor.holidayGarland';
-const EVENT='timor-holiday-garland';
+/** Original winter decoration, visible according to shared owner settings. */
+import {visualFeatures,subscribeVisualFeatures} from './global-visual-features.mjs';
 const VARIANTS=['classic','warm','frost','jewel','candy'];
 
 /** Use device-local calendar and keep the same style for a single Dec-Jan season. */
@@ -20,17 +19,7 @@ export function holidayRefreshDelay(date=new Date()){
   // A bounded periodic check also catches manual clock or time-zone changes.
   return Math.max(20,Math.min(60_000,next.getTime()-date.getTime()));
 }
-let memoryPreference=true,memoryOnly=false;
-export function holidayGarlandEnabled(){
-  if(memoryOnly)return memoryPreference;
-  try{const value=localStorage.getItem(HOLIDAY_KEY);return value===null?memoryPreference:value!=='off';}
-  catch{return memoryPreference;}
-}
-export function setHolidayGarlandEnabled(on){
-  memoryPreference=!!on;
-  try{localStorage.setItem(HOLIDAY_KEY,on?'on':'off');memoryOnly=false;}catch{memoryOnly=true;/* local session still works */}
-  if(typeof window!=='undefined')window.dispatchEvent(new Event(EVENT));
-}
+export function holidayGarlandEnabled(){return visualFeatures().holidayGarland;}
 export function mountHolidayGarland(platform='web'){
   const win=window,doc=document;
   let element=null,timer;
@@ -56,12 +45,10 @@ export function mountHolidayGarland(platform='web'){
     }
     if(!doc.hidden)timer=win.setTimeout(update,holidayRefreshDelay(date));
   };
-  const storage=e=>{if(e.key===HOLIDAY_KEY||e.key===null)update();};
+  const unsubscribe=subscribeVisualFeatures(update);
   doc.addEventListener('visibilitychange',update);
   win.addEventListener('focus',update);
   win.addEventListener('pageshow',update);
-  win.addEventListener('storage',storage);
-  win.addEventListener(EVENT,update);
   update();
-  return()=>{clear();hide();doc.removeEventListener('visibilitychange',update);win.removeEventListener('focus',update);win.removeEventListener('pageshow',update);win.removeEventListener('storage',storage);win.removeEventListener(EVENT,update);};
+  return()=>{clear();hide();doc.removeEventListener('visibilitychange',update);win.removeEventListener('focus',update);win.removeEventListener('pageshow',update);unsubscribe();};
 }

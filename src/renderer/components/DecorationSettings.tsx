@@ -1,29 +1,35 @@
 import {styleFx,type StyleFxKind} from '../../shared/styles';
 import type {StyleName} from '../../shared/types';
-import {COMMON_DECOR_CHOICES,resolveDecoration,type NativeDecorChoice} from '../../../web/assets/decor-preferences.mjs';
-import {useDecorationChoice,useEffectsMotionAllowed} from '../bubblePreference';
+import {CHAT_BACKGROUND_CHOICES,type ChatBackground} from '../../../web/assets/decor-preferences.mjs';
+import {useEffectsMotionAllowed,useChatBackground,useChatFast,useLiveWallpaper} from '../bubblePreference';
 import {EffectSpeedSlider} from './EffectSpeedSlider';
 import {BubbleHint} from './BubbleHint';
+import {ThemedSelect} from './ThemedSelect';
+import {SettingSwitch} from './SettingSwitch';
+import {Zap,Sparkles} from 'lucide-react';
 
-const LABELS:Record<NativeDecorChoice,string>={native:'Как в теме',off:'Без эффекта',bubbles:'Пузыри',snow:'Снежинки',leaves:'Листья',petals:'Лепестки сакуры',matrix:'Матрица'};
+const LABELS:Record<ChatBackground,string>={bubbles:'Пузыри',aurora:'Сияние',grid:'Сетка',none:'Без фона',dots:'Точки'};
 export function useDecorationKind(style:StyleName):StyleFxKind{
-  const [choice]=useDecorationChoice(style);
-  return resolveDecoration(choice,styleFx(style));
+  const [live]=useLiveWallpaper(style);return live?styleFx(style):null;
 }
-export function DecorationSettings({style,motion=true}:{style:StyleName;motion?:boolean}):JSX.Element{
-  const [choice,setChoice]=useDecorationChoice(style);
-  const effect=resolveDecoration(choice,styleFx(style));
-  const motionAllowed=useEffectsMotionAllowed()&&motion;
+export function DecorationSettings({style,motion=true,nativeSelect=false}:{style:StyleName;motion?:boolean;nativeSelect?:boolean}):JSX.Element{
+  const [live,setLive]=useLiveWallpaper(style);
+  const [wall,setWall]=useChatBackground(style);
+  const [fast,setFast]=useChatFast(style);
+  const native=styleFx(style),motionAllowed=useEffectsMotionAllowed()&&motion;
   return <div className="setting-decoration">
-    <label className="setting-decoration-picker">
-      <span className="setting-switch-copy"><span className="setting-switch-label">Декоративный эффект</span>
-      <small>Независимо от цветов и рисунка. Запоминается для этой темы.</small></span>
-      <select aria-label="Декоративный эффект" value={choice} onChange={e=>setChoice(e.target.value as NativeDecorChoice)}>
-        {COMMON_DECOR_CHOICES.map(value=><option key={value} value={value}>{LABELS[value]}</option>)}
-      </select>
-    </label>
-    {!motionAllowed&&effect&&<small className="muted">Анимации отключены настройкой. Выбор сохранён.</small>}
-    <EffectSpeedSlider style={style} active={motionAllowed&&!!effect}/>
-    <BubbleHint active={motionAllowed&&effect==='bubbles'}/>
+    {native&&<SettingSwitch icon={Sparkles} label="Живые обои темы" hint="Родная анимация выбранной темы. Не меняет фон чата." checked={live} onChange={setLive}/>}
+    <div className="setting-decoration-picker themed-decoration-picker">
+      <span className="setting-switch-copy"><span className="setting-switch-label">Фон чата</span>
+      <small>Независимо от выбранной темы.</small></span>
+      {nativeSelect?<select aria-label="Фон чата" value={wall} onChange={e=>setWall(e.target.value as ChatBackground)}>
+        {CHAT_BACKGROUND_CHOICES.map(value=><option key={value} value={value}>{LABELS[value]}</option>)}
+      </select>:<ThemedSelect choices={CHAT_BACKGROUND_CHOICES.map(value=>({value,label:LABELS[value]}))} label="Фон чата" value={wall} onChange={setWall}/>}
+    </div>
+    {!motionAllowed&&(native&&live||wall==='bubbles')&&<small className="muted">Анимации отключены настройкой. Выбор сохранён.</small>}
+    <EffectSpeedSlider style={style} active={motionAllowed&&!!(native&&live||wall==='bubbles')}/>
+    {wall==='bubbles'&&<SettingSwitch icon={Zap} label="Быстрые пузыри"
+      hint="Более резкая реакция на курсор и короткая пауза." checked={fast} onChange={setFast}/>}
+    <BubbleHint active={motionAllowed&&wall==='bubbles'}/>
   </div>;
 }

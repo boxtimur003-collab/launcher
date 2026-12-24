@@ -1,12 +1,14 @@
 import {createCallFullscreen as tcCreateCallFullscreen} from './call-fullscreen.mjs?v=1';
 import {canRunTurnSelfTest as tcRelayOwner,selfTestServers as tcRelayServers,testTurnRelay as tcRelayTest,turnTestLabel as tcRelayLabel} from './turn-selftest.mjs?v=1';
-import {SERVICE_PREVIEW_ICONS,SERVICE_PREVIEW_LABEL,SERVICE_PREVIEW_HINT,servicePreviewEnabled,setServicePreviewEnabled,subscribeServicePreview,unavailableServiceLabel,bindServicePreviewWheel} from './service-preview.mjs?v=1';
-import {WEB_DECOR_CHOICES,validDecorChoice,readDecorChoice,writeDecorChoice,resolveDecoration,webLegacyDecoration,staticWebWall} from './decor-preferences.mjs?v=1';
+import {SERVICE_PREVIEW_ICONS,servicePreviewEnabled,subscribeServicePreview,unavailableServiceLabel,bindServicePreviewWheel} from './service-preview.mjs?v=2';
+import {CHAT_BACKGROUND_CHOICES,chatBackground,liveWallpaperEnabled,writeLiveWallpaper,validDecorChoice,readDecorChoice,webLegacyDecoration} from './decor-preferences.mjs?v=59';
+import {mountChatEffects} from './chat-fx.mjs?v=59';
 import {presetAvatarArt as tcPresetAvatarArt,PRESET_ART_COUNT as tcPresetArtCount} from "./preset-avatar-art.mjs";
-import {mountHolidayGarland,holidayGarlandEnabled,setHolidayGarlandEnabled} from './holiday-garland.mjs?v=1';
+import {mountHolidayGarland} from './holiday-garland.mjs?v=2';
+import {VISUAL_FEATURE_ROLLOUT_READY,VISUAL_FEATURE_PATH,VISUAL_FEATURE_KEYS,visualFeatures,subscribeVisualFeatures,acceptVisualFeature,visualFeatureReadError,setVisualFeaturesConnected,visualFeatureOwner,writeVisualFeature} from './global-visual-features.mjs';
 import {coarseDevice as tcCoarseDevice,startDeviceSession as tcStartDeviceSession,cleanSession as tcCleanSession,canPromptSession as tcCanPromptSession,sessionActivityLabel as tcSessionActivityLabel,permissionLabel as tcPermissionLabel,watchDiagnosticLease as tcWatchDiagnosticLease,activityLabel as tcActivityLabel,activityOnline as tcActivityOnline} from "./device-sessions.mjs?v=2";
 import {defaultUserAvatarSrc as tcUserArt,defaultGroupAvatarSrc as tcGroupArt} from "./default-avatar-art.mjs";
-import { bubblePop, hitBubble, bindBubblePointer, isFreePointerTarget, makeThemeSprites, moveParticle, moveBubbles, paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, themeFxSpeed, normalizeFxSpeed } from './live-fx.mjs?v=2';
+import {themeFxSpeed,normalizeFxSpeed} from './live-fx.mjs?v=59';
 import {parseInvite as tcCinemaInvite} from './invites.js';
 (function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))r(s);new MutationObserver(s=>{for(const o of s)if(o.type==="childList")for(const l of o.addedNodes)l.tagName==="LINK"&&l.rel==="modulepreload"&&r(l)}).observe(document,{childList:!0,subtree:!0});function t(s){const o={};return s.integrity&&(o.integrity=s.integrity),s.referrerPolicy&&(o.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?o.credentials="include":s.crossOrigin==="anonymous"?o.credentials="omit":o.credentials="same-origin",o}function r(s){if(s.ep)return;s.ep=!0;const o=t(s);fetch(s.href,o)}})();var bm={exports:{}},zc={},Lm={exports:{}},ot={};/**
  * @license React
@@ -5063,12 +5065,11 @@ const TC_THEMES = {
 };
 const TC_BASE = ['graphite', 'midnight', 'aurora', 'forest', 'sunset', 'light'];
 /* эффект, который рисует сама тема: снег, лепестки, листья, матричный дождь */
-const TC_THEME_FX = { glass:'stars', bubbles:'bubbles', snow:'snow', anime:'petals', autumn:'leaves', matrix:'matrix' };
+const TC_THEME_FX = { glass:'stars', snow:'snow', anime:'petals', autumn:'leaves', matrix:'matrix' };
 const TC_ACCENTS = ['#22c55e', '#5aa2ff', '#c084fc', '#f472b6', '#fb923c', '#facc15', '#2dd4bf'];
-const TC_WALLS = { theme:'Из темы', image: 'Своя картинка', none: 'Без фона', dots: 'Точки', grid: 'Сетка', aurora: 'Сияние' };
-const TC_FX = ['particles', 'stars', 'bubbles'];
+const TC_WALLS = { bubbles:'Пузыри', aurora:'Сияние', grid:'Сетка', none:'Без фона', dots:'Точки' };
 const TC_DEF = {
-  v: 5, theme: 'glass', accent: '', wall: 'theme', scene: true, font: 'm', round: 'pill', ring: true, keys: true, decorationDefault:'native', decorationByTheme:{},
+  v: 5, theme: 'glass', accent: '', wall: 'none', scene: true, font: 'm', round: 'pill', ring: true, keys: true, decorationDefault:'native', decorationByTheme:{}, liveByTheme:{}, fastBubbles:false,
   joinMuted: false, msgNotify: true, msgSound: true, msgPreview: true, noise: true, echo: true, agc: true, mirrorCircle: true, fxSpeeds: {},
 };
 let tcUi = { ...TC_DEF };
@@ -5076,26 +5077,27 @@ try {
   const saved=JSON.parse(localStorage.getItem('tc.ui')||'{}');
   if(saved&&typeof saved==='object'&&!Array.isArray(saved)){
     tcUi={...TC_DEF,...saved};
-    if(saved.v!==5)Object.assign(tcUi,{v:5,theme:'glass',wall:'theme',font:'m',round:'pill',accent:'',decorationDefault:'native',decorationByTheme:{}});
+    if(saved.v!==5)Object.assign(tcUi,{v:5,theme:'glass',wall:chatBackground(saved.wall,webLegacyDecoration(saved.wall)),font:'m',round:'pill',accent:'',decorationDefault:'native',decorationByTheme:{}});
     else {
       tcUi.decorationDefault=validDecorChoice(saved.decorationDefault,true)?saved.decorationDefault:webLegacyDecoration(saved.wall);
-      tcUi.wall=staticWebWall(saved.wall);
-      tcUi.decorationByTheme=writeDecorChoice(saved.decorationByTheme,null,null,true);
+      const legacy=readDecorChoice(saved.decorationByTheme,tcUi.theme,tcUi.decorationDefault,true);
+      tcUi.wall=chatBackground(saved.wall,legacy);
+      tcUi.liveByTheme=writeLiveWallpaper(saved.liveByTheme,null,null);
+      if(!Object.hasOwn(tcUi.liveByTheme,tcUi.theme))tcUi.liveByTheme=writeLiveWallpaper(tcUi.liveByTheme,tcUi.theme,liveWallpaperEnabled(saved.liveByTheme,tcUi.theme,legacy));
     }
     localStorage.setItem('tc.ui',JSON.stringify(tcUi));
   }
 }catch{}
-const tcDecorationChoice=()=>readDecorChoice(tcUi.decorationByTheme,tcUi.theme,tcUi.decorationDefault,true);
-const tcCurrentDecoration=()=>resolveDecoration(tcDecorationChoice(),TC_THEME_FX[tcUi.theme],true);
-const tcWallEffect=()=>{const v=tcCurrentDecoration();return TC_FX.includes(v)?v:'';};
-const tcThemeEffect=()=>{const v=tcCurrentDecoration();return v&&!TC_FX.includes(v)?v:'';};
+const tcLegacyDecoration=()=>readDecorChoice(tcUi.decorationByTheme,tcUi.theme,tcUi.decorationDefault,true);
+const tcThemeEffect=()=>liveWallpaperEnabled(tcUi.liveByTheme,tcUi.theme,tcLegacyDecoration())?TC_THEME_FX[tcUi.theme]||'':'';
+const tcBubbles=()=>tcUi.wall==='bubbles';
 const tcPref = (k) => tcUi[k];
 const tcMicOpts = () => ({ echoCancellation: tcUi.echo, noiseSuppression: tcUi.noise, autoGainControl: tcUi.agc });
 
 function tcApply() {
   const r = document.documentElement;
   window.tcFxKick?.();
-  r.dataset.theme = tcUi.theme; r.dataset.scene = tcUi.scene === false ? 'off' : 'on'; r.dataset.fx = tcThemeEffect(); r.dataset.decoration=tcCurrentDecoration()||'off'; r.dataset.wall = staticWebWall(tcUi.wall); r.dataset.fs = tcUi.font; r.dataset.round = tcUi.round;
+  r.dataset.theme = tcUi.theme; r.dataset.scene = tcUi.scene === false ? 'off' : 'on'; r.dataset.fx = tcThemeEffect(); r.dataset.decoration=tcThemeEffect()||'off'; r.dataset.wall = chatBackground(tcUi.wall); r.dataset.fs = tcUi.font; r.dataset.round = tcUi.round;
   if (tcUi.accent) {
     const n = parseInt(tcUi.accent.slice(1), 16), lum = ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114);
     r.style.setProperty('--green', tcUi.accent);
@@ -5201,11 +5203,9 @@ function TcSelect({ label, kind, items, onPick }) {
       tcH('option', { value: '' }, 'По умолчанию'),
       items.map((d, i) => tcH('option', { key: d.deviceId + i, value: d.deviceId }, d.label || `Устройство ${i + 1}`))));
 }
-function TcDecorationPicker({set}) {
-  const names={native:'Как в теме',off:'Без эффекта',bubbles:'Пузыри',snow:'Снежинки',leaves:'Листья',petals:'Лепестки сакуры',matrix:'Матрица',stars:'Звёздочки',particles:'Линии и частицы'};
-  return tcH('label',{className:'setting-decoration-picker'},tcH('span',{className:'setting-switch-copy'},tcH('span',{className:'setting-switch-label'},'Декоративный эффект'),tcH('small',null,'Не меняет цвета и фон. Запоминается для этой темы.')),
-    tcH('select',{'aria-label':'Декоративный эффект',value:tcDecorationChoice(),onChange:e=>set({decorationByTheme:writeDecorChoice(tcUi.decorationByTheme,tcUi.theme,e.target.value,true)})},
-      WEB_DECOR_CHOICES.map(value=>tcH('option',{key:value,value},names[value]))));
+function TcLiveWallpaper({set}){
+  if(!TC_THEME_FX[tcUi.theme])return null;
+  return tcH(TcNativeSwitch,{label:'Живые обои темы',icon:'appearance',hint:'Родная анимация выбранной темы. Не меняет фон чата.',checked:!!tcThemeEffect(),onChange:enabled=>set({liveByTheme:writeLiveWallpaper(tcUi.liveByTheme,tcUi.theme,enabled)})});
 }
 function TcEffectSpeed({ set }) {
   const [reduced, setReduced] = te.useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -5214,7 +5214,7 @@ function TcEffectSpeed({ set }) {
     m.addEventListener('change', change);
     return () => m.removeEventListener('change', change);
   }, []);
-  if (reduced || !tcCurrentDecoration()) return null;
+  if (reduced || !tcThemeEffect()&&!tcBubbles()) return null;
   const speed = themeFxSpeed(tcUi.fxSpeeds, tcUi.theme);
   return tcH('label', { className: 'tc-fx-speed' },
     tcH('span', null, tcH('b', null, 'Скорость эффекта'), tcH('output', null, speed.toFixed(1) + '×')),
@@ -5225,7 +5225,7 @@ function TcEffectSpeed({ set }) {
 let tcBubbleHintDismissed = false;
 function TcBubbleHint() {
   const [closed, setClosed] = te.useState(() => { try { return tcBubbleHintDismissed || sessionStorage.getItem('tc.bubbleHint') === '1'; } catch { return tcBubbleHintDismissed; } });
-  if (closed || tcCurrentDecoration() !== 'bubbles' || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  if (closed || !tcBubbles() || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
   return tcH('div', { className:'tc-bubble-hint' },
     tcH('small', { className:'muted' }, 'Пузырьки убегают при приближении курсора. Поймайте быстрым нажатием или касанием.'),
     tcH('button', { type:'button', className:'btn small', onClick:()=>{tcBubbleHintDismissed=true;try{sessionStorage.setItem('tc.bubbleHint','1')}catch{}setClosed(true)} }, 'Понятно'));
@@ -5335,7 +5335,7 @@ function TcTurnRelayCheck(){
   const run=async()=>{if(active.current||!T.isAdmin||!tcIsAdmin()||!tcRelayOwner(T.account,Yr.currentUser)||!available)return;const controller=new AbortController();active.current=controller;setBusy(true);setNote('Проверка…');const result=await tcRelayTest(T.cloud,{signal:controller.signal});if(active.current!==controller)return;active.current=null;setBusy(false);setNote(tcRelayLabel(result));};
   return tcH('section',{'aria-label':'Проверка передачи TURN'},tcH('h4',null,'TURN'),tcH('p',{className:'muted'},'Два тестовых соединения без звонков и микрофона, до 12 секунд.'),tcH('button',{type:'button',className:'btn',disabled:!available||busy,onClick:run},'Проверить передачу TURN'),busy&&tcH('button',{type:'button',className:'btn',onClick:()=>active.current?.abort()},'Отменить'),tcH('p',{role:'status','aria-live':'polite'},note||(!available?'Действующий TURN этого сервера не настроен.':'')));
 }
-function useTcServicePreview(){return te.useSyncExternalStore(subscribeServicePreview,servicePreviewEnabled,()=>false);}
+function useTcServicePreview(){return te.useSyncExternalStore(subscribeServicePreview,servicePreviewEnabled,()=>true);}
 function TcServicePreview(){
   const enabled=useTcServicePreview(),track=te.useRef(null);
   te.useEffect(()=>enabled?bindServicePreviewWheel(track.current):undefined,[enabled]);
@@ -5347,7 +5347,16 @@ function TcServicePreview(){
       SERVICE_PREVIEW_ICONS.map(service=>tcH('button',{key:service.id,type:'button',className:'service-preview-circle service-preview-placeholder','aria-disabled':'true','aria-label':unavailableServiceLabel(service.name),title:unavailableServiceLabel(service.name)},
         service.path?tcH('svg',{'aria-hidden':true,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round'},tcH('path',{d:service.path})):tcH('span',{'aria-hidden':true},service.mark)))));
 }
-function TcServicePreviewSetting(){const enabled=useTcServicePreview();return tcH(TcNativeSwitch,{label:SERVICE_PREVIEW_LABEL,hint:SERVICE_PREVIEW_HINT,checked:enabled,onChange:setServicePreviewEnabled});}
+function TcGlobalVisualSettings(){
+  const flags=te.useSyncExternalStore(subscribeVisualFeatures,visualFeatures,visualFeatures),[busy,setBusy]=te.useState(false),[note,setNote]=te.useState('');
+  if(!tcIsAdmin()||!visualFeatureOwner(Yr.currentUser))return null;
+  const change=async(key,value)=>{if(!VISUAL_FEATURE_ROLLOUT_READY||busy||!tcIsAdmin()||!visualFeatureOwner(Yr.currentUser))return;setBusy(true);setNote('Ожидаем подтверждение сервера…');try{await writeVisualFeature(()=>Yr.currentUser,key,value,(path,next)=>Mt(Pe(Re,path),next));setNote('Настройка сохранена для всех.');}catch{setNote('Не удалось сохранить. Проверьте подключение и доступ.');}finally{setBusy(false);}};
+  const disabled=!VISUAL_FEATURE_ROLLOUT_READY||busy||!flags.loaded||!flags.connected;
+  return tcH('section',{'aria-label':'Общее оформление'},tcH('h4',null,'Общее оформление · Админ'),tcH('p',{className:'muted'},'Настройки будут действовать для всех пользователей после проверки сервера.'),
+    tcH(TcNativeSwitch,{icon:'lightbulb',label:'Новогодняя гирлянда',hint:'Только 1 декабря — 31 января; настройки движения сохраняются.',checked:flags.holidayGarland,disabled,onChange:v=>change('holidayGarland',v)}),
+    tcH(TcNativeSwitch,{icon:'message-square-text',label:'Панель сервисов (макет)',hint:'Только значки; внешние сервисы ещё недоступны.',checked:flags.servicePreview,disabled,onChange:v=>change('servicePreview',v)}),
+    !VISUAL_FEATURE_ROLLOUT_READY?tcH('p',{className:'muted',role:'status'},'Управление недоступно до проверки правил сервера.'):(!flags.loaded||!flags.connected)&&tcH('p',{className:'muted',role:'status'},'Нет подтверждённого подключения к общим настройкам.'),note&&tcH('p',{className:'muted',role:'status'},note));
+}
 function TcSettings({ initial, onClose }) {
   const soc = Xo();
   const [tab, setTab] = te.useState(initial || 'look');
@@ -5358,7 +5367,7 @@ function TcSettings({ initial, onClose }) {
   te.useEffect(() => { const f = () => setInstallEv(window.tcInstall); window.addEventListener('tc-install', f); return () => window.removeEventListener('tc-install', f); }, []);
   te.useEffect(() => { const f = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
   const set = (p) => { tcSet(p); up((x) => x + 1); };
-  const tabs = [['me','Аккаунт','account','Профиль и выход'], ['look','Оформление','appearance','Темы, фон и текст'], ['calls','Звонки и звук','calls','Микрофон, камера и устройства'], ['alerts','Уведомления','connection','Сообщения и звонки'], ['app','Приложение','updates','Установка и обновление'], ...(tcIsAdmin() ? [['pin','ПИН-код','admin','Доступ'],['accounts','Аккаунты','account','Пользователи'],['diag','Диагностика','connection','Проверка устройств']] : [])];
+  const tabs = [['me','Аккаунт','account','Профиль и выход'], ['look','Оформление','appearance','Темы, фон и текст'], ['calls','Звонки и звук','calls','Микрофон, камера и устройства'], ['alerts','Уведомления','connection','Сообщения и звонки'], ['app','Приложение','updates','Установка и обновление'], ...(tcIsAdmin() ? [['pin','ПИН-код','admin','Доступ'],['accounts','Аккаунты','account','Пользователи'],['diag','Диагностика','connection','Проверка устройств'],['global-visuals','Общее оформление','admin','Видимость для всех']] : [])];
   const activeTab=tabs.some(t=>t[0]===tab)?tab:'me';
   const art=id=>tcH('img',{className:'tc-settings-art',src:'./assets/settings-icons/'+(tabs.find(t=>t[0]===id)?.[2]||'system')+'.webp',alt:'','aria-hidden':true,width:28,height:28,draggable:false,decoding:'async'});
   const open=id=>{setTab(id);setSettingsHub(false)};
@@ -5372,16 +5381,16 @@ function TcSettings({ initial, onClose }) {
       tcH('div', { key: 'd', className: 'tc-sw-row' },
         tcH('button', { className: 'tc-dot auto' + (!tcUi.accent ? ' on' : ''), title: 'Из темы', onClick: () => set({ accent: '' }) }, 'A'),
         TC_ACCENTS.map((c) => tcH('button', { key: c, className: 'tc-dot' + (tcUi.accent === c ? ' on' : ''), style: { background: c }, onClick: () => set({ accent: c }), 'aria-label': c }))),
-      tcH(TcSwitch, { key: 'theme-scene', k: 'scene', label: 'Рисованный фон темы', hint: 'Статичный пейзаж. Своя картинка и «Без фона» остаются без изменений.' }),
+      tcH(TcSwitch, { key: 'theme-scene', k: 'scene', label: 'Рисованный фон темы', hint: 'Статичный пейзаж независимо от дополнительного фона чата. Своя картинка сохраняется.' }),
+      tcH(TcLiveWallpaper,{key:'liveWallpaper',set}),
       tcH('h4', { key: 'e' }, 'Фон чата'),
-      tcH('div', { key: 'f', className: 'tc-walls' }, Object.entries(TC_WALLS).map(([id, n]) =>
-        tcH('button', { key: id, className: 'tc-wall' + (staticWebWall(tcUi.wall) === id ? ' on' : ''), onClick: () => set({ wall: id }) },
-          tcH('span', { className: 'tc-wp', 'data-w': id }), n))),
-      tcH(TcBgPicker, { key: 'bgp', set }),
-      tcH(TcDecorationPicker,{key:'decoration',set}),
+      tcH('div', { key: 'f', className: 'tc-walls' }, CHAT_BACKGROUND_CHOICES.map(id =>
+        tcH('button', { key: id, className: 'tc-wall' + (chatBackground(tcUi.wall) === id ? ' on' : ''), onClick: () => set({ wall: id }) },
+          tcH('span', { className: 'tc-wp', 'data-w': id }), TC_WALLS[id]))),
+      tcUi.wall==='image'&&tcH('small',{key:'legacy-image',className:'muted'},'Сохранён ваш прежний фон. Выберите другой, чтобы заменить его.'),
+      tcBubbles()&&tcH(TcNativeSwitch,{key:'fastBubbles',icon:'appearance',label:'Быстрые пузыри',hint:'Более резкая реакция на курсор и короткая пауза.',checked:tcUi.fastBubbles===true,onChange:enabled=>set({fastBubbles:enabled})}),
       tcH(TcEffectSpeed, { key: 'fxspeed', set }),
       tcH(TcBubbleHint, { key: 'bubblehint' }),
-      tcH(TcNativeSwitch,{key:'holiday',icon:'lightbulb',label:'Новогодняя гирлянда',hint:'С 1 декабря по 31 января',checked:holidayGarlandEnabled(),onChange:checked=>{setHolidayGarlandEnabled(checked);up(x=>x+1);}}),
       tcH('h4', { key: 'g' }, 'Размер текста'),
       tcH('div', { key: 'h', className: 'tc-seg' }, [['s', 'Мелкий'], ['m', 'Обычный'], ['l', 'Крупный']].map(([id, n]) => tcH('button', { key: id, className: tcUi.font === id ? 'on' : '', onClick: () => set({ font: id }) }, n))),
       tcH('h4', { key: 'i' }, 'Форма сообщений'),
@@ -5413,6 +5422,7 @@ function TcSettings({ initial, onClose }) {
       tcH(TcSwitch, { key: 'n3', k: 'msgPreview', label: 'Показывать текст сообщения', hint: 'Иначе будет только «Новое сообщение»' }),
       tcH('button', { key: 't', className: 'btn', onClick: () => window.tcTestNotice?.() }, 'Показать пример'),
     ],
+    'global-visuals':[tcH(TcGlobalVisualSettings,{key:'global-visuals'})],
     diag: [tcH(TcTurnRelayCheck,{key:'turn-relay'}),tcH(TcAdminDiag, { key: 'dg' })],
     pin: [tcH(TcPin, { key: 'pn' })],
     accounts: [tcH(TcAccounts, {key:'accounts'})],
@@ -5421,7 +5431,6 @@ function TcSettings({ initial, onClose }) {
       tcH('button', { key: 'o', className: 'btn danger', onClick: () => { onClose(); vn(soc.logout()); } }, 'Выйти из аккаунта'),
     ],
     app: [
-      tcH(TcServicePreviewSetting,{key:'service-preview'}),
       tcH('button', { key: 'update', className: 'btn green tc-site-update', 'data-update-site': true, title: 'Очистить кеш сайта без выхода из аккаунта' }, '↻ Обновить сайт'),
       tcH('p',{key:'update-hint',className:'muted'},'Обновляет файлы сайта. Вход и настройки сохраняются.'),
       installEv && tcH('button', { key: 'i', className: 'btn green', onClick: () => installEv.prompt().then(() => { window.tcInstall = null; setInstallEv(null); }) }, 'Установить как приложение'),
@@ -5449,6 +5458,10 @@ function TcSettingsHost() {
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.tcInstall = e; window.dispatchEvent(new Event('tc-install')); });
 const tcOpenSettings = (tab) => window.dispatchEvent(new CustomEvent('tc-settings', { detail: { tab } }));
+if(VISUAL_FEATURE_ROLLOUT_READY){
+  for(const key of VISUAL_FEATURE_KEYS)On(Pe(Re,VISUAL_FEATURE_PATH+'/'+key),s=>acceptVisualFeature(key,s.val()),()=>visualFeatureReadError(key));
+  On(Pe(Re,'.info/connected'),s=>setVisualFeaturesConnected(s.val()),()=>setVisualFeaturesConnected(false));
+}
 mountHolidayGarland('web');
 
 /* ---------- управление звонком ---------- */
@@ -5659,181 +5672,10 @@ async function tcPrep(file) {
 }
 
 /* ---------- частицы и всплески ---------- */
-function tcStartFx() {
-  const bg = document.createElement('canvas'), top = document.createElement('canvas');
-  bg.id = 'tc-fx'; top.id = 'tc-fx-top'; bg.setAttribute('aria-hidden', 'true'); top.setAttribute('aria-hidden', 'true');
-  document.body.prepend(bg); document.body.append(top);
-  const cb = bg.getContext('2d'), ct = top.getContext('2d'), motion = matchMedia('(prefers-reduced-motion: reduce)');
-  if (!cb || !ct) return;
-  let W = 0, H = 0, ps = [], bs = [], pops = [], mx = -999, my = -999, raf = 0, last = 0, mode = '', col = '#22c55e', n = 0;
-  let tmode = '', tp = [], cols = [], tSprites = [], bubbleSprites = [], light = tcUi.theme === 'light';
-  let bubbleTheme = tcUi.theme, bubbleAccent=tcUi.accent, bubbleTone = resolveBubblePalette(bubbleTheme, light, bubbleAccent);
-  let lastPrefs = null, speed = 1;
-  let bx = NaN, by = NaN, bubblePointerAt = -Infinity;
-  const R = Math.random, GL = 'アイウエオカキクケコサシスセソ0123456789ABCDEF', FS = 17;
-  const seed = () => {
-    mode = tcWallEffect(); ps = []; pops = [];
-    if (!TC_FX.includes(mode)) return;
-    if (mode === 'bubbles') {
-      bubbleSprites = makeThemeSprites('bubbles', light, bubbleTone);
-      ps = Array.from({ length: particleCount('bubbles', W, H) }, () => spawnParticle('bubbles', W, H, true));
-    } else {
-      const cnt = Math.min(mode === 'particles' ? 45 : 55, Math.round((W * H) / 22000));
-      for (let i = 0; i < cnt; i++) ps.push({ x: R() * W, y: R() * H, vx: (R() - .5) * 13, vy: (R() - .5) * 13, r: .8 + R() * 1.8, t: R() * 6.28, z: R() });
-    }
-  };
-  const seedTheme = () => {
-    tmode = tcThemeEffect(); tp = []; cols = []; tSprites = [];
-    if (!tmode) return;
-    if (tmode === 'matrix') {
-      const count = Math.min(140, Math.ceil(W / FS)), spacing = Math.max(FS, W / count);
-      for (let i = 0; i < count; i++) cols.push({ x: i * spacing, h: R() * (H / FS), v: 3 + R() * 6, len: 5 + ((R() * 8) | 0), s: (R() * 999) | 0 });
-    } else {
-      tSprites = makeThemeSprites(tmode, light);
-      tp = Array.from({ length: particleCount(tmode, W, H) }, () => spawnParticle(tmode, W, H, true));
-    }
-  };
-  const size = () => {
-    W = innerWidth; H = innerHeight;
-    const d = particleDpr(W, H, devicePixelRatio || 1);
-    for (const [c, x] of [[bg, cb], [top, ct]]) { c.width = Math.max(1, Math.round(W * d)); c.height = Math.max(1, Math.round(H * d)); x.setTransform(d, 0, 0, d, 0, 0); }
-    seed(); seedTheme(); kick();
-  };
-  const halt = () => {
-    cancelAnimationFrame(raf); raf = last = 0;
-    cb.clearRect(0, 0, W, H); ct.clearRect(0, 0, W, H);
-    bx = by = NaN; bubblePointerAt = -Infinity;
-    bs = []; pops = [];
-  };
-  const frame = (now) => {
-    raf = 0;
-    if (motion.matches || document.hidden) { halt(); return; }
-    if (last && now - last < 33) { kick(); return; }
-    const dt = last ? Math.min(.09, (now - last) / 1000) : .033;
-    if (lastPrefs !== tcUi) { lastPrefs = tcUi; speed = themeFxSpeed(tcUi.fxSpeeds, tcUi.theme); }
-    const motionDt = dt * speed;
-    last = now;
-    const nextLight = tcUi.theme === 'light';
-    if (bubbleTheme !== tcUi.theme || bubbleAccent!==tcUi.accent || light !== nextLight) {
-      const wasLight = light;
-      light = nextLight;
-      bubbleTheme = tcUi.theme; bubbleAccent=tcUi.accent;
-      const nextTone = resolveBubblePalette(bubbleTheme, light, bubbleAccent);
-      if (mode === 'bubbles' && nextTone !== bubbleTone) bubbleSprites = makeThemeSprites('bubbles', light, nextTone);
-      bubbleTone = nextTone;
-      // Preserve moving particles when changing appearance; only recolor tiny sprites.
-      if (wasLight !== light && tmode && tmode !== 'matrix') tSprites = makeThemeSprites(tmode, light);
-    }
-    if (mode !== tcWallEffect()) seed();
-    if (tmode !== tcThemeEffect()) seedTheme();
-    const fx = TC_FX.includes(mode), tfx = !!tmode;
-    if (n++ % 15 === 0) col = getComputedStyle(document.documentElement).getPropertyValue('--green').trim() || col;
-    cb.clearRect(0, 0, W, H);
-    if (tfx && tmode === 'matrix') {
-      cb.font = `${FS - 2}px ui-monospace,Consolas,monospace`;
-      for (const c of cols) {
-        c.h += c.v * motionDt;
-        const row = Math.floor(c.h);
-        for (let k = 0; k < c.len; k++) {
-          const r = row - k, y = r * FS;
-          if (y < 0 || y > H) continue;
-          const g = GL[(c.s + r * 7 + (k === 0 ? n >> 2 : 0)) % GL.length];
-          cb.globalAlpha = k === 0 ? .62 : (1 - k / c.len) * .27;
-          cb.fillStyle = k === 0 ? '#d6ffe3' : col; cb.fillText(g, c.x, y);
-        }
-        if ((row - c.len) * FS > H) c.h = -R() * 20;
-      }
-      cb.globalAlpha = 1;
-    }
-    if (fx && mode === 'bubbles') {
-      const approaching = now - bubblePointerAt <= 700;
-      moveBubbles(ps, motionDt, dt, approaching ? bx : NaN, approaching ? by : NaN);
-      for (let i = 0; i < ps.length; i++) {
-        const p = ps[i];
-        if (particleOutside(p, W, H)) ps[i] = spawnParticle('bubbles', W, H);
-        else paintParticle(cb, p, bubbleSprites, 'bubbles');
-      }
-    } else if (fx) {
-      cb.fillStyle = col; cb.strokeStyle = col;
-      for (const p of ps) {
-        p.t += motionDt * .7;
-        const dx = p.x - mx, dy = p.y - my, d2 = dx * dx + dy * dy;
-        if (d2 < 22000 && d2 > 1) { const f = (1 - d2 / 22000) * 60 * motionDt, d = Math.sqrt(d2); p.x += (dx / d) * f; p.y += (dy / d) * f; }
-        p.x += p.vx * motionDt; p.y += p.vy * motionDt;
-        if (p.x < -40) p.x = W + 40; if (p.x > W + 40) p.x = -40;
-        if (p.y < -40) p.y = H + 40; if (p.y > H + 40) p.y = -40;
-        if (mode === 'stars') {
-          const ox = (mx > -900 ? (mx - W / 2) * p.z * .03 : 0), oy = (my > -900 ? (my - H / 2) * p.z * .03 : 0);
-          cb.globalAlpha = .25 + .6 * Math.abs(Math.sin(p.t * .7 + p.z * 5));
-          cb.beginPath(); cb.arc(p.x + ox, p.y + oy, p.r * (.6 + p.z), 0, 6.283); cb.fill();
-        } else { cb.globalAlpha = .65; cb.beginPath(); cb.arc(p.x, p.y, p.r, 0, 6.283); cb.fill(); }
-      }
-      if (mode === 'particles') {
-        cb.lineWidth = 1;
-        for (let i = 0; i < ps.length; i++) {
-          for (let j = i + 1; j < ps.length; j++) {
-            const dx = ps[i].x - ps[j].x, dy = ps[i].y - ps[j].y, d = dx * dx + dy * dy;
-            if (d < 12100) { cb.globalAlpha = (1 - d / 12100) * .35; cb.beginPath(); cb.moveTo(ps[i].x, ps[i].y); cb.lineTo(ps[j].x, ps[j].y); cb.stroke(); }
-          }
-          const dx = ps[i].x - mx, dy = ps[i].y - my, d = dx * dx + dy * dy;
-          if (d < 25000) { cb.globalAlpha = (1 - d / 25000) * .6; cb.beginPath(); cb.moveTo(ps[i].x, ps[i].y); cb.lineTo(mx, my); cb.stroke(); }
-        }
-      }
-      cb.globalAlpha = 1;
-    }
-    ct.clearRect(0, 0, W, H);
-    if (tfx && tmode !== 'matrix') {
-      for (let i = 0; i < tp.length; i++) {
-        const p = tp[i]; moveParticle(p, motionDt);
-        if (particleOutside(p, W, H)) tp[i] = spawnParticle(tmode, W, H);
-        else paintParticle(ct, p, tSprites, tmode);
-      }
-    }
-    pops = pops.filter(p => paintPop(ct, p, dt, light, bubbleTone));
-    bs = bs.filter((b) => b.life > 0);
-    for (const b of bs) {
-      b.x += b.vx * dt * 48; b.y += b.vy * dt * 48; b.vy += 6 * dt; b.vx *= Math.pow(.985, dt * 48); b.life -= dt * 1.2;
-      ct.globalAlpha = Math.max(0, b.life); ct.fillStyle = b.c; ct.beginPath(); ct.arc(b.x, b.y, b.r * Math.max(.3, b.life), 0, 6.283); ct.fill();
-    }
-    ct.globalAlpha = 1;
-    if (fx || tfx || bs.length || pops.length) kick();
-    else last = 0;
-  };
-  const kick = () => {
-    if (!raf && !motion.matches && !document.hidden) raf = requestAnimationFrame(frame);
-  };
-  window.tcFxKick = kick;
-  window.tcBurst = (x, y, k = 20) => {
-    if (motion.matches || document.hidden) return;
-    const cs = [col, '#fff', '#facc15', '#f472b6', '#5aa2ff'];
-    for (let i = 0; i < Math.min(k, 24) && bs.length < 80; i++) { const a = R() * 6.283, v = 2 + R() * 4.5; bs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, r: 2 + R() * 3, life: 1, c: cs[i % cs.length] }); }
-    kick();
-  };
-  const visibility = () => { if (motion.matches || document.hidden) halt(); else kick(); };
-  addEventListener('resize', size);
-  const clearBubblePointer = () => { bx = by = NaN; bubblePointerAt = -Infinity; };
-  addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, { passive: true });
-  document.addEventListener('pointerleave', () => { mx = my = -999; });
-  bindBubblePointer(window, document, {
-    active: () => mode === 'bubbles' && !motion.matches && !document.hidden,
-    point: (x,y) => { bx=x; by=y; bubblePointerAt=performance.now(); },
-    clear: clearBubblePointer,
-    hit: (x,y) => ps[hitBubble(ps,x,y)],
-    pop: particle => {
-      const i=ps.indexOf(particle); if(i<0)return;
-      if(pops.length<20)pops.push(bubblePop(particle));
-      ps[i]=spawnParticle('bubbles',W,H); kick();
-    },
-  });
-  addEventListener('click', (e) => {
-    if (mode === 'bubbles' || e.button !== 0 || motion.matches || document.hidden || !isFreePointerTarget(e.target) || !e.target.closest('.msgs,.blank,.chat')) return;
-    if (TC_FX.includes(mode)) window.tcBurst(e.clientX, e.clientY, 10);
-  }, { passive: true });
-  document.addEventListener('visibilitychange', visibility);
-  motion.addEventListener('change', visibility);
-  size();
-}
-try { tcStartFx(); } catch {}
+try {
+  window.tcFxKick=mountChatEffects(()=>({base:tcThemeEffect(),bubbles:tcBubbles(),fast:tcUi.fastBubbles===true,theme:tcUi.theme,accent:tcUi.accent,light:tcUi.theme==='light',speed:themeFxSpeed(tcUi.fxSpeeds,tcUi.theme)}));
+} catch {}
+
 
 /* ---------- уведомления о сообщениях ---------- */
 function tcPing() {

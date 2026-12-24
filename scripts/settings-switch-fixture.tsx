@@ -57,14 +57,18 @@ try{
   assert(shape('native')!==shape('native-sound')&&shape('web')!==shape('web-holiday'),'meaningful pictograms distinct '+theme);
   assert(getComputedStyle(document.querySelector('.style-fx')!).visibility==='hidden','decor does not paint over settings '+theme);
   assert(getComputedStyle(document.querySelector('.settings-admin-badge')!).color!==getComputedStyle(document.querySelector('.setting-switch-label')!).color,'admin badge distinct '+theme);
-  const selector=document.querySelector<HTMLSelectElement>('[aria-label="Декоративный эффект"]')!;
-  assert(selector.value==='snow','selected effect remembered');
-  flushSync(()=>{selector.value='off';selector.dispatchEvent(new Event('change',{bubbles:true}));});
-  assert(getDecorationChoice('winter')==='off'&&getDecorationChoice('neon')==='bubbles','off applies only selected theme');
+  const selector=document.querySelector<HTMLButtonElement>('[aria-label="Фон чата"]')!;
+  const selectChat=(label:string)=>{flushSync(()=>selector.click());flushSync(()=>{Array.from(document.querySelectorAll<HTMLElement>('[role=option]')).find(e=>e.textContent===label)!.click();});};
+  selectChat('Пузыри');assert(selector.textContent==='Пузыри','chat background selected');
+  const live=document.querySelector<HTMLElement>('.setting-decoration .setting-switch')!;
+  const liveInput=live.querySelector<HTMLInputElement>('input')!;
+  if(liveInput.checked)flushSync(()=>live.click());
+  selectChat('Без фона');
+  assert(selector.textContent==='Без фона'&&getDecorationChoice('winter')==='snow'&&getDecorationChoice('neon')==='bubbles','chat background independent of legacy choice');
   assert(document.documentElement.dataset.style==='neon','decor not theme palette');
-  assert(!document.querySelector('.effect-speed-slider'),'speed hidden when effect off');
-  flushSync(()=>{selector.value='snow';selector.dispatchEvent(new Event('change',{bubbles:true}));});
-  assert(getDecorationChoice('winter')==='snow'&&getFxSpeed('winter')===1.2,'speed restored after effect off');
+  assert(!document.querySelector('.effect-speed-slider'),'speed hidden when both effects off');
+  selectChat('Пузыри');
+  assert(getFxSpeed('winter')===1.2&&!!document.querySelector('.effect-speed-slider'),'speed retained for active bubbles');
   render(true);
   for(const which of ['native','web']){const {label,input}=inputs(which);flushSync(()=>label.click());assert(input.disabled&&!input.checked,'disabled control cannot change '+which);}
   render();

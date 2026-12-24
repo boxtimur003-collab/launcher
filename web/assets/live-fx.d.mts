@@ -17,7 +17,8 @@ export function particleCount(kind: ParticleKind, w: number, h: number): number;
 export function particleDpr(w: number, h: number, dpr?: number): number;
 export function spawnParticle(kind: ParticleKind, w: number, h: number, anywhere?: boolean, rnd?: () => number): Particle;
 export function moveParticle(p: Particle, dt: number): void;
-export function moveBubbles(particles: Particle[], motionDt: number, realDt?: number, pointerX?: number, pointerY?: number): void;
+export function reactBubblesToPointer(particles: Particle[], x: number, y: number, previousX?: number, previousY?: number, fast?: boolean): void;
+export function moveBubbles(particles: Particle[], motionDt: number, realDt?: number, pointerX?: number, pointerY?: number, fast?: boolean): void;
 export function particleOutside(p: Particle, w: number, h: number): boolean;
 export function paintParticle(ctx: CanvasRenderingContext2D, p: Particle, sprites: HTMLCanvasElement[], kind: ParticleKind): void;
 export function hitBubble(particles: Particle[], x: number, y: number): number;
@@ -25,4 +26,4 @@ export function bubblePop(p: Particle, rnd?: () => number): Pop;
 export function paintPop(ctx: CanvasRenderingContext2D, pop: Pop, dt: number, light?: boolean, bubblePalette?: BubblePalette): boolean;
 export function isFreePointerTarget(target: EventTarget | null): boolean;
 
-export function bindBubblePointer(win: Window, doc: Document, callbacks: {active():boolean; point(x:number,y:number):void; clear():void; hit(x:number,y:number):Particle|null|undefined; pop(particle:Particle):void}):()=>void;
+export function bindBubblePointer(win: Window, doc: Document, callbacks: {active():boolean; point(x:number,y:number,previousX:number,previousY:number):void; clear():void; hit(x:number,y:number):Particle|null|undefined; pop(particle:Particle):void}):()=>void;

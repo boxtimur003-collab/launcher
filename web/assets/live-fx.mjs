@@ -217,24 +217,51 @@ export function moveParticle(p, dt) {
   p.y += p.vy * dt;
 }
 
-const BUBBLE_CAP = 35, COLLISION_CAP = 58, ESCAPE_CAP = 132;
+const BUBBLE_CAP = 35, COLLISION_CAP = 58, ESCAPE_CAP = 190, FAST_ESCAPE_CAP = 320;
 function addBubbleImpulse(p, dx, dy, cap = COLLISION_CAP) {
   let x = (p.reactionX || 0) + dx, y = (p.reactionY || 0) + dy;
   const length2 = x * x + y * y;
   // Collisions remain gentle and cannot cancel a faster pointer escape.
-  const limit = Math.min(ESCAPE_CAP, Math.max(cap, Math.hypot(p.reactionX || 0, p.reactionY || 0)));
+  const limit = Math.min(FAST_ESCAPE_CAP, Math.max(cap, Math.hypot(p.reactionX || 0, p.reactionY || 0)));
   if (length2 > limit * limit) {
     const k = limit / Math.sqrt(length2); x *= k; y *= k;
   }
   p.reactionX = x; p.reactionY = y;
 }
 
+/** React to a bounded segment of real pointer motion before the next paint.
+ * A fast cursor can cross the whole reach between two 30fps frames. Never
+ * move a sprite or consume an event here; its existing capped impulse is
+ * integrated by the normal animation frame. A first direct center hit stays catchable. */
+export function reactBubblesToPointer(particles, x, y, previousX = x, previousY = y, fast = false) {
+  if (![x, y, previousX, previousY].every(Number.isFinite)) return;
+  const sx = x - previousX, sy = y - previousY, segment2 = sx * sx + sy * sy;
+  for (let i = 0; i < Math.min(BUBBLE_CAP, particles.length); i++) {
+    const p = particles[i];
+    if ((p.evadeCooldown || 0) > 0) continue;
+    const reach = p.size + Math.min(100, 64 + p.size * .8);
+    const projection = segment2 > 0 ? Math.max(0, Math.min(1, ((p.x - previousX) * sx + (p.y - previousY) * sy) / segment2)) : 0;
+    const nearestX = previousX + sx * projection, nearestY = previousY + sy * projection;
+    let dx = p.x - nearestX, dy = p.y - nearestY;
+    const distance = Math.hypot(dx, dy);
+    if (distance >= reach) continue;
+    if (distance <= p.size * .42) {
+      // A fast approach crossing the center must still count; a stationary
+      // center hit (or the first observed direct click) must remain catchable.
+      dx = p.x - previousX; dy = p.y - previousY;
+      if (segment2 === 0 || Math.hypot(dx, dy) <= p.size * .42) continue;
+    }
+    const length = Math.hypot(dx, dy), strength = (fast ? 245 : 145) + (fast ? 75 : 45) * (1 - distance / reach);
+    addBubbleImpulse(p, dx / length * strength, dy / length * strength, fast ? FAST_ESCAPE_CAP : ESCAPE_CAP);
+    p.evadeCooldown = fast ? .28 : .58;
+  }
+}
+
 /** Bounded bubble-only physics. Pointer approach creates a brief bounded acceleration, then a catchable pause. */
-export function moveBubbles(particles, motionDt, realDt = motionDt, pointerX = NaN, pointerY = NaN) {
+export function moveBubbles(particles, motionDt, realDt = motionDt, pointerX = NaN, pointerY = NaN, fast = false) {
   const count = Math.min(BUBBLE_CAP, particles.length);
   const dt = Math.max(0, Math.min(.135, Number.isFinite(motionDt) ? motionDt : 0));
   const rt = Math.max(0, Math.min(.09, Number.isFinite(realDt) ? realDt : 0));
-  const pointer = Number.isFinite(pointerX) && Number.isFinite(pointerY);
   for (let i = 0; i < count; i++) {
     const p = particles[i];
     moveParticle(p, dt);
@@ -243,17 +270,10 @@ export function moveBubbles(particles, motionDt, realDt = motionDt, pointerX = N
     const damping = Math.exp(-2.6 * rt);
     p.reactionX = (p.reactionX || 0) * damping;
     p.reactionY = (p.reactionY || 0) * damping;
-    if (pointer && p.evadeCooldown === 0) {
-      const dx = p.x - pointerX, dy = p.y - pointerY;
-      const d2 = dx * dx + dy * dy, reach = p.size + Math.min(100, 64 + p.size * .8);
-      // Close taps/clicks still hit: no invulnerability or instant teleport.
-      if (d2 < reach * reach && d2 > (p.size * .42) ** 2) {
-        const d = Math.sqrt(d2), strength = 83 + 47 * (1 - d / reach);
-        addBubbleImpulse(p, dx / d * strength, dy / d * strength, ESCAPE_CAP);
-        // Momentum decays in a catchable pause; repeated movement never stacks unlimited impulse.
-        p.evadeCooldown = .8;
-      }
-    }
+  }
+  reactBubblesToPointer(particles, pointerX, pointerY, pointerX, pointerY, fast);
+  for (let i = 0; i < count; i++) {
+    const p = particles[i];
     p.x += p.reactionX * rt;
     p.y += p.reactionY * rt;
   }
@@ -349,16 +369,23 @@ export function isFreePointerTarget(target) {
 
 /** Capture actual pointer gestures passively, never consuming app input. Track bubble identity at down so it cannot drift away before release. */
 export function bindBubblePointer(win, doc, { active, point, clear, hit, pop }) {
-  let gesture = null;
+  let gesture = null, previous = null;
   const capture = { capture: true, passive: true };
   const allowed = target => !!target && typeof target.closest === 'function' &&
     !target.closest('input,textarea,select,[contenteditable],video,audio,.modal,.modal-bg,.tc-settings,.incoming,.toast');
-  const reset = () => { gesture = null; clear(); };
+  const clearHover = () => { previous = null; clear(); };
+  const reset = () => { gesture = null; clearHover(); };
   const move = event => {
     if (!active()) { reset(); return; }
     if (gesture && gesture.id === event.pointerId && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 10) gesture = null;
-    if (event.pointerType === 'touch' || event.buttons || event.isPrimary === false || !allowed(event.target)) { clear(); return; }
-    point(event.clientX, event.clientY);
+    // Hover never takes over UI input. Modal/form targets should only gate
+    // click-to-pop, not evasion of visibly painted decoration above them.
+    if (event.pointerType === 'touch' || event.buttons || event.isPrimary === false) { clearHover(); return; }
+    const x = event.clientX, y = event.clientY, at = performance.now();
+    if (!Number.isFinite(x) || !Number.isFinite(y)) { clearHover(); return; }
+    const prior = previous && previous.id === event.pointerId && at - previous.at <= 120 ? previous : null;
+    previous = { x, y, at, id: event.pointerId };
+    point(x, y, prior?.x ?? x, prior?.y ?? y);
   };
   const down = event => {
     reset();
