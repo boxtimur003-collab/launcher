@@ -3219,3 +3219,5 @@ img.instance-art-icon.preset {object-fit:cover!important}
 :root[data-style='glass'][data-theme='light'] .friend-profile-popover {
   background: color-mix(in srgb,var(--bg-surface-raised) 25%,#e9e5f3);
 }
+
+.vanilla-advisory{margin:0;display:flex;align-items:flex-start;gap:8px;color:var(--text-secondary);padding:10px 12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);font-size:12px;line-height:1.45}.vanilla-advisory>svg{flex:none;color:var(--accent);margin-top:1px}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Info } from 'lucide-react';
 import { Modal } from './ui';
 import { BuildArtworkPicker } from './BuildArtworkPicker';
 import type { BuildArtworkId } from '../../shared/buildArtwork';
@@ -134,6 +135,7 @@ export function CreateInstanceModal(): JSX.Element {
             </button>
           ))}
         </div>
+        {loader === 'vanilla' && <p className="vanilla-advisory" role="note"><Info size={16} aria-hidden="true"/><span>Vanilla запускается без изменений. Встроенные звонки, игровые статусы, приглашения в мир и мод скинов внутри Minecraft доступны только с совместимым загрузчиком модов.</span></p>}
         <label>
           Версия Minecraft
           <select value={mc} onChange={(e) => setMc(e.target.value)}>
