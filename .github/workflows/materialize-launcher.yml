@@ -1,0 +1,33 @@
+name: Materialize launcher source patch
+on:
+  push:
+    branches: [launcher-qa]
+    paths:
+      - launcher-integrated.patch
+      - .github/workflows/materialize-launcher.yml
+permissions:
+  contents: write
+jobs:
+  materialize:
+    if: github.ref == 'refs/heads/launcher-qa'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply pre-reviewed code patch to staging branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f launcher-integrated.patch
+          echo 'dc2e957d8a86379c70a44d477c577086aa2ad448e6b180eedb3f6e2ceb3b6024  launcher-integrated.patch' | sha256sum -c
+          git merge-base --is-ancestor 937df58cf5b3eaa91c9ba3ab282801149a6648da HEAD
+          git apply --index --check --binary launcher-integrated.patch
+          git apply --index --binary launcher-integrated.patch
+          git diff --cached --check
+          echo "0ed6908a2f0c2aea6969148bf7bdf73254feaec75c7af3323278b4cb247ff6de  launcher-release-workflows.patch" | sha256sum -c
+          git rm launcher-integrated.patch launcher-release-workflows.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Integrate verified launcher source changes'
+          git push origin HEAD:refs/heads/launcher-qa
