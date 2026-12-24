@@ -5,6 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { setFetch } from './download';
 import { registerIpc, isSafeExternal } from './ipc';
+import { registerLocalVpnIpc } from './vpn/localIpc';
 import { log } from './logger';
 import { dataDir } from './paths';
 import { freshStart } from './freshStart';
@@ -23,6 +24,7 @@ import {
 
 const devUrl = process.env.VITE_DEV_SERVER_URL;
 let mainWindow: BrowserWindow | null = null;
+let localVpn:ReturnType<typeof registerLocalVpnIpc>|null=null;
 
 process.on('uncaughtException', (e) => log.error('uncaughtException', e));
 process.on('unhandledRejection', (e) => log.error('unhandledRejection', e));
@@ -82,6 +84,7 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
     setFetch((url, init) => net.fetch(url, init));
     registerIpc(() => mainWindow);
+    localVpn=registerLocalVpnIpc(()=>mainWindow,path.join(__dirname,'../renderer/index.html'));
     createWindow();
     initTray(() => mainWindow, path.join(__dirname, '../../build/icon.png'));
     applyTraySettings(getSettings());
@@ -116,6 +119,7 @@ function createWindow(): void {
       backgroundThrottling: false,
     },
   });
+  localVpn?.trackWindow(mainWindow);
   mainWindow.once('ready-to-show', () => {
     // автозапуск с Windows: остаёмся в трее, окно покажем по клику или при звонке
     if (!(startedHidden() && trayAvailable())) mainWindow?.show();

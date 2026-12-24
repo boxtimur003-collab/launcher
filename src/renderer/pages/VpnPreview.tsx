@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronRight, Plus, Power, Settings2, ShieldCheck, Trash2 } from 'lucide-react';
-import { inspectVpnLink, type PreviewProtocol } from '../../shared/vpnPreview';
-import {DEFAULT_ROUTING, validateRouting, type RouteAction, type RouteRule, type VpnRouting} from '../../shared/vpnPlan';
+import {DEFAULT_ROUTING, validateRouting, type RouteAction, type RouteRule, type VpnRouting, type VpnProfileMeta} from '../../shared/vpnPlan';
+import type {VpnSnapshot} from '../../shared/vpnLocalApi';
 import './vpnPreview.css';
 
 export function VpnPreview(): JSX.Element {
+  const api=window.timor.vpn;
+  const [busy,setBusy]=useState(false);
   const [settings, setSettings] = useState(false);
   const [routing, setRouting] = useState<VpnRouting>(DEFAULT_ROUTING);
   const [ruleKind, setRuleKind] = useState<RouteRule['kind']>('domain');
@@ -19,26 +21,34 @@ export function VpnPreview(): JSX.Element {
   };
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState('');
-  const [profiles, setProfiles] = useState<PreviewProtocol[]>([]);
+  const [profiles, setProfiles] = useState<VpnProfileMeta[]>([]);
   const [selected, setSelected] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const inspect = (): void => {
-    const field = input.current;
-    if (!field) return;
-    const result = inspectVpnLink(field.value);
-    field.value = '';
-    if (!result.ok) {
-      setNotice('Формат не распознан или адрес неподдерживаемый.');
-      return;
-    }
-    setSelected(profiles.length);
-    setProfiles(previous => [...previous, result.protocol]);
-    setAdding(false);
-    setExpanded(true);
-    setNotice('Формат распознан. Ключ не сохранён, соединение не проверялось.');
+  useEffect(()=>{
+    let live=true;
+    if(api)void api.snapshot().then(s=>{if(live){setProfiles(s.profiles);setRouting(s.routing);}}).catch(()=>{if(live)setNotice('Хранилище VPN недоступно. Проверьте локальный доступ или удалите повреждённые данные в настройках.');});
+    return()=>{live=false;};
+  },[api]);
+  const apply=(s:VpnSnapshot,index?:number):void=>{
+    setProfiles(s.profiles);setRouting(s.routing);
+    setSelected(previous=>Math.min(index??previous,Math.max(0,s.profiles.length-1)));
+  };
+  const action=async(task:()=>Promise<VpnSnapshot>,message:string,index?:number):Promise<boolean>=>{
+    if(busy)return false;
+    setBusy(true);setNotice('');
+    try{apply(await task(),index);setNotice(message);return true;}
+    catch{setNotice('Операция отменена или данные не прошли проверку.');return false;}
+    finally{setBusy(false);}
+  };
+  const inspect=async():Promise<void>=>{
+    const field=input.current;if(!field||!api||busy)return;
+    const link=field.value;field.value='';
+    if(!link){setNotice('Вставьте ссылку.');return;}
+    // The string exists only during this one local masked-input IPC call, never in React state.
+    if(await action(()=>api.add(link),'Профиль сохранён локально. Подключение не проверялось.',profiles.length)){setAdding(false);setExpanded(true);}
   };
   return <div className="page vpn-preview">
-    <div className="vpn-title"><button className="btn vpn-icon" aria-label={settings?'Назад':'Настройки VPN'} onClick={()=>{setSettings(!settings);setAdding(false);}}>{settings?<ArrowLeft size={21}/>:<Settings2 size={21}/>}</button><h1>VPN</h1><button className="btn vpn-icon" aria-label="Добавить профиль" disabled={settings||profiles.length>=12} aria-expanded={adding} onClick={()=>{setAdding(!adding);setNotice('');}}><Plus size={21}/></button></div>
+    <div className="vpn-title"><button className="btn vpn-icon" aria-label={settings?'Назад':'Настройки VPN'} disabled={busy} onClick={()=>{setSettings(!settings);setAdding(false);}}>{settings?<ArrowLeft size={21}/>:<Settings2 size={21}/>}</button><h1>VPN</h1><button className="btn vpn-icon" aria-label="Добавить профиль" disabled={!api||busy||settings||profiles.length>=12} aria-expanded={adding} onClick={()=>{setAdding(!adding);setNotice('');}}><Plus size={21}/></button></div>
     {settings ? <section className="vpn-section">
       <h2>Настройки</h2>
       <p className="muted small">Черновик правил. Не влияет на сеть Windows.</p>
@@ -59,24 +69,27 @@ export function VpnPreview(): JSX.Element {
         <button className="btn" type="submit" disabled={!ruleValue||routing.rules.length>=64}>Добавить правило</button>
       </form>
       {routeNotice&&<p role="status">{routeNotice}</p>}
-      <p className="muted small">Правила не сохраняются и не применяются до проверки сетевого ядра.</p>
+      <button className="btn primary" disabled={!api||busy} onClick={()=>{if(api)void action(()=>api.routing(routing),'Правила сохранены локально. Сеть не изменена.');}}>Сохранить правила</button>
+      <button className="btn danger" disabled={!api||busy} onClick={()=>{if(api)void action(()=>api.erase(),'Локальные профили и правила удалены.',0);}}>Удалить все профили и правила</button>
+      <p className="muted small">Правила сохраняются защищённо. Пока не применяются к сети.</p>
+      {notice&&<p role="status">{notice}</p>}
     </section> : <>
-      {adding && <form className="vpn-form" onSubmit={e=>{e.preventDefault();inspect();}}>
-        <label htmlFor="vpn-link-preview">Ссылка для проверки формата</label>
+      {adding && <form className="vpn-form" onSubmit={e=>{e.preventDefault();void inspect();}}>
+        <label htmlFor="vpn-link-preview">Ссылка на профиль или подписку</label>
         <input ref={input} id="vpn-link-preview" type="password" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={8192} placeholder="Вставьте ссылку" />
-        <p className="muted small">Ссылка проверяется только локально и сразу удаляется из поля.</p>
-        <button type="submit" className="btn primary" disabled={profiles.length>=12}>Проверить формат</button>
+        <p className="muted small">Ссылка маскируется, сразу удаляется из поля и сохраняется только после локального подтверждения. Подписки пока не загружаются.</p>
+        <button type="submit" className="btn primary" disabled={!api||busy||profiles.length>=12}>Сохранить профиль</button>
       </form>}
-      <div className="vpn-connect"><button disabled aria-label="Подключение пока недоступно"><Power size={44} strokeWidth={1.5}/></button><h2>Не подключено</h2><p className="muted small">Сетевое ядро ещё не подключено</p></div>
+      <div className="vpn-connect"><button disabled aria-label="Подключение пока недоступно"><Power size={44} strokeWidth={1.5}/></button><h2>Не подключено</h2><p className="muted small">Подключение пока недоступно · проверка Windows TUN</p></div>
       <button className="vpn-profile" onClick={()=>{if(profiles.length)setExpanded(!expanded);else{setAdding(!adding);setNotice('');}}} aria-expanded={profiles.length?expanded:adding}>
-        <ShieldCheck size={24}/><span><b>{profiles.length?'Профиль '+(selected+1):'Добавить профиль'}</b><small>{profiles.length?profiles[selected]+' · '+profiles.length+' проф.':'Подписка или ссылка'}</small></span>{profiles.length?<ChevronDown size={18}/>:<Plus size={18}/>}
+        <ShieldCheck size={24}/><span><b>{profiles.length?'Профиль '+(selected+1):'Добавить профиль'}</b><small>{profiles.length?(profiles[selected]?.protocol??'')+' · '+profiles.length+' проф.':'Подписка или ссылка'}</small></span>{profiles.length?<ChevronDown size={18}/>:<Plus size={18}/>}
       </button>
       {profiles.length>0&&expanded&&<section className="vpn-section vpn-server-list" aria-label="Профили">
-        {profiles.map((protocol,i)=>
-          <div className="vpn-server" key={i}><button aria-pressed={selected===i} onClick={()=>setSelected(i)}><span><b>Профиль {i+1}</b><small>{protocol} · не проверен</small></span><ChevronRight size={17}/></button><button className="btn vpn-icon" aria-label={'Удалить профиль '+(i+1)} onClick={()=>{setProfiles(old=>old.filter((_,k)=>k!==i));setSelected(0);setNotice('');}}><Trash2 size={17}/></button></div>)}
+        {profiles.map((profile,i)=>
+          <div className="vpn-server" key={profile.id}><button aria-pressed={selected===i} onClick={()=>setSelected(i)}><span><b>Профиль {i+1}</b><small>{profile.protocol} · {profile.protocol==='Подписка'?'не загружена':'не проверен'}</small></span><ChevronRight size={17}/></button><button className="btn vpn-icon" aria-label={'Удалить профиль '+(i+1)} disabled={busy||!api} onClick={()=>{if(api)void action(()=>api.remove(profile.id),'Профиль удалён.',0);}}><Trash2 size={17}/></button></div>)}
       </section>}
       {notice && <p className="vpn-notice" role="status">{notice}</p>}
-      <p className="muted small vpn-disclaimer">Предпросмотр · без изменения сети и хранения ключей</p>
+      <p className="muted small vpn-disclaimer">Локальное зашифрованное хранилище · сеть не изменяется</p>
     </>}
   </div>;
 }

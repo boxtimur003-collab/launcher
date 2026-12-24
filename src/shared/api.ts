@@ -41,7 +41,10 @@ import type { BuildManifest, BuildImportOptions } from './buildManifest';
 
 export type Unsubscribe = () => void;
 
+import type {LocalVpnApi} from './vpnLocalApi';
+
 export interface TimorApi {
+  vpn?: LocalVpnApi;
   settings: {
     get(): Promise<Settings>;
     set(patch: Partial<Settings>): Promise<Settings>;

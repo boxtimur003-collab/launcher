@@ -2,13 +2,13 @@
 import {generateKeyPairSync} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-import {DIRECTORY as directory,EXECUTABLE as executable,verifyPinnedLab} from './vpn-core-qa-pin';
+import {DIRECTORY as directory,EXECUTABLE as executable,verifyPinnedLab,labEnv} from './vpn-core-qa-pin';
 import {generateOfflineCoreConfig} from '../src/main/vpn/coreConfig';
 import type {VpnRouting} from '../src/shared/vpnPlan';
 function check(config:string):boolean{
   assert(config.length<=32768);
   // Only run the dedicated official check subcommand; no real inbound, run or networking.
-  const child=spawnSync(executable,['check','-c','stdin'],{cwd:directory,env:{PATH:'/usr/bin:/bin',HOME:directory},input:config,stdio:['pipe','ignore','ignore'],timeout:10000,killSignal:'SIGKILL',shell:false});
+  const child=spawnSync(executable,['check','-c','stdin'],{cwd:directory,env:labEnv(),input:config,stdio:['pipe','ignore','ignore'],timeout:10000,killSignal:'SIGKILL',shell:false});
   return child.status===0&&!child.error;
 }
 function main():void {

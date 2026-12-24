@@ -16,6 +16,16 @@ function listen<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 const api: TimorApi = {
+  vpn: {
+    status:()=>call('vpn:local',{op:'status'}),
+    enable:()=>call('vpn:local',{op:'enable'}),
+    disable:()=>call('vpn:local',{op:'disable'}),
+    snapshot:()=>call('vpn:local',{op:'snapshot'}),
+    add:link=>call('vpn:local',{op:'add',link}),
+    remove:id=>call('vpn:local',{op:'remove',id}),
+    erase:()=>call('vpn:local',{op:'erase'}),
+    routing:routing=>call('vpn:local',{op:'routing',routing}),
+  },
   overlay: {
     publish: (json) => call('overlay:publish', json),
     frame: (bytes) => call('overlay:frame', bytes),

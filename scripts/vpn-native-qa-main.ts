@@ -1,5 +1,5 @@
 /** Dedicated QA executable, not imported by the launcher or production Electron entry. */
-import {app} from 'electron';
+import {app,BrowserWindow,session} from 'electron';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import {makeWindowsVpnVault} from '../src/main/vpn/windowsVault';
 import {ProtectedVpnVault} from '../src/main/vpn/vault';
 import {VpnLifecycleLab} from '../src/main/vpn/controller';
 import {DEFAULT_ROUTING} from '../src/shared/vpnPlan';
+import {registerLocalVpnIpc} from '../src/main/vpn/localIpc';
 const secret='https://vpn.example.com/qa?token=synthetic-dpapi-only';
 const root=process.env.TIMOR_VPN_QA_DIR??'';
 const phase=process.env.TIMOR_VPN_QA_PHASE;
@@ -23,6 +24,47 @@ async function lifecycle():Promise<void>{
   lab.enableForTest();assert.equal(await lab.connect(plan,async()=>false),false);assert.equal(starts,0);
   assert(await lab.connect(plan,async()=>true));assert.equal(lab.status(),'active-test');
   assert(await lab.revoke());assert.equal(stops,1);assert.equal(cleanups,1);assert.equal(lab.status(),'disabled');
+}
+async function ipcFixture(erase:boolean):Promise<void>{
+  let win:BrowserWindow|null=null;let confirm=true;let consentCalls=0;
+  const file=path.join(__dirname,'qa.html'),otherFile=path.join(__dirname,'qa-other.html');
+  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_details,cb)=>cb({cancel:true}));
+  // Inject only QA-local consent fixture. Production registration always uses the native confirmation dialog.
+  const gate=registerLocalVpnIpc(()=>win,file,async()=>{consentCalls++;return confirm;});
+  const options={show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}};
+  const request=(target:BrowserWindow,raw:unknown):Promise<{ok:boolean;data?:unknown}>=>target.webContents.executeJavaScript('window.vpnQa.request('+JSON.stringify(raw)+')');
+  win=new BrowserWindow(options);gate.trackWindow(win);
+  const other=new BrowserWindow(options);
+  try{
+    await win.loadFile(file);await other.loadFile(file);
+    assert.equal((await request(other,{op:'status'})).ok,false);
+    assert.deepEqual(await request(win,{op:'status'}),{ok:true,data:{available:true,enabled:false}});
+    assert.equal((await request(win,{op:'snapshot'})).ok,false);
+    confirm=false;assert.equal((await request(win,{op:'enable'})).ok,false);
+    confirm=true;assert.equal((await request(win,{op:'enable'})).ok,true);
+    assert.equal((await request(win,{op:'connect'})).ok,false);
+    const snap=await request(win,{op:'snapshot'});assert(snap.ok);
+    assert(!JSON.stringify(snap).includes('synthetic-dpapi-only'));
+    if(erase){
+      confirm=false;assert.equal((await request(win,{op:'erase'})).ok,false);
+      confirm=true;assert.equal((await request(win,{op:'erase'})).ok,true);
+    }else{
+      const sample='vless://11111111-2222-4333-8444-555555555555@vpn.example.com:443?security=tls&encryption=none&type=tcp';
+      assert.equal((await request(win,{op:'add',link:sample+'&allowInsecure=1'})).ok,false);
+      confirm=false;assert.equal((await request(win,{op:'add',link:sample})).ok,false);
+      confirm=true;const added=await request(win,{op:'add',link:sample});assert(added.ok);
+      assert(!JSON.stringify(added).includes('11111111-2222'));
+      const id=(added.data as {profiles:{id:string;protocol:string}[]}).profiles.find(p=>p.protocol==='VLESS')?.id;
+      assert(id);confirm=false;assert.equal((await request(win,{op:'remove',id})).ok,false);
+      confirm=true;assert.equal((await request(win,{op:'remove',id})).ok,true);
+      assert.equal((await request(win,{op:'routing',routing:{mode:'tun',defaultAction:'direct',rules:[{kind:'app',value:'QA.EXE',action:'vpn'}]}})).ok,true);
+    }
+    await win.loadFile(otherFile);
+    assert.equal((await request(win,{op:'snapshot'})).ok,false);
+    await win.loadFile(file);
+    assert.deepEqual(await request(win,{op:'status'}),{ok:true,data:{available:true,enabled:false}});
+    assert(consentCalls>=3);
+  }finally{gate.revoke();other.destroy();win.destroy();win=null;}
 }
 async function run():Promise<void>{
   assert.equal(process.platform,'win32');assert(app.isPackaged);assert(validDir());
@@ -41,6 +83,7 @@ async function run():Promise<void>{
     assert(!encrypted.includes(Buffer.from('vpn.example.com')));
     await vault.setRouting({mode:'tun',defaultAction:'direct',rules:[{kind:'app',value:'qa.exe',action:'vpn'}]});
     await lifecycle();
+    await ipcFixture(false);
     // A fail-closed cipher cannot modify ciphertext, even on a native Windows host.
     const unavailable=new ProtectedVpnVault(root,{available:async()=>false,seal:async()=>{throw Error('must not seal');},unseal:async()=>{throw Error('must not unseal');}});
     await assert.rejects(unavailable.list(),/недоступно/);
@@ -51,8 +94,8 @@ async function run():Promise<void>{
     const items=await vault.list();assert.equal(items.length,1);assert.equal(items[0].protocol,'Подписка');
     assert.deepEqual(Object.keys(items[0]).sort(),['id','protocol']);
     assert.equal((await vault.routing()).rules[0].value,'qa.exe');
-    await vault.remove(items[0].id);assert.deepEqual(await vault.list(),[]);
-    await vault.eraseAll();await assert.rejects(fs.stat(file),{code:'ENOENT'});
+    await ipcFixture(true);assert.deepEqual(await vault.list(),[]);
+    await assert.rejects(fs.stat(file),{code:'ENOENT'});
   }
 }
 if(!validDir()||process.platform!=='win32'||!app.isPackaged){
@@ -60,7 +103,8 @@ if(!validDir()||process.platform!=='win32'||!app.isPackaged){
 }else{
   app.setPath('userData',root);
   app.disableHardwareAcceleration();
-  // No BrowserWindow, preload, login, telemetry or network operations.
+  app.on('window-all-closed',()=>undefined);
+  // Only hidden isolated QA windows, exact local file, all HTTP(S) denied.
   void app.whenReady().then(run).then(async()=>{
     await fs.writeFile(path.join(root,'qa-'+phase+'.result'),'PASS');
     app.exit(0);

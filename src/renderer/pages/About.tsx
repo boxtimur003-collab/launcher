@@ -1,6 +1,6 @@
 import { SettingSwitch } from '../components/SettingSwitch';
 import { useLauncher } from '../store';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { assets } from '../assets';
 import { APP_VERSION, NEWS_URL, REPO_URL } from '../../shared/config';
 import { UpdateButton, useUpdateController } from '../components/UpdateBanner';
@@ -11,6 +11,24 @@ export function About(): JSX.Element {
   const {update:u,check,checking,checkedAt} = useUpdateController();
   const feed=useReleaseNews();
   const [archive,setArchive]=useState(false);
+  const [vpnAvailable,setVpnAvailable]=useState(false);
+  const [vpnBusy,setVpnBusy]=useState(false);
+  const [vpnNotice,setVpnNotice]=useState('');
+  const setVpnPreview=launcher.setVpnPreview;
+  useEffect(()=>{
+    let live=true;
+    if(navigator.platform.startsWith('Win'))void window.timor.vpn?.status().then(status=>{
+      if(live){setVpnAvailable(status.available);setVpnPreview(status.enabled);}
+    }).catch(()=>undefined);
+    return ()=>{live=false;};
+  },[setVpnPreview]);
+  const toggleVpn=async(on:boolean):Promise<void>=>{
+    const api=window.timor.vpn;if(!api||vpnBusy)return;
+    setVpnBusy(true);setVpnNotice('');
+    try{const state=await (on?api.enable():api.disable());setVpnPreview(state.enabled);}
+    catch{setVpnNotice('VPN не включён: требуется локальное подтверждение и доступное хранилище Windows.');}
+    finally{setVpnBusy(false);}
+  };
   const updateText = {
     idle: '',
     checking: 'Проверяю обновления…',
@@ -62,7 +80,7 @@ export function About(): JSX.Element {
       </div>
       {updateText && <p className="muted" role={u?.status==='error'?'alert':'status'}>{updateText}{checkedAt>0 && !checking && u?.status==='latest' ? ` Проверено в ${new Date(checkedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}.` : ''}</p>}
 
-      {navigator.platform.startsWith('Win') && <section className="card"><SettingSwitch label="Предпросмотр VPN" hint="Экспериментальный раздел, без подключения к сети. Только до закрытия приложения." checked={launcher.vpnPreview} onChange={(on)=>launcher.setVpnPreview(on)}/></section>}
+      {vpnAvailable && <section className="card"><SettingSwitch label="VPN · профили" hint="Локальное защищённое хранилище. Подключение к сети пока недоступно." checked={launcher.vpnPreview} disabled={vpnBusy} onChange={(on)=>void toggleVpn(on)}/>{vpnNotice&&<p role="status">{vpnNotice}</p>}</section>}
       <section className="card about-release-list" aria-label="История обновлений">
         <div className="card-head"><h2>Обновления</h2><button className="link" onClick={()=>setArchive(true)}>Все обновления</button></div>
         {feed?.entries.length?<ReleaseArchiveContent entries={feed.entries.slice(0,5)} newestFirst compact/>:

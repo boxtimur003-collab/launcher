@@ -18,9 +18,11 @@ const electronVersion=require('electron/package.json').version;
 try{
   await fs.mkdir(project);
   await build({entryPoints:[path.join(projectRoot,'scripts/vpn-native-qa-main.ts')],outfile:path.join(project,'main.js'),bundle:true,external:['electron'],platform:'node',format:'cjs',target:'node20'});
+  await build({entryPoints:[path.join(projectRoot,'scripts/vpn-native-qa-preload.ts')],outfile:path.join(project,'preload.js'),bundle:true,external:['electron'],platform:'node',format:'cjs',target:'node20'});
+  for(const filename of ['qa.html','qa-other.html'])await fs.writeFile(path.join(project,filename),"<!doctype html><meta charset=utf-8><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'; connect-src 'none'\"><title>Local VPN QA</title>");
   await fs.writeFile(path.join(project,'package.json'),JSON.stringify({
     name:'timor-vpn-native-qa',productName:'TimorVpnNativeQA',version:'0.0.1',private:true,main:'main.js',
-    build:{appId:'io.github.timorlauncher.vpn.nativeqa',electronVersion,asar:true,files:['main.js','package.json'],directories:{output},win:{target:['dir'],signAndEditExecutable:false},npmRebuild:false}
+    build:{appId:'io.github.timorlauncher.vpn.nativeqa',electronVersion,asar:true,files:['main.js','preload.js','qa.html','qa-other.html','package.json'],directories:{output},win:{target:['dir'],signAndEditExecutable:false},npmRebuild:false}
   }));
   // Pack only the isolated harness; not a launcher build, no installer or publishing.
   const packaged=spawnSync(process.execPath,[builder,'--projectDir',project,'--dir','--win',process.arch==='x64'?'--x64':'--arm64','--publish','never'],
@@ -38,7 +40,7 @@ try{
     console.log('PASS packaged Windows DPAPI '+phase);
   }
   await assert.rejects(fs.stat(path.join(root,'vpn-profiles.dpapi')),{code:'ENOENT'});
-  console.log('PASS DPAPI restart/redaction/erase, fail-closed fixture, synthetic lifecycle; no VPN network.');
+  console.log('PASS DPAPI restart/redaction/erase, exact packaged IPC sender and reload revocation, fail-closed fixture, synthetic lifecycle; no VPN network.');
 }finally{
   await fs.rm(root,{recursive:true,force:true});
 }

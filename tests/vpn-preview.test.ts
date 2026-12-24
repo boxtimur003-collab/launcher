@@ -22,9 +22,10 @@ test('rejects local addresses and ambiguous URL schemes without looking them up'
 test('bounded and malformed inputs fail closed, no credential is returned',()=>{
   for(const raw of ['https://vpn.example.com/'+ 'x'.repeat(8192),'vmess://broken','vmess://'+Buffer.from('null').toString('base64'), vmess({add:'vpn.example.com',port:[443],id}), 'vless://wrong@vpn.example.com:443','trojan://@vpn.example.com:443','ss://unknown:private@vpn.example.com:443','ss://aes-256-gcm:private@vpn.example.com:443?plugin=other','vless://'+id+'@vpn.example.com:0','trojan://secret%00@vpn.example.com:443']) assert.deepEqual(inspectVpnLink(raw),{ok:false});
 });
-test('preview has no networking, IPC, or raw-data storage dependencies',()=>{
+test('preview has no direct networking, generic IPC, or raw-data storage dependencies',()=>{
   const files=['src/shared/vpnPreview.ts','src/renderer/pages/VpnPreview.tsx'].map(p=>readFileSync(p,'utf8'));
   for(const content of files) assert.doesNotMatch(content,/\b(fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|ipcRenderer|openExternal|console)\b/);
-  assert.match(files[1],/field\.value = ''/);
+  assert.match(files[1],/field\.value\s*=\s*''/);
+  assert.match(files[1],/api\.add\(link\)/);
   assert.match(files[1],/<button disabled aria-label="Подключение пока недоступно"/);
 });

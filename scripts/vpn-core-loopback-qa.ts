@@ -4,10 +4,10 @@ import http from 'node:http';
 import net from 'node:net';
 import {randomBytes} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {DIRECTORY,EXECUTABLE,verifyPinnedLab} from './vpn-core-qa-pin';
+import {DIRECTORY,EXECUTABLE,verifyPinnedLab,labEnv} from './vpn-core-qa-pin';
 
 const HOST='127.0.0.1';
-const env={PATH:'/usr/bin:/bin',HOME:DIRECTORY};
+const env=labEnv();
 const bufferLimit=1024;
 type Exit={code:number|null;signal:NodeJS.Signals|null;error?:true};
 type Running={child:ChildProcess;closed:Promise<Exit>;exit?:Exit};
@@ -110,11 +110,16 @@ async function run():Promise<void>{
         assert.equal(deniedHits,0,'unlisted loopback target was contacted');
       }finally{
         const ended=await stop(r,force);
-        if(force)assert.equal(ended.signal,'SIGKILL','forced-exit test did not terminate child');
-        else assert.equal(ended.code,0,'graceful exit did not complete successfully');
+        if(process.platform==='linux'){
+          if(force)assert.equal(ended.signal,'SIGKILL','forced-exit test did not terminate child');
+          else assert.equal(ended.code,0,'graceful exit did not complete successfully');
+        }else{
+          // Node.kill on Windows terminates a process; not proof of graceful CTRL_BREAK/TUN rollback.
+          assert(ended.code!==null||ended.signal!==null,'Windows process exit not confirmed');
+        }
       }
       phase='listener cleanup';assert.equal(await probe(port),false,'core listener remained after exit');
-      console.log(force?'PASS forced crash exit and listener cleanup':'PASS local authenticated synthetic transfer, reject rule and graceful cleanup');
+      console.log(force?'PASS forced crash exit and listener cleanup':process.platform==='win32'?'PASS local authenticated synthetic transfer, reject rule and requested stop/exit cleanup':'PASS local authenticated synthetic transfer, reject rule and graceful cleanup');
     }
     assert.equal(allowedHits,2);assert.equal(deniedHits,0);
     console.log('PASS 2 synthetic transfers, no other destinations, no remaining core children or listeners.');

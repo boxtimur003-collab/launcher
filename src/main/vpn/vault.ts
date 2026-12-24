@@ -65,8 +65,9 @@ export class ProtectedVpnVault{
       }finally{await handle.close();}
     }catch{throw unavailable();}
   }
-  private async write(next:Stored):Promise<void>{
+  private async write(next:Stored,allowed=()=>true):Promise<void>{
     await this.check();
+    if(!allowed())throw unavailable();
     const temporary=this.file+'.'+randomBytes(8).toString('hex')+'.tmp';
     try{
       const text=JSON.stringify(next);
@@ -75,44 +76,47 @@ export class ProtectedVpnVault{
       if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>LIMIT)throw invalid();
       const handle=await fs.open(temporary,'wx',0o600);
       try{await handle.writeFile(bytes);await handle.sync();}finally{await handle.close();}
+      if(!allowed())throw unavailable();
       await fs.rename(temporary,this.file);
     }catch{throw unavailable();}
     finally{await fs.unlink(temporary).catch(()=>undefined);}
   }
   /** Explicit operation labels only. Consent is a responsibility of future main-process UI. */
   list():Promise<VpnProfileMeta[]>{return this.queue(async()=> (await this.read()).profiles.map(metadata));}
-  add(raw:unknown):Promise<VpnProfileMeta>{
+  add(raw:unknown,allowed=()=>true):Promise<VpnProfileMeta>{
     return this.queue(async()=>{
       if(typeof raw!=='string')throw invalid();
       const parsed=inspectVpnLink(raw);if(!parsed.ok)throw invalid();
       const record=await this.read();
       if(record.profiles.length>=MAX_PROFILES||record.profiles.some(p=>p.link===raw))throw invalid();
       const item:StoredProfile={id:randomBytes(16).toString('hex'),protocol:parsed.protocol,link:raw};
-      record.profiles.push(item);await this.write(record);return metadata(item);
+      record.profiles.push(item);await this.write(record,allowed);return metadata(item);
     });
   }
-  remove(id:unknown):Promise<void>{
+  remove(id:unknown,allowed=()=>true):Promise<void>{
     return this.queue(async()=>{
       if(typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id))throw invalid();
       const record=await this.read();const next=record.profiles.filter(p=>p.id!==id);
       if(next.length===record.profiles.length)return;
-      record.profiles=next;await this.write(record);
+      record.profiles=next;await this.write(record,allowed);
     });
   }
   routing():Promise<VpnRouting>{return this.queue(async()=> (await this.read()).routing);}
-  setRouting(raw:unknown):Promise<VpnRouting>{
-    return this.queue(async()=>{const routing=validateRouting(raw);if(!routing)throw invalid();const record=await this.read();record.routing=routing;await this.write(record);return routing;});
+  setRouting(raw:unknown,allowed=()=>true):Promise<VpnRouting>{
+    return this.queue(async()=>{const routing=validateRouting(raw);if(!routing)throw invalid();const record=await this.read();record.routing=routing;await this.write(record,allowed);return routing;});
   }
   /** Explicit local erase remains possible if the OS vault is locked. No secure-erase promise. */
-  eraseAll():Promise<void>{
+  eraseAll(allowed=()=>true):Promise<void>{
     return this.queue(async()=>{
       try{const stat=await fs.lstat(this.file).catch(e=>{if((e as NodeJS.ErrnoException).code==='ENOENT')return null;throw e;});
+        if(!allowed())throw unavailable();
         if(stat){
           if(!stat.isFile()||stat.isSymbolicLink())throw invalid();
           await fs.unlink(this.file);
         }
         // Interrupted atomic writes can leave encrypted temporary files. Remove only our exact names.
         for(const entry of await fs.readdir(path.dirname(this.file),{withFileTypes:true})){
+          if(!allowed())throw unavailable();
           if(/^vpn-profiles\.dpapi\.[a-f0-9]{16}\.tmp$/.test(entry.name)&&entry.isFile()&&!entry.isSymbolicLink())
             await fs.unlink(path.join(path.dirname(this.file),entry.name));
         }
