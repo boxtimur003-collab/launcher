@@ -96,3 +96,21 @@ export function startDeviceSession({name,device,transport,readPermissions=inspec
   stop:()=>{if(!live)return;live=false;generation++;clear();offConnection();offPrompt();onPrompt(null);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',visibility);window.removeEventListener('blur',visibility);window.removeEventListener('tc-diag',refresh);void Promise.resolve(transport.remove(sid)).catch(()=>{})}
  };
 }
+
+/** Fail closed on old boolean markers, malformed leases, network errors or expiry. */
+export function diagnosticLeaseUntil(value,now=Date.now()){
+ if(value?.schema!==1||value.enabled!==true||!Number.isFinite(value.until)||value.until<=now||value.until>now+180000)return 0;
+ return value.until;
+}
+export function watchDiagnosticLease(subscribe,notify,now=Date.now){
+ let live=true,timer;
+ const update=value=>{
+  clearTimeout(timer);
+  if(!live)return;
+  const until=diagnosticLeaseUntil(value,now());
+  notify(until>0);
+  if(until)timer=setTimeout(()=>{if(live)update(value)},Math.max(1,until-now()));
+ };
+ const off=subscribe(update,()=>update(null));
+ return ()=>{live=false;clearTimeout(timer);off()};
+}

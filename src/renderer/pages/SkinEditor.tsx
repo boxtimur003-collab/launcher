@@ -396,7 +396,7 @@ export function SkinEditor(): JSX.Element {
             <span>
               Второй слой<small className="muted">Одежда, шлем</small>
             </span>
-            <input type="checkbox" checked={outer} onChange={(e) => setOuter(e.target.checked)} />
+            <input className="switch-input" role="switch" type="checkbox" checked={outer} onChange={(e) => setOuter(e.target.checked)} />
           </label>
         )}
       </section>

@@ -6,7 +6,7 @@ import { BuildShareDialog } from './BuildShareDialog';
 import { useLauncher } from '../store';
 import { InstanceIcon } from './InstanceArtwork';
 import { BuildArtworkPicker } from './BuildArtworkPicker';
-import type { BuildArtworkId } from '../../shared/buildArtwork';
+import type { BuildArtworkId, BuildIconId } from '../../shared/buildArtwork';
 import { PartChecks, SourceSelect } from './TransferPicker';
 import { DEFAULT_PARTS } from '../../shared/types';
 import {
@@ -202,7 +202,7 @@ function General({ inst, running }: TabProps): JSX.Element {
             setArtBusy(true);
             void act(async () => { await window.timor.instance.setArtwork(inst.id, artwork); await L.refresh(); }).finally(() => setArtBusy(false));
           }}/></details>
-          <details><summary>Значок</summary><BuildArtworkPicker mode="icon" value={inst.iconArtwork ?? null} disabled={artBusy} onChange={(artwork: BuildArtworkId | null) => {
+          <details><summary>Значок</summary><BuildArtworkPicker mode="icon" value={inst.iconArtwork ?? null} disabled={artBusy} onChange={(artwork: BuildIconId | null) => {
             if ((inst.iconArtwork ?? null) === artwork) return;
             setArtBusy(true);
             void act(async () => { await window.timor.instance.setIconArtwork(inst.id, artwork); await L.refresh(); }).finally(() => setArtBusy(false));
@@ -415,7 +415,8 @@ function Mods({ inst, running }: TabProps): JSX.Element {
             <li key={m.fileName}>
               <input
                 type="checkbox"
-                className="instance-mod-toggle"
+                className="switch-input"
+                role="switch"
                 checked={enabled}
                 disabled={running || busy}
                 aria-label={`${enabled ? 'Выключить' : 'Включить'} ${m.fileName.replace(/\.(disabled|timor-off)$/i, '')}`}

@@ -234,7 +234,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
         n.delete(e.instanceId);
         return n;
       });
-      if (e.code !== 0 && (e.code !== null || e.signal !== null)) setCrash(e);
+      if (e.phase==='preflight'||(e.code !== 0 && (e.code !== null || e.signal !== null))) setCrash(e);
       void refresh();
     });
     const offChanged = window.timor.on.instancesChanged(() => {

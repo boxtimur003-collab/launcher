@@ -9,14 +9,14 @@ import AdmZip from 'adm-zip';
 import { writeNbt,type Tag } from '../src/main/nbt';
 import { importWorldMrpack } from '../src/main/worldImport';
 import { mapVersionFromApi } from '../src/main/worldCatalogCore';
-import { AUTHOR_MAP_PACKS,localMapSearch,mapMatchesTarget,mapPackPage } from '../src/shared/worldCatalog';
+import { AUTHOR_MAP_PACKS,localMapSearch,mapMatchesTarget,mapPackPage,safeMapImage } from '../src/shared/worldCatalog';
 const target={mcVersion:'1.20.1',loader:'fabric' as const,loaderVersion:'0.16.0'};
 const project={id:'nvu0RURV',project_type:'modpack',status:'approved',title:'Castle'};
 const v={id:'Vi0go3mr',project_id:project.id,status:'listed',game_versions:[target.mcVersion],loaders:[target.loader],dependencies:[],files:[
  {filename:'map.mrpack',url:'https://cdn.modrinth.com/data/nvu0RURV/versions/Vi0go3mr/map.mrpack',size:1024,primary:true,hashes:{sha1:'a'.repeat(40),sha512:'b'.repeat(128)}}
 ]};
 test('curated map metadata is exact and only author-listed or Better Worlds marked versions are accepted',()=>{
- assert.equal(AUTHOR_MAP_PACKS.length,8);assert.ok(AUTHOR_MAP_PACKS.every(m=>m.archiveListed&&m.fullPackOnly));assert.ok(localMapSearch('паркур').length>=5);assert.ok(mapMatchesTarget(AUTHOR_MAP_PACKS[0],target));
+ assert.equal(AUTHOR_MAP_PACKS.length,9);assert.equal(AUTHOR_MAP_PACKS.filter(m=>m.archiveListed).length,8);assert.ok(AUTHOR_MAP_PACKS.every(m=>m.fullPackOnly));assert.ok(localMapSearch('паркур').length>=5);assert.ok(mapMatchesTarget(AUTHOR_MAP_PACKS[0],target));
  assert.ok(mapVersionFromApi(project,v,target));assert.equal(mapVersionFromApi(project,{...v,game_versions:['1.21']},target),null);
  assert.equal(mapVersionFromApi({...project,project_type:'mod'},v,target),null);
  assert.equal(mapVersionFromApi(project,{...v,status:'draft'},target),null);
@@ -78,4 +78,15 @@ test('world mrpack checks exact preinstalled required dependency hashes and refu
  fs.writeFileSync(path.join(x.game,'mods','example.jar'),Buffer.alloc(file.length,0));
  await assert.rejects(importWorldMrpack(x.game,archive,target),/обязательные зависимости/);
  assert.equal(fs.readdirSync(x.saves).length,1);
+});
+
+test('all nine curated cards carry official project artwork; untrusted image URLs are rejected',()=>{
+ const cards=localMapSearch('');assert.equal(cards.length,9);
+ for(const card of cards){assert.ok(safeMapImage(card.iconUrl,card.projectId));assert.ok(card.gallery?.length);for(const url of card.gallery??[])assert.equal(safeMapImage(url,card.projectId),url);}
+ assert.equal(safeMapImage('https://cdn.modrinth.com/data/otherxxx/x.png',project.id),null);
+ assert.equal(safeMapImage('https://evil.invalid/data/nvu0RURV/x.png',project.id),null);
+ assert.equal(safeMapImage('https://cdn.modrinth.com/data/nvu0RURV/x.svg',project.id),null);
+ assert.equal(safeMapImage('https://cdn.modrinth.com/data/nvu0RURV/x.png?token=abc',project.id),null);
+ const image='https://cdn.modrinth.com/data/nvu0RURV/icon.webp',map=mapVersionFromApi({...project,icon_url:image,gallery:[{url:image},{url:'https://evil.invalid/foo.png'},{url:image}]},v,target);
+ assert.equal(map?.iconUrl,image);assert.deepEqual(map?.gallery,[image]);assert.equal(map?.fullPackOnly,true);
 });

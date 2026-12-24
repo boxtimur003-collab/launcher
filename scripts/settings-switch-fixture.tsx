@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
+import {Image,Volume2} from 'lucide-react';
 import {SettingSwitch} from '../src/renderer/components/SettingSwitch';
 import {DecorationSettings} from '../src/renderer/components/DecorationSettings';
 import {getDecorationChoice,getFxSpeed,setDecorationChoice,setFxSpeed} from '../src/renderer/bubblePreference';
@@ -8,14 +9,18 @@ import {AdminBadge} from '../src/renderer/components/AdminBadge';
 
 const tcH=React.createElement,te=React;
 // Browser runner appends the exact TcNativeSwitch function from the integrated web bundle.
-declare function TcNativeSwitch(props:{label:string;hint?:string;checked:boolean;disabled?:boolean;onChange:(checked:boolean)=>void}):JSX.Element;
+declare function TcNativeSwitch(props:{label:string;hint?:string;icon?:string;checked:boolean;disabled?:boolean;onChange:(checked:boolean)=>void}):JSX.Element;
 const checks:string[]=[];
 const root=createRoot(document.getElementById('root')!);
 function assert(pass:boolean,label:string){if(!pass)throw Error(label);checks.push(label);}
 function Example({disabled=false}:{disabled?:boolean}){
   const [native,setNative]=useState(false),[web,setWeb]=useState(false);
-  return <div className="settings"><section data-case="native"><SettingSwitch label="Очень длинная подпись настройки отображения" hint="Дополнительное объяснение без перекрывающихся строк." checked={native} disabled={disabled} onChange={setNative}/></section>
-  <section data-case="web"><TcNativeSwitch label="Плавные анимации" hint="Системное оформление" checked={web} disabled={disabled} onChange={setWeb}/></section>
+  return <div className="settings"><section data-case="native"><SettingSwitch icon={Image} label="Очень длинная подпись настройки отображения" hint="Дополнительное объяснение без перекрывающихся строк." checked={native} disabled={disabled} onChange={setNative}/></section>
+  <section data-case="web"><TcNativeSwitch icon="audio-lines" label="Плавные анимации" hint="Системное оформление" checked={web} disabled={disabled} onChange={setWeb}/></section>
+  <section data-case="native-fallback"><SettingSwitch label="Резервная настройка" checked={false} onChange={()=>undefined}/></section>
+  <section data-case="native-sound"><SettingSwitch icon={Volume2} label="Звук сообщений" checked={false} onChange={()=>undefined}/></section>
+  <section data-case="web-fallback"><TcNativeSwitch label="Резервная настройка" checked={false} onChange={()=>undefined}/></section>
+  <section data-case="web-holiday"><TcNativeSwitch icon="lightbulb" label="Новогодняя гирлянда" checked={false} onChange={()=>undefined}/></section>
   <DecorationSettings style="winter"/><span data-case="admin"><AdminBadge/></span>
   <canvas className="style-fx"/></div>;
 }
@@ -36,11 +41,20 @@ try{
    const {label,input,copy}=inputs(which),r=label.getBoundingClientRect(),i=input.getBoundingClientRect(),c=copy.getBoundingClientRect();
    assert(r.height>=44&&Math.round(i.width)===44&&Math.round(i.height)===26,'44px touch target '+theme+' '+which);
    assert(c.right+4<=i.left&&i.right<=r.right&&c.left>=r.left,'inline instead of stacked '+theme+' '+which);
+   const glyph=label.querySelector<HTMLElement>('.setting-switch-icon')!,detail=label.querySelector<HTMLElement>('.setting-switch-detail')!,g=glyph.getBoundingClientRect(),d=detail.getBoundingClientRect();
+   assert(glyph.getAttribute('aria-hidden')==='true'&&!!glyph.querySelector('svg')&&getComputedStyle(glyph).pointerEvents==='none','decorative accessible glyph '+theme+' '+which);
+   assert(g.width>=26&&g.width<=30&&g.height===g.width&&d.left>=g.right+5&&d.right<=c.right&&g.left>=r.left,'icon label and switch remain nonoverlapping '+theme+' '+which);
    assert(input.type==='checkbox'&&input.getAttribute('role')==='switch'&&!!document.getElementById(input.getAttribute('aria-labelledby')!),'native labelled checkbox '+theme+' '+which);
    const desc=input.getAttribute('aria-describedby');assert(!!desc&&!!document.getElementById(desc),'labelled description '+which);
    flushSync(()=>label.click());assert(input.checked,'whole label toggles '+theme+' '+which);
    flushSync(()=>label.click());assert(!input.checked,'whole label toggles back '+theme+' '+which);
   }
+  for(const which of ['native-fallback','native-sound','web-fallback','web-holiday']){
+   const {label,input}=inputs(which),glyph=label.querySelector('.setting-switch-icon svg');assert(!!glyph,'explicit or fallback icon '+theme+' '+which);
+   assert(input.getAttribute('aria-labelledby')!==null,'fallback keeps accessible name '+which);
+  }
+  const shape=(key:string)=>inputs(key).label.querySelector('.setting-switch-icon svg')!.innerHTML;
+  assert(shape('native')!==shape('native-sound')&&shape('web')!==shape('web-holiday'),'meaningful pictograms distinct '+theme);
   assert(getComputedStyle(document.querySelector('.style-fx')!).visibility==='hidden','decor does not paint over settings '+theme);
   assert(getComputedStyle(document.querySelector('.settings-admin-badge')!).color!==getComputedStyle(document.querySelector('.setting-switch-label')!).color,'admin badge distinct '+theme);
   const selector=document.querySelector<HTMLSelectElement>('[aria-label="Декоративный эффект"]')!;

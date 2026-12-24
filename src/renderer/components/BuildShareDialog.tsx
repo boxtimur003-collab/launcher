@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Download, Send } from 'lucide-react';
 import { Modal } from './ui';
+import { SettingSwitch } from './SettingSwitch';
 import { BuildCard } from './BuildCard';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
@@ -46,7 +47,7 @@ export function BuildShareDialog({ inst, close, recipientId }: { inst?: Instance
           <option value="">Выберите друга</option>
           {friends.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select></label>
-        <label className="row"><input type="checkbox" checked={includeOptions} onChange={e => setIncludeOptions(e.target.checked)} /> Добавить клавиши, графику и громкость</label>
+        <label className="choice-check"><input type="checkbox" checked={includeOptions} onChange={e => setIncludeOptions(e.target.checked)} /> Добавить клавиши, графику и громкость</label>
         <button className="btn primary" disabled={busy || !friendId} onClick={() => void run(async () => {
           const friend = friends.find(f => f.id === friendId);
           if (!friend) throw new Error('Друг недоступен.');
@@ -84,7 +85,7 @@ export function ImportBuildDialog({ build, close }: { build: BuildManifest; clos
       <option value="">Использовать стандартные</option>
       {L.instances.filter(i => i.mcVersion === build.mcVersion).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
     </select></label>}
-    <label className="row"><input type="checkbox" checked={pin} onChange={e => setPin(e.target.checked)} /> Закрепить для быстрого запуска</label>
+    <SettingSwitch label="Закрепить для быстрого запуска" checked={pin} onChange={setPin}/>
     {error && <p role="alert">{error}</p>}
     <button className="btn primary" disabled={busy || build.unavailable.length > 0} onClick={() => {
       setBusy(true); setError('');

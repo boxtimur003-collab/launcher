@@ -1,5 +1,5 @@
 import type { Instance } from '../shared/types';
-import { normalizeBuildArtwork, type BuildArtworkId } from '../shared/buildArtwork';
+import { normalizeBuildArtwork, normalizeBuildIcon, type BuildArtworkId, type BuildIconId } from '../shared/buildArtwork';
 import lake from './assets/build-art/lake.webp';
 import cat from './assets/build-art/cat.webp';
 import cosmos from './assets/build-art/cosmos.webp';
@@ -16,4 +16,22 @@ export function artworkImage(id: unknown): string | null {
 }
 export function buildCover(instance: Pick<Instance, 'artwork'>): string | null {
   return artworkImage(instance.artwork);
+}
+
+import geode from './assets/build-icons/geode.webp';
+import island from './assets/build-icons/island.webp';
+import fox from './assets/build-icons/fox.webp';
+import lantern from './assets/build-icons/lantern.webp';
+import dragonEgg from './assets/build-icons/dragon-egg.webp';
+import mushroomHouse from './assets/build-icons/mushroom-house.webp';
+import snowCabin from './assets/build-icons/snow-cabin.webp';
+import cherryBonsai from './assets/build-icons/cherry-bonsai.webp';
+import portal from './assets/build-icons/portal.webp';
+export const iconImages: Record<BuildIconId, string> = {
+  ...artworkImages, geode, island, fox, lantern, 'dragon-egg': dragonEgg,
+  'mushroom-house': mushroomHouse, 'snow-cabin': snowCabin, 'cherry-bonsai': cherryBonsai, portal,
+};
+export function iconArtworkImage(id: unknown): string | null {
+  const valid = normalizeBuildIcon(id);
+  return valid ? iconImages[valid] : null;
 }

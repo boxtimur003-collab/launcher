@@ -32,6 +32,10 @@ export function attachCallLayout(root){
   const width=stage.clientWidth,height=stage.clientHeight;if(!width||!height)return;
   const {rects}=layoutTiles(order,width,height,featured,share);
   for(const node of nodes){const r=rects[itemId(node)];if(!r)continue;Object.assign(node.style,{left:`${r.x}px`,top:`${r.y}px`,width:`${r.w}px`,height:`${r.h}px`});}
+  for(const node of nodes){
+    const focus=node.querySelector('[data-call-focus]'),expanded=featured===itemId(node)&&share>=.7;
+    if(focus){focus.setAttribute('aria-pressed',String(expanded));focus.setAttribute('aria-label',expanded?'Вернуть размер плитки':'Увеличить плитку');focus.setAttribute('title',expanded?'Вернуть размер плитки':'Увеличить плитку');}
+  }
   const reset=root.querySelector('[data-call-reset]');if(reset)reset.disabled=!manual;
   root.dataset.callWide=width>=height*1.12?'true':'false';
  };

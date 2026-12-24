@@ -234,7 +234,7 @@ export function CallScreen({ run }: { run(p: Promise<unknown>): void }): JSX.Ele
 
         {video && (
           <div className="call-video">
-            <VideoStage arranged />
+            <VideoStage />
           </div>
         )}
       </div>

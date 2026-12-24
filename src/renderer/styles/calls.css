@@ -5,37 +5,24 @@
    Подключается последним, поэтому перекрывает старые правила.
    ============================================================ */
 
+/* Call chrome uses launcher theme tokens in normal, incoming, compact and full-screen views. */
 :root {
-  --call-bg: #151517;
-  --call-surface: #1f1f23;
-  --call-tile: #2a2a2f;
-  --call-btn: #36363c;
-  --call-btn-hover: #43434a;
-  --call-text: #f5f5f7;
-  --call-muted: #9b9ba4;
-  --call-line: rgba(255, 255, 255, 0.08);
-  --call-green: #1fd15c;
-  --call-green-ink: #04200e;
-  --call-red: #ea5f59;
+  --call-bg: var(--bg-app);
+  --call-surface: var(--bg-surface-raised);
+  --call-tile: var(--bg-surface);
+  --call-btn: var(--bg-surface-raised);
+  --call-btn-hover: color-mix(in srgb, var(--accent) 12%, var(--bg-surface-raised));
+  --call-text: var(--text-primary);
+  --call-muted: var(--text-secondary);
+  --call-line: var(--border-subtle);
+  --call-green: var(--accent);
+  --call-green-ink: var(--accent-contrast);
+  --call-red: var(--color-danger, #ea5f59);
   --call-red-hover: #f27a74;
-  --call-radius: 18px;
-  --call-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  --call-radius: var(--radius-card);
+  --call-shadow: var(--shadow-float, 0 12px 40px rgb(0 0 0 / 35%));
 }
-:root[data-theme='light'] {
-  --call-bg: #e9ebef;
-  --call-surface: #ffffff;
-  --call-tile: #ffffff;
-  --call-btn: #dfe2e8;
-  --call-btn-hover: #d1d5dc;
-  --call-text: #17181c;
-  --call-muted: #6b6f79;
-  --call-line: rgba(0, 0, 0, 0.08);
-  --call-green: #12b24a;
-  --call-green-ink: #ffffff;
-  --call-red: #e04a44;
-  --call-red-hover: #d03a34;
-  --call-shadow: 0 12px 36px rgba(30, 36, 50, 0.22);
-}
+:root[data-theme='light'] { --call-red-hover: #d03a34; }
 
 /* ---------- полноэкранный звонок ---------- */
 .call-view {
@@ -614,19 +601,17 @@
   bottom: calc(var(--space-5) + 190px);
 }
 .ring {
-  --accent-soft: rgba(31, 209, 92, 0.35);
+  --accent-soft: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
-/* ---------- плавающие плитки в свёрнутом режиме ---------- */
-.video-stage {
-  bottom: 100px;
-}
-.video-tile {
-  border-radius: 16px;
-}
-.video-tools button {
-  background: rgba(18, 18, 20, 0.7);
-  backdrop-filter: blur(6px);
+/* Compact call video uses the same bounded camera stage as the expanded call. */
+.call-mini-stage {
+  position:fixed;right:16px;bottom:100px;z-index:39;
+  display:flex; flex-direction:column; width:min(460px,calc(100vw - var(--sidebar-width) - 32px));
+  height:min(250px,max(80px,calc(100vh - 180px)));
+  padding:8px;box-sizing:border-box;overflow:hidden;
+  border:1px solid var(--call-line);border-radius:16px;background:var(--call-surface);
+  color:var(--call-text);box-shadow:var(--call-shadow);
 }
 
 /* ---------- чат: свои сообщения спокойным зелёным, как в макете ---------- */
@@ -752,3 +737,40 @@
   border-radius: 16px;
   font-size: 15px;
 }
+
+/* Full-screen owns the document (so the picker/settings overlays still work),
+   not the video element or a second window. The call stays mounted. */
+:root[data-call-fullscreen='on'] .call-view { inset:0; border-radius:0; }
+:root[data-scene='on'] .call-view {
+  background:var(--scene-veil),var(--theme-scene-desktop,var(--theme-scene)) center / cover no-repeat,var(--call-bg);
+}
+.call-view .cv-bar { flex-wrap:wrap; }
+.call-view .cv-center { min-width:0; }
+.call-view .cv-panel { max-width:100%; }
+.call-view .cv-menu { max-width:calc(100vw - 24px); }
+@media(max-width:760px) {
+  .call-view { left:0; }
+  .call-mini { left:50%;width:calc(100vw - 24px);gap:8px; }
+  .call-mini-stage { right:12px;width:min(460px,calc(100vw - 24px)); }
+  .cv-main { padding:8px 8px 0; }
+  .cv-top { min-height:40px; }
+  .cv-bar { justify-content:center;gap:6px;padding:6px 0 8px; }
+  .cv-center { flex:0 1 auto;gap:5px; }
+  .cv-group { gap:5px; }
+  .cv-btn { min-width:42px;height:42px;padding:0 8px;border-radius:12px; }
+  .cv-btn.round { padding:0; }
+  .cv-btn.hang { min-width:48px; }
+  .cv-count { min-width:18px;height:20px;padding:0 4px; }
+  .cm-btns { gap:4px; }
+  .cm-btn { width:36px;height:36px;border-radius:10px; }
+}
+@media(max-height:500px){
+  .cv-bar{padding:5px 0 6px;gap:5px}
+  .cv-btn{height:40px;min-width:40px;border-radius:11px}
+  .cv-icon{width:36px;height:36px}
+  .cv-top{min-height:36px;padding-bottom:4px}
+}
+
+.cv-top { border-bottom:1px solid var(--call-line);margin-bottom:5px; }
+.cv-bar { border-top:1px solid var(--call-line);margin-top:5px; }
+.cv-btn.live,.cm-btn.live { background:color-mix(in srgb,var(--call-green) 10%,var(--call-btn)); }

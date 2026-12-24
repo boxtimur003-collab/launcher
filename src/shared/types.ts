@@ -1,5 +1,5 @@
 import type { Activity } from './activity';
-import type { BuildArtworkId } from './buildArtwork';
+import type { BuildArtworkId, BuildIconId } from './buildArtwork';
 import type { CrashDiagnosis } from './crashDiagnosis';
 
 export type Loader = 'vanilla' | 'fabric' | 'forge' | 'quilt' | 'neoforge';
@@ -114,7 +114,7 @@ export interface Instance {
   /** Необязательная обложка сборки. */
   artwork?: BuildArtworkId | null;
   /** Независимая готовая иконка; собственная иконка остаётся в файле. */
-  iconArtwork?: BuildArtworkId | null;
+  iconArtwork?: BuildIconId | null;
   /** ID проекта на Modrinth, если инстанс поставлен как модпак. Нужен, чтобы друг мог скачать такую же сборку. */
   packProject?: string | null;
 }
@@ -156,7 +156,7 @@ export interface InstancePatch {
 
 export interface CreateInstanceInput {
   artwork?: BuildArtworkId | null;
-  iconArtwork?: BuildArtworkId | null;
+  iconArtwork?: BuildIconId | null;
   /** Откуда перенести настройки; null — не переносить; не задано — как в настройках лаунчера. */
   transfer?: { from: string; parts: TransferParts } | null;
   name: string;
@@ -198,6 +198,7 @@ export interface GameExitEvent {
   signal: string | null;
   tail: string[];
   diagnosis?: CrashDiagnosis;
+  phase?: 'preflight' | 'runtime';
 }
 
 export interface McVersionInfo {

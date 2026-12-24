@@ -19,6 +19,7 @@ import '../renderer/styles/overlay-surfaces.css';
 import '../renderer/styles/attachment-fit.css';
 import '../../web/assets/holiday-garland.css';
 import '../../web/assets/setting-switch.css';
+import '../../web/assets/setting-row-icons.css';
 import { mountHolidayGarland } from '../../web/assets/holiday-garland.mjs';
 import { applyMobileAppearance, loadMobileAppearance } from './appearance';
 applyMobileAppearance(loadMobileAppearance());

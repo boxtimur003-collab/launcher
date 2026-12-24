@@ -26,7 +26,7 @@ export function PartChecks(props: { value: TransferParts; onChange(v: TransferPa
   return (
     <>
       {PARTS.map(([key, label]) => (
-        <label className="check" key={key}>
+        <label className="choice-check" key={key}>
           <input type="checkbox" checked={props.value[key]} onChange={(e) => props.onChange({ ...props.value, [key]: e.target.checked })} />
           {label}
         </label>

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Modal } from './ui';
+import { SettingSwitch } from './SettingSwitch';
 import { BuildArtworkPicker } from './BuildArtworkPicker';
-import type { BuildArtworkId } from '../../shared/buildArtwork';
+import type { BuildArtworkId, BuildIconId } from '../../shared/buildArtwork';
 import { useLauncher } from '../store';
 import { PartChecks, SourceSelect } from './TransferPicker';
 import { DEFAULT_PARTS, LOADERS, LOADER_LABEL, type Loader, type McVersionInfo } from '../../shared/types';
@@ -21,7 +22,7 @@ export function CreateInstanceModal(): JSX.Element {
   const [loadingLoader, setLoadingLoader] = useState(false);
   const [error, setError] = useState('');
   const [artwork, setArtwork] = useState<BuildArtworkId | null>(null);
-  const [iconArtwork, setIconArtwork] = useState<BuildArtworkId | null>(null);
+  const [iconArtwork, setIconArtwork] = useState<BuildIconId | null>(null);
   const auto = L.settings?.autoTransfer ? L.settings.baseInstanceId : null;
   const [from, setFrom] = useState(() => (L.instances.some((i) => i.id === auto) ? auto! : ''));
   const [parts, setParts] = useState(L.settings?.transferParts ?? DEFAULT_PARTS);
@@ -148,14 +149,7 @@ export function CreateInstanceModal(): JSX.Element {
             ))}
           </select>
         </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={snapshots}
-            onChange={(e) => setSnapshots(e.target.checked)}
-          />
-          Показывать снапшоты
-        </label>
+        <SettingSwitch label="Показывать снапшоты" checked={snapshots} onChange={setSnapshots}/>
         {loader !== 'vanilla' && (
           <label>
             Версия {LOADER_LABEL[loader]}

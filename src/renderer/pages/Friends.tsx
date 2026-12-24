@@ -1,3 +1,5 @@
+import { ServicePreview } from '../components/ServicePreview';
+import { BrandPickaxe } from '../components/BrandPickaxe';
 import { useWorldInvites } from '../social/TunnelProvider';
 import { Cinema, useCinemaAccess } from '../components/Cinema';
 import { GroupTile } from '../components/Avatar';
@@ -281,6 +283,7 @@ function Side({
         </form>
       )}
 
+      <ServicePreview nativeIcon={<BrandPickaxe style={L.settings?.style}/>}/>
       <label className="tg-search">
         <Search size={15} />
         <input placeholder="Поиск" value={query} onChange={(e) => setQuery(e.target.value)} />

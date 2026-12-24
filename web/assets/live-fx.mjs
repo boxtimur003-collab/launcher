@@ -217,17 +217,19 @@ export function moveParticle(p, dt) {
   p.y += p.vy * dt;
 }
 
-const BUBBLE_CAP = 35, REACTION_CAP = 58;
-function addBubbleImpulse(p, dx, dy) {
+const BUBBLE_CAP = 35, COLLISION_CAP = 58, ESCAPE_CAP = 132;
+function addBubbleImpulse(p, dx, dy, cap = COLLISION_CAP) {
   let x = (p.reactionX || 0) + dx, y = (p.reactionY || 0) + dy;
   const length2 = x * x + y * y;
-  if (length2 > REACTION_CAP * REACTION_CAP) {
-    const k = REACTION_CAP / Math.sqrt(length2); x *= k; y *= k;
+  // Collisions remain gentle and cannot cancel a faster pointer escape.
+  const limit = Math.min(ESCAPE_CAP, Math.max(cap, Math.hypot(p.reactionX || 0, p.reactionY || 0)));
+  if (length2 > limit * limit) {
+    const k = limit / Math.sqrt(length2); x *= k; y *= k;
   }
   p.reactionX = x; p.reactionY = y;
 }
 
-/** Bounded bubble-only physics. The pointer is a brief optional nudge, not a clickable object. */
+/** Bounded bubble-only physics. Pointer approach creates a brief bounded acceleration, then a catchable pause. */
 export function moveBubbles(particles, motionDt, realDt = motionDt, pointerX = NaN, pointerY = NaN) {
   const count = Math.min(BUBBLE_CAP, particles.length);
   const dt = Math.max(0, Math.min(.135, Number.isFinite(motionDt) ? motionDt : 0));
@@ -238,17 +240,18 @@ export function moveBubbles(particles, motionDt, realDt = motionDt, pointerX = N
     moveParticle(p, dt);
     p.evadeCooldown = Math.max(0, (p.evadeCooldown || 0) - rt);
     p.squash = Math.max(0, (p.squash || 0) - rt * .85);
-    const damping = Math.max(0, 1 - 4.1 * rt);
+    const damping = Math.exp(-2.6 * rt);
     p.reactionX = (p.reactionX || 0) * damping;
     p.reactionY = (p.reactionY || 0) * damping;
     if (pointer && p.evadeCooldown === 0) {
       const dx = p.x - pointerX, dy = p.y - pointerY;
-      const d2 = dx * dx + dy * dy, reach = p.size * 1.65 + 14;
+      const d2 = dx * dx + dy * dy, reach = p.size + Math.min(100, 64 + p.size * .8);
       // Close taps/clicks still hit: no invulnerability or instant teleport.
       if (d2 < reach * reach && d2 > (p.size * .42) ** 2) {
-        const d = Math.sqrt(d2), strength = 27 + 23 * (1 - d / reach);
-        addBubbleImpulse(p, dx / d * strength, dy / d * strength);
-        p.evadeCooldown = .55;
+        const d = Math.sqrt(d2), strength = 83 + 47 * (1 - d / reach);
+        addBubbleImpulse(p, dx / d * strength, dy / d * strength, ESCAPE_CAP);
+        // Momentum decays in a catchable pause; repeated movement never stacks unlimited impulse.
+        p.evadeCooldown = .8;
       }
     }
     p.x += p.reactionX * rt;
@@ -300,7 +303,7 @@ export function hitBubble(particles, x, y) {
   let index = -1, best = 1;
   for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
-    const radius = p.size * .83;
+    const radius = p.size * .94;
     const d = ((p.x - x) ** 2 + (p.y - y) ** 2) / (radius * radius);
     if (d <= best) { index = i; best = d; }
   }
@@ -342,4 +345,50 @@ export function paintPop(ctx, pop, dt, light = false, bubblePalette = resolveBub
 export function isFreePointerTarget(target) {
   return !!target && typeof target.closest === 'function' &&
     !target.closest('button,a,input,textarea,select,label,[role="button"],[contenteditable],.bubble,.msg,.item,.composer,.modal,.modal-bg,.incoming,.toast,video,audio');
+}
+
+/** Capture actual pointer gestures passively, never consuming app input. Track bubble identity at down so it cannot drift away before release. */
+export function bindBubblePointer(win, doc, { active, point, clear, hit, pop }) {
+  let gesture = null;
+  const capture = { capture: true, passive: true };
+  const allowed = target => !!target && typeof target.closest === 'function' &&
+    !target.closest('input,textarea,select,[contenteditable],video,audio,.modal,.modal-bg,.tc-settings,.incoming,.toast');
+  const reset = () => { gesture = null; clear(); };
+  const move = event => {
+    if (!active()) { reset(); return; }
+    if (gesture && gesture.id === event.pointerId && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 10) gesture = null;
+    if (event.pointerType === 'touch' || event.buttons || event.isPrimary === false || !allowed(event.target)) { clear(); return; }
+    point(event.clientX, event.clientY);
+  };
+  const down = event => {
+    reset();
+    if (!active() || event.button !== 0 || event.isPrimary === false || !allowed(event.target)) return;
+    const particle = hit(event.clientX, event.clientY);
+    if (particle) gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now(), particle };
+  };
+  const up = event => {
+    const saved = gesture; reset();
+    if (!saved || saved.id !== event.pointerId || event.button !== 0 || !active() || !allowed(event.target)) return;
+    if (performance.now() - saved.at > 700 || Math.hypot(event.clientX - saved.x, event.clientY - saved.y) > 10) return;
+    pop(saved.particle);
+  };
+  win.addEventListener('pointermove', move, capture);
+  win.addEventListener('pointerdown', down, capture);
+  win.addEventListener('pointerup', up, capture);
+  win.addEventListener('pointercancel', reset, capture);
+  win.addEventListener('blur', reset);
+  win.addEventListener('resize', reset);
+  doc.addEventListener('pointerleave', reset);
+  doc.addEventListener('visibilitychange', reset);
+  return () => {
+    reset();
+    win.removeEventListener('pointermove', move, capture);
+    win.removeEventListener('pointerdown', down, capture);
+    win.removeEventListener('pointerup', up, capture);
+    win.removeEventListener('pointercancel', reset, capture);
+    win.removeEventListener('blur', reset);
+    win.removeEventListener('resize', reset);
+    doc.removeEventListener('pointerleave', reset);
+    doc.removeEventListener('visibilitychange', reset);
+  };
 }

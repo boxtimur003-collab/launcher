@@ -15,6 +15,7 @@ import './styles/overlay-surfaces.css';
 import './styles/attachment-fit.css';
 import '../../web/assets/holiday-garland.css';
 import '../../web/assets/setting-switch.css';
+import '../../web/assets/setting-row-icons.css';
 import { mountHolidayGarland } from '../../web/assets/holiday-garland.mjs';
 import { App } from './App';
 import { mountAmbientActivity } from './ambientPerformance';

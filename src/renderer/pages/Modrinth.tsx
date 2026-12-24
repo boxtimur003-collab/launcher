@@ -1,13 +1,15 @@
 import '../styles/map-catalog.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FolderOpen, Globe2, Loader2, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
+import { MapArtwork,MapPreview } from '../components/MapPreview';
+import { SettingSwitch } from '../components/SettingSwitch';
 import { CatalogFilters } from '../components/CatalogFilters';
 import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
 import { assets } from '../assets';
 import { ModrinthHitCard } from '../components/ModrinthHitCard';
 import { useLauncher } from '../store';
 import { Modal, formatBytes } from '../components/ui';
-import { localMapSearch,mapMatchesTarget,mapPackPage,type MapPackCandidate } from '../../shared/worldCatalog';
+import { localMapSearch,mapMatchesTarget,type MapPackCandidate } from '../../shared/worldCatalog';
 import { LOADER_LABEL, type ContentKind, type Instance, type ModFile, type ModUpdate, type ModrinthHit, type WorldInfo } from '../../shared/types';
 
 type CatalogKind = ContentKind | 'world';
@@ -66,6 +68,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
   const [searching,setSearching]=useState(false);
   const [searchNote,setSearchNote]=useState('');
   const [installing,setInstalling]=useState<string|null>(null);
+  const [preview,setPreview]=useState<MapPackCandidate|null>(null);
   const seq=useRef(0);
   const search=async()=>{
     if(!inst)return;const request=++seq.current;
@@ -90,40 +93,45 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
     <p className="muted">Modrinth публикует карты как модпаки. Здесь собраны заявленные авторами карты; поиск дополнительно проверяет специальную метку Better Worlds. Содержимое архива проверяется перед установкой.</p>
     {!inst?<p className="empty">Сначала создайте инстанс.</p>:<>
       <p>Инстанс: <b>{inst.name}</b> · {inst.mcVersion}</p>
-      <div className="row" style={{flexWrap:'wrap'}}>
+      <div className="map-search-controls">
         <input aria-label="Поиск карт" placeholder="Например, паркур, Skyblock…" maxLength={100} value={query} onChange={e=>{seq.current++;setSearching(false);setSearchNote('');setQuery(e.target.value);setResults(localMapSearch(e.target.value));}} onKeyDown={e=>{if(e.key==='Enter'&&!searching)void search();}}/>
         <button className="btn" disabled={searching||busy} onClick={()=>void search()}><Search size={16}/> {searching?'Ищу…':'Найти на Modrinth'}</button>
-        <label className="row"><input type="checkbox" checked={compatibleOnly} onChange={e=>setCompatibleOnly(e.target.checked)}/> Только эта версия и загрузчик</label>
+        <div className="map-compatible"><SettingSwitch label="Только эта версия и загрузчик" checked={compatibleOnly} onChange={setCompatibleOnly}/></div>
       </div>
       {searchNote&&<p className="muted small" role="status">{searchNote}</p>}
       {maps.length===0&&<p className="muted">Подтверждённых заявленных карт не найдено. Попробуйте другой запрос, версию или локальный ZIP.</p>}
+      {searching&&<p role="status" className="row muted"><Loader2 size={16} className="spin"/> Проверяем список Modrinth…</p>}
+      <p className="muted small" aria-live="polite">Показано {maps.length} из {results.length} карт · нажмите карточку для просмотра</p>
       <div className="map-catalog-results">
         {maps.map(map=>{
           const compatible=mapMatchesTarget(map,inst),key=map.projectId+':'+map.versionId;
-          return <article className="map-catalog-item" key={key}>
-            <Globe2 size={27} aria-hidden="true"/>
-            <div className="grow">
+          return <button type="button" className="map-catalog-item" key={key} onClick={()=>setPreview(map)} aria-label={'Подробнее: '+map.title}>
+            <MapArtwork map={map}/>
+            <div className="map-catalog-copy">
               <strong>{map.title}</strong>
               <p className="muted small">{map.description}</p>
-              <small>{LOADER_LABEL[map.loader]} · Minecraft {map.mcVersion} · {formatBytes(map.size)} · {map.archiveListed?'В архиве найден level.dat':map.evidence==='author-map'?'Карта заявлена автором':'Метка Better Worlds'}</small>
-              {map.fullPackOnly?<p className="muted small">Нужен полный модпак: в архиве есть другие файлы или несколько миров.</p>:!compatible&&<p className="muted small">Выберите подходящую сборку для проверки и установки.</p>}
+              <small>{LOADER_LABEL[map.loader]} · Minecraft {map.mcVersion} · {formatBytes(map.size)}</small>
+              <span className="map-catalog-status">{map.fullPackOnly?'Полный модпак':compatible?'Подходит к этой сборке':'Другая версия'}</span>
             </div>
-            <div className="map-catalog-actions">
-              <button className="btn" onClick={()=>void window.timor.system.openExternal(mapPackPage(map.projectId,map.versionId))}>Страница автора</button>
-              <button className="btn primary" disabled={map.fullPackOnly||!compatible||busy||searching||L.running.has(inst.id)} onClick={()=>void runOperation(scope+':'+key,async()=>{
-                setInstalling(key);
-                try{const result=await window.timor.instance.installMap(inst.id,map.projectId,map.versionId);
-                if(result)L.toast('success',`Мир «${result.name}» импортирован в «${inst.name}».`);}
-                finally{setInstalling(null);}
-              })}>{installing===key?<Loader2 size={15} className="spin"/>:<Download size={15}/>} {map.fullPackOnly?'Нужен полный модпак':'Проверить и установить'}</button>
-            </div>
-          </article>;
+            <span className="map-details">Подробнее →</span>
+          </button>;
         })}
       </div>
+      {preview&&<MapPreview key={preview.projectId+':'+preview.versionId} map={preview} compatible={mapMatchesTarget(preview,inst)}
+        busy={busy||searching||L.running.has(inst.id)} installing={installing===preview.projectId+':'+preview.versionId}
+        onClose={()=>setPreview(null)} onOpenAuthor={url=>void window.timor.system.openExternal(url)}
+        onInstall={()=>{if(preview.fullPackOnly||!mapMatchesTarget(preview,inst)||busy||searching||L.running.has(inst.id))return;
+          const map=preview,key=map.projectId+':'+map.versionId;
+          void runOperation(scope+':'+key,async()=>{
+            setInstalling(key);
+            try{const result=await window.timor.instance.installMap(inst.id,map.projectId,map.versionId);if(result){L.toast('success',`Мир «${result.name}» импортирован в «${inst.name}».`);setPreview(null);}}
+            finally{setInstalling(null);}
+          });
+        }}/>}
       <p className="muted small">Если карте нужна полная сборка с модами, проверка остановится. Откройте страницу автора или установите модпак отдельно.</p>
       <h3>Локальные карты</h3>
       <p className="muted small">Импортируется один мир в отдельную папку saves, существующие миры не заменяются. Используйте карты от проверенных авторов: датапаки могут содержать игровые команды. Уточните совместимость карты с вашей версией Minecraft.</p>
-      <div className="row">
+      <div className="map-local-actions">
         <button className="btn primary" disabled={busy||L.running.has(inst.id)} onClick={onImport}>
           {importing?<Loader2 className="spin" size={16}/>:<Upload size={16}/>}{importing?'Импортирую…':'Импортировать мир (.zip)'}
         </button>
@@ -134,7 +142,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
       <h3>Миры в выбранном инстансе</h3>
       {worlds===null&&!error&&<p className="muted">Загрузка…</p>}
       {worlds?.length===0&&<p className="muted">Миров пока нет.</p>}
-      <ul className="list">{worlds?.map(world=><li key={world.dirName}><Globe2 size={17}/><span className="grow">{world.dirName}</span><small className="muted">{new Date(world.lastPlayed).toLocaleDateString('ru-RU')}</small></li>)}</ul>
+      <ul className="list map-local-worlds">{worlds?.map(world=><li key={world.dirName}><Globe2 size={17}/><span className="grow">{world.dirName}</span><small className="muted">{new Date(world.lastPlayed).toLocaleDateString('ru-RU')}</small></li>)}</ul>
     </>}
   </section>;
 }
@@ -277,7 +285,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
         {updateError&&<p role="alert" className="error-text">{updateError}</p>}
         {updates?.length===0&&<p role="status" className="muted small">Совместимых обновлений активных модов не найдено.</p>}
         {updates&&updates.length>0&&<>
-          <div className="mod-update-selection"><label className="check"><input type="checkbox" checked={checked.length===updates.length} disabled={operation!==null} onChange={e=>setSelectedUpdates(e.target.checked?new Set(updates.map(u=>u.fileName)):new Set())}/> Выбрать все</label><small className="muted">Выбрано {checked.length} из {updates.length}</small></div>
+          <div className="mod-update-selection"><label className="choice-check"><input type="checkbox" checked={checked.length===updates.length} disabled={operation!==null} onChange={e=>setSelectedUpdates(e.target.checked?new Set(updates.map(u=>u.fileName)):new Set())}/> Выбрать все</label><small className="muted">Выбрано {checked.length} из {updates.length}</small></div>
           <ul className="list mod-update-list">{updates.map(u=><li key={u.fileName}>
             <input type="checkbox" aria-label={'Обновить '+u.fileName} checked={selectedUpdates.has(u.fileName)} disabled={operation!==null} onChange={e=>setSelectedUpdates(prev=>{const next=new Set(prev);if(e.target.checked)next.add(u.fileName);else next.delete(u.fileName);return next;})}/>
             <div className="grow"><b title={u.fileName}>{u.fileName}</b><small className="muted" title={u.newFileName}>→ {u.newFileName}</small></div>

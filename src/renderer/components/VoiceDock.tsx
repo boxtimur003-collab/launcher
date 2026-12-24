@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createCallFullscreen, type CallFullscreenController } from '../../../web/assets/call-fullscreen.mjs';
 import {
   Ellipsis,
   Maximize,
@@ -49,6 +50,10 @@ export function VoiceDock(): JSX.Element | null {
   const [open, setOpen] = useState(true);
   const [panel, setPanel] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [full,setFull]=useState(false);
+  const fullscreen=useRef<CallFullscreenController|null>(null);
+  const toast=useRef(L.toast);
+  toast.current=L.toast;
   const [since, setSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -56,6 +61,14 @@ export function VoiceDock(): JSX.Element | null {
   const isDm = V.room?.gid === 'dm';
   const peers = V.state?.peers ?? [];
   const connected = peers.filter((p) => p.state === 'connected').length;
+  useEffect(()=>{
+    setFull(false);
+    if(!roomKey||!open)return;
+    const controller=createCallFullscreen(document,setFull,()=>toast.current('error','Не удалось открыть полный экран звонка.'));
+    fullscreen.current=controller;
+    return()=>{fullscreen.current=null;controller.dispose();};
+  },[roomKey,open]);
+  const toggleFull=():void=>{void fullscreen.current?.toggle();};
 
   // личный звонок открываем сразу на весь экран, голосовой канал сворачиваем: из него удобно писать в чат
   useEffect(() => {
@@ -141,7 +154,7 @@ export function VoiceDock(): JSX.Element | null {
   if (!open) {
     return (
       <>
-        <VideoStage />
+        {tiles.some(t=>t.stream&&t.kind)&&<div className="call-mini-stage"><VideoStage /></div>}
         {picker}
         <div className="call-mini" role="region" aria-label="Звонок">
           {isDm ? (
@@ -231,6 +244,10 @@ export function VoiceDock(): JSX.Element | null {
                 {status}
               </small>
             </div>
+            <button type="button" className="cv-icon" aria-pressed={full} aria-label={full?'Выйти из полного экрана':'Во весь экран'}
+              title={full?'Выйти из полного экрана':'Во весь экран'} onClick={toggleFull}>
+              {full?<Minimize2 size={20}/>:<Maximize size={20}/>}
+            </button>
           </div>
 
           <CallLayout sessionKey={roomKey}>{tiles.map(one)}</CallLayout>
@@ -317,12 +334,10 @@ export function VoiceDock(): JSX.Element | null {
                         role="menuitem"
                         onClick={() => {
                           setMenu(false);
-                          void (document.fullscreenElement
-                            ? document.exitFullscreen()
-                            : document.documentElement.requestFullscreen());
+                          toggleFull();
                         }}
                       >
-                        <Maximize size={20} /> Во весь экран
+                        {full?<Minimize2 size={20}/>:<Maximize size={20}/>} {full?'Выйти из полного экрана':'Во весь экран'}
                       </button>
                     </div>
                   </>

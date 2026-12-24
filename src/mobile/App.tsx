@@ -1,3 +1,4 @@
+import { ServicePreview } from '../renderer/components/ServicePreview';
 import { Cinema, useCinemaAccess } from '../renderer/components/Cinema';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChatMessage } from '../renderer/social/model';
@@ -694,6 +695,7 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
           <Line key="add-friend" hint="Ник друга" button="Добавить" autoFocus onSend={async (n) => { await S.addFriend(n); setAdding(null); }} />}
         {adding === 'group' && !contacts &&
           <Line key="new-group" hint="Название группы" button="Создать" autoFocus onSend={async (n) => { await G.createGroup(n); setAdding(null); }} />}
+        {!contacts && <ServicePreview nativeIcon={<Pickaxe size={27}/>}/>}
         <label className="search">
           <Search size={20} />
           <input type="search" placeholder="Поиск" value={query} onChange={(e) => setQuery(e.target.value)} />

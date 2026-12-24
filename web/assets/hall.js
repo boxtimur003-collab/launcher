@@ -100,8 +100,8 @@ export function mountHall(root,{D,db,auth,room,me,owner,resume,select}){
  let nextTimer=0,wasPlaying='',auto=true;
  try{auto=localStorage.getItem('tc.cinema.auto')!=='0'}catch{}
  const nextBar=el('div','','hall-next'),nextButton=button('',()=>run(async()=>{clearTimeout(nextTimer);message('');const x=queued();if(x)await start(x)}),'cinema-primary');
- const autoBox=el('input'),autoLabel=el('label');autoBox.type='checkbox';autoBox.checked=auto;
- autoLabel.append(autoBox,' Включать следующее само');
+ const autoBox=el('input'),autoLabel=el('label','','setting-switch');autoBox.type='checkbox';autoBox.setAttribute('role','switch');autoBox.checked=auto;
+ autoLabel.append(el('span','Включать следующее само','setting-switch-label'),autoBox);
  autoBox.onchange=()=>{auto=autoBox.checked;try{localStorage.setItem('tc.cinema.auto',auto?'1':'0')}catch{}if(!auto){clearTimeout(nextTimer);message('')}};
  nextBar.append(nextButton,autoLabel);
  const drawNext=()=>{const x=queued();nextButton.hidden=!x;nextButton.textContent=x?'⏭ Следующее: '+(x.title||'видео'):''};
@@ -110,7 +110,7 @@ export function mountHall(root,{D,db,auth,room,me,owner,resume,select}){
    wasPlaying=s?.playing?s.url:'';
    if(s?.playing||!finished)clearTimeout(nextTimer);
    if(!finished||!auto||!queued())return;
-   message('Следующее видео через 5 секунд. Чтобы отменить, снимите галочку.');
+   message('Следующее видео через 5 секунд. Чтобы отменить, выключите переключатель.');
    nextTimer=setTimeout(()=>{const x=queued();if(!live||!x||state?.url!==s.url||state.playing)return;message('');void run(()=>start(x))},5000);
  };
  const render=()=>{

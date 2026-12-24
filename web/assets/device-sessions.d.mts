@@ -22,3 +22,5 @@ export interface DiagnosticTransport {
  remove(sid:string):Promise<unknown>;
 }
 export function startDeviceSession(options:{name:string;device:CoarseDevice;transport:DiagnosticTransport;readPermissions?:()=>Promise<{mic:PermissionState;cam:PermissionState}>;onPrompt?:(sid:string|null)=>void;now?:()=>number;publishActivity?:boolean}):{sid:string;refresh():void;dismiss():Promise<unknown>;stop():void};
+export function diagnosticLeaseUntil(value:unknown,now?:number):number;
+export function watchDiagnosticLease(subscribe:(next:(value:unknown)=>void,failed:()=>void)=>()=>void,notify:(enabled:boolean)=>void,now?:()=>number):()=>void;

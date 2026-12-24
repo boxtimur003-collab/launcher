@@ -19,15 +19,13 @@
 :root[data-scene='on'] .screen {
   background: var(--scene-veil, linear-gradient(#0c0e18e8,#0c0e18b8)), var(--theme-scene) center / cover no-repeat, var(--bg-app);
 }
-/* The selected instance, not the global wallpaper, controls the optional home hero cover. */
-.hero.no-instance-cover { background: var(--bg-app); min-height: 184px; }
-.hero.no-instance-cover::before { background: none; }
-:root .hero.no-instance-cover .hero-text h1,
-:root .hero.no-instance-cover .hero-text p { color: var(--text-primary); }
-.hero.has-instance-cover { background: #19333e; }
-.hero.has-instance-cover::before { background: linear-gradient(90deg, #07121deb 0%, #07121dd1 32%, #07121d91 63%, #07121d26 88%); }
-:root .hero.has-instance-cover .hero-text h1,
-:root .hero.has-instance-cover .hero-text p { color: #fff; }
+/* The welcome panel uses the original companion composition for the selected style;
+   desktop wallpaper uses independent high-resolution artwork via theme-scenes-desktop.css.
+   Never obtain this image from instance metadata. */
+.hero.theme-hero { background: var(--theme-scene) center / cover no-repeat, #19333e; min-height: 270px; }
+.hero.theme-hero::before { background: linear-gradient(90deg, #07121deb 0%, #07121dd1 32%, #07121d91 63%, #07121d26 88%); }
+:root .hero.theme-hero .hero-text h1,
+:root .hero.theme-hero .hero-text p { color: #fff; }
 
 /* Previews remain available even with wallpaper off; clicking a tile keeps existing style logic. */
 [data-theme-preview] { background: var(--theme-scene) center / cover no-repeat, var(--bg-surface-raised); }
@@ -42,7 +40,7 @@
   position: absolute; right: 4px; top: 4px; color: white; filter: none;
 }
 @media (max-width:620px) {
-  .hero.has-instance-cover::before {
+  .hero.theme-hero::before {
     background: linear-gradient(90deg,#07121deb,#07121dbd 72%,#07121d73);
   }
 }

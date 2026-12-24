@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { ambientBudget } from '../ambientPerformance';
 import type { StyleFxKind } from '../../shared/styles';
 import {
-  bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, moveBubbles,
+  bubblePop, hitBubble, bindBubblePointer, makeThemeSprites, moveParticle, moveBubbles,
   paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, normalizeFxSpeed,
   type Particle, type Pop,
 } from '../../../web/assets/live-fx.mjs';
@@ -115,20 +115,22 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
     }
 
     const clearPointer = (): void => { pointerX = pointerY = NaN; pointerAt = -Infinity; };
-    const point = (e: PointerEvent): void => {
-      if (kind !== 'bubbles' || e.pointerType === 'touch' || !allowsMotion() || !isFreePointerTarget(e.target)) {
-        clearPointer(); return;
-      }
-      pointerX = e.clientX; pointerY = e.clientY; pointerAt = performance.now();
-    };
-    const click = (e: MouseEvent): void => {
-      if (kind !== 'bubbles' || e.button !== 0 || !allowsMotion() || !isFreePointerTarget(e.target)) return;
-      const index = hitBubble(parts, e.clientX, e.clientY);
-      if (index < 0) return;
-      if (pops.length < 20) pops.push(bubblePop(parts[index]));
-      parts[index] = spawnParticle(kind, w, h);
-      kick();
-    };
+    const stopBubblePointer = kind === 'bubbles' ? bindBubblePointer(window, document, {
+      active: () => allowsMotion(),
+      point: (x, y) => { pointerX = x; pointerY = y; pointerAt = performance.now(); },
+      clear: clearPointer,
+      hit: (x, y) => {
+        if (getComputedStyle(canvas).visibility !== 'visible') return null;
+        return parts[hitBubble(parts, x, y)];
+      },
+      pop: particle => {
+        const index = parts.indexOf(particle);
+        if (index < 0 || getComputedStyle(canvas).visibility !== 'visible') return;
+        if (pops.length < 20) pops.push(bubblePop(particle));
+        parts[index] = spawnParticle(kind, w, h);
+        kick();
+      },
+    }) : () => {};
     const visibility = (): void => {
       if (!allowsMotion()) halt(); else kick();
     };
@@ -144,12 +146,6 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
     });
     appearance.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-style', 'data-accent', 'data-motion', 'data-ambient-active'] });
     window.addEventListener('resize', resize);
-    window.addEventListener('click', click, { passive: true });
-    if (kind === 'bubbles') {
-      window.addEventListener('pointermove', point, { passive: true });
-      window.addEventListener('pointercancel', clearPointer);
-      document.addEventListener('pointerleave', clearPointer);
-    }
     document.addEventListener('visibilitychange', visibility);
     motion.addEventListener('change', visibility);
     resize();
@@ -157,10 +153,7 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
       halt();
       appearance.disconnect();
       window.removeEventListener('resize', resize);
-      window.removeEventListener('click', click);
-      window.removeEventListener('pointermove', point);
-      window.removeEventListener('pointercancel', clearPointer);
-      document.removeEventListener('pointerleave', clearPointer);
+      stopBubblePointer();
       document.removeEventListener('visibilitychange', visibility);
       motion.removeEventListener('change', visibility);
     };

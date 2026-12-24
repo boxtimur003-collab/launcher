@@ -1,8 +1,10 @@
+import { ServicePreviewSetting } from '../renderer/components/ServicePreview';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, LogOut, Mic, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
 import { Avatar } from '../renderer/components/Avatar';
 import { SettingsArtwork, type SettingsArtName } from '../renderer/components/SettingsArtwork';
 import { ConnectionSection } from '../renderer/components/ConnectionSection';
+import { TurnRelayCheck } from '../renderer/components/TurnRelayCheck';
 import { FlipSetting } from '../renderer/components/FlipSetting';
 import { GatePin } from '../renderer/social/Gate';
 import { AccountManager } from '../renderer/components/AccountManager';
@@ -171,6 +173,7 @@ export function SettingsTab(): JSX.Element {
               <Action art="updates" title="Обновления" hint={`Версия ${APP_VERSION}`}
                 destination="updates" onClick={() => open('updates')} />
             </Section>
+            <Section title="Чаты"><ServicePreviewSetting /></Section>
             <Section title="Аккаунт" art="account">
               {owner && <Action art="admin" title="Управление" hint="Доступ и аккаунты" destination="admin" onClick={() => open('admin')} />}
               <Action icon={LogOut} title="Выйти из аккаунта" danger onClick={() => void S.logout()} />
@@ -205,7 +208,7 @@ export function SettingsTab(): JSX.Element {
                 <FlipSetting />
               </Section>
             </>}
-            {page === 'connection' && <Section title="Диагностика сети"><ConnectionSection className="conn" /></Section>}
+            {page === 'connection' && <Section title="Диагностика сети"><ConnectionSection className="conn" /><TurnRelayCheck className="rowbtn" /></Section>}
             {page === 'updates' && <Section title={`Установлена версия ${APP_VERSION}`} hint={note || (!BUILD_REPO ? "Обновления недоступны в этой сборке." : undefined)}>
               <Action icon={RefreshCw} title={checkingUpdate ? "Проверяю…" : "Проверить обновления"} disabled={!BUILD_REPO || updateBusy} onClick={() => void update()} />
               {foundUpdate && <Action icon={RefreshCw} title={`Скачать ${foundUpdate.version}`} disabled={updateBusy} onClick={() => void download()} />}

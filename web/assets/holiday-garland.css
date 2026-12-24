@@ -21,16 +21,16 @@
   display:block; font-style:normal; border-radius:50% 50% 52% 52%;
   color:var(--holiday-c1); background:currentColor; border:.5px solid #263d36a6;
   box-shadow:inset 0 1px 1px #ffffff80,0 0 4px currentColor; opacity:.88;
-  animation:holiday-glow 7s ease-in-out infinite alternate;
+  animation:holiday-glow 4.8s ease-in-out infinite;
 }
 .holiday-garland__bulb::before {
   content:""; position:absolute; width:3px;height:2px; left:50%;top:-2px;transform:translateX(-50%);
   border-radius:1px; background:#65766d;
 }
-.holiday-garland__unit:nth-child(5n+2) .holiday-garland__bulb { color:var(--holiday-c2); animation-delay:-2.3s; }
-.holiday-garland__unit:nth-child(5n+3) .holiday-garland__bulb { color:var(--holiday-c3); animation-delay:-4.8s; }
-.holiday-garland__unit:nth-child(5n+4) .holiday-garland__bulb { color:var(--holiday-c4); animation-delay:-1.6s; }
-.holiday-garland__unit:nth-child(5n+5) .holiday-garland__bulb { color:var(--holiday-c5); animation-delay:-3.5s; }
+.holiday-garland__unit:nth-child(5n+2) .holiday-garland__bulb { color:var(--holiday-c2); animation-delay:-.95s; }
+.holiday-garland__unit:nth-child(5n+3) .holiday-garland__bulb { color:var(--holiday-c3); animation-delay:-1.9s; }
+.holiday-garland__unit:nth-child(5n+4) .holiday-garland__bulb { color:var(--holiday-c4); animation-delay:-2.85s; }
+.holiday-garland__unit:nth-child(5n+5) .holiday-garland__bulb { color:var(--holiday-c5); animation-delay:-3.8s; }
 .holiday-garland[data-variant="warm"] { --holiday-wire:#aa976d;--holiday-c1:#ffe4a3;--holiday-c2:#ffca73;--holiday-c3:#fff0c8;--holiday-c4:#ffc27c;--holiday-c5:#ffda8c; }
 .holiday-garland[data-variant="warm"] .holiday-garland__bulb { width:5px;height:8px;border-radius:38% 38% 65% 65%; }
 .holiday-garland[data-variant="frost"] { --holiday-wire:#a5bdd0;--holiday-c1:#e8f7ff;--holiday-c2:#8cd6fa;--holiday-c3:#c5d6ff;--holiday-c4:#bceee8;--holiday-c5:#a6afff; }
@@ -40,7 +40,8 @@
 .holiday-garland[data-variant="jewel"] .holiday-garland__bulb::before { display:none; }
 .holiday-garland[data-variant="candy"] { --holiday-wire:#9cab8b;--holiday-c1:#f6a0ad;--holiday-c2:#f6daa6;--holiday-c3:#9bdfbe;--holiday-c4:#f3b8e3;--holiday-c5:#b8c5fa; }
 .holiday-garland[data-variant="candy"] .holiday-garland__bulb { width:6px;height:7px;border-radius:2px 2px 50% 50%;background:linear-gradient(125deg,currentColor 0 46%,#fff5 47% 60%,currentColor 62%); }
-@keyframes holiday-glow { from { opacity:.76; } to { opacity:.98; } }
+/* Small individual bulbs brighten and dim softly, never flash the whole row. */
+@keyframes holiday-glow { 0%,100% { opacity:.34; } 42%,58% { opacity:1; } }
 @media (max-width:1200px) { .holiday-garland__unit:nth-child(n+25){display:none;} }
 @media (max-width:740px) { .holiday-garland__unit:nth-child(n+17){display:none;} }
 @media (max-width:500px) { .holiday-garland__unit:nth-child(n+12){display:none;} }
@@ -49,5 +50,6 @@ html[data-theme="light"] .holiday-garland { --holiday-wire:#627666; }
 html[data-theme="light"] .holiday-garland__bulb { border:1px solid #536159;box-shadow:inset 0 1px 1px #fff8,0 0 2px currentColor; }
 html[data-motion="off"] .holiday-garland__bulb,
 html[data-holiday-motion="off"] .holiday-garland__bulb,
+html[data-ambient-active="off"] .holiday-garland__bulb,
 .holiday-garland[data-paused="true"] .holiday-garland__bulb { animation:none; }
 @media (prefers-reduced-motion:reduce) { .holiday-garland__bulb { animation:none!important; } }

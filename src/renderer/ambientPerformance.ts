@@ -25,17 +25,26 @@ type ActivityDocument = ActivityTarget & {
 };
 export function mountAmbientActivity(win: ActivityTarget, doc: ActivityDocument): () => void {
   const root = doc.documentElement;
+  let disposed = false, generation = 0;
   const sync = () => {
     root.dataset.ambientActive = !doc.hidden && doc.hasFocus() ? 'on' : 'off';
   };
-  win.addEventListener('focus', sync);
-  win.addEventListener('blur', sync);
-  doc.addEventListener('visibilitychange', sync);
-  sync();
+  const refresh = () => {
+    const token = ++generation;
+    sync();
+    // Native focus can settle after the event. Recheck once, never poll.
+    queueMicrotask(() => { if (!disposed && token === generation) sync(); });
+  };
+  const blur = () => { ++generation; root.dataset.ambientActive = 'off'; };
+  win.addEventListener('focus', refresh);
+  win.addEventListener('blur', blur);
+  doc.addEventListener('visibilitychange', refresh);
+  refresh();
   return () => {
-    win.removeEventListener('focus', sync);
-    win.removeEventListener('blur', sync);
-    doc.removeEventListener('visibilitychange', sync);
+    disposed = true; ++generation;
+    win.removeEventListener('focus', refresh);
+    win.removeEventListener('blur', blur);
+    doc.removeEventListener('visibilitychange', refresh);
     delete root.dataset.ambientActive;
   };
 }

@@ -16,6 +16,7 @@ import {
   type Group,
 } from '../social/model';
 import { Avatar, GroupTile } from './Avatar';
+import { SettingSwitch } from './SettingSwitch';
 
 type Screen =
   | { name: 'home' }
@@ -59,22 +60,7 @@ function Switch(props: {
   disabled?: boolean;
   onChange: (v: boolean) => void;
 }): JSX.Element {
-  return (
-    <label className={`tg-switch-row${props.disabled ? ' disabled' : ''}`}>
-      <span className="tg-switch-text">
-        <b>{props.title}</b>
-        {props.hint && <small>{props.hint}</small>}
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        checked={props.checked}
-        disabled={props.disabled}
-        onChange={(e) => props.onChange(e.target.checked)}
-      />
-      <i className="tg-switch" aria-hidden />
-    </label>
-  );
+  return <SettingSwitch label={props.title} hint={props.hint} checked={props.checked} disabled={props.disabled} onChange={props.onChange}/>;
 }
 
 function Head(props: { title: string; onBack: () => void; right?: JSX.Element }): JSX.Element {

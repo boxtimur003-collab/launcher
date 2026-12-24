@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { loaderIcon } from '../assets';
-import { artworkImage, buildCover } from '../buildArtwork';
+import { iconArtworkImage, buildCover } from '../buildArtwork';
 import { readIconArtwork } from '../../shared/buildArtwork';
 import type { Instance } from '../../shared/types';
 type Appearance = Pick<Instance, 'icon' | 'loader' | 'artwork' | 'iconArtwork'>;
 export function InstanceIcon({ instance, size }: { instance: Appearance; size: number }): JSX.Element {
   const [failed, setFailed] = useState<string | null>(null);
-  const preset = artworkImage(readIconArtwork(instance.iconArtwork, instance.artwork));
+  const preset = iconArtworkImage(readIconArtwork(instance.iconArtwork, instance.artwork));
   const preferred = preset ?? instance.icon;
   const custom = Boolean(preferred && failed !== preferred);
   const src = custom && preferred ? preferred : loaderIcon[instance.loader];
