@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, LogOut, Mic, PhoneIncoming, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, LogOut, Mic, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
 import { Avatar } from '../renderer/components/Avatar';
 import { SettingsArtwork, type SettingsArtName } from '../renderer/components/SettingsArtwork';
 import { ConnectionSection } from '../renderer/components/ConnectionSection';
@@ -13,7 +13,8 @@ import { useSocial } from '../renderer/social/SocialProvider';
 import { auth } from '../renderer/social/firebase';
 import { APP_VERSION, BUILD_REPO } from '../shared/config';
 import { STYLES } from '../shared/styles';
-import { cleanupUpdates, installUpdate, showIncomingCallPermissionSettings, canUseIncomingCallFullscreen } from './native';
+import { cleanupUpdates, installUpdate } from './native';
+import { PermissionChecklist } from './PermissionChecklist';
 import { ProfileEdit } from './ProfileEdit';
 import { MobileAppearance, useMobileAppearance } from './AppearancePanel';
 import { latestApk } from './update';
@@ -67,8 +68,6 @@ export function SettingsTab(): JSX.Element {
   const [note, setNote] = useState('');
   const [updateBusy, setUpdateBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [fullScreen, setFullScreen] = useState<boolean | null>(null);
-  const [callNote, setCallNote] = useState('');
   const scroll = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previous = useRef<SettingsPage | null>(null);
@@ -100,11 +99,8 @@ export function SettingsTab(): JSX.Element {
   useEffect(() => {
     if (page !== 'calls') return;
     let active = true;
-    const refresh = (): void => {
-      void canUseIncomingCallFullscreen().then((value) => { if (active) setFullScreen(value); }, () => { if (active) setFullScreen(null); });
-    };
+    const refresh = (): void => { void listAudioDevices(false).then((d) => { if (active) setMics(d.mics); }, () => undefined); };
     refresh();
-    void listAudioDevices(true).then((d) => { if (active) setMics(d.mics); }, () => undefined);
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('focus', refresh);
     return () => {
@@ -176,10 +172,8 @@ export function SettingsTab(): JSX.Element {
             </div>
             {page === 'appearance' && <MobileAppearance />}
             {page === 'calls' && <>
-              <Section title="Входящие звонки" hint={callNote || 'Android может требовать отдельное разрешение для полноэкранного вызова.'}>
-                <Action icon={PhoneIncoming} title="Входящие поверх экрана"
-                  hint={fullScreen === true ? 'Разрешено' : 'Разрешить открытие при входящем звонке'}
-                  onClick={() => void showIncomingCallPermissionSettings().catch(() => setCallNote('Откройте настройки уведомлений Android.'))} />
+              <Section title="Разрешения" hint="Можно менять в любое время. Для демонстрации экрана Android каждый раз запрашивает подтверждение.">
+                <PermissionChecklist />
               </Section>
               <Section title="Микрофон и камера">
                 <label className="settings-row settings-select">

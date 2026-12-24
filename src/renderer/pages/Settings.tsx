@@ -55,7 +55,7 @@ function AudioSection(): JSX.Element {
       .catch(() => undefined);
   };
   useEffect(() => {
-    refresh(true);
+    refresh(false);
     const h = (): void => refresh(false);
     navigator.mediaDevices.addEventListener('devicechange', h);
     return () => navigator.mediaDevices.removeEventListener('devicechange', h);

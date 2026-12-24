@@ -13,6 +13,7 @@ import { ChatScroll } from '../renderer/components/ChatScroll';
 import { ChatInput, MessageRow, dayLabel, time } from '../renderer/components/chatBits';
 import { previewText } from '../renderer/components/media';
 import { UpdateBar } from './update';
+import { PermissionOnboarding, rememberPermissionExplanation, shouldExplainPermissions } from './PermissionChecklist';
 import { Pickaxe, Splash } from './Splash';
 import { people } from './clock';
 import { googleLogin, useNative } from './native';
@@ -78,12 +79,18 @@ function Login(): JSX.Element {
     else if (password.length < 6) showToast('Пароль должен быть не короче 6 символов.');
     else run(action());
   };
-  // пока идёт загрузка, поверх экрана крутится кирка (Splash), отдельного текста не нужно
-  if (S.status === 'loading') return <div className="login" />;
+  // Splash handles the initial session restoration.
+  if (S.status === 'loading') return <div className="login login-loading" role="status">Подключаем аккаунт…</div>;
   return (
     <div className="login">
       <Pickaxe size={88} />
       <h1>Тимор лаунчер</h1>
+      {S.status === 'profileError' && <>
+        <p>Ваш вход сохранён. Не удалось получить профиль.</p>
+        {S.error && <small role="alert">{S.error}</small>}
+        <button className="primary" onClick={S.retryProfile}>Повторить</button>
+        <button onClick={() => void S.logout()}>Выйти из аккаунта</button>
+      </>}
       {S.status === 'needName' && (
         <Line hint="Придумайте ник" button="Готово" onSend={(n) => S.chooseName(n)} />
       )}
@@ -712,6 +719,9 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
 
 export function App(): JSX.Element {
   const S = useSocial();
+  const V = useVoice();
+  const [showPermissions, setShowPermissions] = useState(shouldExplainPermissions);
+  const closePermissions = (): void => { rememberPermissionExplanation(); setShowPermissions(false); };
   const [tab, setTab] = useState<'contacts' | 'chats' | 'settings'>('chats');
   const [gid, setGid] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -787,6 +797,7 @@ export function App(): JSX.Element {
           </nav>
           <CallScreen run={run} />
           <IncomingScreen run={run} />
+          {showPermissions && !V.room && !V.incoming.length && <PermissionOnboarding onClose={closePermissions} />}
         </>
       )}
       {toast && <div className="toast">{toast}</div>}

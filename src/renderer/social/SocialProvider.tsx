@@ -57,7 +57,7 @@ import { buildSummary, parseBuildManifest, type BuildManifest } from '../../shar
 import { useLauncher } from '../store';
 
 interface Social {
-  status: 'loading' | 'signedOut' | 'needName' | 'ready';
+  status: 'loading' | 'signedOut' | 'needName' | 'profileError' | 'ready';
   uid: string | null;
   name: string;
   friends: Friendship[];
@@ -90,6 +90,7 @@ interface Social {
   loginWithGoogle(): Promise<void>;
   resetPassword(email: string): Promise<void>;
   chooseName(name: string): Promise<void>;
+  retryProfile(): void;
   /** Аватар и «о себе» в карточке профиля. */
   saveProfile(p: { avatar: string; about: string }): Promise<void>;
   logout(): Promise<void>;
@@ -183,6 +184,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   const L = useLauncher();
   const [uid, setUid] = useState<string | null>(null);
   const [status, setStatus] = useState<Social['status']>('loading');
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const [name, setName] = useState('');
   const [friends, setFriends] = useState<Friendship[]>([]);
   const [presence, setPresence] = useState<Record<string, Presence>>({});
@@ -214,9 +216,9 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
     ),
   );
 
-  useEffect(
-    () =>
-      onAuthStateChanged(auth, (user) => {
+  useEffect(() => {
+    let active = true;
+    const off = onAuthStateChanged(auth, (user) => {
         leaving.current = false;
         setUid(user?.uid ?? null);
         setName('');
@@ -231,20 +233,21 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
           return;
         }
         setStatus('loading');
-        getDoc(doc(db, 'users', user.uid))
+        void withTimeout(getDoc(doc(db, 'users', user.uid)))
           .then((snap) => {
-            if (auth.currentUser?.uid !== user.uid) return;
+            if (!active || auth.currentUser?.uid !== user.uid) return;
             const n = (snap.data()?.['name'] as string | undefined) ?? '';
             setName(n);
             setStatus(n ? 'ready' : 'needName');
           })
           .catch((e) => {
+            if (!active || auth.currentUser?.uid !== user.uid) return;
             setError(socialError(e));
-            setStatus('needName');
+            setStatus('profileError');
           });
-      }),
-    [],
-  );
+    });
+    return () => { active = false; off(); };
+  }, [profileAttempt]);
 
   // список друзей и заявок
   useEffect(() => {
@@ -482,6 +485,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   const value = useMemo<Social>(
     () => ({
       status,
+      retryProfile: () => setProfileAttempt(n => n + 1),
       uid,
       name,
       friends,

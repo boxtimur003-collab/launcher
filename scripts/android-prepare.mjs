@@ -37,7 +37,6 @@ const permissions = [
   'FOREGROUND_SERVICE_MEDIA_PROJECTION',
   'USE_FULL_SCREEN_INTENT',
   'RECEIVE_BOOT_COMPLETED',
-  'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
   'REQUEST_INSTALL_PACKAGES',
 ];
 edit(manifest, /android:allowBackup="true"/, 'android:allowBackup="false"');

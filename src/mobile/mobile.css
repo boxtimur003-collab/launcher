@@ -389,30 +389,22 @@ nav button span { transition: background-color 0.25s, transform 0.25s; }
 @keyframes nav-pop { from { transform: scaleX(0.6); } }
 
 
-/* ---------- заставка: крутящаяся кирка ---------- */
-.splash { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 42%, #1f3140 0%, var(--bg) 62%); transition: opacity 0.45s ease, visibility 0.45s; }
-.splash.leaving { opacity: 0; visibility: hidden; pointer-events: none; }
-.pick-stage { position: relative; display: flex; flex-direction: column; align-items: center; }
-.pickaxe { display: block; filter: drop-shadow(0 8px 18px #2fd0c055); transform: rotate(-45deg); }
-.pick-shadow { width: 64px; height: 10px; margin-top: 20px; border-radius: 50%; background: #0007; filter: blur(3px); }
-@media (prefers-reduced-motion: no-preference) {
-  .pickaxe { transform-origin: 50% 50%; animation: pick-spin 1.4s cubic-bezier(0.45, 0.05, 0.25, 1) infinite; }
-  .pick-shadow { animation: pick-shadow 1.4s cubic-bezier(0.45, 0.05, 0.25, 1) infinite; }
-  .splash.leaving .pick-stage { animation: pick-out 0.45s ease-in forwards; }
-}
-@keyframes pick-spin {
-  0% { transform: translateY(0) rotate(-45deg); }
-  35% { transform: translateY(-16px) rotate(135deg); }
-  70%, 100% { transform: translateY(0) rotate(315deg); }
-}
-@keyframes pick-shadow {
-  0%, 70%, 100% { transform: scaleX(1); opacity: 1; }
-  35% { transform: scaleX(0.55); opacity: 0.45; }
-}
-@keyframes pick-out { to { transform: scale(0.6); opacity: 0; } }
-.login { align-items: stretch; }
-.login .pickaxe { align-self: center; animation: none; transform: rotate(-45deg); margin-bottom: 4px; }
-.login h1 { text-align: center; margin-bottom: 12px; }
+/* Startup: indeterminate progress, no forced wait or spinning icon. */
+.splash { position:fixed; inset:0; z-index:60; display:grid; place-items:center; background:var(--bg-app,var(--bg)); transition:opacity .2s ease,visibility .2s; }
+.splash.leaving { opacity:0; visibility:hidden; pointer-events:none; }
+.pick-stage { display:grid; justify-items:center; gap:13px; text-align:center; }
+.pick-stage b { font-size:20px; font-weight:650; }
+.pick-stage small { color:var(--text-secondary); font-size:13px; }
+.pickaxe { display:block; transform:rotate(-25deg); filter:drop-shadow(0 5px 12px #2fd0c02a); }
+.startup-progress { height:3px; width:110px; background:var(--border-subtle); overflow:hidden; border-radius:4px; }
+.startup-progress::after { content:''; display:block; width:40%; height:100%; border-radius:4px; background:var(--accent); animation:startup-progress 1.25s ease-in-out infinite alternate; }
+@keyframes startup-progress { to{transform:translateX(150%)} }
+.login { align-items:stretch; }
+.login .pickaxe { align-self:center; margin-bottom:4px; }
+.login h1 { text-align:center; margin-bottom:12px; }
+.login:not(.login-loading) { animation:login-enter .2s ease; }
+@keyframes login-enter { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:none} }
+@media(prefers-reduced-motion:reduce) { .splash,.login:not(.login-loading),.startup-progress::after{transition:none;animation:none} }
 
 /* ---------- выбор камеры перед трансляцией ---------- */
 .video-setup { inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: flex-end; background: #000; }

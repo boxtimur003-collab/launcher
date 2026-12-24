@@ -464,6 +464,7 @@ export function Friends(): JSX.Element {
         {S.status === 'loading' && <p className="muted">Подключение…</p>}
         {S.status === 'signedOut' && <SignIn />}
         {S.status === 'needName' && <ChooseName />}
+        {S.status === 'profileError' && <><p>Аккаунт сохранён. Не удалось загрузить профиль.</p><button className="btn primary" onClick={S.retryProfile}>Повторить</button><button className="btn" onClick={() => void S.logout()}>Выйти</button></>}
       </div>
     );
   }
