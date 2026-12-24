@@ -35,8 +35,13 @@ try{
   const nativeEnv=Object.fromEntries(Object.entries(process.env).filter(([name])=>names.has(name.toLowerCase())));
   for(const phase of ['write','read']){
     const child=spawnSync(exe,[],{env:{...nativeEnv,TIMOR_VPN_QA_DIR:root,TIMOR_VPN_QA_PHASE:phase},stdio:'ignore',timeout:45000,shell:false,windowsHide:true});
+    const result=await fs.readFile(path.join(root,'qa-'+phase+'.result'),'utf8').catch(()=> 'MISSING');
+    if(child.status!==0||result!=='PASS'){
+      // Only fixed stage markers from this dedicated QA executable. Never raw exceptions.
+      console.log('Native QA failure stage: '+(/^FAIL:[a-z-]+$/.test(result)?result.slice(5):'missing-safe-marker'));
+    }
     assert.equal(child.status,0,'Packaged DPAPI phase '+phase+' failed');
-    assert.equal(await fs.readFile(path.join(root,'qa-'+phase+'.result'),'utf8'),'PASS');
+    assert.equal(result,'PASS');
     console.log('PASS packaged Windows DPAPI '+phase);
   }
   await assert.rejects(fs.stat(path.join(root,'vpn-profiles.dpapi')),{code:'ENOENT'});

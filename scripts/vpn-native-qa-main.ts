@@ -12,6 +12,7 @@ import {registerLocalVpnIpc} from '../src/main/vpn/localIpc';
 const secret='https://vpn.example.com/qa?token=synthetic-dpapi-only';
 const root=process.env.TIMOR_VPN_QA_DIR??'';
 const phase=process.env.TIMOR_VPN_QA_PHASE;
+let stage='startup';
 function validDir():boolean{
   return Boolean(root&&path.dirname(path.resolve(root)).toLowerCase()===path.resolve(os.tmpdir()).toLowerCase()&&/^timor-vpn-native-qa-[a-zA-Z0-9]+$/.test(path.basename(root)));
 }
@@ -28,62 +29,62 @@ async function lifecycle():Promise<void>{
 async function ipcFixture(erase:boolean):Promise<void>{
   let win:BrowserWindow|null=null;let confirm=true;let consentCalls=0;
   const file=path.join(__dirname,'qa.html'),otherFile=path.join(__dirname,'qa-other.html');
-  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_details,cb)=>cb({cancel:true}));
+  stage='ipc-network-deny';session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_details,cb)=>cb({cancel:true}));
   // Inject only QA-local consent fixture. Production registration always uses the native confirmation dialog.
-  const gate=registerLocalVpnIpc(()=>win,file,async()=>{consentCalls++;return confirm;});
+  stage='ipc-register';const gate=registerLocalVpnIpc(()=>win,file,async()=>{consentCalls++;return confirm;});
   const options={show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}};
   const request=(target:BrowserWindow,raw:unknown):Promise<{ok:boolean;data?:unknown}>=>target.webContents.executeJavaScript('window.vpnQa.request('+JSON.stringify(raw)+')');
-  win=new BrowserWindow(options);gate.trackWindow(win);
+  stage='ipc-window-create';win=new BrowserWindow(options);gate.trackWindow(win);
   const other=new BrowserWindow(options);
   try{
-    await win.loadFile(file);await other.loadFile(file);
-    assert.equal((await request(other,{op:'status'})).ok,false);
-    assert.deepEqual(await request(win,{op:'status'}),{ok:true,data:{available:true,enabled:false}});
+    stage='ipc-load-files';await win.loadFile(file);await other.loadFile(file);
+    stage='ipc-wrong-window';assert.equal((await request(other,{op:'status'})).ok,false);
+    stage='ipc-status-default-off';assert.deepEqual(await request(win,{op:'status'}),{ok:true,data:{available:true,enabled:false}});
     assert.equal((await request(win,{op:'snapshot'})).ok,false);
-    confirm=false;assert.equal((await request(win,{op:'enable'})).ok,false);
-    confirm=true;assert.equal((await request(win,{op:'enable'})).ok,true);
+    stage='ipc-consent-denied';confirm=false;assert.equal((await request(win,{op:'enable'})).ok,false);
+    stage='ipc-consent-approved';confirm=true;assert.equal((await request(win,{op:'enable'})).ok,true);
     assert.equal((await request(win,{op:'connect'})).ok,false);
-    const snap=await request(win,{op:'snapshot'});assert(snap.ok);
+    stage='ipc-snapshot';const snap=await request(win,{op:'snapshot'});assert(snap.ok);
     assert(!JSON.stringify(snap).includes('synthetic-dpapi-only'));
     if(erase){
       confirm=false;assert.equal((await request(win,{op:'erase'})).ok,false);
-      confirm=true;assert.equal((await request(win,{op:'erase'})).ok,true);
+      stage='ipc-erase';confirm=true;assert.equal((await request(win,{op:'erase'})).ok,true);
     }else{
       const sample='vless://11111111-2222-4333-8444-555555555555@vpn.example.com:443?security=tls&encryption=none&type=tcp';
-      assert.equal((await request(win,{op:'add',link:sample+'&allowInsecure=1'})).ok,false);
+      stage='ipc-invalid-profile';assert.equal((await request(win,{op:'add',link:sample+'&allowInsecure=1'})).ok,false);
       confirm=false;assert.equal((await request(win,{op:'add',link:sample})).ok,false);
-      confirm=true;const added=await request(win,{op:'add',link:sample});assert(added.ok);
+      stage='ipc-add';confirm=true;const added=await request(win,{op:'add',link:sample});assert(added.ok);
       assert(!JSON.stringify(added).includes('11111111-2222'));
       const id=(added.data as {profiles:{id:string;protocol:string}[]}).profiles.find(p=>p.protocol==='VLESS')?.id;
       assert(id);confirm=false;assert.equal((await request(win,{op:'remove',id})).ok,false);
-      confirm=true;assert.equal((await request(win,{op:'remove',id})).ok,true);
-      assert.equal((await request(win,{op:'routing',routing:{mode:'tun',defaultAction:'direct',rules:[{kind:'app',value:'QA.EXE',action:'vpn'}]}})).ok,true);
+      stage='ipc-remove';confirm=true;assert.equal((await request(win,{op:'remove',id})).ok,true);
+      stage='ipc-routing';assert.equal((await request(win,{op:'routing',routing:{mode:'tun',defaultAction:'direct',rules:[{kind:'app',value:'QA.EXE',action:'vpn'}]}})).ok,true);
     }
-    await win.loadFile(otherFile);
+    stage='ipc-wrong-file';await win.loadFile(otherFile);
     assert.equal((await request(win,{op:'snapshot'})).ok,false);
     await win.loadFile(file);
-    assert.deepEqual(await request(win,{op:'status'}),{ok:true,data:{available:true,enabled:false}});
+    stage='ipc-status-default-off';assert.deepEqual(await request(win,{op:'status'}),{ok:true,data:{available:true,enabled:false}});
     assert(consentCalls>=3);
   }finally{gate.revoke();other.destroy();win.destroy();win=null;}
 }
 async function run():Promise<void>{
   assert.equal(process.platform,'win32');assert(app.isPackaged);assert(validDir());
   assert(['write','read'].includes(phase??''));
-  const vault=await makeWindowsVpnVault();
+  stage='dpapi-open';const vault=await makeWindowsVpnVault();
   const file=path.join(root,'vpn-profiles.dpapi');
   if(phase==='write'){
     assert.deepEqual(await vault.list(),[]);
-    const entry=await vault.add(secret);
+    stage='dpapi-write';const entry=await vault.add(secret);
     assert.deepEqual(Object.keys(entry).sort(),['id','protocol']);
     assert.equal(entry.protocol,'Подписка');
-    const encrypted=await fs.readFile(file);
+    stage='dpapi-ciphertext';const encrypted=await fs.readFile(file);
     assert(encrypted.length>0);
     assert(!encrypted.includes(Buffer.from(secret)));
     assert(!encrypted.includes(Buffer.from('synthetic-dpapi-only')));
     assert(!encrypted.includes(Buffer.from('vpn.example.com')));
     await vault.setRouting({mode:'tun',defaultAction:'direct',rules:[{kind:'app',value:'qa.exe',action:'vpn'}]});
-    await lifecycle();
-    await ipcFixture(false);
+    stage='synthetic-lifecycle';await lifecycle();
+    await ipcFixture(false);stage='dpapi-fail-closed';
     // A fail-closed cipher cannot modify ciphertext, even on a native Windows host.
     const unavailable=new ProtectedVpnVault(root,{available:async()=>false,seal:async()=>{throw Error('must not seal');},unseal:async()=>{throw Error('must not unseal');}});
     await assert.rejects(unavailable.list(),/недоступно/);
@@ -91,10 +92,10 @@ async function run():Promise<void>{
     assert.equal((await vault.list()).length,1);
   }else{
     // Independent packaged EXE process under the same Windows identity must decrypt the stored DPAPI data.
-    const items=await vault.list();assert.equal(items.length,1);assert.equal(items[0].protocol,'Подписка');
+    stage='dpapi-read-after-restart';const items=await vault.list();assert.equal(items.length,1);assert.equal(items[0].protocol,'Подписка');
     assert.deepEqual(Object.keys(items[0]).sort(),['id','protocol']);
     assert.equal((await vault.routing()).rules[0].value,'qa.exe');
-    await ipcFixture(true);assert.deepEqual(await vault.list(),[]);
+    await ipcFixture(true);stage='dpapi-erase-postcheck';assert.deepEqual(await vault.list(),[]);
     await assert.rejects(fs.stat(file),{code:'ENOENT'});
   }
 }
@@ -110,7 +111,7 @@ if(!validDir()||process.platform!=='win32'||!app.isPackaged){
     app.exit(0);
   }).catch(async()=>{
     // Never print or serialize caught errors, which could contain secret text.
-    await fs.writeFile(path.join(root,'qa-'+phase+'.result'),'FAIL').catch(()=>undefined);
+    await fs.writeFile(path.join(root,'qa-'+phase+'.result'),'FAIL:'+stage).catch(()=>undefined);
     app.exit(1);
   });
 }
