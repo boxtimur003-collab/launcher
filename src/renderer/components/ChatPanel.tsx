@@ -105,11 +105,11 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
       <header className="chat-head tg-chat-head">
         <button type="button" className="grow" ref={profileAnchor} aria-label="Открыть профиль друга" aria-expanded={card} aria-haspopup="dialog" onClick={() => setCard(v => !v)}
           style={{ display: 'flex', alignItems: 'center', textAlign: 'left', gap: 10, padding: 0, border: 0, background: 'transparent', color: 'inherit', minWidth: 0 }}>
-          <Avatar uid={friend.otherUid} name={friend.name} size={42} online={activityOnline(activeAt,activeClock)} />
+          <Avatar uid={friend.otherUid} name={friend.name} size={42} online={activityOnline(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled)} />
           <div className="grow chat-title">
             <OwnerName uid={friend.otherUid} name={friend.name} />
             <small className={S.peerTyping ? 'chat-typing-status' : p ? 'tg-status on' : 'muted'} aria-live="polite">
-              {S.peerTyping ? 'печатает…' : p?.state === 'playing' ? describePlaying(p) : activityLabel(activeAt,activeClock,Boolean(p))}
+              {S.peerTyping ? 'печатает…' : p?.state === 'playing' ? describePlaying(p) : activityLabel(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled)}
               {about && !S.peerTyping ? ` · ${about}` : ''}
             </small>
           </div>

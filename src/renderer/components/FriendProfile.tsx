@@ -116,10 +116,10 @@ export function FriendProfile({ friend, presence, anchor, onClose, onJoin }: {
   return createPortal(
     <div className="friend-profile-popover" role="dialog" aria-label={`Профиль ${friend.name}`} ref={panel}>
       <div className="friend-profile-top">
-        <Avatar uid={friend.otherUid} name={friend.name} size={66} online={activityOnline(activeAt,activeClock)}/>
+        <Avatar uid={friend.otherUid} name={friend.name} size={66} online={activityOnline(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled)}/>
         <div className="friend-profile-name">
           <OwnerName uid={friend.otherUid} name={friend.name}/>
-          <small className={activityOnline(activeAt,activeClock) ? 'friend-profile-online' : 'muted'}>{playing ? 'Играет в Minecraft' : activityLabel(activeAt,activeClock,Boolean(p))}</small>
+          <small className={activityOnline(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled) ? 'friend-profile-online' : 'muted'}>{playing ? 'Играет в Minecraft' : activityLabel(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled)}</small>
         </div>
         <button ref={closeButton} className="icon-btn friend-profile-close" aria-label="Закрыть профиль" onClick={()=>{onClose();anchor?.current?.focus()}}><X size={18}/></button>
       </div>

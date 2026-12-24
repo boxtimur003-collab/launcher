@@ -66,6 +66,7 @@ interface Social {
   friends: Friendship[];
   presence: Record<string, Presence>;
   lastActive: Record<string, number>;
+  diagnosticsEnabled: boolean;
   error: string;
   /** Друг, чей чат открыт сейчас (ID дружбы). */
   activeChat: string | null;
@@ -197,6 +198,8 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [friends, setFriends] = useState<Friendship[]>([]);
   const [presence, setPresence] = useState<Record<string, Presence>>({});
   const [lastActive, setLastActive] = useState<Record<string, number>>({});
+  const [diagGate,setDiagGate]=useState<{uid:string;enabled:boolean}|null>(null);
+  const diagnosticsEnabled=status==='ready'&&!!uid&&diagGate?.uid===uid&&diagGate.enabled===true;
   const [error, setError] = useState('');
   const [activeChat, setActiveChat] = useState<string | null>(null);
   const [messageState,setMessageState]=useState<{key:string;messages:ChatMessage[];loading:boolean}>({key:'',messages:EMPTY_CHAT,loading:false});
@@ -346,10 +349,18 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
     .sort()
     .join(',');
 
+  // Default off until the exact account-deletion cleanup is deployed. Read only the rollout flag.
+  useEffect(()=>{
+    setDiagGate(null);if(!uid||status!=='ready')return;
+    let live=true;
+    const off=onValue(ref(rtdb,'diagRollout'),snap=>{if(live)setDiagGate({uid,enabled:snap.val()===true})},()=>{if(live)setDiagGate(null)});
+    return()=>{live=false;off();};
+  },[uid,status]);
+
   // Last active is independent of the connection/game status: calls may remain connected in the background.
   useEffect(()=>{
     setLastActive({});
-    if(!uid||status!=='ready'||!friendKey)return;
+    if(!diagnosticsEnabled||!uid||status!=='ready'||!friendKey)return;
     let active=true;
     const offs=friendKey.split(',').map(id=>onValue(ref(rtdb,`lastActive/${id}`),snap=>{
       if(!active)return;
@@ -360,7 +371,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       });
     },()=>{if(active)setLastActive(old=>{const next={...old};delete next[id];return next;});}));
     return()=>{active=false;offs.forEach(off=>off());};
-  },[uid,status,friendKey]);
+  },[uid,status,friendKey,diagnosticsEnabled]);
 
   // Only accepted friends are subscribed. Expire heartbeats without global per-second ticks.
   useEffect(() => {
@@ -550,6 +561,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       friends,
       presence,
       lastActive,
+      diagnosticsEnabled,
       error,
       activeChat,
       setActiveChat,
@@ -676,7 +688,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         await deleteDoc(doc(db, 'friendships', f.id));
       },
     }),
-    [status, name, friends, presence, lastActive, error, uid, activeChat, messages, messagesLoading, peerRead, peerTyping, unread, last],
+    [status, name, friends, presence, lastActive, diagnosticsEnabled, error, uid, activeChat, messages, messagesLoading, peerRead, peerTyping, unread, last],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

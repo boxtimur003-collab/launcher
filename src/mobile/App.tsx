@@ -524,7 +524,7 @@ function FriendChat(): JSX.Element | null {
     return (
       <Screen
         title={friend.name}
-        sub={S.peerTyping ? <span className="chat-typing-status" aria-live="polite">печатает…</span> : activityLabel(S.lastActive[friend.otherUid], activeClock, Boolean(S.presence[friend.otherUid]))}
+        sub={S.peerTyping ? <span className="chat-typing-status" aria-live="polite">печатает…</span> : activityLabel(S.lastActive[friend.otherUid], activeClock, Boolean(S.presence[friend.otherUid]), S.diagnosticsEnabled)}
         lead={<Avatar uid={friend.otherUid} name={friend.name} size={40} />}
         back={() => S.setActiveChat(null)}
         action={
@@ -639,12 +639,12 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
     .filter((f) => f.state === 'friend')
     .map((f) => {
       const last = S.last[f.id];
-      const online = activityOnline(S.lastActive[f.otherUid], activeClock);
+      const online = activityOnline(S.lastActive[f.otherUid], activeClock, Boolean(S.presence[f.otherUid]), S.diagnosticsEnabled);
       return {
         key: f.id,
         group: false,
         name: f.name,
-        sub: !contacts && last ? previewText(last.text) : activityLabel(S.lastActive[f.otherUid], activeClock, Boolean(S.presence[f.otherUid])),
+        sub: !contacts && last ? previewText(last.text) : activityLabel(S.lastActive[f.otherUid], activeClock, Boolean(S.presence[f.otherUid]), S.diagnosticsEnabled),
         at: last?.at ?? 0,
         unread: S.unread.has(f.id),
         icon: <Avatar uid={f.otherUid} name={f.name} size={54} online={online} />,

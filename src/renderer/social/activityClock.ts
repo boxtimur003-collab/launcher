@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { presenceNow } from './presenceClock';
-export { activityLabel, activityOnline } from '../../../web/assets/device-sessions.mjs';
+import { activityLabel as sessionLabel, activityOnline as sessionOnline } from '../../../web/assets/device-sessions.mjs';
+export const activityLabel=(at:unknown,now:number,connected:boolean,enabled:boolean):string=>enabled?sessionLabel(at,now,connected):connected?'В сети':'Не в сети';
+export const activityOnline=(at:unknown,now:number,connected:boolean,enabled:boolean):boolean=>enabled?sessionOnline(at,now):connected;
 
 /** UI-only coarse last-active clock; does not write presence or tick in hidden tabs. */
 export function useActivityClock(): number {

@@ -375,7 +375,7 @@ function Side({
               sub = preview;
               tone = 'muted';
             } else {
-              sub = activityLabel(S.lastActive[f.otherUid],activeClock,Boolean(p));
+              sub = activityLabel(S.lastActive[f.otherUid],activeClock,Boolean(p),S.diagnosticsEnabled);
               tone = p ? 'playing' : 'muted';
             }
             const when = missed ? shortWhen(missed.at) : lastMsg ? shortWhen(lastMsg.at) : '';
@@ -391,7 +391,7 @@ function Side({
                     if (missed) void V.dismissMissed(f.otherUid);
                   }}
                 >
-                  <Avatar uid={f.otherUid} name={f.name} size={52} online={activityOnline(S.lastActive[f.otherUid],activeClock)} />
+                  <Avatar uid={f.otherUid} name={f.name} size={52} online={activityOnline(S.lastActive[f.otherUid],activeClock,Boolean(S.presence[f.otherUid]),S.diagnosticsEnabled)} />
                   <span className="grow tg-chat-text">
                     <span className="tg-chat-top">
                       <OwnerName uid={f.otherUid} name={f.name} />

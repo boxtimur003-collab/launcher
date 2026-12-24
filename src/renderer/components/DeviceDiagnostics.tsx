@@ -37,7 +37,7 @@ async function requestPermission(kind: 'mic' | 'camera'): Promise<void> {
 /** Publishes a single ephemeral session status. Never records audio/video by itself. */
 export function DeviceDiagnostics({ blocked = false }: { blocked?: boolean }): JSX.Element | null {
   const S=useSocial(), V=useVoice(), L=useLauncher();
-  const me=S.status==='ready'?S.uid:null;
+  const me=S.status==='ready'&&S.diagnosticsEnabled?S.uid:null;
   const hideActivity=L.settings?.ownerHidden===true;
   const session=useRef<ReturnType<typeof startDeviceSession>|null>(null);
   const [ask,setAsk]=useState<string|null>(null);
