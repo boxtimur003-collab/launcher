@@ -27,10 +27,10 @@ export function WorldInviteBanner(props: {
       <button
         className="btn primary"
         disabled={!props.ready}
-        title={props.ready ? undefined : 'Получаю адрес мира…'}
+        title={props.ready ? undefined : 'Проверяю доступ…'}
         onClick={props.onAccept}
       >
-        <Globe size={15} /> {ask ? 'Открыть мир' : props.ready ? 'Зайти' : 'Ждём…'}
+        <Globe size={15} /> {ask ? 'Выбрать друзей' : props.ready ? 'Зайти' : 'Ждём…'}
       </button>
       <button className="icon-btn danger" title="Не сейчас" onClick={props.onDecline}>
         <X size={16} />

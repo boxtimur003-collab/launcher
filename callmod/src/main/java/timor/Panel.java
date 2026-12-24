@@ -20,7 +20,7 @@ class Panel {
     static class Person { String name, av; boolean speaking; }
     static class Friend { String id, name, av; boolean online, desktop; }
     static class Room { String id, name; int count; }
-    static class WorldRequest { String id, name, world, session; long at; boolean open; }
+    static class WorldRequest { String id, friendId, name, world, session; long at; boolean open; }
     static class HostState { String world, session; boolean ready; String[] selectedIds; }
     static class HostFeedback { String session, friendId, message; long at; }
     static class Call { WorldRequest worldRequest; HostState worldHost; HostFeedback worldHostFeedback; long at; String size, incoming, incomingKey, outgoing, label; double x, y; boolean muted, deafened, camera, video, ringing, connected; Person[] people; Friend[] friends; Room[] rooms; }
@@ -547,10 +547,14 @@ class Panel {
         text(g, "Открыть мир по запросу?", x + 10, y + 20, WHITE);
         if (live) {
             int bw = (w - 30) / 2;
-            if (button(g, "Открыть мир", x + 10, y + 34, bw, GREEN)) {
-                answeredWorld = i.id;
-                send("world-accept", i.id);
+            // TIMOR_LAN_REQUEST_BEGIN
+            if (button(g, "Выбрать друзей", x + 10, y + 34, bw, GREEN)) {
+                if (lanInviteReady(mc)) {
+                    answeredWorld = i.id;
+                    mc.execute(()->mc.gui.setScreen(new LanScreen(this,mc.gui.screen(),i.friendId)));
+                }
             }
+            // TIMOR_LAN_REQUEST_END
             if (button(g, "Не сейчас", x + bw + 20, y + 34, bw, CARD)) {
                 answeredWorld = i.id;
                 send("world-decline", i.id);

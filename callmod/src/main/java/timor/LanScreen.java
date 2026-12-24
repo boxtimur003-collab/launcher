@@ -33,6 +33,11 @@ public final class LanScreen extends Screen {
         session = panel.lanSession(mc);
         selected.addAll(Arrays.asList(panel.lanSelected()));
     }
+    LanScreen(Panel panel, Screen parent, String friendId) {
+        this(panel,parent);
+        choosing=true;
+        if(friendId!=null&&!friendId.isEmpty())selected.add(friendId);
+    }
     public static boolean available() {
         Minecraft mc = Minecraft.getInstance();
         return Panel.current()!=null && mc.level!=null && mc.getSingleplayerServer()!=null;

@@ -25,10 +25,12 @@ interface Invites {
   askToOpen(friend: Friendship): Promise<void>;
   /** Кому предложение уже отправлено (uid друга), чтобы не слать его снова и снова. */
   asked: ReadonlySet<string>;
-  worldRequest: { id: string; name: string; world: string; session: string; open: boolean } | null;
+  worldRequest: { id: string; friendId?: string; name: string; world: string; session: string; open: boolean } | null;
   /** Local-only acknowledgement; no addresses or credentials are put in the game bridge. */
   worldHost: { world: string; session: string; ready: boolean; selectedIds: string[] } | null;
   worldHostFeedback: { session: string; friendId: string; message: string; at: number } | null;
+  chooseRequest(friendUid: string): void;
+  requestAvailable(friendUid: string): boolean;
   desktopEligible: ReadonlySet<string>;
   grantFor(hostUid: string): string | undefined;
   worldAction(action: string, arg: string): void;
@@ -143,6 +145,7 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
   const [invites,setInvites]=useState<WorldInvite[]>([]);
   const [asked,setAsked]=useState<ReadonlySet<string>>(new Set());
   const [joinFriend,setJoinFriend]=useState<string|null>(null);
+  const [choice,setChoice]=useState<{from:string;session:string;ids:string[]}|null>(null);
   const myName=S.status==='ready'?S.name:'';
   const worldHost=localWorld!==undefined&&localSession ? {
     world:localWorld,session:localSession,
@@ -241,10 +244,10 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
   useEffect(()=>{invites.filter(i=>!isFresh(i)).forEach(i=>drop(i.from));},[invites,drop]);
   const askToOpen=useCallback<Invites['askToOpen']>(async(friend)=>{
     if(!uid||!permissions.desktop||!permissions.eligible.has(friend.otherUid))throw new Error('Для приглашения оба друга должны быть сейчас в Windows EXE.');
-    try{await sendInvite(friend.otherUid,uid,myName,'ask');}catch(e){throw new Error(socialError(e));}
+    try{await sendInvite(friend.otherUid,uid,myName,'ask'); await S.send(friend,'Предлагаю открыть мир для сети.');}catch(e){throw new Error(socialError(e));}
     setAsked(previous=>new Set(previous).add(friend.otherUid));
     setTimeout(()=>setAsked(previous=>{const next=new Set(previous);next.delete(friend.otherUid);return next;}),60_000);
-  },[uid,myName,permissions.desktop,permissions.eligible]);
+  },[uid,myName,permissions.desktop,permissions.eligible,S]);
   const current=invites.find(i=>isFresh(i)&&S.friends.some(f=>f.state==='friend'&&f.otherUid===i.from)&&
     (i.kind==='open'?Boolean(permissions.grants[i.from]):permissions.eligible.has(i.from)));
   const inviter=current?S.friends.find(f=>f.otherUid===current.from):undefined;
@@ -259,12 +262,10 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
     if(!friend||!localSession||localWorld===undefined||!worldHost?.ready||!permissions.eligible.has(friend.otherUid)){
       L.toast('error','Откройте одиночный мир в EXE и проверьте настройки доступа.');return;
     }
-    // A request acceptance grants only the explicitly confirmed friend plus existing authorized recipients.
-    drop(i.from);
-    queueSelection({friendIds:[...new Set([...selectedIds,friend.id])],world:localWorld,session:localSession});
+    setChoice({from:i.from,session:localSession,ids:[...new Set([...selectedIds,friend.id])]});
   };
   const worldRequest=share?(opening??(current?.kind==='ask'&&currentId&&inviter&&localActivity?.where==='single'&&localWorld!==undefined&&localSession&&worldHost?.ready?
-    {id:currentId,name:inviter.name,world:localWorld,session:localSession,open:false}:null)):null;
+    {id:currentId,friendId:inviter.id,name:inviter.name,world:localWorld,session:localSession,open:false}:null)):null;
   const worldAction=(action:string,arg:string):void=>{
     if(action==='world-set-access'){
       const command=parseHostAccessCommand(arg);
@@ -294,12 +295,32 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
   const jf=joinFriend?S.friends.find(f=>f.otherUid===joinFriend):undefined;
   const jp=jf?S.presence[jf.otherUid]:undefined;
   const grantFor=(hostUid:string)=>permissions.grants[hostUid]?.session;
+  const requestAvailable=(friendUid:string)=>Boolean(worldHost?.ready&&invites.some(i=>i.kind==='ask'&&i.from===friendUid&&isFresh(i))&&permissions.eligible.has(friendUid));
+  const chooseRequest=(friendUid:string)=>{const i=invites.find(i=>i.kind==='ask'&&i.from===friendUid&&isFresh(i));if(i&&requestAvailable(friendUid))accept(i);};
+  const choiceFriends=S.friends.filter(f=>f.state==='friend'&&permissions.eligible.has(f.otherUid));
+  const choiceValid=choice&&choice.session===localSession&&worldHost?.ready&&requestAvailable(choice.from);
+
   return (
     <Ctx.Provider value={join}>
       <InviteCtx.Provider value={{askToOpen,asked,worldRequest,worldHost,worldHostFeedback,
-        desktopEligible:permissions.eligible,grantFor,worldAction}}>
+        desktopEligible:permissions.eligible,grantFor,worldAction,chooseRequest,requestAvailable}}>
         {children}
-        {current&&inviter&&<WorldInviteBanner invite={{...current,name:inviter.name}}
+        {choiceValid&&choice&&<div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Приглашения в мир">
+          <div className="modal card stack" style={{maxWidth:420,padding:20}}>
+            <h3>Кому открыть доступ?</h3>
+            <small>Только выбранные друзья сейчас в EXE смогут присоединиться через Timor.</small>
+            <div className="row">
+              <button className="btn" disabled={choiceFriends.length>100} onClick={()=>setChoice({...choice,ids:choiceFriends.map(f=>f.id)})}>Все</button>
+              <button className="btn" onClick={()=>setChoice({...choice,ids:[]})}>Снять</button>
+            </div>
+            <div style={{maxHeight:240,overflowY:'auto'}}>{choiceFriends.map(f=><label key={f.id} className="row" style={{padding:8}}>
+              <input type="checkbox" checked={choice.ids.includes(f.id)} onChange={e=>setChoice({...choice,ids:e.target.checked?[...choice.ids,f.id].slice(0,100):choice.ids.filter(id=>id!==f.id)})}/>{f.name}
+            </label>)}</div>
+            <button className="btn primary" onClick={()=>{if(localSession&&localWorld!==undefined){queueSelection({friendIds:choice.ids.filter(id=>choiceFriends.some(f=>f.id===id)),world:localWorld,session:localSession});drop(choice.from);}setChoice(null);}}>Подтвердить</button>
+            <button className="btn" onClick={()=>setChoice(null)}>Отмена</button>
+          </div>
+        </div>}
+        {!choiceValid&&current&&inviter&&<WorldInviteBanner invite={{...current,name:inviter.name}}
           ready={current.kind==='ask'?Boolean(worldHost?.ready):Boolean(permissions.grants[current.from]&&joinTarget(S.presence[current.from]))}
           onAccept={()=>accept(current)} onDecline={()=>drop(current.from)}/>}
         {jf&&jp&&permissions.grants[jf.otherUid]&&<JoinModal friend={jf} presence={jp} onClose={()=>setJoinFriend(null)}/>}

@@ -82,6 +82,7 @@ export function MessageRow(props: {
   build?: BuildManifest;
   worldInvite?: WorldChatInvite;
   onOpenWorldInvite?: () => void;
+  onOpenRequest?: () => void;
   onOpenBuild?: (build: BuildManifest) => void;
   /** Показать аватар и ник (первое сообщение серии). */
   head: boolean;
@@ -198,7 +199,7 @@ export function MessageRow(props: {
                 <span>{props.reply.text}</span>
               </button>
             )}
-            {props.worldInvite ? <div className="stack">
+            {props.onOpenRequest ? <button className="btn primary" onClick={props.onOpenRequest}>Предлагает открыть мир · Выбрать друзей</button> : props.worldInvite ? <div className="stack">
               <b>Приглашение в мир</b>
               <span>«{props.worldInvite.world}»</span>
               {!props.mine && <button className="btn primary" disabled={!props.onOpenWorldInvite}

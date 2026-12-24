@@ -21,3 +21,22 @@ test('host invite: rejects malformed or overlong command data and unexpected net
   assert.equal(parseHostInviteCommand(JSON.stringify({...command,session:'fake'})),null);
   assert.equal(parseHostInviteCommand(JSON.stringify({...command,ip:'192.0.2.1'})),null);
 });
+
+import { parseHostAccessCommand,matchesHostAccess,parseWorldChatInvite } from '../src/shared/invite';
+test('private LAN access selection accepts exact current single or LAN session, including explicit revoke all',()=>{
+ const selected={friendIds:['guest','other'],world:command.world,session:command.session};
+ const parsed=parseHostAccessCommand(JSON.stringify(selected));assert.deepEqual(parsed,selected);assert.ok(parsed);
+ assert.ok(matchesHostAccess(parsed,{where:'single',world:command.world,session:command.session}));
+ assert.ok(matchesHostAccess(parsed,{where:'lan',world:command.world,session:command.session}));
+ assert.equal(matchesHostAccess(parsed,{where:'single',world:command.world,session:'different'}),false);
+ assert.deepEqual(parseHostAccessCommand(JSON.stringify({...selected,friendIds:[]})),{...selected,friendIds:[]});
+ assert.equal(parseHostAccessCommand(JSON.stringify({...selected,friendIds:['guest','guest']})),null);
+ assert.equal(parseHostAccessCommand(JSON.stringify({...selected,ip:'192.0.2.1'})),null);
+ assert.equal(parseHostAccessCommand(JSON.stringify({...selected,friendIds:Array.from({length:101},(_,i)=>String(i))})),null);
+});
+test('private chat card permits only world label and session token',()=>{
+ const card={world:command.world,session:command.session};
+ assert.deepEqual(parseWorldChatInvite(card),card);
+ assert.equal(parseWorldChatInvite({...card,ip:'192.0.2.1'}),null);
+ assert.equal(parseWorldChatInvite({...card,session:'fake'}),null);
+});

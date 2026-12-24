@@ -16,10 +16,16 @@ s=s[:a]+'''            String[] tabs={in?"Звонок":"Друзья","Кана
             for(int i=0;i<3;i++)if(panelButton(g,tabs[i],x+8+i*(tw+SocialLook.GAP),y+33,tw,20,tab==i,false)){
                 ask=null;tab=i;page=0;activateFocus=false;
             }'''+s[b:]
+a=s.index('            // TIMOR_LAN_REQUEST_BEGIN')
+b=s.index('            // TIMOR_LAN_REQUEST_END',a)+len('            // TIMOR_LAN_REQUEST_END')
+s=s[:a]+'''            if (button(g, "Выбрать друзей", x + 10, y + 34, bw, GREEN)) {
+                answeredWorld=i.id;
+                send("world-accept", i.id);
+            }'''+s[b:]
 open(p,'w').write(s)
 PY
     ;;
   1.21.*|26.1|26.1.*)
-    sed -i 's/mc\.gui\.setScreen/mc.setScreen/g' "$J/LanScreen.java"
+    sed -i 's/mc\.gui\.setScreen/mc.setScreen/g' "$J/LanScreen.java" "$J/Panel.java"
     ;;
 esac

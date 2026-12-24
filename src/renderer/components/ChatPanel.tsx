@@ -26,7 +26,7 @@ import type { BuildManifest } from '../../shared/buildManifest';
 
 export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const L = useLauncher();
-  const { grantFor } = useWorldInvites();
+  const { grantFor, chooseRequest, requestAvailable } = useWorldInvites();
   const S = useSocial();
   const V = useVoice();
   const [menu,setMenu]=useState<MenuPoint|null>(null);
@@ -186,6 +186,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
               text={m.text}
               build={m.build}
               worldInvite={m.worldInvite}
+              onOpenRequest={!mine && m.text==='Предлагаю открыть мир для сети.' && requestAvailable(friend.otherUid) ? ()=>chooseRequest(friend.otherUid) : undefined}
               onOpenWorldInvite={!mine && m.worldInvite && grantFor(friend.otherUid)===m.worldInvite.session && p?.where==='lan' ? ()=>{setJoinSession(m.worldInvite!.session);setJoining(true);} : undefined}
               onOpenBuild={setImportBuild}
               at={m.at}
