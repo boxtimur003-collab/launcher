@@ -135,6 +135,7 @@ const api: TimorApi = {
     install: () => call('update:install'),
     download: () => call('update:download'),
     commits: (page) => call('update:commits', page),
+    news: () => call('update:news'),
   },
   launchers: {
     scan: (kind) => call('launchers:scan', kind),

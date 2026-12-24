@@ -1,6 +1,7 @@
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getReleaseNews } from './releaseNews';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { addServer, backupWorld, listServers, removeServer, safeChild } from './gamedata';
 import { importWorldZip } from './worldImport';
@@ -232,6 +233,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   handle('update:check', () => checkForUpdate());
   handle('update:install', () => installUpdate());
   handle('update:download', () => downloadUpdate());
+  handle('update:news', () => getReleaseNews());
   handle('update:commits', (page: number) => listCommits(page));
 
   handle('settings:get', () => getSettings());

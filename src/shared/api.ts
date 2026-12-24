@@ -1,3 +1,4 @@
+import type { ReleaseNewsFeed } from './releaseNews';
 import type {
   CreateInstanceInput,
   GameActivityEvent,
@@ -185,6 +186,7 @@ export interface TimorApi {
     install(): Promise<void>;
     download(): Promise<void>;
     commits(page: number): Promise<CommitPage>;
+    news(): Promise<ReleaseNewsFeed>;
   };
   launchers: {
     /** null или пустой список — ничего не найдено. */

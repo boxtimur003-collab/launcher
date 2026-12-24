@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, ChevronDown, Download, Plus, Boxes, Share2, Users } from 'lucide-react';
+import { ReleaseNewsCard } from '../components/ReleaseNews';
 import { BuildShareDialog } from '../components/BuildShareDialog';
 import type { Instance } from '../../shared/types';
 import { Dropdown } from '../components/Dropdown';
@@ -10,7 +11,7 @@ import { InstanceArtwork } from '../components/InstanceArtwork';
 import { useLauncher } from '../store';
 import { timeAgo } from '../components/ui';
 import { LOADER_LABEL } from '../../shared/types';
-import { MODRINTH_URL, NEWS_URL } from '../../shared/config';
+import { MODRINTH_URL } from '../../shared/config';
 
 export function Home(): JSX.Element {
   const L = useLauncher();
@@ -61,30 +62,7 @@ export function Home(): JSX.Element {
       </section>
 
       {sharing && <BuildShareDialog inst={sharing} close={() => setSharing(null)} />}
-      <section className="card news">
-        <div className="card-head">
-          <h2>Новости</h2>
-          <button className="link" onClick={() => void window.timor.system.openExternal(NEWS_URL)}>
-            Все <ArrowRight size={14} />
-          </button>
-        </div>
-        <article>
-          <img src={assets.news1} alt="" />
-          <div>
-            <b>Тимор лаунчер 1.0.0</b>
-            <span>Новая эра лаунчера.</span>
-            <small>Первый релиз</small>
-          </div>
-        </article>
-        <article>
-          <img src={assets.news2} alt="" />
-          <div>
-            <b>Импорт из Prism</b>
-            <span>Переносите инстансы одной кнопкой.</span>
-            <small>Новое</small>
-          </div>
-        </article>
-      </section>
+      <ReleaseNewsCard />
 
       <section className="card instances">
         <div className="card-head">

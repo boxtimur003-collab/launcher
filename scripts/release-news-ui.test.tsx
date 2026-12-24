@@ -1,0 +1,23 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { dedupeNews } from '../src/shared/releaseNews';
+import { PUBLISHED_HISTORY } from '../src/shared/releaseNewsHistory';
+import { ReleaseArchiveContent,ReleaseNewsView } from '../src/renderer/components/ReleaseNews';
+const now=Date.parse('2026-12-24T13:00:00Z');
+test('synthetic renderer: Home only major, archive numbered earliest first, filters and compact summary',()=>{
+ const entries=dedupeNews([...PUBLISHED_HISTORY]);
+ const home=renderToStaticMarkup(createElement(ReleaseNewsView,{feed:{entries,checkedAt:now,source:'bundled'},onArchive:()=>{}}));
+ assert.match(home,/1\.17\.75/);assert.doesNotMatch(home,/1\.18\.4|1\.17\.58|Merge pull request/);
+ assert.match(home,/Все обновления/);assert.match(home,/Сохранённые новости/);
+ const archive=renderToStaticMarkup(createElement(ReleaseArchiveContent,{entries}));
+ assert.ok(archive.indexOf('1.4.1')<archive.indexOf('1.17.75'));assert.match(archive,/value="59"/);
+ assert.match(archive,/Описание не сохранилось/);assert.doesNotMatch(archive,/Merge pull request/);
+ const search=renderToStaticMarkup(createElement(ReleaseArchiveContent,{entries,query:'1.17.75'}));
+ assert.match(search,/1\.17\.75/);assert.doesNotMatch(search,/1\.4\.1/);
+ const compact=renderToStaticMarkup(createElement(ReleaseArchiveContent,{entries:[{...entries[0],notes:['Описание не сохранилось']}],compact:true}));
+ assert.match(compact,/Техническое обновление/);
+ const offline=renderToStaticMarkup(createElement(ReleaseNewsView,{feed:{entries:[],checkedAt:null,source:'offline'},onArchive:()=>{}}));
+ assert.match(offline,/Нет связи/);assert.doesNotMatch(offline,/Новая эра/);
+});
