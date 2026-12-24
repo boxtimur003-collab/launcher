@@ -303,7 +303,7 @@ async function findUpdates(instanceId: string): Promise<PendingUpdate[]> {
     const file = v.files.find((f) => f.primary) ?? v.files[0];
     if (!fileName || ambiguous.has(hash) || !file || v.files.some((f) => f.hashes.sha1 === hash)) continue;
     if (!v.game_versions?.includes(inst.mcVersion) || !v.loaders?.some(l => l === inst.loader || inst.loader === 'quilt' && l === 'fabric')) continue;
-    if (!file.hashes.sha1 || !/^[a-f0-9]{40}$/i.test(file.hashes.sha1) || !/^[a-f0-9]{40}$/i.test(hash) || !/\.jar$/i.test(file.filename) || path.basename(file.filename)!==file.filename || /[<>:"/\\|?*\x00-\x1f]/.test(file.filename)) continue;
+    if (!file.hashes.sha1 || !/^[a-f0-9]{40}$/i.test(file.hashes.sha1) || !/^[a-f0-9]{40}$/i.test(hash) || !/\.jar$/i.test(file.filename) || path.basename(file.filename)!==file.filename || /[<>:"/\\|?*]/.test(file.filename) || [...file.filename].some(c => c.charCodeAt(0) < 32)) continue;
     const url = new URL(file.url);
     if (url.protocol !== 'https:' || url.hostname !== 'cdn.modrinth.com') continue;
     out.push({
