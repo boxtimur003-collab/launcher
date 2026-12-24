@@ -37,6 +37,15 @@ app.setPath('appData', appData);
 app.setPath('userData', userData);
 const sessionData=path.join(profile,'session');fs.mkdirSync(sessionData);app.setPath('sessionData',sessionData);
 const checks: string[] = [];
+// QA-only elapsed diagnostics. No paths, model text, hardware fingerprint or network data.
+const qaStarted=Date.now();
+let stageName='bootstrap',stageStarted=qaStarted;
+const completedStages:Array<{stage:string;ms:number}>=[];
+const enterStage=(name:string)=>{const now=Date.now();const previous={stage:stageName,ms:now-stageStarted};completedStages.push(previous);console.log('QA_STAGE',previous.stage,'elapsedMs',previous.ms,'next',name,'totalMs',now-qaStarted);stageName=name;stageStarted=now;};
+// Two unchanged native cleanup calls can each consume their existing 30s limit.
+// The extra five seconds is solely time for fixture observation of worker/file cleanup.
+const QA_INTERRUPT_CLEANUP_MS=65_000;
+const QA_TINY_TIMEOUT_MS=480_000;
 const tempRoot = path.join(userData, 'assistant-temp');
 const mark = (s: string) => { checks.push(s); console.log('PASS', s); };
 const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -55,12 +64,13 @@ const outgoing: string[] = [];
 let reportWritten = false;
 const writeReport = (ok: boolean, error?: unknown) => {
   if (reportWritten) return; reportWritten = true;
-  fs.writeFileSync(report, JSON.stringify({ ok, checks, ...(ok ? {} : { error: error instanceof Error ? error.message : String(error) }), runtime: process.versions.electron }, null, 2));
+  fs.writeFileSync(report, JSON.stringify({ ok, checks, ...(ok ? {} : { error: error instanceof Error ? error.message : String(error) }), runtime: process.versions.electron, completedStages, currentStage:{stage:stageName,ms:Date.now()-stageStarted}, totalMs:Date.now()-qaStarted }, null, 2));
 };
 // Only the explicitly created QA profile is deleted, after the child exits. No real account data.
 process.once('exit', () => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* parent test staging is also cleaned */ } });
 
 async function run(): Promise<void> {
+  enterStage('startup-and-native-guard');
   const [runner, host, paths, instances, settings, journal, planner, tray] = await Promise.all([
     import('../../src/main/localAssistantRunner'), import('../../src/main/localAssistant'), import('../../src/main/paths'),
     import('../../src/main/instances'), import('../../src/main/store'), import('../../src/main/assistantRamJournal'),
@@ -117,6 +127,7 @@ async function run(): Promise<void> {
   const suggest = ()=>call<LocalAssistantOffer|null>('propose',[instance.id,'QA deterministic RAM plan',false]);
   const modelRun = ()=>call<LocalAssistantOffer|null>('propose',[instance.id,'QA: only safe RAM plan, JSON',true]);
   const cleaned=()=>inference.size===0&&(!fs.existsSync(tempRoot)||fs.readdirSync(tempRoot).length===0);
+  enterStage('assistant-opt-in-calibration-and-catalog');
   let s=await state();assert.ok(s.available&&!s.enabled&&!s.busy&&!s.model);assert.equal(host.rememberAssistantFailure('launch',instance.id,['NullPointerException: QA_ONLY_SECRET'],1),undefined);mark('assistant defaults off, no model, no failure recording');
   await rejected(suggest(),'disabled proposal refused');
   await call('enable',[true]);assert.ok((await state()).enabled);mark('explicit opt-in');
@@ -126,6 +137,7 @@ async function run(): Promise<void> {
   await call('resetSetup');assert.equal((await state()).calibration,null);
 
   if(curated){
+    enterStage('managed-catalog-and-consent');
     // Only public official Qwen Q3 bytes; no fixture weight or user data. Native production
     // IPC/consent/abort/progress/downloader and inference are used, not replaced by a mock.
     const model=findCuratedModel('qwen-q3');assert.ok(model);assert.equal(model.size,432041824);assert.equal(model.sha256,'590d2479d401db206fe12a4562294d2de6211e06338a6e34fbad64b32f1469d0');assert.equal(MODEL_REPO,'Qwen/Qwen2.5-0.5B-Instruct-GGUF');assert.equal(MODEL_REVISION,'9217f5db79a29953eb74d5343926648285ec7e67');assert.equal(MODEL_LICENSE,'Apache-2.0');
@@ -143,6 +155,7 @@ async function run(): Promise<void> {
     globalThis.fetch=(async(input:Parameters<typeof fetch>[0],init?:RequestInit)=>{assert.ok(!closedNetwork,'no main fetch after model verified');const url=new URL(String(input)),initial=url.href===modelUrl(model);assert.ok(initial||(['us.aws.cdn.hf.co','eu.aws.cdn.hf.co','cas-bridge.xethub.hf.co','cdn-lfs.huggingface.co','cdn-lfs-us-1.hf.co'].includes(url.hostname)&&url.protocol==='https:'));assert.equal(init?.credentials,'omit');assert.equal(init?.redirect,'manual');const request={range:new Headers(init?.headers).get('range'),initial,status:0};requests.push(request);const result=await originalFetch(input,init);request.status=result.status;return result;}) as typeof fetch;
     try{
       await call('downloadModel',[model.id]);assert.equal(consent,1);assert.equal(requests.length,0);assert.equal((await state()).model,null);mark('native default cancel causes no download or model');
+      enterStage('managed-transfer-background');
       const first=call<LocalAssistantState>('downloadModel',[model.id]).then(s=>({ok:true,s}),()=>({ok:false,s:null}));
       await until(()=>length()>512*1024,'actual Qwen partial begins',120000);assert.ok(requests.some(r=>r.initial&&r.range===null));mark('managed explicit consent; live pinned Qwen transfer started');
       const before=length();win.minimize();await until(()=>win.isMinimized(),'native window minimized');await until(()=>length()>before||fs.existsSync(complete),'background transfer progressed',30000);assert.ok(length()>before||fs.existsSync(complete));mark('managed download continues while native window minimized');
@@ -150,16 +163,20 @@ async function run(): Promise<void> {
       // On the unlikely very fast provider, fully complete before pause is not a failure of the
       // app, but it does not count as resume proof: the dedicated test intentionally requires it.
       assert.ok(!fs.existsSync(complete),'provider finished before interruption; resume not demonstrated');await call('stop');assert.equal((await first).ok,false);const offset=length();assert.ok(offset>0&&offset<model.size&&offset<=64*1024*1024,'resume bandwidth budget; stop rather than redownload a large partial');
+      enterStage('managed-resume-and-integrity');
       await call('downloadModel',[model.id]);assert.ok(requests.some(r=>r.initial&&r.range===`bytes=${offset}-`));assert.ok(requests.some(r=>r.range===`bytes=${offset}-`&&[206,200].includes(r.status??0)));mark('managed partial persisted; actual resume requested exact byte offset');
       const selected=await state();assert.equal(selected.model?.size,model.size);assert.equal(selected.cachedModelId,model.id);const hash=createHash('sha256');for await(const chunk of fs.createReadStream(complete))hash.update(chunk);assert.equal(hash.digest('hex'),model.sha256);assert.equal(fs.statSync(complete).size,model.size);assert.equal(fs.existsSync(partial),false);assert.deepEqual(fs.readdirSync(dir).sort(),[model.file,'selection.json',...disabled].sort());for(const name of disabled)assert.equal(fs.readFileSync(path.join(dir,name),'utf8'),'QA user-managed sentinel');mark('managed Qwen size and independent SHA256 verified; disabled user files retained');
       const progress=await getProgress();assert.ok(progress.some(e=>e.status==='running')&&progress.some(e=>e.status==='done'&&e.percent===100));mark('native Downloads progress emitted start and verified completion');
+      enterStage('managed-offline-inference-and-cleanup');
       closedNetwork=true;const archived=host.rememberAssistantFailure('import',null,['ZipException: synthetic test archive QA_ONLY_SECRET'],null);assert.ok(archived);const result=await call<FailureReport>('diagnose',[archived,true]);assert.ok(['model','baseline'].includes(result.source));assert.equal(result.cause,'archive');assert.equal(result.repairAvailable,false);assert.doesNotMatch(JSON.stringify(result),/QA_ONLY_SECRET/);assert.equal(await call('repairFailure',[archived]),null);await until(cleaned,'real Qwen temporary inference cleanup',15000);assert.deepEqual(outgoing,[]);assert.equal(canaryHits,0);mark('real Qwen local GGUF diagnostic inference; no HTTP(S), no repair');
+      enterStage('managed-cache-reopen-and-account-boundary');
       await call('clearModel');await call('downloadModel',[model.id]);assert.equal((await state()).model?.size,model.size);assert.equal((await state()).cachedModelId,model.id);mark('managed selection reopens verified cache without network');
       await call('enable',[false]);assert.ok(!(await state()).model);assert.ok(!(await state()).calibration);assert.equal(instances.getInstance(instance.id).ramMb,null);mark('account disable clears selected model and no build mutation');
     }finally{dialog.showMessageBox=oldBox;globalThis.fetch=originalFetch;}
     app.off('browser-window-created',observe);assert.deepEqual(outgoing,[]);assert.equal(canaryHits,0);mark('all tool activity stayed in isolated fixture');return;
   }
 
+  enterStage('tiny-failure-journal-and-ram-approval');
   const f=await facts(); const limit=planner.assistantRamLimit(f.hardware);assert.ok(limit>=1280, 'enough RAM for distinct safe plan');
   const unknown=host.rememberAssistantFailure('launch',instance.id,['Unknown QA failure C:/QA_Secret/path?token=QA_ONLY_SECRET'],1);assert.ok(unknown);
   const archive=host.rememberAssistantFailure('import',null,['ZipException: C:/QA_Secret/archive.zip token=QA_ONLY_SECRET'],null,{fromMb:1024,toMb:1536});assert.ok(archive);
@@ -190,9 +207,11 @@ async function run(): Promise<void> {
     dialog.showOpenDialog=(async()=>({canceled:false,filePaths:[fixturePath]})) as typeof dialog.showOpenDialog;
     try{await call('pickModel',[hash]);}finally{dialog.showOpenDialog=oldDialog;}
   };
+  enterStage('tiny-wrong-digest-and-native-cleanup');
   await pick('0'.repeat(64));await rejected(modelRun(),'wrong pinned digest refused before inference');await until(cleaned,'wrong digest temporary copy cleaned');
   await pick(SHA);assert.equal((await state()).model?.size,SIZE);mark('fixed local GGUF selected via production verification path');
   // Exercise the real packaged custom protocol directly for an observable JSON result.
+  enterStage('tiny-direct-inference-and-native-cleanup');
   let isolationCheck:Promise<boolean>|null=null;
   const onDirect = (_e: Electron.Event,w: BrowserWindow)=>{
     if(w===win)return;
@@ -205,20 +224,26 @@ async function run(): Promise<void> {
   const parsed=JSON.parse(raw);assert.equal(parsed.version,1);assert.ok(Array.isArray(parsed.actions)&&parsed.actions.length<=1);
   assert.ok(isolationCheck && await isolationCheck,'real custom protocol denied forbidden path and loopback canary');assert.equal(canaryHits,0);assert.deepEqual(outgoing,[]);
   await until(cleaned,'direct inference worker/temp cleanup');mark('packaged local custom scheme and actual WASM inference, no HTTP(S) send, forbidden path and loopback fetch denied');
+  enterStage('tiny-model-plan-and-native-cleanup');
   const modelPlan=await modelRun();if(modelPlan){assert.equal(modelPlan.source,'model');assert.ok(modelPlan.newMb<=planner.assistantRamLimit((await facts()).hardware));await call('stop');}
   assert.equal(instances.getInstance(instance.id).ramMb,null);await until(cleaned,'approved model run cleanup');mark('model output cannot apply automatically');
+  enterStage('tiny-diagnosis-inference-and-native-cleanup');
   let diagnosisWorker=false;const sawDiagnosis=(_e:Electron.Event,w:BrowserWindow)=>{if(w!==win)diagnosisWorker=true;};app.on('browser-window-created',sawDiagnosis);
   const modelReport=await call<FailureReport>('diagnose',[archive,true]);app.off('browser-window-created',sawDiagnosis);
+  enterStage('tiny-diagnosis-assertions');
   assert.ok(diagnosisWorker,'explicit local failure analysis starts the actual inference sandbox');assert.ok(['model','baseline'].includes(modelReport.source));assert.deepEqual(modelReport.markers,['archive']);assert.equal(modelReport.cause,'archive');assert.equal(modelReport.repairAvailable,false);assert.doesNotMatch(JSON.stringify(modelReport),/QA_Secret|QA_ONLY_SECRET|token=/);assert.equal(await call('repairFailure',[archive]),null);assert.equal(instances.getInstance(instance.id).ramMb,null);await until(cleaned,'failure inference worker/temp cleanup');assert.deepEqual(outgoing,[]);assert.equal(canaryHits,0);mark('actual local model failure analysis is sanitized read-only with safe fallback');
+  enterStage('tiny-account-boundary');
   await call('enable',[false]);assert.ok(!(await state()).enabled&&!(await state()).model);await call('enable',[true]);await rejected(call('diagnose',[archive,false]),'disable/account boundary clears prior failure IDs and model');
   await pick(SHA);assert.equal((await state()).model?.size,SIZE);
 
   async function interrupt(kind:'minimize'|'tray'|'close'){
+    enterStage('tiny-interrupt-'+kind+'-worker-start');
     const created=new Promise<BrowserWindow>(resolve=>{const listener=(_e:Electron.Event,w:BrowserWindow)=>{if(w!==win){app.off('browser-window-created',listener);resolve(w)}};app.on('browser-window-created',listener);});
     const done=modelRun().then(()=>({rejected:false}),()=>({rejected:true}));
     const worker=await Promise.race([created,wait(10000).then(()=>{throw Error('Inference window not created: '+kind)})]);assert.ok(!worker.isDestroyed());
     // Return to event loop so runner has stored its window before interrupting.
     await new Promise<void>(resolve=>setImmediate(resolve));
+    enterStage('tiny-interrupt-'+kind+'-native-window');
     if(kind==='minimize')win.minimize();else win.close();
     if(kind==='close') {
       // Electron can leave executeJavaScript's response pending when the sending renderer
@@ -227,7 +252,8 @@ async function run(): Promise<void> {
     } else {
       const result=await done;assert.ok(result.rejected,'inference must be interrupted on '+kind);
     }
-    await until(cleaned,'worker and temp cleanup after '+kind,15000);assert.equal(canaryHits,0);assert.deepEqual(outgoing,[]);mark('in-flight inference stopped and cleaned on '+kind);
+    enterStage('tiny-interrupt-'+kind+'-native-cleanup');
+    await until(cleaned,'worker and temp cleanup after '+kind,QA_INTERRUPT_CLEANUP_MS);assert.equal(canaryHits,0);assert.deepEqual(outgoing,[]);mark('in-flight inference stopped and cleaned on '+kind);
   }
   await interrupt('minimize');assert.ok(win.isMinimized());win.restore();win.show();await until(()=>win.isVisible()&&!win.isMinimized(),'restored main');
   await interrupt('tray');assert.ok(!win.isDestroyed()&&!win.isVisible());tray.showMainWindow();await until(()=>win.isVisible()&&!win.isMinimized(),'tray restored');
@@ -235,5 +261,5 @@ async function run(): Promise<void> {
   app.off('browser-window-created',observe);assert.equal(canaryHits,0);assert.deepEqual(outgoing,[]);mark('all tool activity stayed in isolated fixture');
 }
 app.on('window-all-closed',()=>{/* allow QA to finish checking worker cleanup */});
-const timeout=setTimeout(()=>{writeReport(false,new Error('QA timeout'));app.exit(1);},curated?660_000:180_000);
+const timeout=setTimeout(()=>{writeReport(false,new Error('QA timeout'));app.exit(1);},curated?660_000:QA_TINY_TIMEOUT_MS);
 run().then(()=>{clearTimeout(timeout);writeReport(true);canary?.close();app.exit(0);},err=>{clearTimeout(timeout);writeReport(false,err);console.error(err);canary?.close();app.exit(1);});

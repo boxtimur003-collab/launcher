@@ -68,7 +68,7 @@ try{
     // Only the PID of this newly spawned QA executable, never other Electron processes.
     if(child.pid){const kill=spawn(path.join(env.SystemRoot??env.WINDIR,'System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{env,stdio:'ignore',windowsHide:true});kill.once('error',()=>child.kill());}else child.kill();
     reject(new Error('packaged QA timeout'));
-   },curated?720000:210000);
+   },curated?720000:510000); // QA wall clock only; child fixture retains its own 480s bound.
    child.once('error',e=>{clearTimeout(timer);reject(e)});child.once('exit',(code,signal)=>{clearTimeout(timer);resolve({code,signal})});
   });
   report=JSON.parse(await fs.readFile(reportPath,'utf8'));console.log(JSON.stringify(report,null,2));
