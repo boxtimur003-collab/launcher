@@ -1,0 +1,32 @@
+name: Materialize launcher source patch
+on:
+  push:
+    branches: [launcher-qa]
+    paths:
+      - launcher-prior-overlay.patch
+      - .github/workflows/materialize-launcher.yml
+permissions:
+  contents: write
+jobs:
+  materialize:
+    if: github.ref == 'refs/heads/launcher-qa'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply pre-reviewed code patch to staging branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f launcher-prior-overlay.patch
+          echo '4cc97ecedbea5eacfe7d63e1523da930f7f7485a62c87cddda0c43c53c06a0bf  launcher-prior-overlay.patch' | sha256sum -c
+          git merge-base --is-ancestor 1d2d2c0a1b55831006ead5b191de5acf1808e2b5 HEAD
+          git apply --index --check --binary launcher-prior-overlay.patch
+          git apply --index --binary launcher-prior-overlay.patch
+          git diff --cached --check
+          git rm launcher-prior-overlay.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Restore prior published features while preserving integrated launcher enhancements'
+          git push origin HEAD:refs/heads/launcher-qa
