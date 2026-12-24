@@ -19,7 +19,6 @@ jobs:
       GOOGLE_CLOUD_PROJECT: demo-timor-worker-scope
       GCLOUD_PROJECT: demo-timor-worker-scope
       NO_PROXY: 127.0.0.1,localhost
-      no_proxy: 127.0.0.1,localhost
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,9 +42,11 @@ jobs:
           git diff --exit-code -- ../../firebase.json ../../firebase
       - name: Existing scope proofs in synthetic project
         run: |
+          export no_proxy="$NO_PROXY"
           unset GOOGLE_APPLICATION_CREDENTIALS FIREBASE_TOKEN TIMOR_SCOPED_WORKER HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy WS_PROXY WSS_PROXY ws_proxy wss_proxy
           timeout 300s "$RUNNER_TEMP/firebase-tools/node_modules/.bin/firebase" emulators:exec --project demo-timor-worker-scope --config proofs/worker-demo.json --only auth,database,firestore 'timeout 90s node proofs/worker-rtdb-scope-test.mjs && timeout 90s node proofs/worker-firestore-scope-test.mjs'
       - name: Actual worker SDK integration in fresh synthetic project
         run: |
+          export no_proxy="$NO_PROXY"
           unset GOOGLE_APPLICATION_CREDENTIALS FIREBASE_TOKEN TIMOR_SCOPED_WORKER HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy WS_PROXY WSS_PROXY ws_proxy wss_proxy
           timeout 300s "$RUNNER_TEMP/firebase-tools/node_modules/.bin/firebase" emulators:exec --project demo-timor-worker-scope --config proofs/worker-demo.json --only auth,database,firestore 'timeout 170s npm run test:demo'
