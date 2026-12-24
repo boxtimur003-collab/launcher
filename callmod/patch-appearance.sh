@@ -20,18 +20,26 @@ for lang in en_us ru_ru uk_ua; do
 done
 
 A="$J/AppearanceScreen.java"
+B="$J/ArtButton.java"
 M="$J/MenuLook.java"
 X="$J/mixin/ScreenLookMixin.java"
+F="$J/mixin/GuiArtFramesMixin.java"
+Q="$J/mixin/MinecraftArtReloadMixin.java"
 C="$R/timorcall.appearance.mixins.json"
 case "$MC" in
   1.21.11*)
-    sed -i 's/GuiGraphicsExtractor/GuiGraphics/g; s/\.gui\.setScreen(/.setScreen(/g; s/g\.text(/g.drawString(/g; s/extractRenderState/render/g; s/extractBackground/renderBackground/g; s/extractPanorama/renderPanorama/g; s/extractMenuBackground/renderMenuBackground/g' "$A" "$M" "$X"
+    sed -i 's/GuiGraphicsExtractor/GuiGraphics/g; s/\.gui\.setScreen(/.setScreen(/g; s/\.gui\.screen()/.screen/g; s/g\.text(/g.drawString(/g; s/extractRenderState/render/g; s/extractContents/renderContents/g; s/extractBackground/renderBackground/g; s/extractPanorama/renderPanorama/g; s/extractMenuBackground/renderMenuBackground/g' "$A" "$B" "$M" "$X" "$F"
     ;;
   26.1|26.1.*)
-    sed -i 's/\.gui\.setScreen(/.setScreen(/g' "$A" "$M"
+    sed -i 's/\.gui\.setScreen(/.setScreen(/g; s/\.gui\.screen()/.screen/g' "$A" "$B" "$M"
+    ;;
+  26.3*)
+    sed -i 's|Lcom/mojang/blaze3d/pipeline/RenderPipeline;|Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;|g' "$F"
     ;;
   26.4*)
-    sed -i 's/(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta)/(GuiGraphicsExtractor g)/; s/(g, mouseX, mouseY, delta)/(g)/g' "$A"
+    sed -i 's/(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta)/(GuiGraphicsExtractor g)/; s/(g, mouseX, mouseY, delta)/(g)/g' "$A" "$B"
+    sed -i 's/!w.visible/!w.isVisible()/g' "$M"
+    sed -i 's|Lcom/mojang/blaze3d/pipeline/RenderPipeline;|Lnet/minecraft/client/gui/GuiPipeline;|g' "$F"
     sed -i 's/GuiGraphicsExtractor g, float delta, CallbackInfo ci/GuiGraphicsExtractor g, CallbackInfo ci/; s/GuiGraphicsExtractor g, int mouseX, int mouseY, float delta, CallbackInfo ci/GuiGraphicsExtractor g, CallbackInfo ci/' "$X"
     ;;
 esac
@@ -40,7 +48,7 @@ if [[ "$MC" == 26.* && "$LOADER" == fabric ]]; then
 fi
 # Absent/official runtime mappings in Forge and non-obfuscated 26.x; Loom remaps only 1.21.11.
 if [[ "$LOADER" == forge || "$MC" == 26.* ]]; then
-  sed -i 's/@Mixin(Screen.class)/@Mixin(value = Screen.class, remap = false)/' "$X"
+  sed -i -E 's/@Mixin\(([A-Za-z]+)\.class\)/@Mixin(value = \1.class, remap = false)/' "$X" "$F" "$Q"
 fi
 
 case "$LOADER" in

@@ -36,7 +36,7 @@ for mc in 1.19.2 1.21.11 26.1 26.2 26.3 26.4; do
     fi
     case "$mc" in
       1.21.11)
-        grep -q 'renderMenuBackground(Lnet/minecraft/client/gui/GuiGraphics;)V' "$j/mixin/ScreenLookMixin.java"
+        grep -q 'void timor\$background(GuiGraphics g, int mouseX, int mouseY, float delta, CallbackInfo ci)' "$j/mixin/ScreenLookMixin.java"
         grep -q 'void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta)' "$j/AppearanceScreen.java"
         ;;
       26.4)
@@ -62,5 +62,19 @@ for asset, size in sizes.items():
     assert struct.unpack(">II", header[16:24]) == size, asset
     if asset != "autumn":
         assert header[25] == 6, f"{asset}: RGBA expected"
-print("All PNG dimensions and particle transparency passed")
+for name in ("sakura_valley", "winter", "underwater", "night"):
+    h=(root/f"{name}.png").read_bytes()[:26]
+    assert struct.unpack(">II",h[16:24])==(1920,1080),name
+for p in (root/"icons").glob("*.png"):
+    h=p.read_bytes()[:26]
+    assert struct.unpack(">II",h[16:24])==(112,112) and h[25]==6,p
+assert len(list((root/"icons").glob("*.png"))) >= 25
+frames=root.parent/"sprites"/"appearance"/"frames"
+for theme in ("autumn","sakura_valley","winter","underwater","night"):
+    inv=(root/"frames"/theme/"inventory.png").read_bytes()[:26]
+    assert struct.unpack(">II",inv[16:24])==(256,256) and inv[25]==6,theme
+    for file,size in {"hud/hotbar":(182,22),"hud/hotbar_selection":(24,23),"container/slot":(18,18)}.items():
+        h=(frames/theme/f"{file}.png").read_bytes()[:26]
+        assert struct.unpack(">II",h[16:24])==size and h[25]==6,(theme,file)
+print("All backgrounds, icons, particle transparency and native sprite dimensions passed")
 PY

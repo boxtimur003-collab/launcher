@@ -3,6 +3,8 @@ package timor;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Random;
+import java.util.Map;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -10,13 +12,24 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 /** Draw the optional art below vanilla content. No simulation or texture upload per frame. */
 public final class MenuLook {
     private static final String PREFIX = "textures/gui/appearance/";
-    private static final Identifier ART = Identifier.fromNamespaceAndPath("timorcall", PREFIX + "autumn.png");
+    private static final String[] ART_NAMES = {"autumn", "sakura_valley", "winter", "underwater", "night"};
+    private static final Identifier[] ART = java.util.Arrays.stream(ART_NAMES)
+        .map(name -> Identifier.fromNamespaceAndPath("timorcall", PREFIX + name + ".png"))
+        .toArray(Identifier[]::new);
+    private static final Map<String, Identifier> ICONS = java.util.stream.Stream.of(
+        "brush", "singleplayer", "multiplayer", "realms", "theme", "animation", "home", "pause",
+        "inventory", "menus", "density", "particles", "shade", "reset", "done", "snow",
+        "back", "add_server", "refresh", "direct_connect", "mods", "server_list", "edit", "delete", "bubble"
+    ).collect(java.util.stream.Collectors.toUnmodifiableMap(name -> name,
+        name -> Identifier.fromNamespaceAndPath("timorcall", PREFIX + "icons/" + name + ".png")));
     private static final Identifier MAPLE = Identifier.fromNamespaceAndPath("timorcall", PREFIX + "maple.png");
     private static final Identifier GOLD = Identifier.fromNamespaceAndPath("timorcall", PREFIX + "gold.png");
     private static final Identifier SAKURA = Identifier.fromNamespaceAndPath("timorcall", PREFIX + "sakura.png");
@@ -58,20 +71,18 @@ public final class MenuLook {
         return particles;
     }
 
-    public static boolean title(Screen s) {
-        return options.enabled && options.title && s instanceof TitleScreen;
-    }
+    public static boolean active(Screen s) { return Minecraft.getInstance().gui.screen() == s; }
 
-    public static boolean pause(Screen s) {
-        return options.enabled && options.pause && s instanceof PauseScreen;
+    public static boolean title(Screen s) {
+        return active(s) && options.enabled && options.title && s instanceof TitleScreen;
     }
 
     public static boolean base(Screen s) {
-        if (!options.enabled || s instanceof AppearanceScreen || s instanceof TitleScreen || s instanceof PauseScreen) {
+        if (!active(s) || !options.enabled || s instanceof AppearanceScreen || s instanceof TitleScreen || s instanceof PauseScreen) {
             return false;
         }
-        if (s instanceof AbstractContainerScreen) return options.inventory;
-        return options.menus && Minecraft.getInstance().level == null;
+        if (s instanceof AbstractContainerScreen) return false;
+        return options.menus && (s instanceof SelectWorldScreen || s instanceof JoinMultiplayerScreen);
     }
 
     public static boolean hasEntry(Screen s) {
@@ -84,9 +95,52 @@ public final class MenuLook {
 
     public static Button entry(Screen screen) {
         // Keep vanilla's central button stack, logo, narration, and keyboard navigation intact.
-        int width = Math.min(115, Math.max(80, screen.width / 3 - 10));
-        return Button.builder(entryLabel(), b -> Minecraft.getInstance().gui.setScreen(new AppearanceScreen(screen)))
-            .bounds(7, 7, width, 20).build();
+        return new ArtButton(4, 4, 22, 22, entryLabel(), "brush", true,
+            b -> Minecraft.getInstance().gui.setScreen(new AppearanceScreen(screen)));
+    }
+
+    public static void decorate(Screen screen, GuiGraphicsExtractor g) {
+        if (!active(screen) || !options.enabled || !options.icons) return;
+        boolean relevant = title(screen) || (options.pause && screen instanceof PauseScreen)
+            || (options.menus && (screen instanceof SelectWorldScreen || screen instanceof JoinMultiplayerScreen));
+        if (!relevant) return;
+        var font = Minecraft.getInstance().font;
+        for (var child : screen.children()) {
+            if (!(child instanceof Button w) || !w.visible || w instanceof ArtButton) continue;
+            if (!(w.getMessage().getContents() instanceof TranslatableContents contents)) continue;
+            String name = switch (contents.getKey()) {
+                case "menu.singleplayer" -> "singleplayer";
+                case "menu.multiplayer" -> "multiplayer";
+                case "menu.online", "menu.realms", "mco.title" -> "realms";
+                case "menu.mods", "fml.menu.mods", "modmenu.title", "menu.options" -> "mods";
+                case "menu.returnToGame", "gui.back", "gui.cancel", "gui.done" -> "back";
+                case "gui.advancements", "gui.stats" -> "menus";
+                case "selectServer.add" -> "add_server";
+                case "selectServer.refresh" -> "refresh";
+                case "selectServer.direct" -> "direct_connect";
+                case "selectServer.select", "selectWorld.select" -> "server_list";
+                case "selectServer.edit", "selectWorld.edit" -> "edit";
+                case "selectServer.delete", "selectWorld.delete" -> "delete";
+                default -> null;
+            };
+            int size = Math.min(15, w.getHeight() - 3);
+            int spare = (w.getWidth() - font.width(w.getMessage())) / 2;
+            if (name == null || size < 8 || spare < size + 5) continue;
+            drawIcon(g, name, w.getX() + 3, w.getY() + (w.getHeight() - size) / 2, size,
+                !(screen instanceof PauseScreen) && w.active && (w.isHovered() || w.isFocused()));
+        }
+    }
+
+    static void drawIcon(GuiGraphicsExtractor g, String name, int x, int y, int size, boolean highlighted) {
+        Identifier art = ICONS.get(name);
+        if (art == null || size < 1) return;
+        g.blit(art, x, y, x + size, y + size, 0, 1, 0, 1);
+        if (highlighted && options.animated) {
+            int color = 0xFFF7D89C;
+            g.fill(x + size - 3, y + 1, x + size - 1, y + 2, color);
+            g.fill(x + size - 2, y, x + size - 1, y + 3, color);
+            g.fill(x + 1, y + size - 2, x + 3, y + size - 1, 0xA7F7D89C);
+        }
     }
 
     public static void draw(GuiGraphicsExtractor g) {
@@ -103,7 +157,7 @@ public final class MenuLook {
             float visible = artAspect / aspect;
             v0 = (1f - visible) * .5f; v1 = 1f - v0;
         }
-        g.blit(ART, 0, 0, w, h, u0, u1, v0, v1);
+        g.blit(ART[options.theme], 0, 0, w, h, u0, u1, v0, v1);
         g.fill(0, 0, w, h, SHADE[options.shade]);
         g.fillGradient(0, 0, w, h, 0x08060C12, 0x66060C12);
         if (!options.animated) return;
@@ -114,6 +168,7 @@ public final class MenuLook {
         for (int i = 0; i < DENSITY[options.density]; i++) {
             Particle p = PARTICLES[i];
             double y = ((p.phase + p.speed * t) % 1) * height - 20;
+            if (options.theme == 3 && options.shape == 0) y = height - y - 40;
             double x = (p.x + Math.sin(t * p.wave + p.angle) * p.sway) * w;
             float rotation = (float)(p.angle + t * p.spin + Math.sin(t * .6 + p.angle) * .45);
             int size = Math.max(6, (int)Math.round(baseSize * p.scale));
@@ -122,7 +177,13 @@ public final class MenuLook {
             Identifier texture = switch (options.shape) {
                 case 1 -> p.kind == 0 ? GOLD : MAPLE;
                 case 2 -> SAKURA;
-                default -> p.kind == 0 ? MAPLE : p.kind == 1 ? GOLD : SAKURA;
+                default -> switch (options.theme) {
+                    case 1 -> SAKURA;
+                    case 2 -> ICONS.get("snow");
+                    case 3 -> ICONS.get("bubble");
+                    case 4 -> ICONS.get("density");
+                    default -> p.kind == 0 ? MAPLE : p.kind == 1 ? GOLD : SAKURA;
+                };
             };
             var pose = g.pose();
             pose.pushMatrix();

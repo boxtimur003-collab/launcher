@@ -12,8 +12,9 @@ import java.util.Properties;
 
 /** Independent of the launcher/call configuration and of any Minecraft version. */
 final class LookOptions {
-    boolean enabled = true, animated = true, title = true, pause = true, inventory = true, menus = true;
-    int density = 1, shape = 0, shade = 1;
+    boolean enabled = true, animated = true, title = true, pause = true, inventory = false, menus = true, icons = true, frames = true;
+    int density = 1, shape = 0, shade = 1, theme = 0;
+    static final int THEME_COUNT = 5;
 
     static LookOptions load(Path path) {
         LookOptions options = new LookOptions();
@@ -24,8 +25,11 @@ final class LookOptions {
             options.animated = flag(p, "animated", options.animated);
             options.title = flag(p, "title", options.title);
             options.pause = flag(p, "pause", options.pause);
-            options.inventory = flag(p, "inventory", options.inventory);
+            // Old inventory backdrop setting is ignored; always vanilla.
             options.menus = flag(p, "menus", options.menus);
+            options.icons = flag(p, "icons", options.icons);
+            options.frames = flag(p, "frames", options.frames);
+            options.theme = choice(p, "theme", options.theme, THEME_COUNT);
             options.density = choice(p, "density", options.density);
             options.shape = choice(p, "shape", options.shape);
             options.shade = choice(p, "shade", options.shade);
@@ -43,9 +47,13 @@ final class LookOptions {
     }
 
     private static int choice(Properties p, String key, int fallback) {
+        return choice(p, key, fallback, 3);
+    }
+
+    private static int choice(Properties p, String key, int fallback, int count) {
         try {
             int value = Integer.parseInt(p.getProperty(key, ""));
-            return value >= 0 && value <= 2 ? value : fallback;
+            return value >= 0 && value < count ? value : fallback;
         } catch (NumberFormatException ignored) {
             return fallback;
         }
@@ -57,8 +65,11 @@ final class LookOptions {
         p.setProperty("animated", Boolean.toString(animated));
         p.setProperty("title", Boolean.toString(title));
         p.setProperty("pause", Boolean.toString(pause));
-        p.setProperty("inventory", Boolean.toString(inventory));
+        p.setProperty("inventory", "false");
         p.setProperty("menus", Boolean.toString(menus));
+        p.setProperty("icons", Boolean.toString(icons));
+        p.setProperty("frames", Boolean.toString(frames));
+        p.setProperty("theme", Integer.toString(theme));
         p.setProperty("density", Integer.toString(density));
         p.setProperty("shape", Integer.toString(shape));
         p.setProperty("shade", Integer.toString(shade));
