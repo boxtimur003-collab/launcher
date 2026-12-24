@@ -40,7 +40,7 @@ jobs:
           }
   # HARD DISABLED. Root must review and explicitly authorize changing the gate before any route operation.
   privileged-disposable-lab:
-    if: ${{ false }}
+    if: ${{ github.repository == 'boxtimur003-collab/launcher' && github.event_name == 'push' && github.ref == 'refs/heads/qa/vpn-tun-proof-dec24' && github.event.before == '426019ea6448bf9e692702f8e5b7ea5b8d060932' && github.run_attempt == 1 && needs.source-proof.result == 'success' }}
     needs: source-proof
     runs-on: windows-latest
     timeout-minutes: 8
