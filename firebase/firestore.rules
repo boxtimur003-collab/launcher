@@ -70,6 +70,16 @@ service cloud.firestore {
       );
     }
 
+    // Активация нового приватного медиасервера только после проверки VPS.
+    match /config/chatMedia {
+      allow read: if gate() && signedIn();
+      allow create, update: if gate() && isTurnAdmin()
+        && request.resource.data.keys().hasOnly(['enabled', 'protocol'])
+        && request.resource.data.keys().hasAll(['enabled', 'protocol'])
+        && request.resource.data.enabled is bool && request.resource.data.protocol == 1;
+      allow delete: if gate() && isTurnAdmin();
+    }
+
     // Занятые ники: один аккаунт — один ник, изменить или удалить нельзя.
     match /usernames/{name} {
       allow get: if gate() && (signedIn()

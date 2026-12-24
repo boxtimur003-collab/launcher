@@ -324,6 +324,7 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
         />
         <ChatInput
           key={channel.id}
+          attachmentScope={{type:'group',groupId:group.id,channelId:channel.id}}
           placeholder="Сообщение"
           draftKey={`g-${channel.id}`}
           prefill={gfill}
@@ -544,6 +545,7 @@ function FriendChat(): JSX.Element | null {
         />
         <ChatInput
           key={friend.id}
+          attachmentScope={{type:'dm',chatId:friend.id}}
           placeholder="Сообщение"
           onTyping={S.typing}
           draftKey={friend.id}

@@ -63,7 +63,7 @@ if (!app.requestSingleInstanceLock()) {
           responseHeaders: {
             ...details.responseHeaders,
             'Content-Security-Policy': [
-              "default-src 'self'; img-src 'self' data: https://cdn.modrinth.com; " +
+              "default-src 'self'; img-src 'self' data: blob: https://cdn.modrinth.com; " +
                 "style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; media-src 'self' data: blob: https:; " +
                 'frame-src https://www.youtube.com https://rutube.ru https://embed.reddit.com https://timurcall.web.app; ' +
                 "object-src 'none'; base-uri 'none'; form-action 'none'; " +

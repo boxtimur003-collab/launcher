@@ -1,10 +1,14 @@
 import { withTimeout } from '../social/connection';
-/** Файлы, голосовые и кружки: содержимое лежит в files/{id}, в сообщении только метка. */
+/** Files/voice/circles retain the existing marker; new enabled uploads use authenticated VPS storage. */
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, FileText, Pause, Play, X } from 'lucide-react';
 import { get, push, ref, set } from 'firebase/database';
-import { rtdb } from '../social/firebase';
+import { auth, db, rtdb } from '../social/firebase';
+import { doc, getDocFromServer } from 'firebase/firestore';
+import { createChatStorage, enabledConfig, isVpsId, type ChatScope } from '../../../web/assets/chat-storage.mjs';
+export type { ChatScope };
+const storage = createChatStorage(() => auth.currentUser);
 
 export type Kind = 'voice' | 'circle' | 'media' | 'file';
 const MARK = /^\[\[file:([\w-]+):(voice|circle|media|file):([^\]]*)\]\]$/;
@@ -16,7 +20,15 @@ export function previewText(text: string): string {
 }
 
 /** Загружает файл и возвращает метку для сообщения. */
-export async function upload(blob: Blob, kind: Kind, name: string): Promise<string> {
+export async function upload(blob: Blob, kind: Kind, name: string, scope?: ChatScope): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Войдите в аккаунт.');
+  const enabled = enabledConfig(await withTimeout(getDocFromServer(doc(db, 'config', 'chatMedia'))));
+  if (auth.currentUser?.uid !== uid) throw new Error('Аккаунт изменился.');
+  if (enabled) {
+    if (!scope) throw new Error('Не указан чат.');
+    return storage.upload(blob, kind, name, scope);
+  }
   if (blob.size > 3 * 1024 * 1024) throw new Error('Файл больше 3 МБ.');
   const data = await new Promise<string>((resolve, reject) => {
     const r = new FileReader();
@@ -24,8 +36,10 @@ export async function upload(blob: Blob, kind: Kind, name: string): Promise<stri
     r.onerror = () => reject(new Error('Не удалось прочитать файл.'));
     r.readAsDataURL(blob);
   });
+  if (auth.currentUser?.uid !== uid) throw new Error('Аккаунт изменился.');
   const node = push(ref(rtdb, 'files'));
   await withTimeout(set(node, { data }), 30000);
+  if (auth.currentUser?.uid !== uid) throw new Error('Аккаунт изменился.');
   return `[[file:${node.key}:${kind}:${name.replace(/[\][:]/g, '_').slice(0, 60)}]]`;
 }
 
@@ -284,37 +298,51 @@ function Skeleton({ kind, error }: { kind: Kind; error: boolean }): JSX.Element 
 
 function Attachment({ id, kind, name }: { id: string; kind: Kind; name: string }): JSX.Element {
   const [src, setSrc] = useState('');
+  const [meta, setMeta] = useState<{ mime: string; size: number } | null>(null);
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState(false);
   const [big, setBig] = useState(false);
   const [shown, setShown] = useState(false);
   const [manual, setManual] = useState(false);
   const holder = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    // грузим только то, что скоро окажется на экране
-    const seen = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return;
-        seen.disconnect();
-        if (!autoMedia() && kind !== 'voice') return setManual(true);
-        load(id).then(setSrc, () => setError(true));
-      },
-      { rootMargin: '400px' },
-    );
+    let alive = true;
+    let url = '';
+    const controller = new AbortController();
+    setSrc(''); setError(false); setMeta(null); setManual(false); setShown(false); setBig(false);
+    const start = () => {
+      if (isVpsId(id)) {
+        void storage.download(id, kind, controller.signal).then(result => {
+          if (!alive) return;
+          url = URL.createObjectURL(result.blob);
+          setMeta({mime: result.mime, size: result.size});
+          setSrc(url);
+        }, () => { if (alive) setError(true); });
+      } else {
+        void load(id).then(value => { if (alive) setSrc(value); }, () => { if (alive) setError(true); });
+      }
+    };
+    const seen = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      seen.disconnect();
+      if (!retry && !autoMedia() && kind !== 'voice') return setManual(true);
+      start();
+    }, {rootMargin:'400px'});
     if (holder.current) seen.observe(holder.current);
-    return () => seen.disconnect();
-  }, [id, kind]);
+    return () => { alive = false; controller.abort(); seen.disconnect(); if (url) URL.revokeObjectURL(url); };
+  }, [id, kind, retry]);
   if (!src)
     return (
       <span ref={holder}>
-        {manual && !error ? (
+        {manual || error ? (
           <button
             className={`att-skel ${kind} manual`}
             onClick={() => {
               setManual(false);
-              load(id).then(setSrc, () => setError(true));
+              setRetry(n => n + 1);
             }}
           >
-            <Download size={18} /> Загрузить
+            <Download size={18} /> {error ? 'Повторить загрузку' : 'Загрузить'}
           </button>
         ) : (
           <Skeleton kind={kind} error={error} />
@@ -323,7 +351,7 @@ function Attachment({ id, kind, name }: { id: string; kind: Kind; name: string }
     );
   if (kind === 'voice') return <Voice id={id} src={src} />;
   if (kind === 'circle') return <Circle src={src} />;
-  if (kind === 'media' && src.startsWith('data:image/'))
+  if (kind === 'media' && (meta?.mime.startsWith('image/') || src.startsWith('data:image/')))
     return (
       <>
         <img
@@ -344,7 +372,7 @@ function Attachment({ id, kind, name }: { id: string; kind: Kind; name: string }
       </span>
       <span className="att-file-txt">
         <b>{name}</b>
-        <small>{sizeOf(src)}</small>
+        <small>{meta ? (meta.size > 1048576 ? `${(meta.size / 1048576).toFixed(1)} МБ` : `${Math.max(1, Math.round(meta.size / 1024))} КБ`) : sizeOf(src)}</small>
       </span>
       <Download size={18} />
     </a>
