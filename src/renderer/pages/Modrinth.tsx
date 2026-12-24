@@ -1,155 +1,138 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Check, Download, Loader2, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Download, FolderOpen, Globe2, Loader2, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
 import { assets } from '../assets';
 import { useLauncher } from '../store';
 import { formatBytes } from '../components/ui';
-import { LOADER_LABEL, type ContentKind, type ModFile, type ModrinthHit } from '../../shared/types';
+import { LOADER_LABEL, type ContentKind, type Instance, type ModFile, type ModrinthHit, type WorldInfo } from '../../shared/types';
 
-const KINDS: [ContentKind, string][] = [
-  ['mod', 'Моды'],
-  ['modpack', 'Модпаки'],
-  ['resourcepack', 'Ресурспаки'],
-  ['shader', 'Шейдеры'],
+type CatalogKind = ContentKind | 'world';
+const KINDS: [CatalogKind, string][] = [
+  ['mod', 'Моды'], ['modpack', 'Модпаки'], ['resourcepack', 'Ресурспаки'], ['shader', 'Шейдеры'], ['world', 'Миры / карты'],
 ];
+type RunOperation = (key: string, operation: () => Promise<void>) => Promise<void>;
 
 export function Modrinth(): JSX.Element {
-  const L = useLauncher();
-  const [target, setTarget] = useState<string>(L.modrinthTarget ?? L.selectedId ?? '');
-  const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<ModrinthHit[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [installing, setInstalling] = useState<string | null>(null);
-  const [mods, setMods] = useState<ModFile[]>([]);
-  /** Проекты Modrinth, которые уже скачаны в выбранный инстанс: у них на карточке видна отметка. */
-  const [have, setHave] = useState<Set<string>>(new Set());
-
-  const [kind, setKind] = useState<ContentKind>('mod');
-
-  const inst = L.instances.find((i) => i.id === target) ?? null;
-
-  const loadMods = useCallback(async () => {
-    if (!inst) {
-      setMods([]);
-      setHave(new Set());
-      return;
-    }
-    try {
-      setMods(await window.timor.modrinth.listMods(inst.id));
-    } catch {
-      setMods([]);
-    }
-    try {
-      if (kind === 'modpack') {
-        // модпак ставится отдельным инстансом: отмечаем те, из которых уже сделан инстанс
-        setHave(new Set(L.instances.map((i) => i.packProject).filter((x): x is string => !!x)));
-      } else {
-        setHave(new Set(await window.timor.modrinth.installedIds(inst.id, kind)));
-      }
-    } catch {
-      setHave(new Set());
-    }
-  }, [inst, kind, L.instances]);
-
-  const search = useCallback(
-    async (offset: number, append: boolean) => {
-      // модпаки можно искать и без инстанса
-      if (!inst && kind !== 'modpack') return;
-      setLoading(true);
-      setError('');
-      try {
-        const r = await window.timor.modrinth.search({
-          query,
-          mcVersion: inst?.mcVersion ?? '',
-          loader: inst?.loader ?? 'vanilla',
-          offset,
-          kind,
-        });
-        setHits((h) => (append ? [...h, ...r.hits] : r.hits));
-        setTotal(r.total);
-      } catch (e) {
-        setHits([]);
-        setError((e as Error).message);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [inst, query, kind],
-  );
-
-  useEffect(() => {
-    void search(0, false);
-    void loadMods();
-    // поиск запускается при смене инстанса; по запросу — кнопкой/Enter
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inst?.id, kind]);
-
-  const install = async (h: ModrinthHit): Promise<void> => {
-    if (!inst && kind !== 'modpack') return;
-    setInstalling(h.project_id);
-    try {
-      if (kind === 'modpack') {
-        const created = await window.timor.modrinth.installModpack(h.project_id);
-        await L.refresh();
-        setHave((x) => new Set(x).add(h.project_id));
-        L.toast('success', `Модпак «${created.name}» установлен.`);
-        return;
-      }
-      if (!inst) return;
-      const r = await window.timor.modrinth.install(inst.id, h.project_id, kind);
-      L.toast(
-        'success',
-        `Установлено файлов: ${r.installed.length}${r.skipped.length ? `, пропущено зависимостей: ${r.skipped.length}` : ''}`,
-      );
-      setHave((x) => new Set(x).add(h.project_id));
-      await loadMods();
-    } catch (e) {
-      L.toast('error', (e as Error).message);
-    } finally {
-      setInstalling(null);
-    }
+  const L=useLauncher();
+  const [query,setQuery]=useState('');
+  const [kind,setKind]=useState<CatalogKind>('mod');
+  const [operation,setOperation]=useState<string|null>(null);
+  const busyRef=useRef(false);
+  const [revision,setRevision]=useState(0);
+  const inst=L.selected;
+  const scope=JSON.stringify([inst?.id,inst?.mcVersion,inst?.loader,kind]);
+  const runOperation:RunOperation=async(key,fn)=>{
+    if(busyRef.current)return;
+    busyRef.current=true;setOperation(key);
+    try{await fn();}catch(e){L.toast('error',(e as Error).message);}
+    finally{busyRef.current=false;setOperation(null);setRevision(n=>n+1);}
   };
+  return <div className="page">
+    <div className="page-head">
+      <h1><img src={assets.iconModrinth} alt="" width={30} height={30}/> Modrinth</h1>
+      <select value={L.selectedId??''} onChange={e=>L.select(e.target.value)} aria-label="Инстанс для установки">
+        {!inst&&<option value="">Нет инстансов</option>}
+        {L.instances.map(i=><option key={i.id} value={i.id}>{i.name} — {LOADER_LABEL[i.loader]} {i.mcVersion}</option>)}
+      </select>
+    </div>
+    <div className="tabs" role="tablist">
+      {KINDS.map(([id,label])=><button key={id} role="tab" aria-selected={kind===id} className={`tab${kind===id?' active':''}`} onClick={()=>setKind(id)}>{label}</button>)}
+    </div>
+    {kind==='world'
+      ? <WorldCatalog key={scope} inst={inst} revision={revision} busy={operation!==null}
+        importing={operation===scope} onImport={()=>void runOperation(scope,async()=>{
+          if(!inst)return;const result=await window.timor.instance.importWorld(inst.id);
+          if(result)L.toast('success',`Мир «${result.name}» импортирован в «${inst.name}».`);
+        })}/>
+      : <CatalogContent key={scope} inst={inst} kind={kind} query={query} setQuery={setQuery} revision={revision}
+        operation={operation} scope={scope} runOperation={runOperation}/>}
+  </div>;
+}
 
+function WorldCatalog({inst,revision,busy,importing,onImport}:{
+  inst:Instance|null; revision:number;busy:boolean;importing:boolean;onImport:()=>void;
+}):JSX.Element{
+  const L=useLauncher();
+  const [worlds,setWorlds]=useState<WorldInfo[]|null>(null);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    let active=true;setError('');
+    if(inst)void window.timor.instance.worlds(inst.id).then(result=>{if(active)setWorlds(result);},(e:Error)=>{if(active)setError(e.message);});
+    return()=>{active=false;};
+  },[inst,revision]);
+  return <section className="card">
+    <h2><Globe2 size={20}/> Миры и карты Java Edition</h2>
+    <p className="muted">У Modrinth пока нет отдельного каталога карт. Здесь можно установить ZIP мира, скачанный у автора или сохранённый вами.</p>
+    {!inst?<p className="empty">Сначала создайте инстанс.</p>:<>
+      <p>Инстанс: <b>{inst.name}</b> · {inst.mcVersion}</p>
+      <p className="muted small">Импортируется один мир в отдельную папку saves, существующие миры не заменяются. Используйте карты от проверенных авторов: датапаки могут содержать игровые команды. Уточните совместимость карты с вашей версией Minecraft.</p>
+      <div className="row">
+        <button className="btn primary" disabled={busy||L.running.has(inst.id)} onClick={onImport}>
+          {importing?<Loader2 className="spin" size={16}/>:<Upload size={16}/>}{importing?'Импортирую…':'Импортировать мир (.zip)'}
+        </button>
+        <button className="btn" onClick={()=>void window.timor.instance.openSub(inst.id,'saves').catch((e:Error)=>L.toast('error',e.message))}><FolderOpen size={16}/> Папка миров</button>
+      </div>
+      {L.running.has(inst.id)&&<p className="muted small">Закройте игру перед импортом.</p>}
+      {error&&<p className="error-text">{error}</p>}
+      <h3>Миры в выбранном инстансе</h3>
+      {worlds===null&&!error&&<p className="muted">Загрузка…</p>}
+      {worlds?.length===0&&<p className="muted">Миров пока нет.</p>}
+      <ul className="list">{worlds?.map(world=><li key={world.dirName}><Globe2 size={17}/><span className="grow">{world.dirName}</span><small className="muted">{new Date(world.lastPlayed).toLocaleDateString('ru-RU')}</small></li>)}</ul>
+    </>}
+  </section>;
+}
+
+function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOperation}:{
+  inst:Instance|null;kind:ContentKind;query:string;setQuery:(q:string)=>void;revision:number;operation:string|null;scope:string;runOperation:RunOperation;
+}):JSX.Element{
+  const L=useLauncher();
+  const [hits,setHits]=useState<ModrinthHit[]>([]);
+  const [total,setTotal]=useState(0);
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState('');
+  const [mods,setMods]=useState<ModFile[]>([]);
+  const [have,setHave]=useState<Set<string>>(new Set());
+  const searchSeq=useRef(0);const loadSeq=useRef(0);
+  const installing=operation?.startsWith(scope+':')?operation.slice(scope.length+1):null;
+  const loadMods=useCallback(async()=>{
+    const seq=++loadSeq.current;
+    if(kind==='modpack'){setHave(new Set(L.instances.map(i=>i.packProject).filter((x):x is string=>!!x)));return;}
+    if(!inst)return;
+    const [files,ids]=await Promise.allSettled([
+      kind==='mod'?window.timor.modrinth.listMods(inst.id):Promise.resolve([]),
+      window.timor.modrinth.installedIds(inst.id,kind),
+    ]);
+    if(seq!==loadSeq.current)return;
+    setMods(files.status==='fulfilled'?files.value:[]);setHave(new Set(ids.status==='fulfilled'?ids.value:[]));
+  },[inst,kind,L.instances]);
+  const search=useCallback(async(offset:number,append:boolean)=>{
+    if(!inst&&kind!=='modpack'||kind==='mod'&&inst?.loader==='vanilla')return;
+    const seq=++searchSeq.current;setLoading(true);setError('');if(!append){setHits([]);setTotal(0);}
+    try{
+      const r=await window.timor.modrinth.search({query,mcVersion:inst?.mcVersion??'',loader:inst?.loader??'vanilla',offset,kind});
+      if(seq!==searchSeq.current)return;setHits(h=>append?[...h,...r.hits]:r.hits);setTotal(r.total);
+    }catch(e){if(seq===searchSeq.current){setHits([]);setTotal(0);setError((e as Error).message);}}
+    finally{if(seq===searchSeq.current)setLoading(false);}
+  },[inst,query,kind]);
+  // The target/version/kind keyed subtree resets; stale responses cannot reach a new target.
+  useEffect(()=>{
+    void search(0,false);
+    return()=>{searchSeq.current++;};
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
+  useEffect(()=>{void loadMods();return()=>{loadSeq.current++;};},[loadMods,revision]);
+
+  const install=(h:ModrinthHit):Promise<void>=>runOperation(scope+':'+h.project_id,async()=>{
+    if(kind==='modpack'){
+      const created=await window.timor.modrinth.installModpack(h.project_id);await L.refresh();
+      setHave(x=>new Set(x).add(h.project_id));L.toast('success',`Модпак «${created.name}» установлен.`);return;
+    }
+    if(!inst)return;
+    const r=await window.timor.modrinth.install(inst.id,h.project_id,kind);
+    L.toast('success',`В «${inst.name}» установлено файлов: ${r.installed.length}${r.skipped.length?`, пропущено зависимостей: ${r.skipped.length}`:''}`);
+    setHave(x=>new Set(x).add(h.project_id));
+  });
   return (
-    <div className="page">
-      <div className="page-head">
-        <h1>
-          <img src={assets.iconModrinth} alt="" width={30} height={30} /> Modrinth
-        </h1>
-        <select
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          aria-label="Инстанс для установки"
-        >
-          {L.instances.length === 0 && <option value="">Нет инстансов</option>}
-          {L.instances.map((i) => (
-            <option key={i.id} value={i.id}>
-              {i.name} — {LOADER_LABEL[i.loader]} {i.mcVersion}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="tabs" role="tablist">
-        {KINDS.map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={kind === id}
-            className={`tab${kind === id ? ' active' : ''}`}
-            onClick={() => {
-              setHits([]);
-              setTotal(0);
-              setError('');
-              setKind(id);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
+    <>
       {!inst && kind !== 'modpack' && <p className="empty">Сначала создайте инстанс.</p>}
       {inst && kind === 'mod' && inst.loader === 'vanilla' && (
         <p className="empty">
@@ -184,43 +167,20 @@ export function Modrinth(): JSX.Element {
             </form>
             {error && <p className="error-text">{error}</p>}
             <ul className="hits">
-              {hits.map((h) => (
-                <li key={h.project_id} className={`card${have.has(h.project_id) ? " is-installed" : ""}`}>
-                  {h.icon_url ? (
-                    <img src={h.icon_url} alt="" width={52} height={52} />
-                  ) : (
-                    <div className="noicon" />
-                  )}
-                  <div className="hit-text">
-                    <b>
-                      {h.title}
-                      {have.has(h.project_id) && (
-                        <span className="badge-installed" title="Уже скачано в этот инстанс">
-                          <Check size={12} /> Установлено
-                        </span>
-                      )}
-                    </b>
-                    <span>{h.description}</span>
-                    <small>
-                      {h.author} · {h.downloads.toLocaleString('ru-RU')} загрузок
-                    </small>
+              {hits.map(h=>{
+                const installed=have.has(h.project_id);
+                return <li key={h.project_id} className={`card${installed?' is-installed':''}`}>
+                  {h.icon_url?<img src={h.icon_url} alt="" width={52} height={52}/>:<div className="noicon"/>}
+                  <div className="hit-text"><b>{h.title}</b><span>{h.description}</span><small>{h.author} · {h.downloads.toLocaleString('ru-RU')} загрузок</small></div>
+                  <div className="hit-actions">
+                    <span className={`badge-installed${installed?'':' is-placeholder'}`} aria-hidden={!installed} title={installed?'Уже скачано в этот инстанс':undefined}><Check size={12}/> Установлено</span>
+                    <button className={`btn hit-action${installed?'':' primary'}`} disabled={operation!==null||!!inst&&kind!=='modpack'&&L.running.has(inst.id)} onClick={()=>void install(h)}>
+                      {installing===h.project_id?<Loader2 size={16} className="spin"/>:installed?<RefreshCw size={16}/>:<Download size={16}/>}
+                      {installed?'Переустановить':'Установить'}
+                    </button>
                   </div>
-                  <button
-                    className={`btn${have.has(h.project_id) ? '' : ' primary'}`}
-                    disabled={installing !== null}
-                    onClick={() => void install(h)}
-                  >
-                    {installing === h.project_id ? (
-                      <Loader2 size={16} className="spin" />
-                    ) : have.has(h.project_id) ? (
-                      <RefreshCw size={16} />
-                    ) : (
-                      <Download size={16} />
-                    )}
-                    {have.has(h.project_id) ? 'Переустановить' : 'Установить'}
-                  </button>
-                </li>
-              ))}
+                </li>;
+              })}
             </ul>
             {loading && <p className="muted">Загрузка…</p>}
             {!loading && hits.length === 0 && !error && <p className="muted">Ничего не найдено.</p>}
@@ -242,6 +202,7 @@ export function Modrinth(): JSX.Element {
                     <button
                       className="icon-btn danger"
                       title="Удалить мод"
+                      disabled={operation !== null || L.running.has(inst.id)}
                       onClick={() =>
                         void window.timor.modrinth
                           .removeMod(inst.id, m.fileName)
@@ -258,6 +219,6 @@ export function Modrinth(): JSX.Element {
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }

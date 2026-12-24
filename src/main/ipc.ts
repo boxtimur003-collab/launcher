@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { addServer, backupWorld, listServers, removeServer, safeChild } from './gamedata';
+import { importWorldZip } from './worldImport';
 import { getSettings, setSettings } from './store';
 import { detectJava, pickJava } from './java';
 import { listVersions, loadVersion } from './mojang';
@@ -124,6 +125,7 @@ export function isSafeExternal(url: string): boolean {
 }
 
 export function registerIpc(getWin: () => BrowserWindow | null): void {
+  const importingWorlds = new Set<string>();
   const emit: Emit = (channel, payload) => {
     const win = getWin();
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -183,7 +185,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   };
 
   handle('instance:transfer', (id: string, from: string, parts: TransferParts) => {
-    if (isBusy(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
+    if (isBusy(id) || importingWorlds.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
     return transfer(getInstance(id), from, parts);
   });
   handle('instance:describeShare', (id: string) => describeBuild(getInstance(id), instanceDir(id)));
@@ -321,7 +323,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     return inst;
   });
   handle('instances:remove', (id: string) => {
-    if (isBusy(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
+    if (isBusy(id) || importingWorlds.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
     deleteInstance(id);
   });
   handle('instances:openFolder', (id: string) => openInstanceFolder(id));
@@ -365,6 +367,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
   handle('instances:stop', (id: string) => stopGame(id));
   handle('instances:launch', async (id: string, join?: JoinTarget) => {
+    if (importingWorlds.has(id)) throw new Error('Дождитесь окончания импорта мира.');
     const inst = getInstance(id);
     // адрес приходит от друга через сеть: проверяем, прежде чем отдавать его игре
     const target = join ? parseHostPort(`${join.host}:${join.port}`) : null;
@@ -468,7 +471,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
 
   // ---------- окно инстанса ----------
   const stopped = (id: string): void => {
-    if (isBusy(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
+    if (isBusy(id) || importingWorlds.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
   };
   const pickOne = async (opts: Electron.OpenDialogOptions): Promise<string | null> => {
     const win = getWin();
@@ -547,6 +550,30 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         return fs.existsSync(level) ? [{ dirName, lastPlayed: fs.statSync(level).mtimeMs }] : [];
       })
       .sort((a, b) => b.lastPlayed - a.lastPlayed);
+  });
+  handle('instance:importWorld', async (id: string) => {
+    getInstance(id); stopped(id);
+    const win = getWin();
+    const opts = {
+      title: 'Выберите ZIP-архив мира Minecraft Java Edition',
+      properties: ['openFile' as const],
+      filters: [{ name: 'Minecraft world ZIP', extensions: ['zip'] }],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths[0]) return null;
+    const inst = getInstance(id); stopped(id);
+    const key = `world-import:${id}`;
+    const title = `Импорт мира: ${inst.name}`;
+    importingWorlds.add(id);
+    reporter('import', key, title)('Проверяем архив и импортируем мир…', null);
+    try {
+      const result = await importWorldZip(instanceDir(id), r.filePaths[0]);
+      finish('import', key, title, `Добавлен мир «${result.name}»`, 'done');
+      return result;
+    } catch (e) {
+      finish('import', key, title, (e as Error).message, 'error');
+      throw e;
+    } finally { importingWorlds.delete(id); }
   });
   handle('instance:backupWorld', async (id: string, world: string) => {
     stopped(id);

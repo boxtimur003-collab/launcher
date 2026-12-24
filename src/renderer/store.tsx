@@ -43,6 +43,7 @@ export interface Launcher {
   crash: GameExitEvent | null;
   modal: ModalName;
   mrpackPreview: MrpackPreview | null;
+  /** Catalog follows the active launcher instance. */
   modrinthTarget: string | null;
   /** Открытое окно настроек инстанса. */
   detailsId: string | null;
@@ -91,7 +92,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
   const [crash, setCrash] = useState<GameExitEvent | null>(null);
   const [modal, setModal] = useState<ModalName>(null);
   const [mrpackPreview, setMrpackPreview] = useState<MrpackPreview | null>(null);
-  const [modrinthTarget, setModrinthTarget] = useState<string | null>(null);
+
   const toastId = useRef(0);
   const [detailsId, openDetails] = useState<string | null>(null);
   const [logs, setLogs] = useState<Record<string, string[]>>({});
@@ -317,7 +318,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       crash,
       modal,
       mrpackPreview,
-      modrinthTarget,
+      modrinthTarget: selectedId,
       detailsId,
       openDetails,
       logs,
@@ -336,7 +337,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       dismissTask: (key) => setTasks((p) => p.filter((t) => t.key !== key)),
       closeCrash: () => setCrash(null),
       openMods: (instanceId) => {
-        setModrinthTarget(instanceId);
+        select(instanceId);
         setPage('modrinth');
       },
     }),
@@ -353,7 +354,6 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       crash,
       modal,
       mrpackPreview,
-      modrinthTarget,
       detailsId,
       logs,
       activity,

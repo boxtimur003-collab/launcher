@@ -3091,3 +3091,34 @@ img.instance-art-icon.preset {object-fit:cover!important}
 .build-art-thumb img {display:block;width:100%;height:100%;object-fit:cover;image-rendering:auto}
 .build-art-thumb i {position:absolute;top:4px;right:4px;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;color:var(--accent-contrast);background:var(--accent)}
 .build-art-choice:disabled {opacity:.7;cursor:wait}
+/* Catalog installed marker reserves the same space before and after download. */
+.hits { container: modrinth-hits / inline-size; }
+.hits li { display:grid; grid-template-columns:52px minmax(0,1fr) 150px; align-items:center; gap:12px; }
+.hits .hit-text { min-width:0; overflow:hidden; }
+.hits .hit-text b { overflow-wrap:anywhere; }
+.hits .hit-actions { display:flex; flex-direction:column; align-items:stretch; gap:5px; width:150px; min-width:0; }
+.hits .hit-actions .badge-installed { align-self:center; min-height:20px; margin:0; white-space:nowrap; }
+.hits .hit-actions .badge-installed.is-placeholder { visibility:hidden; pointer-events:none; }
+.hits .hit-actions .hit-action { width:100%; min-width:0; justify-content:center; font-size:12px; white-space:nowrap; }
+@container modrinth-hits (max-width:440px) {
+  .hits li { grid-template-columns:40px minmax(0,1fr); align-items:start; gap:8px; }
+  .hits li > img, .hits li > .noicon { width:40px; height:40px; }
+  .hits .hit-actions { grid-column:1/-1; width:100%; flex-direction:row; align-items:center; justify-content:space-between; }
+  .hits .hit-actions .hit-action { width:150px; flex:0 0 150px; }
+  .hits .hit-actions .badge-installed { align-self:center; }
+}
+@container modrinth-hits (max-width:280px) {
+  .hits .hit-actions { flex-direction:column; align-items:stretch; }
+  .hits .hit-actions .hit-action { width:100%; flex:auto; }
+}
+.instance-mod-toggle {
+  appearance:none; width:21px; height:21px; flex:0 0 21px; margin:0;
+  display:inline-grid; place-content:center; border:1.5px solid var(--text-secondary);
+  border-radius:6px; background:var(--bg-surface); cursor:pointer;
+  transition:background-color 140ms ease,border-color 140ms ease;
+}
+.instance-mod-toggle:checked {background:var(--accent);border-color:var(--accent);color:var(--accent-contrast,#fff);}
+.instance-mod-toggle:checked::after {content:'';width:9px;height:5px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-1px) rotate(-45deg);}
+.instance-mod-toggle:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
+.instance-mod-toggle:disabled {cursor:not-allowed;opacity:.48;}
+@media (prefers-reduced-motion: reduce) {.instance-mod-toggle{transition:none;}}

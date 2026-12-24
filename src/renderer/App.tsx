@@ -34,7 +34,7 @@ export function App(): JSX.Element {
           <CallPublisher />
           {L.page === 'home' && <Home />}
           {L.page === 'library' && <Library />}
-          {L.page === 'modrinth' && <Modrinth key={L.modrinthTarget ?? 'default'} />}
+          {L.page === 'modrinth' && <Modrinth />}
           {(L.page === 'friends' || L.page === 'groups') && <Friends />}
           
           {L.page === 'settings' && <SettingsPage />}

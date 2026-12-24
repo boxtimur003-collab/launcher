@@ -431,11 +431,12 @@ function Mods({ inst, running }: TabProps): JSX.Element {
             <li key={m.fileName}>
               <input
                 type="checkbox"
+                className="instance-mod-toggle"
                 checked={enabled}
-                disabled={running}
-                aria-label={`Включить ${m.fileName}`}
+                disabled={running || busy}
+                aria-label={`${enabled ? 'Выключить' : 'Включить'} ${m.fileName.replace(/\.disabled$/, '')}`}
                 onChange={() =>
-                  void act(async () => {
+                  void run(async () => {
                     await window.timor.modrinth.toggleMod(inst.id, m.fileName);
                     setUpdates(null);
                     await reload();

@@ -117,6 +117,7 @@ const api: TimorApi = {
     sync: (id, pick) => call('instance:sync', id, pick),
     openSub: (id, sub) => call('instance:openSub', id, sub),
     worlds: (id) => call('instance:worlds', id),
+    importWorld: (id) => call('instance:importWorld', id),
     backupWorld: (id, world) => call('instance:backupWorld', id, world),
     deleteWorld: (id, world) => call('instance:deleteWorld', id, world),
     servers: (id) => call('instance:servers', id),

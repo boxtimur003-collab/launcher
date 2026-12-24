@@ -165,6 +165,8 @@ export interface TimorApi {
     sync(id: string, pickFolder: boolean): Promise<{ copied: number; errors: string[] } | null>;
     openSub(id: string, sub: string): Promise<void>;
     worlds(id: string): Promise<WorldInfo[]>;
+    /** Импорт одного локального ZIP-мира через системный диалог; null — отмена. */
+    importWorld(id: string): Promise<{ dirName: string; name: string; dataVersion: number | null; files: number } | null>;
     backupWorld(id: string, world: string): Promise<string>;
     deleteWorld(id: string, world: string): Promise<void>;
     servers(id: string): Promise<ServerEntry[]>;
