@@ -1,49 +1,10 @@
 import { useEffect, useState } from 'react';
 
-/** Алмазная кирка 16×16, как в игре: a, b, c — грани камня от светлой к тёмной, h, g — рукоять. */
-const PIXELS = [
-  '................',
-  '....aaaaaaaa....',
-  '..aabbbbbbbbcc..',
-  '.aabccchgcccccc.',
-  '.aa....hg....cc.',
-  '.a.....hg.....c.',
-  '.......hg.......',
-  '.......hg.......',
-  '.......hg.......',
-  '.......hg.......',
-  '.......hg.......',
-  '.......hg.......',
-  '.......hg.......',
-  '.......hg.......',
-  '.......hg.......',
-  '.......hg.......',
-];
-const COLORS: Record<string, string> = {
-  a: '#bffff8',
-  b: '#2fd0c0',
-  c: '#128a85',
-  h: '#a8743c',
-  g: '#6a431f',
-};
+import startupMark from './startup-mark.webp';
 
+/** Existing launcher identity, optimized for a small screen; no decorative spinner. */
 export function Pickaxe({ size = 120 }: { size?: number }): JSX.Element {
-  return (
-    <svg
-      className="pickaxe"
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-    >
-      {PIXELS.flatMap((row, y) =>
-        [...row].map((ch, x) =>
-          COLORS[ch] ? <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill={COLORS[ch]} /> : null,
-        ),
-      )}
-    </svg>
-  );
+  return <img className="pickaxe" src={startupMark} alt="" draggable={false} width={size} height={size} />;
 }
 
 /**

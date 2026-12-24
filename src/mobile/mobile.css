@@ -395,7 +395,7 @@ nav button span { transition: background-color 0.25s, transform 0.25s; }
 .pick-stage { display:grid; justify-items:center; gap:13px; text-align:center; }
 .pick-stage b { font-size:20px; font-weight:650; }
 .pick-stage small { color:var(--text-secondary); font-size:13px; }
-.pickaxe { display:block; transform:rotate(-25deg); filter:drop-shadow(0 5px 12px #2fd0c02a); }
+.pickaxe { display:block; object-fit:contain; filter:drop-shadow(0 5px 16px #0003); }
 .startup-progress { height:3px; width:110px; background:var(--border-subtle); overflow:hidden; border-radius:4px; }
 .startup-progress::after { content:''; display:block; width:40%; height:100%; border-radius:4px; background:var(--accent); animation:startup-progress 1.25s ease-in-out infinite alternate; }
 @keyframes startup-progress { to{transform:translateX(150%)} }
