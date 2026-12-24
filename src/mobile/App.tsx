@@ -16,6 +16,7 @@ import { UpdateBar } from './update';
 import { Pickaxe, Splash } from './Splash';
 import { people } from './clock';
 import { googleLogin, useNative } from './native';
+import { useAnimatedMobileMessages } from './animatedMessages';
 import {
   ArrowLeft,
   Hash,
@@ -229,17 +230,25 @@ function Messages({
   const S = useSocial();
   // сразу рисуем только последние сообщения, иначе открытие и выход тормозят
   const [count, setCount] = useState(40);
-  const shown = list.slice(-count);
+  const { rows, ownNew, finish } = useAnimatedMobileMessages(chat, list, count);
   const last = list[list.length - 1];
   return (
-    <ChatScroll className="scroll" chatKey={chat} newest={last?.id} mine={last?.from === S.uid}>
+    <ChatScroll className="scroll mobile-chat" chatKey={chat} newest={last?.id} mine={Boolean(last && last.from === S.uid && ownNew(last.id))}>
       {list.length > count && <button onClick={() => setCount(count + 40)}>Показать раньше</button>}
-      {shown.map((m, i) => {
-        const prev = shown[i - 1];
+      {rows.map(({ message: m, exiting }, i) => {
+        const prev = rows[i - 1]?.message;
         const day = !prev || dayLabel(prev.at) !== dayLabel(m.at) ? dayLabel(m.at) : undefined;
         return (
-          <MessageRow
+          <div
             key={m.id}
+            className={`mobile-message-slot${exiting ? ' exiting' : ''}`}
+            aria-hidden={exiting || undefined}
+            onAnimationEnd={(e) => { if (exiting && e.target === e.currentTarget && e.animationName === 'mobile-message-collapse') finish(m.id); }}
+          >
+          <div className="mobile-message-body">
+          <MessageRow
+            mobile
+            removing={exiting}
             mine={m.from === S.uid}
             uid={m.from}
             name={name(m.from)}
@@ -270,6 +279,8 @@ function Messages({
                 }
               : {})}
           />
+          </div>
+          </div>
         );
       })}
     </ChatScroll>

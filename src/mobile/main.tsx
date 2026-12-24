@@ -11,6 +11,7 @@ import '../renderer/styles/tokens.css';
 import '../renderer/styles/styles.css';
 import './mobile.css';
 import '../renderer/styles/chat-composer.css';
+import './chatMenu.css';
 import { applyMobileAppearance, loadMobileAppearance } from './appearance';
 applyMobileAppearance(loadMobileAppearance());
 

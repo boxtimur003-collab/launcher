@@ -10,6 +10,7 @@ import { Avatar } from './Avatar';
 import { MsgBody, upload, type Kind } from './media';
 import { BuildCard } from './BuildCard';
 import type { BuildManifest } from '../../shared/buildManifest';
+import { MobileMessageMenu, useMobileMessagePress } from '../../mobile/messageMenu';
 import { isEmojiMessage, recordDrag, RECORD_HOLD_MS, releaseRecording, switchRecordingKind, type RecordingKind } from '../../shared/chatInteraction';
 
 export const time = (ms: number): string =>
@@ -116,6 +117,9 @@ export function MessageRow(props: {
   text: string;
   at: number;
   pending?: boolean;
+  /** Android uses a touch-aware message menu and compact timestamps. */
+  mobile?: boolean;
+  removing?: boolean;
   build?: BuildManifest;
   onOpenBuild?: (build: BuildManifest) => void;
   /** Показать аватар и ник (первое сообщение серии). */
@@ -152,8 +156,9 @@ export function MessageRow(props: {
   if (props.onEdit && plain) actions.push({ label: 'Изменить', icon: <Pencil size={16} />, run: props.onEdit });
   if (props.onDelete) actions.push({ label: 'Удалить', icon: <Trash2 size={16} />, danger: true, run: props.onDelete });
   const open = (x: number, y: number): void => {
-    if (!props.pending && actions.length) setMenu({ x, y });
+    if (!props.pending && !props.removing && (actions.length || props.onReact)) setMenu({ x, y });
   };
+  const mobilePress = useMobileMessagePress(Boolean(props.mobile && !props.pending && !props.removing && (actions.length || props.onReact)), open);
   const counts = new Map<string, number>();
   for (const e of Object.values(props.reactions ?? {})) counts.set(e, (counts.get(e) ?? 0) + 1);
   const bigEmoji = plain && isEmojiMessage(props.text);
@@ -174,7 +179,7 @@ export function MessageRow(props: {
             </small>
           )}
           <div
-            className={`bubble${props.mine ? ' mine' : ''}${props.pending ? ' pending' : ''}${bigEmoji ? ' big-emoji' : ''}${stickerMedia ? ' sticker-media' : ''}`}
+            className={`bubble${props.mobile ? ' mobile-chat-bubble' : ''}${props.mine ? ' mine' : ''}${props.pending ? ' pending' : ''}${bigEmoji ? ' big-emoji' : ''}${stickerMedia ? ' sticker-media' : ''}`}
             data-mid={props.id}
             tabIndex={!props.pending && actions.length ? 0 : undefined}
             onKeyDown={(e) => {
@@ -215,6 +220,7 @@ export function MessageRow(props: {
               touchOrigin.current = null;
             }}
             onTouchCancel={() => { window.clearTimeout(press.current); touchOrigin.current = null; }}
+            {...(props.mobile ? mobilePress : {})}
           >
             {props.reply && (
               <button className="bubble-quote" onClick={() => props.onJump?.(props.reply!.id)}>
@@ -256,7 +262,17 @@ export function MessageRow(props: {
           )}
         </div>
       </div>
-      {menu && (
+      {menu && !props.removing && (props.mobile ? (
+        <MobileMessageMenu
+          x={menu.x}
+          y={menu.y}
+          mine={props.me ? props.reactions?.[props.me] : undefined}
+          reactions={QUICK}
+          onReact={props.onReact}
+          actions={actions}
+          onClose={() => setMenu(null)}
+        />
+      ) : (
         <MsgMenu
           x={menu.x}
           y={menu.y}
@@ -265,7 +281,7 @@ export function MessageRow(props: {
           actions={actions}
           onClose={() => setMenu(null)}
         />
-      )}
+      ))}
     </div>
   );
 }
