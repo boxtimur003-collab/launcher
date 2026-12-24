@@ -14,6 +14,7 @@ import {
   instanceDir,
   resetInstanceIcon,
   setInstanceIcon,
+  setInstanceArtwork,
   updateInstance,
   ensureInstalled,
   getInstance,
@@ -42,6 +43,7 @@ import { transferSettings } from './transfer';
 import { exportMrpack, type Lookup } from './share';
 import { describeBuild, importSharedBuild } from './buildShare';
 import type { BuildManifest, BuildImportOptions } from '../shared/buildManifest';
+import type { BuildArtworkId } from '../shared/buildArtwork';
 import { postJson, sha1File } from './download';
 import {
   checkForUpdate,
@@ -495,9 +497,13 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       properties: ['openFile'],
       filters: [{ name: 'Картинки', extensions: ['png', 'jpg', 'jpeg'] }],
     });
-    if (file) setInstanceIcon(id, file);
+    if (file) {
+      setInstanceIcon(id, file);
+      setInstanceArtwork(id, null); // только после успешной загрузки
+    }
   });
   handle('instance:resetIcon', (id: string) => resetInstanceIcon(id));
+  handle('instance:setArtwork', (id: string, artwork: BuildArtworkId | null) => setInstanceArtwork(id, artwork));
 
   handle('instance:sync', async (id: string, pickFolder: boolean) => {
     stopped(id);

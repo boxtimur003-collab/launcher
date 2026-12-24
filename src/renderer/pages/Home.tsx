@@ -2,7 +2,8 @@ import { ArrowRight, ChevronDown, Download, Plus, Boxes } from 'lucide-react';
 import { Dropdown } from '../components/Dropdown';
 import { InstanceMenu } from '../components/InstanceMenu';
 import { PlayButton } from '../components/PlayButton';
-import { assets, loaderIcon } from '../assets';
+import { assets } from '../assets';
+import { InstanceArtwork } from '../components/InstanceArtwork';
 import { useLauncher } from '../store';
 import { timeAgo } from '../components/ui';
 import { LOADER_LABEL } from '../../shared/types';
@@ -35,6 +36,7 @@ export function Home(): JSX.Element {
       )}
 
       <section className="hero">
+        <img className="hero-art" src={assets.launcherLandscape} alt="" draggable={false} fetchPriority="high" />
         <div className="hero-text">
           <h1>Добро пожаловать в Тимор лаунчер!</h1>
           <p>
@@ -87,17 +89,18 @@ export function Home(): JSX.Element {
             Все <ArrowRight size={14} />
           </button>
         </div>
-        <div className="tiles">
+        <div className="home-builds">
           {L.instances.slice(0, 3).map((i) => (
             <button
               key={i.id}
-              className={`tile${i.id === L.selectedId ? ' selected' : ''}`}
+              className={`home-build${i.id === L.selectedId ? ' selected' : ''}`}
+              aria-pressed={i.id === L.selectedId}
               onClick={() => L.select(i.id)}
               onDoubleClick={() => void L.play(i.id)}
-              title="Двойной щелчок — запустить"
+              title={`${i.name} · ${LOADER_LABEL[i.loader]} ${i.mcVersion} — двойной щелчок для запуска`}
             >
-              <img src={i.icon ?? loaderIcon[i.loader]} alt="" width={44} height={44} />
-              <span>
+              <InstanceArtwork instance={i} />
+              <span className="home-build-info">
                 <b>{i.name}</b>
                 <small>
                   {LOADER_LABEL[i.loader]} {i.mcVersion} · {timeAgo(i.lastPlayed)}
@@ -105,7 +108,7 @@ export function Home(): JSX.Element {
               </span>
             </button>
           ))}
-          <button className="tile create" onClick={() => L.setModal('create')}>
+          <button className="home-build home-build-create" onClick={() => L.setModal('create')}>
             <Plus size={22} />
             <span>Создать инстанс</span>
           </button>

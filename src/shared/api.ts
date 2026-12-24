@@ -33,6 +33,7 @@ import type {
 } from './types';
 
 import type { JoinTarget } from './activity';
+import type { BuildArtworkId } from './buildArtwork';
 import type { BuildManifest, BuildImportOptions } from './buildManifest';
 
 export type Unsubscribe = () => void;
@@ -159,6 +160,7 @@ export interface TimorApi {
     duplicate(id: string): Promise<Instance>;
     pickIcon(id: string): Promise<void>;
     resetIcon(id: string): Promise<void>;
+    setArtwork(id: string, artwork: BuildArtworkId | null): Promise<void>;
     /** Докопировать данные из Prism; null — пользователь отменил выбор папки. */
     sync(id: string, pickFolder: boolean): Promise<{ copied: number; errors: string[] } | null>;
     openSub(id: string, sub: string): Promise<void>;

@@ -18,6 +18,7 @@ import { useVoice } from '../social/VoiceProvider';
 import { assets, loaderIcon } from '../assets';
 import { Dropdown } from './Dropdown';
 import { InstanceMenu } from './InstanceMenu';
+import { InstanceIcon } from './InstanceArtwork';
 import { PlayButton } from './PlayButton';
 import { useLauncher, type Page } from '../store';
 import { LOADER_LABEL } from '../../shared/types';
@@ -89,16 +90,7 @@ export function Sidebar(): JSX.Element {
           label="Выбранный инстанс"
           trigger={
             <>
-              <img
-                src={
-                  L.selected
-                    ? (L.selected.icon ?? loaderIcon[L.selected.loader])
-                    : loaderIcon.vanilla
-                }
-                alt=""
-                width={32}
-                height={32}
-              />
+              {L.selected ? <InstanceIcon instance={L.selected} size={32}/> : <img src={loaderIcon.vanilla} alt="" width={32} height={32}/>}
               <span className="ip-text">
                 {L.instances.length === 0 ? (
                   <em>Нет инстансов</em>

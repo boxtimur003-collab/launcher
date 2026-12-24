@@ -1,4 +1,5 @@
 import type { Activity } from './activity';
+import type { BuildArtworkId } from './buildArtwork';
 
 export type Loader = 'vanilla' | 'fabric' | 'forge' | 'quilt' | 'neoforge';
 export const LOADERS: Loader[] = ['vanilla', 'fabric', 'forge', 'quilt', 'neoforge'];
@@ -107,6 +108,8 @@ export interface Instance {
   playSeconds?: number;
   /** Своя иконка (data URL); не сохраняется в метаданных. */
   icon?: string | null;
+  /** Готовый рисунок; собственная иконка остаётся в файле. */
+  artwork?: BuildArtworkId | null;
   /** ID проекта на Modrinth, если инстанс поставлен как модпак. Нужен, чтобы друг мог скачать такую же сборку. */
   packProject?: string | null;
 }
@@ -145,6 +148,7 @@ export interface InstancePatch {
 }
 
 export interface CreateInstanceInput {
+  artwork?: BuildArtworkId | null;
   /** Откуда перенести настройки; null — не переносить; не задано — как в настройках лаунчера. */
   transfer?: { from: string; parts: TransferParts } | null;
   name: string;

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from './ui';
+import { BuildArtworkPicker } from './BuildArtworkPicker';
+import type { BuildArtworkId } from '../../shared/buildArtwork';
 import { useLauncher } from '../store';
 import { PartChecks, SourceSelect } from './TransferPicker';
 import { DEFAULT_PARTS, LOADERS, LOADER_LABEL, type Loader, type McVersionInfo } from '../../shared/types';
@@ -17,6 +19,7 @@ export function CreateInstanceModal(): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [loadingLoader, setLoadingLoader] = useState(false);
   const [error, setError] = useState('');
+  const [artwork, setArtwork] = useState<BuildArtworkId | null>(null);
   const auto = L.settings?.autoTransfer ? L.settings.baseInstanceId : null;
   const [from, setFrom] = useState(() => (L.instances.some((i) => i.id === auto) ? auto! : ''));
   const [parts, setParts] = useState(L.settings?.transferParts ?? DEFAULT_PARTS);
@@ -70,6 +73,7 @@ export function CreateInstanceModal(): JSX.Element {
     try {
       const inst = await window.timor.instances.create({
         name: finalName,
+        artwork,
         mcVersion: mc,
         loader,
         loaderVersion: loader === 'vanilla' ? null : loaderVersion,
@@ -172,6 +176,11 @@ export function CreateInstanceModal(): JSX.Element {
           </label>
         )}
         {from && <PartChecks value={parts} onChange={setParts} />}
+        <details className="build-appearance-panel">
+          <summary>Оформление сборки</summary>
+          <p className="muted small">Выберите готовую обложку и значок. Можно изменить позже.</p>
+          <BuildArtworkPicker value={artwork} onChange={setArtwork} disabled={busy}/>
+        </details>
         {error && <p className="error-text">{error}</p>}
       </div>
     </Modal>

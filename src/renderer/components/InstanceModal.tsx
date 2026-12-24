@@ -3,7 +3,9 @@ import { Archive, ArrowUpCircle, Copy, FolderOpen, Star, Trash2 } from 'lucide-r
 import { Modal, formatBytes } from './ui';
 import { BuildShareDialog } from './BuildShareDialog';
 import { useLauncher } from '../store';
-import { loaderIcon } from '../assets';
+import { InstanceIcon } from './InstanceArtwork';
+import { BuildArtworkPicker } from './BuildArtworkPicker';
+import type { BuildArtworkId } from '../../shared/buildArtwork';
 import { PartChecks, SourceSelect } from './TransferPicker';
 import { DEFAULT_PARTS } from '../../shared/types';
 import {
@@ -118,6 +120,8 @@ function General({ inst, running }: TabProps): JSX.Element {
   const [loaderVersions, setLoaderVersions] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [showArtwork, setShowArtwork] = useState(false);
+  const [artBusy, setArtBusy] = useState(false);
 
   useEffect(() => {
     void act(async () => setVersions(await window.timor.versions.minecraft()));
@@ -183,35 +187,33 @@ function General({ inst, running }: TabProps): JSX.Element {
 
   return (
     <div className="stack">
-      <div className="row">
-        <img src={inst.icon ?? loaderIcon[inst.loader]} alt="" width={56} height={56} />
-        <button
-          className="btn"
-          onClick={() =>
-            void act(async () => {
-              await window.timor.instance.pickIcon(inst.id);
-              await L.refresh();
-            })
-          }
-        >
-          Сменить иконку
+      <div className="row build-appearance-row">
+        <InstanceIcon instance={inst} size={56} />
+        <button className="btn" type="button" aria-expanded={showArtwork} onClick={() => setShowArtwork(v => !v)}>
+          {showArtwork ? 'Скрыть рисунки' : 'Сменить оформление'}
         </button>
-        {inst.icon && (
-          <button
-            className="btn"
-            onClick={() =>
-              void act(async () => {
-                await window.timor.instance.resetIcon(inst.id);
-                await L.refresh();
-              })
-            }
-          >
-            Убрать
-          </button>
-        )}
         <span className="muted small">Наиграно: {hours} ч.</span>
       </div>
-
+      {showArtwork && <section className="build-appearance-panel" aria-label="Оформление сборки">
+          <h3>Готовые рисунки</h3>
+          <p className="muted small">Рисунок станет обложкой и значком этой сборки. Своя иконка не удаляется.</p>
+          <BuildArtworkPicker value={inst.artwork ?? null} disabled={artBusy} onChange={(artwork: BuildArtworkId | null) => {
+            if ((inst.artwork ?? null) === artwork) return;
+            setArtBusy(true);
+            void act(async () => { await window.timor.instance.setArtwork(inst.id, artwork); await L.refresh(); }).finally(() => setArtBusy(false));
+          }}/>
+          <div className="row build-appearance-actions">
+            <button type="button" className="btn" disabled={artBusy} onClick={() => {
+              setArtBusy(true); void act(async () => { await window.timor.instance.pickIcon(inst.id); await L.refresh(); }).finally(() => setArtBusy(false));
+            }}>Загрузить свою иконку</button>
+            {inst.icon && inst.artwork && <button type="button" className="btn" disabled={artBusy} onClick={() => {
+              setArtBusy(true); void act(async () => { await window.timor.instance.setArtwork(inst.id, null); await L.refresh(); }).finally(() => setArtBusy(false));
+            }}>Вернуть свою иконку</button>}
+            {inst.icon && !inst.artwork && <button type="button" className="btn" disabled={artBusy} onClick={() => {
+              setArtBusy(true); void act(async () => { await window.timor.instance.resetIcon(inst.id); await L.refresh(); }).finally(() => setArtBusy(false));
+            }}>Убрать свою иконку</button>}
+          </div>
+        </section>}
       <label className="field">
         Название
         <input value={name} onChange={(e) => setName(e.target.value)} />

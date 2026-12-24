@@ -113,6 +113,7 @@ const api: TimorApi = {
     duplicate: (id) => call('instance:duplicate', id),
     pickIcon: (id) => call('instance:pickIcon', id),
     resetIcon: (id) => call('instance:resetIcon', id),
+    setArtwork: (id, artwork) => call('instance:setArtwork', id, artwork),
     sync: (id, pick) => call('instance:sync', id, pick),
     openSub: (id, sub) => call('instance:openSub', id, sub),
     worlds: (id) => call('instance:worlds', id),

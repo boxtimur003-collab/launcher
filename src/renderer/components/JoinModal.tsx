@@ -9,7 +9,7 @@ import { sameWorldBuild, worldKey } from '../../shared/worldBuild';
 import type { BuildManifest } from '../../shared/buildManifest';
 import { Avatar } from './Avatar';
 import { useLauncher } from '../store';
-import { loaderIcon } from '../assets';
+import { InstanceIcon } from './InstanceArtwork';
 import { useJoinWorld } from '../social/TunnelProvider';
 import { LOADER_LABEL, type Instance } from '../../shared/types';
 import { describePlaying, joinTarget, versionLabel, type JoinTarget } from '../../shared/activity';
@@ -280,7 +280,7 @@ export function JoinModal(props: {
         <ul className="join-list">
           {matching.map(({ i, kind }) => (
             <li key={i.id}>
-              <img src={i.icon ?? loaderIcon[i.loader]} alt="" width={34} height={34} />
+              <InstanceIcon instance={i} size={34} />
               <span className="grow">
                 <b>{i.name}</b>
                 <small className="muted">

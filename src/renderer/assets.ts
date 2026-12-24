@@ -10,6 +10,8 @@ import iconFabric from './assets/icon-fabric.png';
 import splash from './assets/splash.png';
 import news1 from './assets/news-1.jpg';
 import news2 from './assets/news-2.jpg';
+import launcherLandscape from './assets/launcher-landscape.webp';
+import buildLandscape from './assets/build-landscape.webp';
 import type { Loader } from '../shared/types';
 
 export const assets = {
@@ -22,6 +24,8 @@ export const assets = {
   splash,
   news1,
   news2,
+  launcherLandscape,
+  buildLandscape,
 };
 
 /** Иконки типов инстансов. Для Quilt/NeoForge — пока ближайшие по смыслу. */

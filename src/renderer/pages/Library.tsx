@@ -18,7 +18,7 @@ import {
   X,
   Settings2,
 } from 'lucide-react';
-import { loaderIcon } from '../assets';
+import { InstanceArtwork } from '../components/InstanceArtwork';
 import { useLauncher } from '../store';
 import { Modal, timeAgo } from '../components/ui';
 import { allGroupNames, buildSections, moveGroup, type Section } from '../lib/library';
@@ -209,28 +209,15 @@ export function Library(): JSX.Element {
         }}
         onDragEnd={clearDrag}
       >
-        <header onClick={() => L.select(i.id)}>
-          <img
-            src={i.icon ?? loaderIcon[i.loader]}
-            alt=""
-            width={52}
-            height={52}
-            draggable={false}
-          />
-          <div>
-            <h3>{i.name}</h3>
-            <small>
-              {LOADER_LABEL[i.loader]} {i.loaderVersion ?? ''} · Minecraft {i.mcVersion}
-            </small>
-            <small>
-              {installing
-                ? 'Идёт установка…'
-                : i.installed
-                  ? `Играли: ${timeAgo(i.lastPlayed)}`
-                  : 'Требуется установка'}
-              {origin}
-            </small>
-          </div>
+        <header>
+          <button type="button" className="inst-select" aria-pressed={i.id === L.selectedId} onClick={() => L.select(i.id)}>
+            <InstanceArtwork instance={i} />
+            <span className="inst-info">
+              <strong className="inst-name">{i.name}</strong>
+              <small>{LOADER_LABEL[i.loader]} {i.loaderVersion ?? ''} · Minecraft {i.mcVersion}</small>
+              <small>{installing ? 'Идёт установка…' : i.installed ? `Играли: ${timeAgo(i.lastPlayed)}` : 'Требуется установка'}{origin}</small>
+            </span>
+          </button>
         </header>
         <footer>
           <button
@@ -364,7 +351,7 @@ export function Library(): JSX.Element {
 
   return (
     <div
-      className={`page${fileDrag ? ' file-drag' : ''}`}
+      className={`page library-page${fileDrag ? ' file-drag' : ''}`}
       onDragOver={onFilesOver}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFileDrag(false);

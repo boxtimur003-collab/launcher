@@ -1,5 +1,5 @@
 import { Star } from 'lucide-react';
-import { loaderIcon } from '../assets';
+import { InstanceIcon } from './InstanceArtwork';
 import { useLauncher } from '../store';
 import { LOADER_LABEL } from '../../shared/types';
 
@@ -18,7 +18,7 @@ export function InstanceMenu({ close }: { close: () => void }): JSX.Element {
               close();
             }}
           >
-            <img src={i.icon ?? loaderIcon[i.loader]} alt="" width={22} height={22} />
+            <InstanceIcon instance={i} size={22} />
             <span>
               {pinned.has(i.id) && <Star aria-label="Закреплено" size={12} fill="currentColor" />} {i.name}
               <small>
