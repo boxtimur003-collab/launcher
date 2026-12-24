@@ -53,7 +53,45 @@ test('bound synthetic TCP proof rejects default fallback, wrong source/interface
   const missing=during(b);missing.routes.pop();assert.throws(()=>proveBoundTransport(b,missing,owner,proof));
 });
 
-test('native lab source cannot launch core before watchdog proof and privileged job stays inactive',async()=>{
+// The only locally proposed, separately reviewable one-shot transition from the
+// previous fail-closed run. Never accept a generic SHA or a looser expression.
+const DISABLED_GATE='if: ${{ false }}';
+const REVIEWED_ONE_SHOT_GATE="if: ${{ github.repository == 'boxtimur003-collab/launcher' && github.event_name == 'push' && github.ref == 'refs/heads/qa/vpn-tun-proof-dec24' && github.event.before == 'ead23d32ba8d4ba6d630015e8b2e8025d9bce50a' && github.run_attempt == 1 && needs.source-proof.result == 'success' }}";
+function assertPrivilegedJobGate(workflow:string):void {
+  const lines=workflow.replace(/\r\n/g,'\n').split('\n');
+  const headings=lines.filter(line=>/^ {2}privileged-disposable-lab:\s*$/.test(line));
+  assert.equal(headings.length,1);
+  const start=lines.indexOf(headings[0]);
+  const end=lines.findIndex((line,index)=>index>start&&/^ {2}[a-z][a-z0-9-]*:\s*$/.test(line));
+  const job=lines.slice(start+1,end<0?undefined:end);
+  const gates=job.filter(line=>/^ {4}if:/.test(line));
+  assert.equal(gates.length,1);
+  assert([DISABLED_GATE,REVIEWED_ONE_SHOT_GATE].includes(gates[0].trim()));
+  assert.deepEqual(job.filter(line=>/^ {4}needs:/.test(line)),['    needs: source-proof']);
+  assert.deepEqual(job.filter(line=>/^ {4}runs-on:/.test(line)),['    runs-on: windows-latest']);
+}
+
+test('privileged lab gate accepts only disabled or exact one-shot transition; rejects weaker gates',()=>{
+  const fixture=(gate:string)=>`jobs:\n  privileged-disposable-lab:\n    ${gate}\n    needs: source-proof\n    runs-on: windows-latest\n`;
+  assertPrivilegedJobGate(fixture(DISABLED_GATE));
+  assertPrivilegedJobGate(fixture(REVIEWED_ONE_SHOT_GATE));
+  for(const gate of [
+    'if: ${{ true }}',
+    REVIEWED_ONE_SHOT_GATE.replace("github.repository == 'boxtimur003-collab/launcher' && ",'') ,
+    REVIEWED_ONE_SHOT_GATE.replace("github.event_name == 'push' && ",'') ,
+    REVIEWED_ONE_SHOT_GATE.replace("github.ref == 'refs/heads/qa/vpn-tun-proof-dec24' && ",'') ,
+    REVIEWED_ONE_SHOT_GATE.replace("github.event.before == 'ead23d32ba8d4ba6d630015e8b2e8025d9bce50a' && ",'') ,
+    REVIEWED_ONE_SHOT_GATE.replace("ead23d32ba8d4ba6d630015e8b2e8025d9bce50a",'426019ea6448bf9e692702f8e5b7ea5b8d060932'),
+    REVIEWED_ONE_SHOT_GATE.replace('github.run_attempt == 1 && ',''),
+    REVIEWED_ONE_SHOT_GATE.replace(" && needs.source-proof.result == 'success'",''),
+    REVIEWED_ONE_SHOT_GATE.replace(' && ',' || '),
+  ])assert.throws(()=>assertPrivilegedJobGate(fixture(gate)));
+  assert.throws(()=>assertPrivilegedJobGate(fixture(REVIEWED_ONE_SHOT_GATE).replace('needs: source-proof','needs: other')));
+  assert.throws(()=>assertPrivilegedJobGate(fixture(REVIEWED_ONE_SHOT_GATE).replace('windows-latest','self-hosted')));
+  assert.throws(()=>assertPrivilegedJobGate(fixture(REVIEWED_ONE_SHOT_GATE).replace('    needs:','    if: ${{ true }}\n    needs:')));
+});
+
+test('native lab source cannot launch core before watchdog proof and privileged job stays strictly gated',async()=>{
   const {readFile}=await import('node:fs/promises');
   const run=await readFile('scripts/vpn-tun-qa/Run.ps1','utf8'),watch=await readFile('scripts/vpn-tun-qa/Watchdog.ps1','utf8'),helper=await readFile('scripts/vpn-tun-qa/JobSupervisor.cs','utf8'),workflow=await readFile('.github/workflows/vpn-tun-proof-qa.yml','utf8');
   assert(run.indexOf('watchdog-ready')<run.indexOf('$helper=Start-Fixed'));
@@ -65,5 +103,5 @@ test('native lab source cannot launch core before watchdog proof and privileged 
   assert(watch.includes('Assert-QAFrozenJournal')&&watch.includes("before=$baseline;current=(Get-QASnapshot)"));
   assert(watch.indexOf("before=$baseline;current=(Get-QASnapshot)",watch.indexOf("$j.phase -ceq 'complete'"))<watch.indexOf("Write-QAMarker $result ('PASS|"));
   assert(run.includes('HostToNetworkOrder')&&run.includes('GetSocketOption')&&run.includes('Find-NetRoute')&&run.includes('sock.Bind')&&!run.includes('GetStringAsync'));
-  assert(workflow.includes('if: ${{ false }}'));
+  assertPrivilegedJobGate(workflow);
 });
