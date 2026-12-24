@@ -1,0 +1,16 @@
+.device-check-overlay {position:fixed;inset:0;z-index:48;display:flex;align-items:center;justify-content:center;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));background:#0009;}
+.device-check-card {width:min(380px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;border:1px solid var(--border-strong);border-radius:18px;padding:15px;display:grid;gap:12px;background-color:#222530;color:var(--text-primary);background-image:linear-gradient(var(--bg-surface,transparent),var(--bg-surface,transparent));}
+:root[data-theme='light'] .device-check-card {background-color:#f5f6fb;}
+@supports ((backdrop-filter:blur(12px)) or (-webkit-backdrop-filter:blur(12px))) {
+ :root[data-style='glass'] .device-check-card {background-color:rgba(55,56,74,.88);background-image:none;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);}
+ :root[data-style='glass'][data-theme='light'] .device-check-card {background-color:rgba(248,248,253,.88);}
+}
+.device-check-card header {display:flex;align-items:center;gap:8px;padding:0;}
+.device-check-card header svg {color:var(--accent);flex:none;}
+.device-check-card h2 {margin:0;font-size:17px;}
+.device-check-card p,.device-check-card small {font-size:13px;color:var(--text-secondary);line-height:1.4;margin:0;}
+.device-check-row {display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;}
+.device-check-row span {min-width:0;font-size:14px;display:grid;gap:3px;}
+.device-check-card button {min-height:44px;background:var(--bg-surface-raised);color:var(--text-primary);border-radius:10px;padding:8px 10px;}
+.device-check-card footer {display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.device-check-card footer .primary {background:var(--accent);color:var(--accent-contrast);}

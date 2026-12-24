@@ -1,6 +1,8 @@
 import { Cinema, useCinemaAccess } from '../renderer/components/Cinema';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChatMessage } from '../renderer/social/model';
+import { DeviceDiagnostics } from '../renderer/components/DeviceDiagnostics';
+import { activityLabel, activityOnline, useActivityClock } from '../renderer/social/activityClock';
 import { useSocial } from '../renderer/social/SocialProvider';
 import { useGroups } from '../renderer/social/GroupsProvider';
 import { useVoice } from '../renderer/social/VoiceProvider';
@@ -510,6 +512,7 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
 }
 function FriendChat(): JSX.Element | null {
   const S = useSocial();
+  const activeClock = useActivityClock();
   const V = useVoice();
   const friend = S.friends.find((f) => f.id === S.activeChat);
   const [compose, setCompose] = useState<{ kind: 'reply' | 'edit'; msg: ChatMessage } | null>(null);
@@ -521,7 +524,7 @@ function FriendChat(): JSX.Element | null {
     return (
       <Screen
         title={friend.name}
-        sub={S.peerTyping ? <span className="chat-typing-status" aria-live="polite">печатает…</span> : S.presence[friend.otherUid] ? 'в сети' : 'не в сети'}
+        sub={S.peerTyping ? <span className="chat-typing-status" aria-live="polite">печатает…</span> : activityLabel(S.lastActive[friend.otherUid], activeClock, Boolean(S.presence[friend.otherUid]))}
         lead={<Avatar uid={friend.otherUid} name={friend.name} size={40} />}
         back={() => S.setActiveChat(null)}
         action={
@@ -602,6 +605,7 @@ const FILTERS = { all: 'Все', friends: 'Личные', groups: 'Группы'
 /** Список чатов или контактов: заголовок, поиск, фильтры и строки. */
 function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string): void }): JSX.Element {
   const S = useSocial();
+  const activeClock = useActivityClock();
   const G = useGroups();
   const V = useVoice();
   const [filter, setFilter] = useState<keyof typeof FILTERS>('all');
@@ -635,12 +639,12 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
     .filter((f) => f.state === 'friend')
     .map((f) => {
       const last = S.last[f.id];
-      const online = !!S.presence[f.otherUid];
+      const online = activityOnline(S.lastActive[f.otherUid], activeClock);
       return {
         key: f.id,
         group: false,
         name: f.name,
-        sub: !contacts && last ? previewText(last.text) : online ? 'в сети' : 'не в сети',
+        sub: !contacts && last ? previewText(last.text) : activityLabel(S.lastActive[f.otherUid], activeClock, Boolean(S.presence[f.otherUid])),
         at: last?.at ?? 0,
         unread: S.unread.has(f.id),
         icon: <Avatar uid={f.otherUid} name={f.name} size={54} online={online} />,
@@ -834,6 +838,7 @@ export function App(): JSX.Element {
           </nav>
           <CallScreen run={run} />
           <IncomingScreen run={run} />
+          <DeviceDiagnostics blocked={showPermissions} />
           {showPermissions && !V.room && !V.incoming.length && <PermissionOnboarding onClose={closePermissions} />}
         </>
       )}

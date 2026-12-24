@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
 import { Check, Clapperboard, Ghost, LogOut, Pencil, PhoneMissed, Phone, Plus, Search, Users, X, MessageCircle, Copy, Trash2, UserRound, Package } from 'lucide-react';
 import { useLauncher } from '../store';
+import { activityLabel, activityOnline, useActivityClock } from '../social/activityClock';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
 import { socialError } from '../social/errors';
@@ -184,6 +185,7 @@ function Side({
   const outgoing = S.friends.filter((f) => f.state === 'outgoing');
   const q = query.trim().toLowerCase();
   // как в Telegram: сверху те, с кем общались недавно; без переписки — сначала те, кто в сети
+  const activeClock=useActivityClock();
   const friends = S.friends
     .filter((f) => f.state === 'friend' && f.name.toLowerCase().includes(q))
     .sort(
@@ -373,7 +375,7 @@ function Side({
               sub = preview;
               tone = 'muted';
             } else {
-              sub = p ? 'в сети' : 'не в сети';
+              sub = activityLabel(S.lastActive[f.otherUid],activeClock,Boolean(p));
               tone = p ? 'playing' : 'muted';
             }
             const when = missed ? shortWhen(missed.at) : lastMsg ? shortWhen(lastMsg.at) : '';
@@ -389,7 +391,7 @@ function Side({
                     if (missed) void V.dismissMissed(f.otherUid);
                   }}
                 >
-                  <Avatar uid={f.otherUid} name={f.name} size={52} online={Boolean(p)} />
+                  <Avatar uid={f.otherUid} name={f.name} size={52} online={activityOnline(S.lastActive[f.otherUid],activeClock)} />
                   <span className="grow tg-chat-text">
                     <span className="tg-chat-top">
                       <OwnerName uid={f.otherUid} name={f.name} />

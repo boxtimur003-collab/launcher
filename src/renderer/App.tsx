@@ -19,6 +19,7 @@ import { CallPublisher } from './components/CallOverlay';
 import { About } from './pages/About';
 import { Friends } from './pages/Friends';
 import { IncomingCall } from './components/IncomingCall';
+import { DeviceDiagnostics } from './components/DeviceDiagnostics';
 import { VoiceDock } from './components/VoiceDock';
 import { useVoice } from './social/VoiceProvider';
 import { useLauncher } from './store';
@@ -47,6 +48,7 @@ export function App(): JSX.Element {
       <ProgressDock />
       <VoiceDock />
       <IncomingCall />
+      <DeviceDiagnostics />
       {L.modal === 'nickname' && <Modal title="Выберите игровой ник" onClose={() => L.setModal(null)}><p className="muted">У вас не установлен ник Minecraft. Установите себе ник, затем нажмите «Играть».</p><MinecraftNickPicker onDone={() => L.setModal(null)}/></Modal>}
       {L.modal === 'create' && <CreateInstanceModal />}
       {L.modal === 'prism' && <PrismModal />}
