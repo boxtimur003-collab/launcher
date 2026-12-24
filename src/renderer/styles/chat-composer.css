@@ -218,3 +218,7 @@
 
 /* Keep the entry readable on all custom/accent themes. */
 .composer .composer-bar textarea::placeholder { color: var(--text-secondary, #a9aeb9); opacity: 1; }
+/* Fit metadata to the actual media, not an invisible full-width text bubble. */
+.chat-row .bubble.circle-media { width: 228px; max-width: 100%; }
+.chat-row .bubble.sticker-media { width: fit-content; max-width: min(184px,100%); }
+.chat-row .bubble.sticker-media .bubble-text { display: block; min-width: 0; max-width: 100%; }
