@@ -1,0 +1,24 @@
+/* The titlebar keeps its original 36px slot; only the in-app logo changes. */
+.brand-pickaxe {
+  position: relative; display: inline-grid; place-items: center;
+  width: 36px; height: 36px; flex: 0 0 36px; isolation: isolate;
+  border: 1px solid color-mix(in srgb, var(--accent) 78%, transparent);
+  border-radius: 10px; overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg-surface));
+  box-shadow: inset 0 0 8px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.brand-pickaxe img { display: block; width: 30px; height: 30px; object-fit: contain; }
+.brand-pickaxe-glint {
+  pointer-events: none; position: absolute; inset: 2px;
+  opacity: .48; mix-blend-mode: screen;
+  mask-image: var(--pickaxe-image); mask-size: contain; mask-position: center; mask-repeat: no-repeat;
+  -webkit-mask-image: var(--pickaxe-image); -webkit-mask-size: contain; -webkit-mask-position: center; -webkit-mask-repeat: no-repeat;
+  background: linear-gradient(118deg, transparent 38%, #a777ff66 44%, #f8eaffb5 49%, #7dcfff7a 53%, transparent 60%) 120% 0 / 300% 100% no-repeat;
+  /* Brief, soft glints separated by a pause, no JS timer, canvas, or repaint outside icon. */
+  animation: brand-pickaxe-shimmer 5.5s ease-in-out infinite;
+}
+@keyframes brand-pickaxe-shimmer {
+  0%, 62% { background-position: 120% 0; }
+  86%, 100% { background-position: -20% 0; }
+}
+@media (prefers-reduced-motion: reduce) { .brand-pickaxe-glint { display: none; animation: none; } }
