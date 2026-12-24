@@ -1,3 +1,4 @@
+import { conversationVisible } from '../../shared/contextMenu';
 /** Группы: участники, каналы, сообщения, приглашения. Всё лежит в Realtime Database. */
 import {
   createContext,
@@ -126,6 +127,7 @@ function loadRead(uid: string): Record<string, string> {
   }
 }
 
+const EMPTY_GROUP_CHAT:GroupMessage[]=[];
 export function GroupsProvider({ children }: { children: ReactNode }): JSX.Element {
   const L = useLauncher();
   const S = useSocial();
@@ -136,7 +138,9 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [parts, setParts] = useState<Record<string, Parts>>({});
   const [invites, setInvites] = useState<Invite[]>([]);
   const [open, setOpen] = useState<OpenChannel | null>(null);
-  const [chat, setChat] = useState<GroupMessage[]>([]);
+  const [channelState,setChannelState]=useState<{key:string;chat:GroupMessage[]}>({key:'',chat:EMPTY_GROUP_CHAT});
+  const channelKey=uid&&open?uid+'/'+open.gid+'/'+open.cid:'';
+  const chat=conversationVisible(channelState.key,channelKey)?channelState.chat:EMPTY_GROUP_CHAT;
   const [last, setLast] = useState<Record<string, LastMsg>>({});
   const [readKeys, setReadKeys] = useState<Record<string, string>>({});
   const openRef = useRef<OpenChannel | null>(null);
@@ -149,7 +153,7 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
     setParts({});
     setInvites([]);
     setOpen(null);
-    setChat([]);
+    setChannelState({key:'',chat:EMPTY_GROUP_CHAT});
     setLast({});
     setReadKeys(uid ? loadRead(uid) : {});
     if (!uid) return;
@@ -297,13 +301,11 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
   // сообщения открытого канала
   const openKey = open ? `${open.gid}/${open.cid}` : '';
   useEffect(() => {
-    setChat([]);
+    setChannelState({key:'',chat:EMPTY_GROUP_CHAT});
     if (!uid || !openKey) return;
-    return onValue(
-      query(ref(rtdb, `messages/${openKey}`), limitToLast(100)),
-      (s) => setChat(parseMessages(s.val())),
-      () => undefined,
-    );
+    const key=uid+'/'+openKey;let live=true;
+    const off=onValue(query(ref(rtdb,`messages/${openKey}`),limitToLast(100)),s=>{if(live)setChannelState({key,chat:parseMessages(s.val())})},()=>undefined);
+    return()=>{live=false;off()};
   }, [uid, openKey]);
 
   // открытый канал считается прочитанным
@@ -440,6 +442,7 @@ export function GroupsProvider({ children }: { children: ReactNode }): JSX.Eleme
       },
       async deleteGroup(gid) {
         const me = need();
+        if(groupOf(gid).owner!==me)throw new Error('Удалить группу может только владелец.');
         for (const path of [
           'messages',
           'voice',

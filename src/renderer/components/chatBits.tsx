@@ -2,13 +2,17 @@ import {parseInvite} from '../../../web/assets/invites.js';
 import {Cinema} from './Cinema';
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, Check, CheckCheck, Clock3, Copy, Lock, Mic, Paperclip, Pencil, Reply, Send, Smile, Trash2, X } from 'lucide-react';
+import { Camera, Check, CheckCheck, Clock3, Copy, Forward, Lock, Mic, MoreHorizontal, Paperclip, Pencil, Reply, Send, Smile, Trash2, X } from 'lucide-react';
 import { MAX_MESSAGE } from '../social/model';
 import { nameColor } from '../social/avatars';
 import { flipOn } from '../social/audioDevices';
 import { Avatar } from './Avatar';
 import { MsgBody, upload, type Kind } from './media';
 import { BuildCard } from './BuildCard';
+import { ChatContextMenu } from './ChatContextMenu';
+import { ChatConfirm } from './ChatConfirm';
+import { animateChatRemoval } from './chatExit';
+import { canForwardText } from '../../shared/contextMenu';
 import type { BuildManifest } from '../../shared/buildManifest';
 import { MobileMessageMenu, useMobileMessagePress } from '../../mobile/messageMenu';
 import { isEmojiMessage, recordDrag, RECORD_HOLD_MS, releaseRecording, switchRecordingKind, type RecordingKind } from '../../shared/chatInteraction';
@@ -59,56 +63,10 @@ export interface MsgAction {
 }
 
 /** Меню сообщения как в Телеграме: быстрые реакции сверху, ниже действия. Правый клик или долгое нажатие. */
-function MsgMenu(props: {
-  x: number;
-  y: number;
-  mine?: string;
-  onReact?: (e: string) => void;
-  actions: MsgAction[];
-  onClose: () => void;
-}): JSX.Element {
-  useEffect(() => {
-    const key = (e: globalThis.KeyboardEvent): void => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      props.onClose();
-    };
-    window.addEventListener('keydown', key, true);
-    return () => window.removeEventListener('keydown', key, true);
-  }, [props]);
-  const left = Math.max(8, Math.min(props.x, window.innerWidth - 230));
-  const top = Math.max(8, Math.min(props.y, window.innerHeight - 60 - props.actions.length * 44 - 56));
-  return createPortal(
-    <div className="msg-menu-back" onClick={props.onClose} onContextMenu={(e) => (e.preventDefault(), props.onClose())}>
-      <div className="msg-menu" style={{ left, top }} onClick={(e) => e.stopPropagation()}>
-        {props.onReact && (
-          <div className="msg-react-row">
-            {QUICK.map((e) => (
-              <button
-                key={e}
-                className={props.mine === e ? 'on' : ''}
-                onClick={() => (props.onReact?.(e), props.onClose())}
-              >
-                {e}
-              </button>
-            ))}
-          </div>
-        )}
-        {props.actions.map((a) => (
-          <button
-            key={a.label}
-            className={`msg-menu-item${a.danger ? ' danger' : ''}`}
-            onClick={() => (a.run(), props.onClose())}
-          >
-            {a.icon} {a.label}
-          </button>
-        ))}
-      </div>
-    </div>,
-    document.body,
-  );
+function MsgMenu(props:{x:number;y:number;anchor:HTMLElement;mine?:string;onReact?:(e:string)=>void;actions:MsgAction[];onClose():void}):JSX.Element{
+ return <ChatContextMenu point={{x:props.x,y:props.y,anchor:props.anchor}} label="Сообщение" actions={props.actions}
+ reactions={props.onReact?{choices:QUICK,active:props.mine,choose:props.onReact}:undefined} onClose={props.onClose}/>
 }
-
 /** Сообщение: у чужих слева аватар и цветной ник (только у первого в серии), свои справа акцентным цветом. */
 export function MessageRow(props: {
   mine: boolean;
@@ -125,7 +83,8 @@ export function MessageRow(props: {
   /** Показать аватар и ник (первое сообщение серии). */
   head: boolean;
   day?: string;
-  onDelete?: () => void;
+  onDelete?: () => void | Promise<void>;
+  onForward?: () => void;
   /** Только в личных чатах. */
   id?: string;
   me?: string;
@@ -140,6 +99,11 @@ export function MessageRow(props: {
   peerRead?: number;
 }): JSX.Element {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [confirmDelete,setConfirmDelete]=useState(false),[deleteError,setDeleteError]=useState('');
+  const deleting=useRef(false),row=useRef<HTMLDivElement>(null),bubble=useRef<HTMLDivElement>(null);
+  const remove=()=>{if(!props.onDelete||deleting.current)return;setConfirmDelete(false);setDeleteError('');deleting.current=true;
+    void animateChatRemoval(row.current,async()=>{await props.onDelete?.();}).catch(e=>{setDeleteError((e as Error).message||'Не удалось удалить сообщение.');deleting.current=false;});};
+
   const press = useRef(0);
   const touchOrigin = useRef<{ x: number; y: number } | null>(null);
   const lastLongPress = useRef(0);
@@ -153,10 +117,11 @@ export function MessageRow(props: {
       icon: <Copy size={16} />,
       run: () => void navigator.clipboard?.writeText(props.text).catch(() => undefined),
     });
+  if(props.onForward&&(props.build||(plain&&canForwardText(props.text))))actions.push({label:'Переслать',icon:<Forward size={16}/>,run:props.onForward});
   if (props.onEdit && plain) actions.push({ label: 'Изменить', icon: <Pencil size={16} />, run: props.onEdit });
-  if (props.onDelete) actions.push({ label: 'Удалить', icon: <Trash2 size={16} />, danger: true, run: props.onDelete });
+  if(props.onDelete)actions.push({label:'Удалить',icon:<Trash2 size={16}/>,danger:true,run:()=>{if(props.mobile)void props.onDelete?.();else if(!deleting.current)setConfirmDelete(true);}});
   const open = (x: number, y: number): void => {
-    if (!props.pending && !props.removing && (actions.length || props.onReact)) setMenu({ x, y });
+    if (!props.pending && !props.removing && !deleting.current && (actions.length || props.onReact)) setMenu({ x, y });
   };
   const mobilePress = useMobileMessagePress(Boolean(props.mobile && !props.pending && !props.removing && (actions.length || props.onReact)), open);
   const counts = new Map<string, number>();
@@ -164,7 +129,7 @@ export function MessageRow(props: {
   const bigEmoji = plain && isEmojiMessage(props.text);
   const stickerMedia = /^\[\[file:[\w-]+:media:[^\]]+\.webp\]\]$/i.test(props.text);
   return (
-    <div className="chat-row">
+    <div className="chat-row" ref={row}>
       {props.day && <div className="chat-day">{props.day}</div>}
       <div id={props.id ? `m-${props.id}` : undefined} className={`msg${props.mine ? ' mine' : ''}`}>
         {!props.mine && (
@@ -181,6 +146,8 @@ export function MessageRow(props: {
           <div
             className={`bubble${props.mobile ? ' mobile-chat-bubble' : ''}${props.mine ? ' mine' : ''}${props.pending ? ' pending' : ''}${bigEmoji ? ' big-emoji' : ''}${stickerMedia ? ' sticker-media' : ''}`}
             data-mid={props.id}
+            ref={bubble}
+            aria-haspopup={!props.pending&&(actions.length||props.onReact)?"menu":undefined}
             tabIndex={!props.pending && actions.length ? 0 : undefined}
             onKeyDown={(e) => {
               if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
@@ -240,13 +207,10 @@ export function MessageRow(props: {
                   {props.pending ? <Clock3 size={14} /> : props.peerRead !== undefined && props.at <= props.peerRead ? <CheckCheck size={18} /> : <Check size={16} />}
                 </span>
               )}
-              {!props.pending && props.onDelete && (
-                <button className="bubble-del" title="Удалить сообщение" onClick={props.onDelete}>
-                  <Trash2 size={12} />
-                </button>
-              )}
             </small>
+            {!props.mobile&&!props.pending&&(actions.length>0||props.onReact)&&<button type="button" className="bubble-context-trigger" aria-label="Действия с сообщением" onClick={e=>{e.stopPropagation();const r=e.currentTarget.getBoundingClientRect();open(r.left,r.bottom);}}><MoreHorizontal size={15}/></button>}
           </div>
+          {deleteError&&<p className="error-text small" role="alert">{deleteError}</p>}
           {counts.size > 0 && (
             <div className="msg-reactions">
               {[...counts].map(([e, n]) => (
@@ -262,7 +226,7 @@ export function MessageRow(props: {
           )}
         </div>
       </div>
-      {menu && !props.removing && (props.mobile ? (
+      {menu && !props.removing && bubble.current && (props.mobile ? (
         <MobileMessageMenu
           x={menu.x}
           y={menu.y}
@@ -276,12 +240,14 @@ export function MessageRow(props: {
         <MsgMenu
           x={menu.x}
           y={menu.y}
+          anchor={bubble.current}
           mine={props.me ? props.reactions?.[props.me] : undefined}
           onReact={props.onReact}
           actions={actions}
           onClose={() => setMenu(null)}
         />
       ))}
+      {!props.mobile&&confirmDelete&&<ChatConfirm title="Удалить сообщение?" description="Сообщение исчезнет из переписки у участников. Это действие нельзя отменить." onCancel={()=>setConfirmDelete(false)} onConfirm={remove}/>}
     </div>
   );
 }

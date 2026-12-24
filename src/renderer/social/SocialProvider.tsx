@@ -1,3 +1,4 @@
+import { conversationVisible } from '../../shared/contextMenu';
 import { withTimeout } from './connection';
 /** Аккаунт, друзья и статус «в сети». Живёт всё время, пока открыт лаунчер. */
 import {
@@ -177,6 +178,7 @@ export function useSocial(): Social {
   return v;
 }
 
+const EMPTY_CHAT:ChatMessage[]=[];
 export function SocialProvider({ children }: { children: ReactNode }): JSX.Element {
   const L = useLauncher();
   const [uid, setUid] = useState<string | null>(null);
@@ -186,8 +188,10 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [presence, setPresence] = useState<Record<string, Presence>>({});
   const [error, setError] = useState('');
   const [activeChat, setActiveChat] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messageState,setMessageState]=useState<{key:string;messages:ChatMessage[];loading:boolean}>({key:'',messages:EMPTY_CHAT,loading:false});
+  const messageKey=uid&&activeChat&&status==='ready'?uid+'/'+activeChat:'';
+  const messages=conversationVisible(messageState.key,messageKey)?messageState.messages:EMPTY_CHAT;
+  const messagesLoading=Boolean(messageKey)&&(messageState.key!==messageKey||messageState.loading);
   const [peerRead, setPeerRead] = useState(0);
   const [peerTyping, setPeerTyping] = useState(false);
   const pushed = useRef<Record<string, number>>({});
@@ -219,7 +223,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         setFriends([]);
         setError('');
         setActiveChat(null);
-        setMessages([]);
+        setMessageState({key:'',messages:EMPTY_CHAT,loading:false});
         setLast({});
         setReadAt(user ? loadRead(user.uid) : {});
         if (!user) {
@@ -389,30 +393,16 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, status, chatKey]);
 
-  // сообщения открытого чата: сразу показываем кэш, свежие подтягиваются следом
-  useEffect(() => {
-    if (!uid || status !== 'ready' || !activeChat) {
-      setMessages([]);
-      setMessagesLoading(false);
-      return;
-    }
-    const cached = loadCached(uid, activeChat);
-    setMessages(cached);
-    setMessagesLoading(cached.length === 0);
-    return onSnapshot(
-      query(collection(db, 'chats', activeChat, 'messages'), orderBy('at', 'desc'), limit(150)),
-      (snap) => {
-        const list = sortMessages(snap.docs.map(toMessage));
-        setMessages(list);
-        setMessagesLoading(false);
-        saveCached(uid, activeChat, list);
-      },
-      (e) => {
-        setMessagesLoading(false);
-        setError(socialError(e));
-      },
-    );
-  }, [uid, status, activeChat]);
+  // Кэш, подписки и рендер принадлежат строго текущему аккаунту и чату.
+  useEffect(()=>{
+    if(!uid||status!=='ready'||!activeChat)return;
+    const key=uid+'/'+activeChat,cached=loadCached(uid,activeChat);
+    let live=true;setMessageState({key,messages:cached,loading:cached.length===0});
+    const off=onSnapshot(query(collection(db,'chats',activeChat,'messages'),orderBy('at','desc'),limit(150)),snap=>{
+      if(!live)return;const list=sortMessages(snap.docs.map(toMessage));setMessageState({key,messages:list,loading:false});saveCached(uid,activeChat,list);
+    },e=>{if(!live)return;setMessageState({key,messages:EMPTY_CHAT,loading:false});setError(socialError(e))});
+    return()=>{live=false;off()};
+  },[uid,status,activeChat]);
 
   // прочитанное синхронизируется между устройствами аккаунта
   useEffect(() => {

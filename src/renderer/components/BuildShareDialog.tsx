@@ -7,11 +7,13 @@ import { useSocial } from '../social/SocialProvider';
 import type { BuildManifest } from '../../shared/buildManifest';
 import type { Instance } from '../../shared/types';
 
-export function BuildShareDialog({ inst, close }: { inst: Instance; close(): void }): JSX.Element {
+export function BuildShareDialog({ inst, close, recipientId }: { inst?: Instance; close(): void; recipientId?: string }): JSX.Element {
   const L = useLauncher();
   const S = useSocial();
   const [manifest, setManifest] = useState<BuildManifest | null>(null);
-  const [friendId, setFriendId] = useState('');
+  const [friendId, setFriendId] = useState(recipientId ?? '');
+  const [picked,setPicked]=useState(inst?.id??L.selected?.id??L.instances[0]?.id??'');
+  const selected=L.instances.find(i=>i.id===picked);
   const [includeOptions, setIncludeOptions] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -21,19 +23,21 @@ export function BuildShareDialog({ inst, close }: { inst: Instance; close(): voi
     try { await fn(); } catch(e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   return <Modal title="Поделиться сборкой" onClose={() => { if (!busy) close(); }}>
-    <p>{inst.name} · Minecraft {inst.mcVersion}</p>
+    {!inst&&<label className="field">Сборка<select value={picked} disabled={busy} onChange={e=>{setPicked(e.target.value);setManifest(null)}}><option value="">Выберите сборку</option>{L.instances.map(i=><option key={i.id} value={i.id}>{i.name} · {i.mcVersion}</option>)}</select></label>}
+    {!selected?<p className="muted">Сначала создайте сборку.</p>:<>
+    <p>{selected.name} · Minecraft {selected.mcVersion}</p>
     <section>
       <h3>Сохранить файл</h3>
       <p className="muted small">Локальный .mrpack для ручного импорта, в том числе файлы вне Modrinth. Без миров, серверов и частных конфигов.</p>
       <button className="btn" disabled={busy} onClick={() => void run(async () => {
-        if (await window.timor.instance.share(inst.id)) L.toast('success', 'Файл сборки готов.');
+        if (await window.timor.instance.share(selected.id)) L.toast('success', 'Файл сборки готов.');
       })}><Download size={16}/> Скачать .mrpack</button>
     </section>
     <section>
       <h3>Отправить другу в чат</h3>
       <p className="muted small">Только перечень точных версий и контрольных сумм. Файлы друг скачает с Modrinth; миры, пароли и серверы не отправляются.</p>
       {!manifest ? <button className="btn" disabled={busy || friends.length === 0} onClick={() => void run(async () => {
-        setManifest(await window.timor.instance.describeShare(inst.id));
+        setManifest(await window.timor.instance.describeShare(selected.id));
       })}>{busy ? 'Проверяем файлы…' : 'Подготовить карточку'}</button>
       : <>
         <BuildCard build={manifest} />
@@ -53,6 +57,7 @@ export function BuildShareDialog({ inst, close }: { inst: Instance; close(): voi
       </>}
       {!friends.length && <p className="muted small">Для отправки в чат добавьте друга.</p>}
     </section>
+    </>}
     {error && <p role="alert">{error}</p>}
   </Modal>;
 }
