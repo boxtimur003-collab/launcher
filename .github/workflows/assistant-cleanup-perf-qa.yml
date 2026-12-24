@@ -1,0 +1,60 @@
+name: Embedded native cleanup assistant Windows QA
+# QA branch only: no main, PR, releases, deployment, production data or secrets.
+on:
+  push:
+    branches: ['qa/assistant-cleanup-perf-windows-dec24']
+permissions:
+  contents: read
+concurrency:
+  group: assistant-cleanup-perf-windows-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-confined-assistant:
+    if: github.repository == 'boxtimur003-collab/launcher' && github.ref == 'refs/heads/qa/assistant-cleanup-perf-windows-dec24' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: windows-latest
+    timeout-minutes: 23
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked desktop dependencies
+        run: npm ci
+      # Each native command has its own exit result; PowerShell must not mask
+      # a failed test or typecheck with a later successful build.
+      - name: Typecheck production source
+        run: npm run typecheck
+      - name: Typecheck isolated fixture
+        run: node node_modules/typescript/bin/tsc -p scripts/qa-assistant/tsconfig.json --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Verify all unit tests and actual native cleanup confinement
+        run: npm test
+      - name: Build main with embedded native helper
+        run: npm run build:main
+      - name: Build renderer
+        run: npm run build:renderer
+      - name: Pin tiny public vendor test model (never bundled)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $model = Join-Path $env:RUNNER_TEMP 'timor-qa-stories260K.gguf'
+          Invoke-WebRequest -Uri 'https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf' -OutFile $model
+          if ((Get-Item $model).Length -ne 1185376) { throw 'Fixture size mismatch' }
+          if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne '270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d') { throw 'Fixture SHA256 mismatch' }
+          "TIMOR_QA_MODEL=$model" >> $env:GITHUB_ENV
+      - name: Run hardened packaged Windows lifecycle and actual junction safety
+        run: node scripts/qa-assistant/package.mjs --model "$env:TIMOR_QA_MODEL"
+      - name: Run one pinned Qwen Q3 transfer and hardened native verified inference
+        run: node scripts/qa-assistant/package.mjs --managed-qwen
+      - name: Remove isolated tiny fixture
+        if: always()
+        shell: pwsh
+        run: |
+          $model = Join-Path $env:RUNNER_TEMP 'timor-qa-stories260K.gguf'
+          if (Test-Path $model) { Remove-Item -LiteralPath $model -Force }
