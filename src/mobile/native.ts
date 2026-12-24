@@ -19,6 +19,7 @@ interface Timor {
   requestFeaturePermission(o: { feature: FeaturePermission }): Promise<PermissionOverview>;
   install(o: { url: string }): Promise<void>;
   cleanup(): Promise<{ freed: number }>;
+  openAccountsWebsite(): Promise<void>;
   google(o: { url: string }): Promise<{ idToken: string; accessToken?: string }>;
   setSession(o: {
     uid: string;
@@ -64,6 +65,8 @@ export const canUseIncomingCallFullscreen = async (): Promise<boolean> => {
 /** Системные настройки — выбор пользователя; не запрашиваем разрешение из фонового сервиса. */
 export const showIncomingCallPermissionSettings = (): Promise<void> =>
   native.showIncomingCallPermissionSettings();
+
+export const openAccountsWebsite = (): Promise<void> => native.openAccountsWebsite();
 
 export const cleanupUpdates = (): Promise<{ freed: number }> => native.cleanup();
 

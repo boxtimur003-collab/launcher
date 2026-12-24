@@ -13,7 +13,7 @@ import { useSocial } from '../renderer/social/SocialProvider';
 import { auth } from '../renderer/social/firebase';
 import { APP_VERSION, BUILD_REPO } from '../shared/config';
 import { STYLES } from '../shared/styles';
-import { cleanupUpdates, installUpdate } from './native';
+import { cleanupUpdates, installUpdate, openAccountsWebsite } from './native';
 import { PermissionChecklist } from './PermissionChecklist';
 import { ProfileEdit } from './ProfileEdit';
 import { MobileAppearance, useMobileAppearance } from './AppearancePanel';
@@ -198,7 +198,7 @@ export function SettingsTab(): JSX.Element {
               <Action icon={Trash2} title="Удалить скачанные файлы" hint="Освободить место после обновления"
                 disabled={updateBusy} onClick={() => void cleanup()} />
             </Section>}
-            {page === 'admin' && owner && <div className="settings-admin"><GatePin /><AccountManager /></div>}
+            {page === 'admin' && owner && <div className="settings-admin"><GatePin /><AccountManager openWebsite={openAccountsWebsite} /></div>}
           </div>
         )}
       </div>

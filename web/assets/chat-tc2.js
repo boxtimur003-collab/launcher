@@ -5222,42 +5222,64 @@ function TcPin() {
     note && tcH('p',{role:'status'},note));
 }
 function TcAccounts() {
-  const [accounts,setAccounts]=te.useState([]),[next,setNext]=te.useState(null),[filter,setFilter]=te.useState(''),[note,setNote]=te.useState(''),[loaded,setLoaded]=te.useState(false),[busy,setBusy]=te.useState(false),[target,setTarget]=te.useState(null),[confirmation,setConfirmation]=te.useState('');
-  const adminToken=te.useRef({accessToken:'',at:0,uid:''});
-  const getOAuthToken=async()=>{
-    const user=Yr.currentUser;if(!user?.emailVerified||user.email!=='boxtimur003@gmail.com')throw Error('Доступ только владельцу.');
-    if(adminToken.current.uid===user.uid&&Date.now()-adminToken.current.at<45*60*1000&&adminToken.current.accessToken)return adminToken.current.accessToken;
-    const provider=new wi();provider.addScope('https://www.googleapis.com/auth/identitytoolkit');provider.setCustomParameters({login_hint:user.email,prompt:'consent'});
+  const [accounts,setAccounts]=te.useState([]),[next,setNext]=te.useState(null),[filter,setFilter]=te.useState(''),[note,setNote]=te.useState(''),[loaded,setLoaded]=te.useState(false),[busy,setBusy]=te.useState(null),[target,setTarget]=te.useState(null),[confirmation,setConfirmation]=te.useState('');
+  const [fallback,setFallback]=te.useState(false),[error,setError]=te.useState(false),[source,setSource]=te.useState('server');
+  const adminToken=te.useRef({accessToken:'',at:0,uid:''}),operation=te.useRef(false),mounted=te.useRef(true);
+  te.useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;adminToken.current={accessToken:'',at:0,uid:''};};},[]);
+  const module=()=>import('./accounts.js?v=45');
+  const describeError=(e,action='list')=>module().then(api=>api.accountErrorMessage(e,action),()=>action==='delete'?'Не удалось подтвердить удаление. Обновите список.':'Не удалось загрузить список аккаунтов.');
+  const getCachedToken=user=>adminToken.current.uid===user.uid&&Date.now()-adminToken.current.at<45*60*1000?adminToken.current.accessToken:'';
+  const getOAuthToken=async(user,allowPopup)=>{
+    if(!tcIsAdmin()||Yr.currentUser?.uid!==user.uid)throw Object.assign(Error(),{code:'accounts/owner'});
+    const cached=getCachedToken(user);if(cached)return cached;
+    if(!allowPopup)throw Object.assign(Error(),{code:'accounts/reauth'});
+    const provider=new wi();provider.addScope('https://www.googleapis.com/auth/identitytoolkit');provider.setCustomParameters({login_hint:user.email});
     const result=await new iu(el(Yr),'reauthViaPopup',provider,el(Yr)._popupRedirectResolver,user).executeNotNull();
-    if(result.user.uid!==user.uid)throw Error('Нужен аккаунт владельца.');
-    const accessToken=wi.credentialFromResult(result)?.accessToken;if(!accessToken)throw Error('Google не вернул доступ к списку аккаунтов.');
-    adminToken.current={accessToken,at:Date.now(),uid:user.uid};return accessToken;
+    if(result.user.uid!==user.uid||!tcIsAdmin()||Yr.currentUser?.uid!==user.uid)throw Object.assign(Error(),{code:'auth/user-mismatch'});
+    const accessToken=wi.credentialFromResult(result)?.accessToken;if(!accessToken)throw Object.assign(Error(),{code:'accounts/reauth'});
+    if(mounted.current)adminToken.current={accessToken,at:Date.now(),uid:user.uid};return accessToken;
   };
-  const call=async data=>(await import('./accounts.js?v=44')).accountCall(Yr.currentUser,data,{ref:Pe,set:Mt,onValue:On},Re,{getOAuthToken,getProfileName:async uid=>(await ud(Jn($t,'users',uid))).data()?.name});
-  const load=async more=>{
-    setBusy(true);setNote('');
-    try{const r=await call({action:'list',pageToken:more?next:null});setAccounts(old=>more?[...old,...r.accounts.filter(a=>!old.some(x=>x.uid===a.uid))]:r.accounts);setNext(r.nextPageToken);setLoaded(true)}
-    catch(e){setNote(e.message)}finally{setBusy(false)}
+  const stillOwner=user=>mounted.current&&tcIsAdmin()&&Yr.currentUser?.uid===user.uid;
+  const load=async(more=false,explicitGoogle=false)=>{
+    const user=Yr.currentUser;if(operation.current||!tcIsAdmin()||!user)return;
+    const route=explicitGoogle||(more&&source==='google')?'google':'server';
+    operation.current=true;setBusy(explicitGoogle?'google':'list');setNote('');setError(false);setFallback(false);
+    try{
+      const api=await module();
+      const options=route==='google'?{getOAuthToken:()=>getOAuthToken(user,explicitGoogle),getProfileName:async uid=>(await ud(Jn($t,'users',uid))).data()?.name}:{};
+      const r=await api.accountCall(user,{action:'list',pageToken:more?next:null},{ref:Pe,set:Mt,onValue:On},Re,options);
+      if(!stillOwner(user))return;
+      setAccounts(old=>more?[...old,...r.accounts.filter(a=>!old.some(x=>x.uid===a.uid))]:r.accounts);setNext(r.nextPageToken);setSource(route);setLoaded(true);
+    }catch(e){
+      if(route==='google'&&['accounts/reauth','accounts/google-denied','auth/user-mismatch'].includes(e?.code))adminToken.current={accessToken:'',at:0,uid:''};
+      const message=await describeError(e);if(stillOwner(user)){setNote(message);setError(true);setFallback(true);}
+    }finally{operation.current=false;if(mounted.current)setBusy(null);}
   };
   const remove=async()=>{
-    if(!target||target.protected||confirmation!=='УДАЛИТЬ')return;
-    setBusy(true);setNote('');
-    try{const r=await call({action:'delete',uid:target.uid,confirmUid:target.uid});if(!r.deleted)throw Error('Сервер не подтвердил удаление.');
-      setAccounts(a=>a.filter(x=>x.uid!==target.uid));setTarget(null);setConfirmation('');setNote('Аккаунт удалён.')}
-    catch(e){setNote(e.message)}finally{setBusy(false)}
+    const user=Yr.currentUser;if(operation.current||!tcIsAdmin()||!user||!target||target.protected||confirmation!=='УДАЛИТЬ')return;
+    operation.current=true;setBusy('delete');setNote('');setError(false);
+    try{const r=await (await module()).accountCall(user,{action:'delete',uid:target.uid,confirmUid:target.uid},{ref:Pe,set:Mt,onValue:On},Re);if(!r.deleted||r.uid!==target.uid)throw Error('Сервер не подтвердил удаление.');
+      if(stillOwner(user)){setAccounts(a=>a.filter(x=>x.uid!==target.uid));setTarget(null);setConfirmation('');setNote('Аккаунт удалён.');}
+    }catch(e){const message=await describeError(e,'delete');if(stillOwner(user)){setNote(message);setError(true);setTarget(null);setConfirmation('');setAccounts([]);setNext(null);setLoaded(false);}}
+    finally{operation.current=false;if(mounted.current)setBusy(null);}
   };
   const visible=accounts.filter(a=>(a.name+' '+a.email+' '+a.uid).toLowerCase().includes(filter.toLowerCase()));
+  if(!tcIsAdmin())return null;
   return tcH('section',{className:'account-panel'},
-    tcH('div',{className:'account-head'},tcH('b',null,'Аккаунты'),tcH('button',{disabled:busy,onClick:()=>load(false)},loaded?'Обновить':'Загрузить через Google')),
-    tcH('p',null,'Для получения списка подтверди доступ Google. Удаление выполняется отдельным защищённым серверным запросом.'),
-    loaded&&tcH('input',{value:filter,onChange:e=>setFilter(e.target.value),placeholder:'Поиск по нику, почте или UID'}),
+    tcH('div',{className:'account-head'},tcH('b',null,'Аккаунты'),tcH('button',{className:'account-primary',type:'button',disabled:!!busy||!!target,onClick:()=>load(false)},busy==='list'?'Загрузка…':loaded?'Обновить':'Загрузить аккаунты')),
+    !loaded&&!busy&&!error&&tcH('p',null,'Просмотреть зарегистрированных пользователей.'),
+    busy==='list'&&tcH('p',{role:'status'},'Получаем список аккаунтов…'),
+    busy==='google'&&tcH('p',{role:'status'},'Подтвердите доступ в открывшемся окне Google…'),
+    note&&tcH('p',{role:error?'alert':'status'},note),
+    fallback&&!busy&&tcH('div',{className:'account-fallback'},tcH('p',null,'Можно повторить запрос через сервер или подтвердить доступ Google к списку. Это не меняет ваш вход в приложение.'),tcH('button',{type:'button',disabled:!!target,onClick:()=>load(false,true)},'Подтвердить доступ Google')),
+    loaded&&tcH('input',{value:filter,onChange:e=>setFilter(e.target.value),'aria-label':'Поиск аккаунта',placeholder:'Поиск по нику, почте или UID'}),
     loaded&&tcH('small',null,'Загружено: '+accounts.length+(next?' · есть ещё':'')),
     loaded&&tcH('div',{className:'account-list'},visible.map(a=>tcH('div',{className:'account-row',key:a.uid},
       tcH('div',null,tcH('b',null,a.name||a.email||'Гость'),tcH('small',null,(a.email||a.provider)+' · '+(a.disabled?'Отключён':a.verified?'Подтверждён':'Не подтверждён')),tcH('small',null,a.uid)),
-      a.protected?tcH('small',null,'Владелец'):tcH('button',{className:'account-delete',disabled:busy,onClick:()=>{setTarget(a);setConfirmation('')}},'Удалить')))),
-    next&&tcH('button',{disabled:busy,onClick:()=>load(true)},'Загрузить ещё'),
-    target&&tcH('div',{className:'account-confirm',role:'dialog'},tcH('b',null,'Удалить '+(target.name||target.email||target.uid)+' навсегда?'),tcH('p',null,'Введите УДАЛИТЬ для подтверждения.'),tcH('input',{value:confirmation,onChange:e=>setConfirmation(e.target.value)}),tcH('div',{className:'account-head'},tcH('button',{disabled:busy,onClick:()=>setTarget(null)},'Отмена'),tcH('button',{className:'account-delete',disabled:busy||confirmation!=='УДАЛИТЬ',onClick:remove},'Удалить навсегда'))),
-    (note||busy)&&tcH('p',{role:'status'},busy?'Выполняется запрос…':note));
+      a.protected?tcH('small',null,'Владелец'):tcH('button',{type:'button',className:'account-delete',disabled:!!busy||!!target,onClick:()=>{setTarget(a);setConfirmation('')}},'Удалить'))),
+      !visible.length&&tcH('p',null,accounts.length?'По вашему запросу ничего не найдено.':'Список пуст.')),
+    next&&tcH('button',{type:'button',disabled:!!busy||!!target,onClick:()=>load(true)},'Загрузить ещё'),
+    target&&tcH('div',{className:'account-confirm',role:'dialog','aria-label':'Подтверждение удаления'},tcH('b',null,'Удалить '+(target.name||target.email||target.uid)+' навсегда?'),tcH('p',null,'Это действие нельзя отменить. Введите УДАЛИТЬ для подтверждения.'),tcH('input',{value:confirmation,disabled:!!busy,'aria-label':'Подтверждение',onChange:e=>setConfirmation(e.target.value)}),tcH('div',{className:'account-head'},tcH('button',{type:'button',disabled:!!busy,onClick:()=>setTarget(null)},'Отмена'),tcH('button',{type:'button',className:'account-delete',disabled:!!busy||confirmation!=='УДАЛИТЬ',onClick:remove},busy==='delete'?'Удаляем…':'Удалить навсегда'))));
 }
 function TcSettings({ initial, onClose }) {
   const soc = Xo();
@@ -5348,7 +5370,11 @@ function TcSettings({ initial, onClose }) {
 }
 function TcSettingsHost() {
   const [open, setOpen] = te.useState(null);
-  te.useEffect(() => { const f = (e) => setOpen(e.detail?.tab || 'look'); window.addEventListener('tc-settings', f); return () => window.removeEventListener('tc-settings', f); }, []);
+  te.useEffect(() => {
+    const f = (e) => setOpen(e.detail?.tab || 'look'); window.addEventListener('tc-settings', f);
+    try {const url=new URL(location.href);if(url.searchParams.get('settings')==='accounts'){url.searchParams.delete('settings');history.replaceState(null,'',url.href);if(tcIsAdmin())setOpen('accounts');}}catch{}
+    return () => window.removeEventListener('tc-settings', f);
+  }, []);
   return open ? tcH(TcSettings, { initial: open, onClose: () => setOpen(null) }) : null;
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.tcInstall = e; window.dispatchEvent(new Event('tc-install')); });

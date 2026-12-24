@@ -518,6 +518,19 @@ public class TimorPlugin extends Plugin {
         }
     }
 
+    /** Opens the official account settings page; no tokens or account records leave the app. */
+    @PluginMethod
+    public void openAccountsWebsite(PluginCall call) {
+        try {
+            getContext().startActivity(new Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://timurcall.web.app/?settings=accounts"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Не удалось открыть браузер.");
+        }
+    }
+
     /**
      * Вход через Google той же страницей, что и на компьютере: она открывается в браузере
      * и присылает токены формой на локальный адрес телефона.
