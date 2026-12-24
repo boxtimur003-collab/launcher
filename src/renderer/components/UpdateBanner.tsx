@@ -1,19 +1,43 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLauncher } from '../store';
 import { NEWS_URL } from '../../shared/config';
 import type { UpdateState } from '../../shared/types';
 import { UpdateBannerStatus } from './UpdateBannerStatus';
+import { boundedUpdateCheck, updateCheckMessage } from '../../shared/updateCheck';
 
-export function useUpdate(): UpdateState | null {
+export function useUpdateController() {
   const [update, setUpdate] = useState<UpdateState | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkedAt, setCheckedAt] = useState(0);
+  const activeCheck = useRef(false);
   useEffect(() => {
     let live=true,received=false;
     const off=window.timor.on.update(value=>{received=true;if(live)setUpdate(value);});
-    void window.timor.updates.state().then(value=>{if(live&&!received)setUpdate(value);}).catch(()=>undefined);
+    void window.timor.updates.state().then(value=>{if(live&&!received&&!activeCheck.current)setUpdate(value);}).catch(()=>undefined);
     return()=>{live=false;off();};
   }, []);
-  return update;
+  const check = async (): Promise<void> => {
+    if (activeCheck.current || update?.status === 'downloading' || update?.status === 'ready') return;
+    activeCheck.current = true;
+    setChecking(true);
+    setUpdate({status:'checking',version:null,percent:null,message:null,manual:false});
+    try {
+      // The response matters: event delivery can be missed during renderer startup/reload.
+      const result = await boundedUpdateCheck(window.timor.updates.check(), 30_000);
+      setUpdate(current => current?.status === 'downloading' || current?.status === 'ready' ? current : result);
+    } catch (e) {
+      setUpdate(current => current?.status === 'downloading' || current?.status === 'ready' ? current : {
+        status:'error',version:null,percent:null,message:updateCheckMessage(e),manual:false,
+      });
+    } finally {
+      activeCheck.current = false;
+      setChecking(false);
+      setCheckedAt(Date.now());
+    }
+  };
+  return {update, check, checking, checkedAt};
 }
+export function useUpdate(): UpdateState | null { return useUpdateController().update; }
 
 export function UpdateButton({ update }: { update: UpdateState }): JSX.Element | null {
   const L = useLauncher();
@@ -48,11 +72,10 @@ export function UpdateButton({ update }: { update: UpdateState }): JSX.Element |
 }
 
 export function UpdateBanner(): JSX.Element | null {
-  const u = useUpdate();
-  const L=useLauncher();
+  const {update:u,check,checking} = useUpdateController();
   if(!u)return null;
   const action=u.status==='error'
-    ? <button className="btn" type="button" onClick={()=>void window.timor.updates.check().catch((e:Error)=>L.toast('error',e.message))}>Проверить снова</button>
+    ? <button className="btn" type="button" disabled={checking} onClick={()=>void check()}>Проверить снова</button>
     : <UpdateButton update={u}/>;
   return <UpdateBannerStatus update={u} action={action}/>;
 }

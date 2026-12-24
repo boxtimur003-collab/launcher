@@ -21,6 +21,7 @@ export function CreateInstanceModal(): JSX.Element {
   const [loadingLoader, setLoadingLoader] = useState(false);
   const [error, setError] = useState('');
   const [artwork, setArtwork] = useState<BuildArtworkId | null>(null);
+  const [iconArtwork, setIconArtwork] = useState<BuildArtworkId | null>(null);
   const auto = L.settings?.autoTransfer ? L.settings.baseInstanceId : null;
   const [from, setFrom] = useState(() => (L.instances.some((i) => i.id === auto) ? auto! : ''));
   const [parts, setParts] = useState(L.settings?.transferParts ?? DEFAULT_PARTS);
@@ -75,6 +76,7 @@ export function CreateInstanceModal(): JSX.Element {
       const inst = await window.timor.instances.create({
         name: finalName,
         artwork,
+        iconArtwork,
         mcVersion: mc,
         loader,
         loaderVersion: loader === 'vanilla' ? null : loaderVersion,
@@ -180,8 +182,9 @@ export function CreateInstanceModal(): JSX.Element {
         {from && <PartChecks value={parts} onChange={setParts} />}
         <details className="build-appearance-panel">
           <summary>Оформление сборки</summary>
-          <p className="muted small">Выберите готовую обложку и значок. Можно изменить позже.</p>
-          <BuildArtworkPicker value={artwork} onChange={setArtwork} disabled={busy}/>
+          <p className="muted small">Обложка не обязательна, а значок выбирается отдельно.</p>
+          <details><summary>Обложка</summary><BuildArtworkPicker value={artwork} onChange={setArtwork} disabled={busy}/></details>
+          <details><summary>Значок</summary><BuildArtworkPicker mode="icon" value={iconArtwork} onChange={setIconArtwork} disabled={busy}/></details>
         </details>
         {error && <p className="error-text">{error}</p>}
       </div>

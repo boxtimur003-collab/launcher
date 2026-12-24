@@ -486,3 +486,23 @@
     padding: 6px 8px;
   }
 }
+
+/* Optional preview lighting, folded by default to keep the canvas prominent. */
+.skin-lighting { min-width: 0; border: 1px solid var(--border-subtle); border-radius: 9px; background: var(--bg-surface-sunken); }
+.skin-lighting summary { list-style: none; display: flex; align-items: center; gap: 7px; padding: 8px 10px; cursor: pointer; color: var(--text-primary); font-size: 12px; font-weight: 600; }
+.skin-lighting summary::-webkit-details-marker { display:none; }
+.skin-lighting summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:8px; }
+.skin-lighting summary > svg { flex:none; color:var(--text-secondary); }
+.skin-lighting .skin-light-chevron { margin-left:auto; transition:transform 150ms ease; }
+.skin-lighting[open] .skin-light-chevron { transform:rotate(180deg); }
+.skin-lighting-controls { display:grid; min-width:0; gap:8px; padding:3px 10px 10px; }
+.skin-light-slider { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 6px; min-width:0; font-size:11px; color:var(--text-primary); }
+.skin-light-slider output { color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+.skin-light-slider input { grid-column:1/-1; width:100%; min-width:0; height:18px; margin:0; accent-color:var(--accent); }
+.skin-light-presets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.skin-light-presets button { min-width:0; border:1px solid var(--border-subtle); border-radius:7px; padding:5px 2px; background:var(--bg-surface); color:var(--text-secondary); font-size:11px; overflow-wrap:anywhere; }
+.skin-light-presets button.on { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
+.skin-light-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; }
+.skin-light-footer small { color:var(--text-secondary); font-size:10px; }
+.skin-light-footer button { border:0; background:none; padding:3px 0; color:var(--accent); font-size:11px; font-weight:600; }
+@media (prefers-reduced-motion:reduce) { .skin-lighting .skin-light-chevron { transition:none; } }

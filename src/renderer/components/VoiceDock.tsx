@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useVoice } from '../social/VoiceProvider';
-import { CallTile, ScreenPicker, VideoStage } from './VideoStage';
+import { CallLayout, CallTile, ScreenPicker, VideoStage } from './VideoStage';
 import { useLauncher } from '../store';
 import { useGroups } from '../social/GroupsProvider';
 import { useSocial } from '../social/SocialProvider';
@@ -201,11 +201,10 @@ export function VoiceDock(): JSX.Element | null {
   }
 
   // ---------- звонок на весь экран ----------
-  const screen = tiles.find((t) => t.kind === 'screen' && t.stream);
-  const grid = tiles.length <= 2 ? `n${tiles.length}` : tiles.length <= 4 ? 'n4' : 'many';
   const one = (t: Tile): JSX.Element => (
     <CallTile
-      key={`${t.id}-${t.kind}`}
+      key={t.id}
+      layoutId={t.id}
       uid={t.uid}
       name={t.name}
       stream={t.stream}
@@ -234,14 +233,7 @@ export function VoiceDock(): JSX.Element | null {
             </div>
           </div>
 
-          {screen ? (
-            <div className="cv-stage spot">
-              <div className="cv-spot">{one(screen)}</div>
-              <div className="cv-strip">{tiles.filter((t) => t !== screen).map(one)}</div>
-            </div>
-          ) : (
-            <div className={`cv-stage ${grid}`}>{tiles.map(one)}</div>
-          )}
+          <CallLayout sessionKey={roomKey}>{tiles.map(one)}</CallLayout>
 
           <div className="cv-bar">
             <div className="cv-group">

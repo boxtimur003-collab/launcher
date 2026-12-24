@@ -1,38 +1,40 @@
 import { useSyncExternalStore } from 'react';
 import { isStyleName } from '../shared/styles';
 import type { StyleName } from '../shared/types';
+import {nativeLegacyDecoration,readDecorChoice,validDecorChoice,writeDecorChoice,type NativeDecorChoice} from '../../web/assets/decor-preferences.mjs';
 import { normalizeFxSpeed, themeFxSpeed } from '../../web/assets/live-fx.mjs';
 
-/** An explicit, local opt-in. The native animated style remains the default. */
-const KEY = 'timor.fx.bubbleOverride';
-const EVENT = 'timor:fx-preference';
-let sessionValue = false;
-function snapshot(): boolean {
-  try {
-    const value = localStorage.getItem(KEY);
-    return value === null ? sessionValue : value === 'on';
-  } catch {
-    return sessionValue;
-  }
+/** Local, per-theme decoration choice. The old global bubble setting is a migration default only. */
+const KEY='timor.fx.choiceByStyle';
+const LEGACY_KEY='timor.fx.bubbleOverride';
+const EVENT='timor:fx-preference';
+let sessionChoices:Partial<Record<string,NativeDecorChoice>>={};
+let sessionOnly=false;
+function choices():unknown {
+  if(sessionOnly)return sessionChoices;
+  try {const raw=localStorage.getItem(KEY);return raw?JSON.parse(raw):sessionChoices;}
+  catch{return sessionChoices;}
 }
-function subscribe(listener: () => void): () => void {
-  const update = () => listener();
-  window.addEventListener(EVENT, update);
-  window.addEventListener('storage', update);
-  return () => {
-    window.removeEventListener(EVENT, update);
-    window.removeEventListener('storage', update);
-  };
+function fallback():NativeDecorChoice{
+  try{return nativeLegacyDecoration(localStorage.getItem(LEGACY_KEY));}catch{return 'native';}
 }
-export function setBubbleOverride(enabled: boolean): void {
-  sessionValue = enabled;
-  try { localStorage.setItem(KEY, enabled ? 'on' : 'off'); } catch { /* session-only */ }
+function subscribe(listener:()=>void):()=>void{
+  const update=()=>listener();
+  window.addEventListener(EVENT,update);window.addEventListener('storage',update);
+  return()=>{window.removeEventListener(EVENT,update);window.removeEventListener('storage',update);};
+}
+export function getDecorationChoice(style:StyleName):NativeDecorChoice {
+  return readDecorChoice(choices(),style,fallback());
+}
+export function setDecorationChoice(style:StyleName,value:NativeDecorChoice):void{
+  if(!isStyleName(style)||!validDecorChoice(value))return;
+  sessionChoices=writeDecorChoice(choices(),style,value);
+  try{localStorage.setItem(KEY,JSON.stringify(sessionChoices));sessionOnly=false;}catch{sessionOnly=true;}
   window.dispatchEvent(new Event(EVENT));
 }
-export function useBubbleOverride(): readonly [boolean, (value: boolean) => void] {
-  return [useSyncExternalStore(subscribe, snapshot, () => false), setBubbleOverride] as const;
+export function useDecorationChoice(style:StyleName):readonly[NativeDecorChoice,(value:NativeDecorChoice)=>void]{
+  return [useSyncExternalStore(subscribe,()=>getDecorationChoice(style),()=> 'native' as NativeDecorChoice),value=>setDecorationChoice(style,value)] as const;
 }
-
 
 // Motion speed is a per-style preference, stored locally; malformed entries fall back to 1x.
 const SPEED_KEY = 'timor.fx.speedByStyle';

@@ -3285,3 +3285,14 @@ img.instance-art-icon.preset {object-fit:cover!important}
 .mod-update-list li .badge{max-width:35%;overflow-wrap:anywhere}
 .mod-update-list input[type=checkbox],.mod-update-selection input[type=checkbox]{width:auto;flex:none}
 .mod-update-card>.btn{align-self:flex-end}
+
+/* No decorative image or empty panoramic area unless an instance explicitly has a cover. */
+.build-artwork.no-cover,.home-build .build-artwork.no-cover {width:52px;height:52px;aspect-ratio:auto;background:none;overflow:visible;flex:none}
+.build-artwork.no-cover::after {display:none}
+.build-artwork.no-cover .build-icon,.home-build .build-artwork.no-cover .build-icon {position:static;width:48px;height:48px;padding:4px;background:var(--bg-surface-raised);border-color:var(--border-subtle);box-shadow:none;left:auto;bottom:auto}
+.home-build:has(.build-artwork.no-cover) {flex-direction:row;align-items:center}
+.inst-select:has(.build-artwork.no-cover) {grid-template-columns:52px minmax(0,1fr);align-items:center}
+.build-art-grid.icon-choices {grid-template-columns:repeat(auto-fit,minmax(min(86px,100%),1fr))}
+.icon-choices .build-art-thumb {aspect-ratio:1;max-width:60px;margin:auto}
+.build-art-thumb {display:grid;place-items:center;color:var(--text-secondary)}
+.build-appearance-panel details {margin:8px 0}

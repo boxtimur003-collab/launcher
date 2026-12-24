@@ -42,3 +42,19 @@ html .tc-theme[data-t] .tc-prev {
 }
 .tc-theme .tc-prev i.c { background:var(--pv-card); }
 .tc-theme .tc-prev i { box-shadow:0 1px 3px #0005; }
+
+/* High-detail masters load only in the full-size chat background, never in the preview tiles. */
+@media (min-width:1000px){
+html[data-theme=graphite], html[data-theme=forest] { --tc-theme-scene-hd: url('./theme-scenes-hd/classic.webp'); }
+html[data-theme=neon] { --tc-theme-scene-hd: url('./theme-scenes-hd/neon.webp'); }
+html[data-theme=light], html[data-theme=glass] { --tc-theme-scene-hd: url('./theme-scenes-hd/glass.webp'); }
+html[data-theme=cyber] { --tc-theme-scene-hd: url('./theme-scenes-hd/cyber.webp'); }
+html[data-theme=sunset], html[data-theme=autumn] { --tc-theme-scene-hd: url('./theme-scenes-hd/autumn.webp'); }
+html[data-theme=matrix] { --tc-theme-scene-hd: url('./theme-scenes-hd/matrix.webp'); }
+html[data-theme=midnight], html[data-theme=snow] { --tc-theme-scene-hd: url('./theme-scenes-hd/winter.webp'); }
+html[data-theme=aurora], html[data-theme=anime] { --tc-theme-scene-hd: url('./theme-scenes-hd/anime.webp'); }
+html[data-theme=minimal] { --tc-theme-scene-hd: url('./theme-scenes-hd/minimal.webp'); }
+html[data-theme=bubbles] { --tc-theme-scene-hd: url('./theme-scenes-hd/bubbles.webp'); }
+html[data-theme=gradient] { --tc-theme-scene-hd: url('./theme-scenes-hd/gradient.webp'); }
+html[data-scene=on][data-wall]:not([data-wall=image]):not([data-wall=none]) .chat::after{background-image:var(--tc-theme-scene-hd,var(--tc-theme-scene));}
+}

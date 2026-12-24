@@ -1,4 +1,3 @@
-import { assets } from './assets';
 import type { Instance } from '../shared/types';
 import { normalizeBuildArtwork, type BuildArtworkId } from '../shared/buildArtwork';
 import lake from './assets/build-art/lake.webp';
@@ -15,6 +14,6 @@ export function artworkImage(id: unknown): string | null {
   const valid = normalizeBuildArtwork(id);
   return valid ? artworkImages[valid] : null;
 }
-export function buildCover(instance: Pick<Instance, 'artwork'>): string {
-  return artworkImage(instance.artwork) ?? assets.buildLandscape;
+export function buildCover(instance: Pick<Instance, 'artwork'>): string | null {
+  return artworkImage(instance.artwork);
 }

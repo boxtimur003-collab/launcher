@@ -15,6 +15,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { SkinViewer3D, starterSkin } from '../components/SkinViewer3D';
+import { DEFAULT_STUDIO_LIGHTING, type StudioLighting } from '../../shared/skinStudio';
 import { rtdb } from '../social/firebase';
 import { useSocial } from '../social/SocialProvider';
 import { useLauncher } from '../store';
@@ -118,6 +119,7 @@ export function SkinEditor(): JSX.Element {
   const view = useRef<HTMLCanvasElement>(null);
   const undo = useRef<ImageData[]>([]);
   const [tab, setTab] = useState<Tab>('view3d');
+  const [lighting, setLighting] = useState<StudioLighting>({...DEFAULT_STUDIO_LIGHTING});
   const [cape, setCape] = useState<HTMLCanvasElement | null>(null);
   const side: keyof typeof VIEWS = tab === 'view3d' ? 'front' : tab;
   const [outer, setOuter] = useState(false);
@@ -372,7 +374,7 @@ export function SkinEditor(): JSX.Element {
           ))}
         </div>
         {tab === 'view3d' ? (
-          <SkinViewer3D skin={skin} cape={cape} version={version} />
+          <SkinViewer3D skin={skin} cape={cape} version={version} lighting={lighting} onLightingChange={setLighting} />
         ) : (
           <div className="skin-paint-stage">
             <canvas

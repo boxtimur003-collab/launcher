@@ -1,7 +1,10 @@
 import fs from 'node:fs';
+import { net } from 'electron';
 import path from 'node:path';
+import { catalogSearchFacets,parseCatalogCategories,FALLBACK_CATALOG_CATEGORIES,verifiedCatalogIds,resolveCatalogHashes,type CatalogSearchParams,type CatalogCategory,type CatalogInstalledStatus } from '../shared/catalogFilters';
+import { writeFileAtomic } from './atomic';
 import { selectUpdatePlan } from '../shared/modUpdates';
-import { downloadFile, fetchJson, postJson, sha1File, type Report } from './download';
+import { downloadFile, fetchJson, postJson, sha1File, USER_AGENT, type Report } from './download';
 import { safeChild } from './gamedata';
 import { importMrpack } from './mrpack';
 import { runtimeDir } from './paths';
@@ -21,34 +24,29 @@ import type {
 const API = 'https://api.modrinth.com/v2';
 const PAGE = 20;
 
-function loaderFacet(loader: Loader): string[] {
-  if (loader === 'quilt') return ['categories:quilt', 'categories:fabric'];
-  return [`categories:${loader}`];
+let categoryCache:CatalogCategory[]|null=null;
+let categoryRenew=0;
+let categoryPending:Promise<CatalogCategory[]>|null=null;
+export async function listCatalogCategories():Promise<CatalogCategory[]>{
+ if(categoryCache&&Date.now()<categoryRenew)return categoryCache;
+ if(!categoryPending)categoryPending=(async()=>{
+   try{
+     const response=await net.fetch(API+'/tag/category',{headers:{'User-Agent':USER_AGENT},redirect:'error',signal:AbortSignal.timeout(5_000)});
+     if(response.ok){const parsed=parseCatalogCategories(await response.json());if(parsed.length)categoryCache=parsed;}
+   }
+   catch{/* official snapshot keeps categories available offline */}
+   categoryRenew=Date.now()+60*60_000;
+   return categoryCache??(categoryCache=[...FALLBACK_CATALOG_CATEGORIES]);
+ })().finally(()=>{categoryPending=null;});
+ return categoryPending;
 }
-
-export async function searchMods(params: {
-  query: string;
-  mcVersion: string;
-  loader: Loader;
-  offset: number;
-  kind?: ContentKind;
-}): Promise<ModrinthSearchResult> {
-  const kind = params.kind ?? 'mod';
-  if (kind === 'mod' && params.loader === 'vanilla') {
-    throw new Error(
-      'Для Vanilla-инстанса моды недоступны: выберите Fabric, Forge, Quilt или NeoForge.',
-    );
-  }
-  const facets = [[`project_type:${kind}`]];
-  // модпаки ищем по всем версиям: у них своя версия игры
-  if (kind !== 'modpack') facets.push([`versions:${params.mcVersion}`]);
-  if (kind === 'mod') facets.push(loaderFacet(params.loader));
-  const url =
-    `${API}/search?query=${encodeURIComponent(params.query)}` +
-    `&facets=${encodeURIComponent(JSON.stringify(facets))}` +
-    `&limit=${PAGE}&offset=${params.offset}`;
-  const r = await fetchJson<{ hits: ModrinthHit[]; total_hits: number }>(url);
-  return { hits: r.hits, total: r.total_hits };
+export async function searchMods(params:CatalogSearchParams):Promise<ModrinthSearchResult>{
+ // Existing clients without categories do not need an additional metadata request.
+ const groups=categoryCache??FALLBACK_CATALOG_CATEGORIES;
+ const {facets,sort}=catalogSearchFacets(params,groups);
+ const url=`${API}/search?query=${encodeURIComponent(params.query)}&facets=${encodeURIComponent(JSON.stringify(facets))}&limit=${PAGE}&offset=${params.offset}&index=${sort}`;
+ const r=await fetchJson<{hits:ModrinthHit[];total_hits:number}>(url);
+ return {hits:r.hits,total:r.total_hits};
 }
 
 interface MrVersion {
@@ -147,50 +145,44 @@ function rememberProject(instanceId: string, folder: string, file: string, proje
   writeProjects(instanceId, map);
 }
 
-/**
- * ID всех проектов Modrinth, которые лежат в папке инстанса. Свои записи берём из списка,
- * файлы, которых там нет (скачанные раньше или руками), опознаём по SHA1.
- */
-export async function installedProjectIds(
-  instanceId: string,
-  kind: Exclude<ContentKind, 'modpack'>,
-): Promise<string[]> {
-  const folder = FOLDERS[kind];
-  const dir = path.join(instanceDir(instanceId), folder);
-  if (!fs.existsSync(dir)) return [];
-  const ext = kind === 'mod' ? /\.jar(\.disabled)?$/i : /\.(zip|jar)(\.disabled)?$/i;
-  const files = fs.readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile() && ext.test(f.name));
-  const map = readProjects(instanceId);
-  const ids = new Set<string>();
-  const unknown: string[] = [];
-  for (const f of files) {
-    const id = map[`${folder}/${f.name}`];
-    if (id) ids.add(id);
-    else unknown.push(f.name);
-  }
-  if (unknown.length > 0) {
-    try {
-      const byHash = new Map<string, string>();
-      for (const name of unknown) byHash.set(await sha1File(path.join(dir, name)), name);
-      const found = await postJson<Record<string, MrVersion>>(`${API}/version_files`, {
-        hashes: [...byHash.keys()],
-        algorithm: 'sha1',
-      });
-      let changed = false;
-      for (const [hash, v] of Object.entries(found)) {
-        const name = byHash.get(hash);
-        if (!name) continue;
-        map[`${folder}/${name}`] = v.project_id;
-        ids.add(v.project_id);
-        changed = true;
-      }
-      if (changed) writeProjects(instanceId, map);
-    } catch (e) {
-      // без сети показываем то, что знаем по своему списку
-      log.warn(`Не удалось опознать установленные файлы: ${(e as Error).message}`);
-    }
-  }
-  return [...ids];
+const VERIFIED_PROJECT_FILE='.timor-project-hashes.json';
+function readVerifiedProjects(instanceId:string):Record<string,string>{
+ try{return verifiedCatalogIds(JSON.parse(fs.readFileSync(path.join(instanceDir(instanceId),VERIFIED_PROJECT_FILE),'utf8')));}
+ catch{return {};}
+}
+function writeVerifiedProjects(instanceId:string,map:Record<string,string>):void{
+ try{writeFileAtomic(path.join(instanceDir(instanceId),VERIFIED_PROJECT_FILE),JSON.stringify(verifiedCatalogIds(map)));}
+ catch(e){log.warn(`Не удалось сохранить проверенные хеши модов: ${(e as Error).message}`);}
+}
+const hashMemo=new Map<string,{signature:string;hash:string}>();
+async function currentInstalledHash(file:string):Promise<string>{
+ const stat=fs.lstatSync(file);
+ if(!stat.isFile()||stat.isSymbolicLink())throw new Error('Недоступный файл мода.');
+ const signature=[stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join(':');
+ const previous=hashMemo.get(file);if(previous?.signature===signature)return previous.hash;
+ const hash=(await sha1File(file)).toLowerCase();
+ if(hashMemo.size>=3000)hashMemo.clear();
+ hashMemo.set(file,{signature,hash});return hash;
+}
+/** Installed filter is grounded in actual per-instance bytes, not a stale filename cache. */
+export async function installedCatalogStatus(instanceId:string,kind:Exclude<ContentKind,'modpack'>):Promise<CatalogInstalledStatus>{
+ getInstance(instanceId);
+ const folder=FOLDERS[kind];if(!folder)throw new Error('Некорректный тип модификации.');
+ const dir=path.join(instanceDir(instanceId),folder),out:CatalogInstalledStatus={instanceId,kind,ids:[],unresolved:0};
+ if(!fs.existsSync(dir))return out;
+ const ext=kind==='mod'?/\.jar(\.disabled)?$/i:/\.(zip|jar)(\.disabled)?$/i;
+ const files=fs.readdirSync(dir,{withFileTypes:true}).filter(f=>f.isFile()&&ext.test(f.name));
+ const map=readVerifiedProjects(instanceId),hashes=new Map<string,number>();
+ for(const f of files){try{const hash=await currentInstalledHash(path.join(dir,f.name));hashes.set(hash,(hashes.get(hash)??0)+1);}catch{out.unresolved++;}}
+ const resolved=await resolveCatalogHashes(hashes,map,async batch=>{
+  const found=await postJson<Record<string,MrVersion>>(API+'/version_files',{hashes:batch,algorithm:'sha1'});
+  return Object.fromEntries(Object.entries(found).map(([hash,v])=>[hash,v?.project_id]));
+ });
+ if(Object.keys(resolved.cache).length!==Object.keys(map).length)writeVerifiedProjects(instanceId,resolved.cache);
+ out.unresolved+=resolved.unresolved;out.ids=resolved.ids;return out;
+}
+export async function installedProjectIds(instanceId:string,kind:Exclude<ContentKind,'modpack'>):Promise<string[]>{
+ return (await installedCatalogStatus(instanceId,kind)).ids;
 }
 
 export async function installMod(
@@ -238,6 +230,10 @@ export async function installMod(
     }
     result.installed.push(safeName);
     rememberProject(instanceId, folder, safeName, v.project_id);
+    if(file.hashes.sha1){
+      const verified=readVerifiedProjects(instanceId);
+      verified[file.hashes.sha1.toLowerCase()]=v.project_id;writeVerifiedProjects(instanceId,verified);
+    }
     log.info(`Modrinth: установлен ${safeName} в ${instanceId}`);
     for (const dep of v.dependencies) {
       if (dep.dependency_type === 'required' && dep.project_id) await visit(dep.project_id, true);

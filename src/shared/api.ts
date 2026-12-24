@@ -1,3 +1,5 @@
+import type { MapPackSearch } from './worldCatalog';
+import type { CatalogCategory,CatalogInstalledStatus,CatalogSearchParams } from './catalogFilters';
 import type { ReleaseNewsFeed } from './releaseNews';
 import type {
   CreateInstanceInput,
@@ -132,13 +134,9 @@ export interface TimorApi {
     store(nick: string, png: string, cape: string | null): Promise<void>;
   };
   modrinth: {
-    search(params: {
-      query: string;
-      mcVersion: string;
-      loader: Loader;
-      offset: number;
-      kind?: ContentKind;
-    }): Promise<ModrinthSearchResult>;
+    search(params: CatalogSearchParams):Promise<ModrinthSearchResult>;
+    categories():Promise<CatalogCategory[]>;
+    catalogInstalled(instanceId:string,kind:Exclude<ContentKind,'modpack'>):Promise<CatalogInstalledStatus>;
     install(
       instanceId: string,
       projectId: string,
@@ -164,11 +162,14 @@ export interface TimorApi {
     pickIcon(id: string): Promise<void>;
     resetIcon(id: string): Promise<void>;
     setArtwork(id: string, artwork: BuildArtworkId | null): Promise<void>;
+    setIconArtwork(id: string, artwork: BuildArtworkId | null): Promise<void>;
     /** Докопировать данные из Prism; null — пользователь отменил выбор папки. */
     sync(id: string, pickFolder: boolean): Promise<{ copied: number; errors: string[] } | null>;
     openSub(id: string, sub: string): Promise<void>;
     worlds(id: string): Promise<WorldInfo[]>;
     /** Импорт одного локального ZIP-мира через системный диалог; null — отмена. */
+    searchMaps(id:string,query:string):Promise<MapPackSearch>;
+    installMap(id:string,projectId:string,versionId:string):Promise<{dirName:string;name:string;dataVersion:number|null;files:number}|null>;
     importWorld(id: string): Promise<{ dirName: string; name: string; dataVersion: number | null; files: number } | null>;
     backupWorld(id: string, world: string): Promise<string>;
     deleteWorld(id: string, world: string): Promise<void>;

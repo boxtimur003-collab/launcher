@@ -10,7 +10,7 @@ import { dropManagedMods } from './managed-mods';
 import { writeFileAtomic } from './atomic';
 import { sharedTasks } from './shared-task';
 import type { CreateInstanceInput, Instance, InstancePatch } from '../shared/types';
-import { isBuildArtwork, normalizeBuildArtwork, type BuildArtworkId } from '../shared/buildArtwork';
+import { isBuildArtwork, normalizeBuildArtwork, readIconArtwork, type BuildArtworkId } from '../shared/buildArtwork';
 
 const META_FILE = 'timor-instance.json';
 const ICON_FILE = 'timor-icon.png';
@@ -54,6 +54,7 @@ function readMeta(dir: string): Instance | null {
     data.id = path.basename(dir);
     if (typeof data.group !== 'string' || !data.group) data.group = null;
     data.artwork = normalizeBuildArtwork(data.artwork);
+    data.iconArtwork = readIconArtwork(data.iconArtwork, data.artwork);
     const icon = path.join(dir, ICON_FILE);
     data.icon = fs.existsSync(icon)
       ? `data:image/png;base64,${fs.readFileSync(icon).toString('base64')}`
@@ -112,6 +113,7 @@ export function createInstanceRecord(
     source: 'manual',
     group: null,
     artwork: normalizeBuildArtwork(input.artwork),
+    iconArtwork: normalizeBuildArtwork(input.iconArtwork),
     ...extra,
   };
   saveInstance(inst);
@@ -189,6 +191,11 @@ export function setInstanceIcon(id: string, sourceFile: string): void {
 export function setInstanceArtwork(id: string, value: BuildArtworkId | null): void {
   if (value !== null && !isBuildArtwork(value)) throw new Error('Неизвестный рисунок сборки.');
   saveInstance({ ...getInstance(id), artwork: value });
+}
+
+export function setInstanceIconArtwork(id: string, value: BuildArtworkId | null): void {
+  if (value !== null && !isBuildArtwork(value)) throw new Error('Неизвестный рисунок значка.');
+  saveInstance({ ...getInstance(id), iconArtwork: value });
 }
 
 export function resetInstanceIcon(id: string): void {

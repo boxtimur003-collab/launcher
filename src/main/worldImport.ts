@@ -1,5 +1,7 @@
 /** Import a locally selected Java Edition world ZIP. Never extract arbitrary paths or download executable files. */
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import type { Loader } from '../shared/types';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import AdmZip from 'adm-zip';
@@ -58,7 +60,7 @@ function readEntry(entry:AdmZip.IZipEntry):Buffer {
   if (data.length !== entry.header.size) invalid('Размер файла в архиве карты не совпадает с заголовком.');
   return data;
 }
-function readLevel(level:Buffer):{name:string;dataVersion:number|null} {
+function readLevel(level:Buffer):{name:string;dataVersion:number|null;worldVersion?:string} {
   if (!level.length || level.length > LEVEL_LIMIT) invalid('Повреждённый level.dat.');
   try {
     const raw = level[0]===0x1f && level[1]===0x8b ? zlib.gunzipSync(level,{maxOutputLength:LEVEL_LIMIT}) : level;
@@ -67,7 +69,9 @@ function readLevel(level:Buffer):{name:string;dataVersion:number|null} {
     if (data?.type!==10) invalid('Не найдено описание мира Java Edition.');
     const name=data.value.get('LevelName'), version=data.value.get('DataVersion');
     if(name?.type!==8 || !name.value.trim()) invalid('В level.dat нет названия мира.');
-    return {name:name.value,dataVersion:version?.type===3?version.value:null};
+    const worldVersion=data.value.get('Version');
+    const versionName=worldVersion?.type===10?worldVersion.value.get('Name'):undefined;
+    return {name:name.value,dataVersion:version?.type===3?version.value:null,worldVersion:versionName?.type===8?versionName.value:undefined};
   } catch {return invalid('level.dat повреждён или это не мир Minecraft Java Edition.');}
 }
 function metadata(parts:string[]):boolean {
@@ -116,10 +120,16 @@ export async function importWorldZip(gameDir:string,archive:string):Promise<Impo
   const levels=records.filter(({parts,entry})=>!entry.isDirectory&&!metadata(parts)&&parts[parts.length-1]==='level.dat');
   if(levels.length!==1)invalid('Архив должен содержать один мир Java Edition с файлом level.dat.');
   const level=levels[0];
+  return importWorldEntries(gameDir,records,level);
+}
+type WorldEntry=ReturnType<typeof safeEntries>[number];
+async function importWorldEntries(gameDir:string,records:WorldEntry[],level:WorldEntry,expectedVersion?:string):Promise<ImportedWorld>{
   const prefix=level.parts.slice(0,-1);
   const rel=(parts:string[]):string[]|null=>prefix.every((p,i)=>parts[i]===p)&&parts.length>prefix.length?parts.slice(prefix.length):null;
   if(level.entry.header.size>LEVEL_LIMIT)invalid('level.dat слишком велик.');
   const info=readLevel(readEntry(level.entry));
+  if(expectedVersion&&(info.dataVersion===null||info.dataVersion<1||info.worldVersion&&info.worldVersion!==expectedVersion))invalid('Версия level.dat не совпадает с выбранным Minecraft.');
+
   const content=records.flatMap(({parts,entry})=>{
     if(entry.isDirectory||metadata(parts))return [];
     const tail=rel(parts);
@@ -151,6 +161,63 @@ export async function importWorldZip(gameDir:string,archive:string):Promise<Impo
       await fs.promises.mkdir(path.dirname(file),{recursive:true});
       await fs.promises.writeFile(file,buffer,{flag:'wx'});
     }
-    return {dirName:path.basename(destination),...info,files:content.length};
+    return {dirName:path.basename(destination),name:info.name,dataVersion:info.dataVersion,files:content.length};
   }catch(e){await fs.promises.rm(destination,{recursive:true,force:true});throw e;}
+}
+
+const HASH1=/^[a-f0-9]{40}$/i,HASH512=/^[a-f0-9]{128}$/i;
+const isRecord=(x:unknown):x is Record<string,unknown>=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const loaderKey:Record<Exclude<Loader,'vanilla'>,string>={fabric:'fabric-loader',quilt:'quilt-loader',forge:'forge',neoforge:'neoforge'};
+async function hashExisting(gameDir:string,rel:string,expected:{size:number;sha1:string;sha512:string}):Promise<boolean>{
+  const parts=safeParts(rel,false);
+  if(parts.length!==2||!['mods','resourcepacks','shaderpacks'].includes(parts[0])||!(parts[0]==='mods'?/\.jar$/i:/\.zip$/i).test(parts[1]))return false;
+  try{
+    const folder=path.join(gameDir,parts[0]),file=path.join(folder,parts[1]),d=fs.lstatSync(folder),stat=fs.lstatSync(file);
+    if(!d.isDirectory()||d.isSymbolicLink()||!stat.isFile()||stat.isSymbolicLink()||stat.size!==expected.size)return false;
+    const h1=createHash('sha1'),h512=createHash('sha512');
+    for await(const chunk of fs.createReadStream(file)){h1.update(chunk);h512.update(chunk);}
+    return h1.digest('hex')===expected.sha1.toLowerCase()&&h512.digest('hex')===expected.sha512.toLowerCase();
+  }catch{return false;}
+}
+/** Install only one world from a hash-verified Modrinth pack, never arbitrary overrides.
+ * The caller resolves the exact public artifact and verifies the entire download's SHA1/SHA512 first.
+ */
+export async function importWorldMrpack(gameDir:string,archive:string,target:{mcVersion:string;loader:Loader;loaderVersion:string|null}):Promise<ImportedWorld>{
+  if(!/\.mrpack$/i.test(archive))invalid('Нужен официальный файл .mrpack.');
+  const stat=fs.lstatSync(archive),game=fs.lstatSync(gameDir);
+  if(!stat.isFile()||!stat.size||stat.size>MAX_ARCHIVE||!game.isDirectory()||game.isSymbolicLink())invalid('Архив или папка инстанса недоступны.');
+  const records=safeEntries(new AdmZip(archive),MAX_EXPANDED);
+  const indexEntry=records.find(r=>!r.entry.isDirectory&&r.parts.join('/')==='modrinth.index.json');
+  if(!indexEntry||indexEntry.entry.header.size>MiB)invalid('Отсутствует корректный modrinth.index.json.');
+  const index:unknown=JSON.parse(readEntry(indexEntry.entry).toString('utf8'));
+  if(!isRecord(index)||index.formatVersion!==1||index.game!=='minecraft'||!isRecord(index.dependencies)||!Array.isArray(index.files)||index.files.length>400)invalid('Некорректный индекс модпака.');
+  const deps=index.dependencies;
+  const expected=target.loader==='vanilla'?null:loaderKey[target.loader];
+  if(deps.minecraft!==target.mcVersion||Object.keys(deps).some(k=>k!=='minecraft'&&k!==expected)||
+    (expected&&(!target.loaderVersion||deps[expected]!==target.loaderVersion)))invalid('Версия Minecraft или загрузчика модпака не совпадает. Откройте полную сборку отдельно.');
+  const levels=records.filter(r=>!r.entry.isDirectory&&r.parts.length===4&&
+    ['overrides','client-overrides'].includes(r.parts[0])&&r.parts[1]==='saves'&&r.parts[3]==='level.dat');
+  if(levels.length!==1)invalid('В файле нет ровно одного встроенного мира Java Edition. Откройте модпак отдельно.');
+  const level=levels[0],prefix=level.parts.slice(0,-1),matches=(parts:string[])=>prefix.every((p,i)=>parts[i]===p);
+  const worldRecords:WorldEntry[]=[];
+  // Entire archive paths and expanded size validated above. No copying any root-level modifications.
+  for(const record of records){
+    const {parts,entry}=record;
+    if(matches(parts)){worldRecords.push(record);continue;}
+    if(entry.isDirectory||metadata(parts)||record===indexEntry||parts.length===1&&/^(license|readme|credits)(\.(txt|md))?$/i.test(parts[0]))continue;
+    // Even legitimate configs/embedded mods are excluded; they may be essential to the map.
+    invalid('В модпаке есть дополнительные файлы вне мира. Установите полный модпак отдельно, без изменения вашей сборки.');
+  }
+  const seen=new Set<string>();
+  for(const file of index.files){
+    if(!isRecord(file)||typeof file.path!=='string')invalid('Некорректный путь зависимости модпака.');
+    safeParts(file.path,false);
+    const key=file.path.normalize('NFC').toLowerCase();if(seen.has(key))invalid('Повторяющиеся зависимости модпака.');seen.add(key);
+    if(isRecord(file.env)&&['optional','unsupported'].includes(String(file.env.client)))continue;
+    if(!isRecord(file.hashes)||typeof file.hashes.sha1!=='string'||!HASH1.test(file.hashes.sha1)||typeof file.hashes.sha512!=='string'||!HASH512.test(file.hashes.sha512)||
+      typeof file.fileSize!=='number'||!Number.isSafeInteger(file.fileSize)||file.fileSize<1||file.fileSize>384*MiB||
+      !await hashExisting(gameDir,file.path,{size:file.fileSize,sha1:file.hashes.sha1,sha512:file.hashes.sha512}))
+      invalid('Не все обязательные зависимости карты уже установлены точно. Установите полный модпак отдельно.');
+  }
+  return importWorldEntries(gameDir,worldRecords,level,target.mcVersion);
 }

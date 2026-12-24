@@ -4,12 +4,14 @@
  */
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { AdminBadge } from './AdminBadge';
 
 export function Fold(props: {
   title: string;
   hint?: string;
   children: ReactNode;
   defaultOpen?: boolean;
+  adminOnly?:boolean;
 }): JSX.Element {
   const [open, setOpen] = useState(props.defaultOpen === true);
   const [seen, setSeen] = useState(props.defaultOpen === true);
@@ -28,7 +30,7 @@ export function Fold(props: {
           setOpen((o) => !o);
         }}
       >
-        <span className="fold-title">{props.title}</span>
+        <span className="fold-title">{props.title}{props.adminOnly&&<AdminBadge/>}</span>
         {props.hint && <small className="muted fold-hint">{props.hint}</small>}
         <ChevronDown size={18} className="fold-chevron" />
       </button>
