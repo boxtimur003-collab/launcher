@@ -6,9 +6,10 @@ export interface MobileAppearance {
   style: StyleName;
   accent: AccentName;
   motion: boolean;
+  scene: boolean;
 }
 
-export const DEFAULT_APPEARANCE: MobileAppearance = { theme: 'dark', style: 'classic', accent: 'green', motion: true };
+export const DEFAULT_APPEARANCE: MobileAppearance = { theme: 'dark', style: 'classic', accent: 'green', motion: true, scene: true };
 
 export function parseMobileAppearance(value: unknown): MobileAppearance {
   if (!value || typeof value !== 'object') return { ...DEFAULT_APPEARANCE };
@@ -18,5 +19,6 @@ export function parseMobileAppearance(value: unknown): MobileAppearance {
     style: isStyleName(entry.style) ? entry.style : 'classic',
     accent: entry.accent === 'amber' || entry.accent === 'blue' ? entry.accent : 'green',
     motion: entry.motion !== false,
+    scene: entry.scene !== false,
   };
 }

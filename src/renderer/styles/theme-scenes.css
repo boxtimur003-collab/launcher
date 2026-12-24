@@ -1,0 +1,52 @@
+/* A static, opt-out artwork layer. No effects, timers, transforms or background video. */
+:root { --theme-scene: url('../assets/theme-scenes/classic.webp'); }
+:root[data-style='classic'], [data-theme-preview='classic'] { --theme-scene: url('../assets/theme-scenes/classic.webp'); }
+:root[data-style='neon'], [data-theme-preview='neon'] { --theme-scene: url('../assets/theme-scenes/neon.webp'); }
+:root[data-style='glass'], [data-theme-preview='glass'] { --theme-scene: url('../assets/theme-scenes/glass.webp'); }
+:root[data-style='cyber'], [data-theme-preview='cyber'] { --theme-scene: url('../assets/theme-scenes/cyber.webp'); }
+:root[data-style='autumn'], [data-theme-preview='autumn'] { --theme-scene: url('../assets/theme-scenes/autumn.webp'); }
+:root[data-style='matrix'], [data-theme-preview='matrix'] { --theme-scene: url('../assets/theme-scenes/matrix.webp'); }
+:root[data-style='winter'], [data-theme-preview='winter'] { --theme-scene: url('../assets/theme-scenes/winter.webp'); }
+:root[data-style='anime'], [data-theme-preview='anime'] { --theme-scene: url('../assets/theme-scenes/anime.webp'); }
+:root[data-style='minimal'], [data-theme-preview='minimal'] { --theme-scene: url('../assets/theme-scenes/minimal.webp'); }
+:root[data-style='bubbles'], [data-theme-preview='bubbles'] { --theme-scene: url('../assets/theme-scenes/bubbles.webp'); }
+:root[data-style='gradient'], [data-theme-preview='gradient'] { --theme-scene: url('../assets/theme-scenes/gradient.webp'); }
+
+/* Keep text surfaces quiet: one static scene underneath a contrast-preserving solid veil. */
+:root[data-theme='dark'] { --scene-veil: linear-gradient(110deg, #0c0e18e8, #0c0e18b8); }
+:root[data-theme='light'] { --scene-veil: linear-gradient(110deg, #f8f6f9ee, #f8f6f9d9); }
+:root[data-scene='on'] .app,
+:root[data-scene='on'] .screen {
+  background: var(--scene-veil, linear-gradient(#0c0e18e8,#0c0e18b8)), var(--theme-scene) center / cover no-repeat, var(--bg-app);
+}
+/* Desktop home art is more visible than the working/chat surfaces. */
+:root[data-scene='on'] .hero {
+  background: var(--theme-scene) 62% 50% / cover no-repeat, #19333e;
+}
+:root[data-scene='on'] .hero::before {
+  background: linear-gradient(90deg, #07121deb 0%, #07121dd1 32%, #07121d91 63%, #07121d26 88%);
+}
+:root[data-scene='off'] .hero {
+  background: var(--bg-app);
+}
+:root[data-scene='off'] .hero::before { background: none; }
+:root[data-scene='off'] .hero .hero-text h1,
+:root[data-scene='off'] .hero .hero-text p { color: var(--text-primary); }
+
+/* Previews remain available even with wallpaper off; clicking a tile keeps existing style logic. */
+[data-theme-preview] { background: var(--theme-scene) center / cover no-repeat, var(--bg-surface-raised); }
+.style-tile [data-theme-preview] { height: auto; aspect-ratio: 16 / 9; min-height: 48px; }
+.settings-style-grid button { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; }
+.settings-style-grid button [data-theme-preview] {
+  width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 94px; min-height: 45px;
+  position: relative; border-radius: 8px; overflow: hidden;
+}
+.settings-style-grid button [data-theme-preview] svg {
+  background: #0c1625bf; border-radius: 50%; width: 21px; height: 21px; padding: 3px;
+  position: absolute; right: 4px; top: 4px; color: white; filter: none;
+}
+@media (max-width:620px) {
+  :root[data-scene='on'] .hero::before {
+    background: linear-gradient(90deg,#07121deb,#07121dbd 72%,#07121d73);
+  }
+}

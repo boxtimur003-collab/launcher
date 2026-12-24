@@ -13,6 +13,7 @@ import '../renderer/styles/styles.css';
 import './mobile.css';
 import '../renderer/styles/chat-composer.css';
 import './chatMenu.css';
+import '../renderer/styles/theme-scenes.css';
 import { applyMobileAppearance, loadMobileAppearance } from './appearance';
 applyMobileAppearance(loadMobileAppearance());
 
