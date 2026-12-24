@@ -45,8 +45,8 @@ function AudioSection(): JSX.Element {
   const [cameras, setCameras] = useState<DeviceInfo[]>([]);
   const [sound, setSound] = useState(msgSoundOn);
 
-  const refresh = (ask: boolean): void => {
-    void listAudioDevices(ask, true)
+  const refresh = (ask = false, askCamera = false): void => {
+    void listAudioDevices(ask, askCamera)
       .then((d) => {
         setMics(d.mics);
         setSpeakers(d.speakers);
@@ -112,11 +112,15 @@ function AudioSection(): JSX.Element {
         </select>
       </label>
       <div className="row">
-        <button className="btn" onClick={() => refresh(true)}>
+        <button className="btn" onClick={() => refresh()}>
           <RefreshCw size={16} /> Обновить список
         </button>
       </div>
-      <small className="muted">Действует сразу, в том числе во время звонка.</small>
+      <div className="row">
+        <button className="btn" onClick={() => refresh(true)}>Уточнить названия микрофонов</button>
+        <button className="btn" onClick={() => refresh(false, true)}>Уточнить названия камер</button>
+      </div>
+      <small className="muted">Уточнение названий ненадолго запрашивает доступ только к выбранному типу устройства. Можно пропустить. Выбор устройства действует сразу.</small>
       <SoundCheck className="btn" />
       <FlipSetting />
       <label className="check">
