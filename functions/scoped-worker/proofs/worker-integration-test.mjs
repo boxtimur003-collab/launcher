@@ -79,7 +79,7 @@ try{
  client=await connectScopedClient({adminAuth:auth,pinnedOwner:ownerUid,credentials:{email:'demo-worker@example.invalid',password:workerPassword},demo:true,config});
  eq((await client.verify()).uid,ownerUid);
  for(const path of ['', 'watchTickets','watch/room1','diag','diagAsk','messages','gate/pin','cinemaJobs/'+other])
-  await denied(client.db.ref(path).get());
+  await denied((path ? client.db.ref(path) : client.db.ref()).get());
  for(const path of ['config/turn','gateOk/'+target,'chats/fixture/messages/kept'])await denied(client.fs.doc(path).get({source:'server'}));
  await denied(client.fs.collection('users').get({source:'server'}));
  await denied(client.db.ref('deletedAccounts/'+ownerUid).set(true));await denied(client.db.ref('deletedAccounts/'+uid).set(true));
