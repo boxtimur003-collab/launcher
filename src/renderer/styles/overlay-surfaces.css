@@ -1,0 +1,154 @@
+/* Layered surfaces shared by desktop and APK. Do not change the base glass cards:
+   floating text and menus need a contrast layer independent of their backdrop. */
+:root {
+  --overlay-solid: #292a31;
+  --overlay-ink: #f5f5f8;
+  --overlay-muted: #c4c6d1;
+  --overlay-edge: #ffffff2b;
+  --overlay-shade: #080a155f;
+  --overlay-menu-shade: #080a1525;
+  --overlay-danger: #ff9a9e;
+  --overlay-danger-action: #a92c3b;
+  --overlay-fill: var(--overlay-solid);
+  --overlay-filter: none;
+  --overlay-button: color-mix(in srgb, var(--overlay-ink) 9%, var(--overlay-solid));
+  --overlay-hover: color-mix(in srgb, var(--accent) 18%, var(--overlay-solid));
+}
+:root[data-theme='light'] {
+  --overlay-solid: #f6f7fa;
+  --overlay-ink: #1b1b22;
+  --overlay-muted: #474b58;
+  --overlay-edge: #16192b32;
+  --overlay-shade: #16192b4d;
+  --overlay-menu-shade: #16192b22;
+  --overlay-danger: #a92332;
+}
+:root[data-style='neon']:not([data-theme='light']) { --overlay-solid: #282244; }
+:root[data-style='cyber']:not([data-theme='light']) { --overlay-solid: #301b3e; }
+:root[data-style='autumn']:not([data-theme='light']) { --overlay-solid: #38281d; }
+:root[data-style='matrix']:not([data-theme='light']) { --overlay-solid: #102b1c; }
+:root[data-style='winter']:not([data-theme='light']) { --overlay-solid: #21314f; }
+:root[data-style='anime']:not([data-theme='light']) { --overlay-solid: #352848; }
+:root[data-style='minimal']:not([data-theme='light']) { --overlay-solid: #242426; }
+:root[data-style='gradient']:not([data-theme='light']) { --overlay-solid: #382e53; }
+:root[data-style='glass']:not([data-theme='light']) { --overlay-solid: #303650; --overlay-muted: #d3d5e6; }
+:root[data-style='glass'][data-theme='light'] { --overlay-solid: #f2effa; }
+:root[data-style='neon'][data-theme='light'] { --overlay-solid: #f5effd; }
+:root[data-style='cyber'][data-theme='light'] { --overlay-solid: #fceff7; }
+:root[data-style='autumn'][data-theme='light'] { --overlay-solid: #faf3e9; }
+:root[data-style='matrix'][data-theme='light'] { --overlay-solid: #edf8ef; }
+:root[data-style='winter'][data-theme='light'] { --overlay-solid: #f0f5fd; }
+:root[data-style='anime'][data-theme='light'] { --overlay-solid: #fbf0fb; }
+:root[data-style='gradient'][data-theme='light'] { --overlay-solid: #fcf3eb; }
+
+/* Solid fallback on engines that cannot blur. Glass uses alpha on the background,
+   never on the whole panel: icons and text remain fully opaque. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-style='glass']:not([data-theme='light']) {
+    --overlay-fill: rgb(38 43 70 / 86%);
+    --overlay-filter: blur(18px) saturate(.9);
+  }
+  :root[data-style='glass'][data-theme='light'] {
+    --overlay-fill: rgb(245 243 252 / 86%);
+    --overlay-filter: blur(18px) saturate(.9);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-style='glass'][data-theme],
+  :root[data-style='glass']:not([data-theme]) {
+    --overlay-fill: var(--overlay-solid);
+    --overlay-filter: none;
+  }
+}
+
+/* Specificity wins over themed .card rules and component-local backdrop styles.
+   The list excludes media/video surfaces and the native permission checklist. */
+:root :is(.modal, .menu, .dropdown, .att-menu, .msg-menu, .chat-context-menu, .chat-confirm-card,
+          .mobile-msg-panel, .downloads-popover, .friend-profile-popover,
+          .cinema-settings-card, .incoming, .toast),
+:root[data-style][data-theme] :is(.modal, .menu, .dropdown, .att-menu, .msg-menu,
+          .chat-context-menu, .chat-confirm-card, .mobile-msg-panel,
+          .downloads-popover, .friend-profile-popover, .cinema-settings-card, .incoming, .toast) {
+  background: var(--overlay-fill);
+  color: var(--overlay-ink);
+  border-color: var(--overlay-edge);
+  -webkit-backdrop-filter: var(--overlay-filter);
+  backdrop-filter: var(--overlay-filter);
+}
+:root :is(.modal-backdrop, .chat-confirm-back, .cinema-settings-backdrop),
+:root[data-style][data-theme] :is(.modal-backdrop, .chat-confirm-back, .cinema-settings-backdrop) {
+  background: var(--overlay-shade);
+  /* Blurring only the bounded panel is cheaper and can sample the actual
+     dimmed chat rather than an already blurred full-screen backdrop. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root :is(.chat-context-back, .msg-menu-back, .mobile-msg-overlay) {
+  background: var(--overlay-menu-shade);
+}
+:root :is(.mobile-msg-overlay:has(.mobile-msg-panel.confirming), .chat-confirm-back) {
+  background: var(--overlay-shade);
+}
+
+:root :is(.chat-context-menu,.msg-menu,.mobile-msg-panel) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+:root :is(.chat-confirm-card,.modal,.cinema-settings-card,.friend-profile-popover) {
+  box-sizing: border-box;
+  max-width: calc(100vw - 24px);
+}
+:root .chat-confirm-card {
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+:root :is(.chat-context-label,.chat-context-item svg,.chat-confirm-card p,.mobile-msg-confirm p) {
+  color: var(--overlay-muted);
+}
+:root :is(.chat-context-item.danger,.chat-context-item.danger svg,.msg-menu-item.danger,.mobile-msg-action.destructive,
+          .chat-confirm-icon,.mobile-msg-confirm-icon) {
+  color: var(--overlay-danger);
+}
+:root :is(.chat-context-item,.msg-menu-item,.mobile-msg-action):not(:disabled):where(:hover,:focus-visible),
+:root :is(.chat-context-reactions,.msg-react-row,.mobile-msg-reactions) button:where(:hover,:focus-visible,.on) {
+  background: var(--overlay-hover);
+}
+:root :is(.chat-context-menu,.msg-menu,.mobile-msg-panel,.chat-confirm-card) button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+:root :is(.chat-confirm-actions,.mobile-msg-confirm-actions) button {
+  min-width: 0;
+  color: var(--overlay-ink);
+  background: var(--overlay-button);
+  border: 1px solid var(--overlay-edge);
+  font-weight: 600;
+}
+:root :is(.chat-confirm-actions .btn.danger,.mobile-msg-confirm-actions button.destructive) {
+  color: #fff;
+  background: var(--overlay-danger-action);
+  border-color: var(--overlay-danger-action);
+}
+:root :is(.chat-confirm-actions,.mobile-msg-confirm-actions) button:not(:disabled):hover {
+  filter: brightness(1.09);
+}
+:root :is(.chat-context-menu,.msg-menu,.mobile-msg-panel,.chat-confirm-card) button:disabled {
+  opacity: .58;
+  cursor: default;
+}
+
+/* On open, only move the surface; the text does not fade through video frames. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-style='glass'] :is(.chat-context-menu,.chat-confirm-card,.mobile-msg-panel,.msg-menu):not(.closing) {
+    animation-name: overlay-surface-in;
+    animation-duration: 150ms;
+    animation-timing-function: cubic-bezier(.2,.8,.2,1);
+  }
+  :root[data-style='glass'] :is(.chat-confirm-back,.mobile-msg-overlay):not(.closing) { animation: none; }
+}
+@keyframes overlay-surface-in { from { transform: translateY(3px) scale(.98); } to { transform: none; } }

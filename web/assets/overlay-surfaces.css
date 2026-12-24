@@ -1,0 +1,99 @@
+/* Floating surfaces must not borrow the highly transparent chat-card token.
+   Glass remains lightly transparent with local blur; everything inside is opaque. */
+:root {
+  --tc-overlay-solid: var(--card2,#272c36);
+  --tc-overlay-fill: var(--tc-overlay-solid);
+  --tc-overlay-ink: var(--txt,#f4f2ed);
+  --tc-overlay-muted: #ced0dd;
+  --tc-overlay-edge: #ffffff2b;
+  --tc-overlay-shade: #080a155f;
+  --tc-overlay-menu-shade: #080a1525;
+  --tc-overlay-danger: #ff9da1;
+  --tc-overlay-danger-action: #a92c3b;
+  --tc-overlay-filter: none;
+  --tc-overlay-button: color-mix(in srgb, var(--tc-overlay-ink) 9%, var(--tc-overlay-solid));
+  --tc-overlay-hover: color-mix(in srgb, var(--green) 18%, var(--tc-overlay-solid));
+}
+:root[data-theme='light'] {
+  --tc-overlay-solid: #f6f7fa;
+  --tc-overlay-muted: #474b58;
+  --tc-overlay-edge: #16192b32;
+  --tc-overlay-shade: #16192b4d;
+  --tc-overlay-menu-shade: #16192b22;
+  --tc-overlay-danger: #a92332;
+}
+:root[data-theme='glass'] { --tc-overlay-solid: #303650; --tc-overlay-muted: #d3d5e6; }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme='glass'] {
+    --tc-overlay-fill: rgb(38 43 70 / 86%);
+    --tc-overlay-filter: blur(18px) saturate(.9);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme='glass'] { --tc-overlay-fill: var(--tc-overlay-solid); --tc-overlay-filter: none; }
+}
+
+:root :is(.modal,.pop,.incoming,.tc-msgcard,.tc-settings,.tc-menu,.tc-delete-confirm),
+:root[data-theme] :is(.modal,.pop,.incoming,.tc-msgcard,.tc-settings,.tc-menu,.tc-delete-confirm) {
+  background: var(--tc-overlay-fill);
+  color: var(--tc-overlay-ink);
+  border-color: var(--tc-overlay-edge);
+  -webkit-backdrop-filter: var(--tc-overlay-filter);
+  backdrop-filter: var(--tc-overlay-filter);
+}
+:root .modal-bg {
+  background: var(--tc-overlay-shade);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root .tc-menu-back { background: var(--tc-overlay-menu-shade); }
+:root .tc-menu-back:has(.tc-delete-confirm) { background: var(--tc-overlay-shade); }
+:root :is(.tc-menu,.tc-delete-confirm) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+:root .tc-delete-confirm {
+  width: min(330px,calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+}
+:root .tc-menu-react { border-color: var(--tc-overlay-edge); }
+:root .tc-menu-i svg,:root .tc-delete-confirm p { color: var(--tc-overlay-muted); }
+:root :is(.tc-menu-i.danger,.tc-menu-i.danger svg,.tc-delete-head) { color: var(--tc-overlay-danger); }
+:root :is(.tc-menu-i,.tc-menu-react button):not(:disabled):where(:hover,:focus-visible,.on) {
+  background: var(--tc-overlay-hover);
+}
+:root :is(.tc-menu,.tc-delete-confirm) button:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+:root .tc-delete-actions button {
+  min-width: 0;
+  min-height: 44px;
+  color: var(--tc-overlay-ink);
+  background: var(--tc-overlay-button);
+  border: 1px solid var(--tc-overlay-edge);
+  font-weight: 600;
+}
+:root .tc-delete-actions button.danger {
+  color: #fff;
+  background: var(--tc-overlay-danger-action);
+  border-color: var(--tc-overlay-danger-action);
+}
+:root .tc-delete-actions button:not(:disabled):hover { filter: brightness(1.09); }
+:root :is(.tc-menu,.tc-delete-confirm) button:disabled { opacity: .58; cursor: default; }
+/* Keep ordinary light-mode notification toast high contrast, while glass can
+   use a tinted overlay without the earlier 94% near-solid exception. */
+:root[data-theme='glass'] .toast { background: var(--tc-overlay-fill); color: var(--tc-overlay-ink); -webkit-backdrop-filter: var(--tc-overlay-filter); backdrop-filter: var(--tc-overlay-filter); }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme='glass'] .tc-menu-back { animation: none; }
+  :root[data-theme='glass'] .tc-menu { animation: tc-overlay-menu-in .15s ease-out both; }
+  :root[data-theme='glass'] .tc-delete-confirm { animation: tc-overlay-confirm-in .15s ease-out both; }
+}
+@keyframes tc-overlay-menu-in { from { transform: translateY(3px) scale(.98); } to { transform: none; } }
+@keyframes tc-overlay-confirm-in { from { transform: translate(-50%,-50%) scale(.98); } to { transform: translate(-50%,-50%); } }

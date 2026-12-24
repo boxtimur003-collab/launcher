@@ -10,6 +10,7 @@ import './styles/calls.css';
 import './styles/chat-composer.css';
 import './styles/theme-scenes.css';
 import { applyThemeScene, loadThemeScene } from './themeScene';
+import './styles/overlay-surfaces.css';
 import { App } from './App';
 import { LauncherProvider } from './store';
 import { SocialProvider } from './social/SocialProvider';
