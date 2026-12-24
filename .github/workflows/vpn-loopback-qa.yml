@@ -1,0 +1,94 @@
+name: Isolated VPN synthetic loopback QA
+on:
+  push:
+    branches: [qa/vpn-loopback-dec24]
+permissions:
+  contents: read
+concurrency:
+  group: isolated-vpn-loopback-dec24
+  cancel-in-progress: false
+jobs:
+  loopback:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/qa/vpn-loopback-dec24'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify isolation branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa/vpn-loopback-dec24
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: Obtain and verify only pinned official test release
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          DIR=/tmp/timor-sing-box-1.14.11-offline-qa
+          test ! -e "$DIR"
+          mkdir "$DIR"
+          cd "$DIR"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 67108864 \
+            https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-linux-amd64.tar.gz -o official.tar.gz
+          printf '%s  %s\n' 4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec official.tar.gz | sha256sum -c -
+          tar -xOzf official.tar.gz sing-box-1.14.11-linux-amd64/sing-box > sing-box
+          tar -xOzf official.tar.gz sing-box-1.14.11-linux-amd64/LICENSE > LICENSE
+          chmod 500 sing-box
+          printf '%s  %s\n' 3e061edbe5b44c1d6fcaa56858ed68bd3dec500151c2d183f7788dbc130b04a5 sing-box | sha256sum -c -
+      - name: Build explicit test-only harnesses
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import {build} from 'esbuild';
+          const common={bundle:true,platform:'node',target:'node20',format:'cjs'};
+          await build({...common,entryPoints:['scripts/vpn-core-offline-check.ts'],outfile:'/tmp/timor-sing-box-1.14.11-offline-qa/check.cjs'});
+          await build({...common,entryPoints:['scripts/vpn-core-loopback-qa.ts'],outfile:'/tmp/timor-sing-box-1.14.11-offline-qa/loopback.cjs'});
+          JS
+      - name: Synthetic tests inside private loopback-only network namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          HOST_NS="$(readlink /proc/self/ns/net)"
+          RUNNER_USER="$(id -un)"
+          NODE="$(command -v node)"
+          DIR=/tmp/timor-sing-box-1.14.11-offline-qa
+          test "$(id -u)" -ne 0
+          # Each operation below applies only inside a throwaway namespace, never the host.
+          # Fail closed if namespace creation or isolation proof fails.
+          timeout -k 5s 50s sudo -n unshare --net --fork -- bash -euo pipefail -c '
+            test "$(readlink /proc/self/ns/net)" != "$1"
+            test "$(ip -o link show | awk -F ": " "{print \$2}")" = lo
+            ip link set lo up
+            test -z "$(ip -4 route show default)"
+            test -z "$(ip -6 route show default)"
+            test "$(ip -o link show | awk -F ": " "{print \$2}")" = lo
+            echo "PASS private namespace: only loopback, no default routes"
+            runuser -u "$2" -- env -i PATH=/usr/bin:/bin HOME="$4" setpriv --no-new-privs bash -euo pipefail -c '"'"'
+              test "$(id -u)" -ne 0
+              grep -Eq "^CapEff:[[:space:]]*0+$" /proc/self/status
+              echo "PASS core test user unprivileged, no effective capabilities"
+              "$1" "$2/check.cjs"
+              "$1" "$2/loopback.cjs"
+            '"'"' bash "$3" "$4"
+          ' bash "$HOST_NS" "$RUNNER_USER" "$NODE" "$DIR"
+          if pgrep -f '^/tmp/timor-sing-box-1.14.11-offline-qa/sing-box (run|check)' >/dev/null; then
+            echo 'Unexpected lingering QA core process'; exit 1
+          fi
+          echo 'PASS no lingering core process'
+      - name: Remove isolated test copies
+        if: always()
+        shell: bash
+        run: |
+          rm -rf /tmp/timor-sing-box-1.14.11-offline-qa

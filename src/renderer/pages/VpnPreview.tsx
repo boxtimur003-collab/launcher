@@ -51,11 +51,11 @@ export function VpnPreview(): JSX.Element {
       </label>
       <h2>Правила</h2>
       <p className="muted small">Первое подходящее правило имеет приоритет.</p>
-      {routing.rules.map((rule,i)=><div className="vpn-server" key={rule.kind+rule.value}><span><b>{rule.value}</b><small>{rule.kind==='app'?'Приложение':'Домен'} · {rule.action==='vpn'?'VPN':'Напрямую'}</small></span><button className="btn vpn-icon" aria-label={'Удалить правило '+(i+1)} onClick={()=>updateRouting({...routing,rules:routing.rules.filter((_,k)=>i!==k)})}><Trash2 size={16}/></button></div>)}
+      {routing.rules.map((rule,i)=><div className="vpn-server" key={rule.kind+rule.value}><span><b>{rule.value}</b><small>{rule.kind==='app'?'Приложение':'Домен и поддомены'} · {rule.action==='vpn'?'VPN':rule.action==='block'?'Блокировать':'Напрямую'}</small></span><button className="btn vpn-icon" aria-label={'Удалить правило '+(i+1)} onClick={()=>updateRouting({...routing,rules:routing.rules.filter((_,k)=>i!==k)})}><Trash2 size={16}/></button></div>)}
       <form className="vpn-route-form" onSubmit={e=>{e.preventDefault();if(updateRouting({...routing,rules:[...routing.rules,{kind:ruleKind,value:ruleValue,action:ruleAction}]}))setRuleValue('');}}>
         <label>Тип<select aria-label="Тип" value={ruleKind} onChange={e=>{setRuleKind(e.target.value==='app'?'app':'domain');setRuleValue('');}}><option value="domain">Домен</option><option value="app" disabled={routing.mode!=='tun'}>Приложение (TUN)</option></select></label>
         <label>{ruleKind==='app'?'Имя EXE':'Домен'}<input aria-label={ruleKind==='app'?'Имя EXE':'Домен'} value={ruleValue} onChange={e=>setRuleValue(e.target.value)} maxLength={253} placeholder={ruleKind==='app'?'game.exe':'example.com'}/></label>
-        <label>Направление<select aria-label="Направление" value={ruleAction} onChange={e=>setRuleAction(e.target.value==='direct'?'direct':'vpn')}><option value="vpn">Через VPN</option><option value="direct">Напрямую</option></select></label>
+        <label>Направление<select aria-label="Направление" value={ruleAction} onChange={e=>setRuleAction(e.target.value==='direct'?'direct':e.target.value==='block'?'block':'vpn')}><option value="vpn">Через VPN</option><option value="direct">Напрямую</option><option value="block">Блокировать</option></select></label>
         <button className="btn" type="submit" disabled={!ruleValue||routing.rules.length>=64}>Добавить правило</button>
       </form>
       {routeNotice&&<p role="status">{routeNotice}</p>}
