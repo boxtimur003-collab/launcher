@@ -261,6 +261,7 @@ export interface ModrinthSearchResult {
 export interface ModFile {
   fileName: string;
   size: number;
+  legacyLan?: boolean;
 }
 
 export interface ModrinthInstallResult {

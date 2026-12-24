@@ -17,6 +17,7 @@ import '../../web/assets/holiday-garland.css';
 import '../../web/assets/setting-switch.css';
 import { mountHolidayGarland } from '../../web/assets/holiday-garland.mjs';
 import { App } from './App';
+import { mountAmbientActivity } from './ambientPerformance';
 import { LauncherProvider } from './store';
 import { SocialProvider } from './social/SocialProvider';
 import { GroupsProvider } from './social/GroupsProvider';
@@ -27,6 +28,7 @@ import { TunnelProvider } from './social/TunnelProvider';
 import { VoiceProvider } from './social/VoiceProvider';
 
 applyThemeScene(loadThemeScene());
+mountAmbientActivity(window, document);
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>

@@ -1,8 +1,10 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, dialog } from 'electron';
 import { showMainWindow, trayAvailable } from './tray';
 import fs from 'node:fs';
 import { dropSkinFallback, setupSkins } from './skins';
 import { setupLan } from './lanmod';
+import { activeLegacyLan, disableLegacyLan } from './legacyLan';
+import { supportsTimorWorld } from '../shared/timorWorldVersions';
 import { setupCallMod } from './callmod';
 import { disableManagedMods, restoreManagedMods } from './managed-mods';
 import path from 'node:path';
@@ -251,6 +253,7 @@ async function prepareAndSpawn(
   }
 
   if (settings.autoMods) {
+    const ownWorld = supportsTimorWorld(inst.loader, inst.mcVersion);
     try {
       restoreManagedMods(gameDir);
     } catch (e) {
@@ -265,15 +268,30 @@ async function prepareAndSpawn(
       log.warn(`Скины не подключены: ${(e as Error).message}`);
     }
     try {
-      await setupLan(gameDir, inst.loader, inst.mcVersion);
+      if (!ownWorld) await setupLan(gameDir, inst.loader, inst.mcVersion);
     } catch (e) {
       log.warn(`Мод для игры по сети не установлен: ${(e as Error).message}`);
     }
 
+    let ownModReady = false;
     try {
-      await setupCallMod(gameDir, inst.loader, inst.mcVersion);
+      ownModReady = await setupCallMod(gameDir, inst.loader, inst.mcVersion);
     } catch (e) {
       log.warn(`Панель звонка не подключена: ${(e as Error).message}`);
+    }
+    if (ownWorld && ownModReady) {
+      const conflicts = activeLegacyLan(gameDir);
+      if (conflicts.length) {
+        const { response } = await dialog.showMessageBox({
+          type: 'question', title: 'Старый мод игры по сети',
+          message: 'LAN World Plug-n-Play может перекрывать меню Timor Launcher.',
+          detail: 'Отключить только обнаруженный старый мод в этой сборке? Файлы останутся доступны для повторного включения в разделе «Моды».\n\n' + conflicts.join('\n') +
+            '\n\nTimor использует стандартную проверку Minecraft; вход без действительной игровой учётной записи может не работать.',
+          buttons: ['Отключить старый мод (рекомендуется)', 'Оставить на этот запуск'],
+          defaultId: 1, cancelId: 1, noLink: true,
+        });
+        if (response === 0) disableLegacyLan(gameDir, conflicts);
+      }
     }
   } else {
     try {

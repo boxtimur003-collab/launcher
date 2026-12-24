@@ -9,7 +9,7 @@ export function dropManagedMods(gameDir: string): void {
   const mods = path.join(gameDir, 'mods');
   if (!fs.existsSync(mods)) return;
   for (const name of fs.readdirSync(mods)) {
-    if (/(mcwifipnp|customskinloader).*\.jar(\.timor-off)?$/i.test(name)) {
+    if (/customskinloader.*\.jar(\.timor-off)?$/i.test(name)) {
       fs.rmSync(path.join(mods, name), { force: true });
     }
   }
@@ -19,7 +19,7 @@ const OFF = '.timor-off';
 
 /**
  * Автоустановка выключена: свои моды звонка удаляем (они копируются из лаунчера заново),
- * скины и игру по сети только отключаем переименованием, чтобы вернуть без скачивания.
+ * скины только отключаем переименованием, чтобы вернуть без скачивания.
  */
 export function disableManagedMods(gameDir: string): void {
   const mods = path.join(gameDir, 'mods');
@@ -27,7 +27,7 @@ export function disableManagedMods(gameDir: string): void {
   for (const name of fs.readdirSync(mods)) {
     const file = path.join(mods, name);
     if (/^timor-(call|fabric-api)-.*\.jar$/i.test(name)) fs.rmSync(file, { force: true });
-    else if (/(mcwifipnp|customskinloader).*\.jar$/i.test(name)) fs.renameSync(file, file + OFF);
+    else if (/customskinloader.*\.jar$/i.test(name)) fs.renameSync(file, file + OFF);
   }
 }
 
@@ -36,7 +36,8 @@ export function restoreManagedMods(gameDir: string): void {
   const mods = path.join(gameDir, 'mods');
   if (!fs.existsSync(mods)) return;
   for (const name of fs.readdirSync(mods)) {
-    if (!name.endsWith(OFF)) continue;
+    // Never silently re-enable a retired or manually disabled LAN plugin.
+    if (!/customskinloader.*\.jar\.timor-off$/i.test(name)) continue;
     const off = path.join(mods, name);
     const jar = off.slice(0, -OFF.length);
     // такой jar уже положили заново: отключённая копия не нужна

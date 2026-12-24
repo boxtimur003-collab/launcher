@@ -47,9 +47,9 @@ export async function publishFrame(bytes: Uint8Array): Promise<void> {
   else if (bytes.length <= 2 + 160 * 90 * 3) await fs.writeFile(file, bytes);
 }
 
-export async function setupCallMod(gameDir: string, loader: string, mc: string): Promise<void> {
+export async function setupCallMod(gameDir: string, loader: string, mc: string): Promise<boolean> {
   const forge = loader === 'forge';
-  if (!forge && loader !== 'fabric' && loader !== 'quilt') return;
+  if (!forge && loader !== 'fabric' && loader !== 'quilt') return false;
   const from = app.isPackaged
     ? path.join(process.resourcesPath, 'callmod')
     : path.join(app.getAppPath(), 'resources', 'callmod');
@@ -59,8 +59,9 @@ export async function setupCallMod(gameDir: string, loader: string, mc: string):
   for (const f of await fs.readdir(mods))
     if (/^timor-(call|fabric-api)-.*\.jar$/.test(f)) await fs.rm(path.join(mods, f));
   const jar = `timor-call-${forge ? 'forge-' : ''}${mc}.jar`;
-  if (!(await fs.stat(path.join(from, jar)).catch(() => null))) return;
+  if (!(await fs.stat(path.join(from, jar)).catch(() => null))) return false;
   const hasApi = forge || (await fs.readdir(mods)).some((f) => /^fabric-api.*\.jar$/i.test(f));
   for (const f of hasApi ? [jar] : [jar, `timor-fabric-api-${mc}.jar`])
     await fs.copyFile(path.join(from, f), path.join(mods, f));
+  return true;
 }

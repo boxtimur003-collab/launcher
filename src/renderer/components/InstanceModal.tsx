@@ -410,7 +410,7 @@ function Mods({ inst, running }: TabProps): JSX.Element {
       {mods?.length === 0 && <p className="muted">Модов нет.</p>}
       <ul className="list">
         {mods?.map((m) => {
-          const enabled = !m.fileName.endsWith('.disabled');
+          const enabled = !/\.(disabled|timor-off)$/i.test(m.fileName);
           return (
             <li key={m.fileName}>
               <input
@@ -418,7 +418,7 @@ function Mods({ inst, running }: TabProps): JSX.Element {
                 className="instance-mod-toggle"
                 checked={enabled}
                 disabled={running || busy}
-                aria-label={`${enabled ? 'Выключить' : 'Включить'} ${m.fileName.replace(/\.disabled$/, '')}`}
+                aria-label={`${enabled ? 'Выключить' : 'Включить'} ${m.fileName.replace(/\.(disabled|timor-off)$/i, '')}`}
                 onChange={() =>
                   void run(async () => {
                     await window.timor.modrinth.toggleMod(inst.id, m.fileName);
@@ -427,7 +427,8 @@ function Mods({ inst, running }: TabProps): JSX.Element {
                 }
               />
               <span className={`grow${enabled ? '' : ' muted'}`} title={m.fileName}>
-                {m.fileName.replace(/\.disabled$/, '')}
+                {m.fileName.replace(/\.(disabled|timor-off)$/i, '')}
+                {m.legacyLan && <small className="muted"> · старый LAN-мод{enabled ? ' (может перекрывать меню Timor)' : ' (отключён)'}</small>}
               </span>
               <small className="muted">{formatBytes(m.size)}</small>
               <button
