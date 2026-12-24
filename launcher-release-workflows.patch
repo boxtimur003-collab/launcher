@@ -1,0 +1,382 @@
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 8db698b..f5a3308 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -1,6 +1,5 @@
+ name: Build Timor Launcher
+ 
+-# Каждый push в main = новая версия лаунчера. Коммит можно называть как угодно.
+ on:
+   push:
+     branches: [main]
+@@ -10,22 +9,17 @@ on:
+ permissions:
+   contents: read
+ 
+-# если запушили ещё раз, пока идёт сборка, старая отменяется
+ concurrency:
+   group: build-${{ github.ref }}
+   cancel-in-progress: true
+ 
+ jobs:
+-  # сначала jar-файлы мода для всех версий
++  # A release requires every supported Fabric and Forge version, not a partial matrix.
+   mods:
+     uses: ./.github/workflows/mod.yml
+ 
+   build:
+     needs: mods
+-    permissions:
+-      contents: write
+-    # если одна версия мода не собралась, exe всё равно выйдет с остальными
+-    if: ${{ !cancelled() }}
+     runs-on: windows-latest
+     outputs:
+       version: ${{ steps.ver.outputs.version }}
+@@ -33,27 +27,21 @@ jobs:
+       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+     steps:
+       - uses: actions/checkout@v4
+-
+-      - name: Download call mod
+-        uses: actions/download-artifact@v4
++      - uses: actions/download-artifact@v4
+         with:
+           pattern: '{mod,forge}-*'
+           path: resources/callmod
+           merge-multiple: true
+-
+-      - name: List call mod files
+-        shell: bash
+-        run: ls -l resources/callmod
+-
++      - uses: actions/setup-python@v5
++        with:
++          python-version: '3.12'
++      - name: Verify all bundled Minecraft mods
++        run: python scripts/verify-callmods.py resources/callmod
+       - uses: actions/setup-node@v4
+         with:
+           node-version: 24
+           cache: npm
+-
+-      - name: Install dependencies
+-        run: npm ci
+-
+-      # 1.4.0 в package.json + номер сборки = 1.4.<номер>
++      - run: npm ci
+       - name: Set version and update source
+         id: ver
+         shell: bash
+@@ -63,74 +51,50 @@ jobs:
+           npm pkg set repository="https://github.com/${GITHUB_REPOSITORY}.git"
+           git log -1 --pretty=%B > release-notes.md
+           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+-
+-      - name: Lint
+-        run: npm run lint
+-
+-      - name: Tests
+-        run: npm test
+-
+-      - name: Build (.exe)
++      - run: npm run lint
++      - run: npm test
++      - name: Build Windows installer and portable EXE
+         run: npm run dist
+-
+-      - name: Upload artifacts
+-        uses: actions/upload-artifact@v4
++      - name: Validate updater package
++        shell: bash
++        env:
++          VERSION: ${{ steps.ver.outputs.version }}
++        run: |
++          python scripts/verify-release-files.py release "$VERSION"
++          mkdir -p release-upload
++          cp release/*.exe release/*.blockmap release/latest.yml release-notes.md release-upload/
++          (cd release-upload && sha256sum *.exe *.blockmap latest.yml > windows.sha256)
++      - uses: actions/upload-artifact@v4
+         with:
+           name: TimorLauncher-windows
+-          path: |
+-            release/*.exe
++          path: release-upload/
+           if-no-files-found: error
+ 
+-      - name: Publish GitHub Release
+-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+-        uses: softprops/action-gh-release@v2
+-        with:
+-          tag_name: v${{ steps.ver.outputs.version }}
+-          name: Timor Launcher ${{ steps.ver.outputs.version }}
+-          target_commitish: ${{ github.sha }}
+-          body_path: release-notes.md
+-          make_latest: 'true'
+-          # latest.yml и blockmap нужны автообновлению
+-          files: |
+-            release/*.exe
+-            release/*.blockmap
+-            release/latest.yml
+-          fail_on_unmatched_files: true
+-
+-  # APK выходит в тот же релиз, что и .exe, с той же версией
+   android:
+     needs: build
+-    permissions:
+-      contents: write
+-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+     runs-on: ubuntu-latest
+     env:
+       VERSION: ${{ needs.build.outputs.version }}
+     steps:
+       - uses: actions/checkout@v4
+-
+       - uses: actions/setup-node@v4
+         with:
+           node-version: 24
+           cache: npm
+-
+       - uses: actions/setup-java@v4
+         with:
+           distribution: temurin
+           java-version: 21
+-
+       - name: Build web part
+         run: |
+           npm ci
+           npm version "$VERSION" --no-git-tag-version --allow-same-version
+           npm run build:mobile
+-
+-      - name: Build APK
++      - name: Compile unsigned release APK
+         run: |
+           npx cap add android
+           node scripts/android-prepare.mjs
+           npx cap sync android
+-          # Maven Central иногда отвечает 429 на адреса GitHub: зеркало Google и повторы сборки
+           source callmod/gradle-retry.sh
+           cd android
+           gradle_retry ./gradlew assembleRelease --no-daemon \
+@@ -138,36 +102,148 @@ jobs:
+             -Dorg.gradle.internal.repository.initial.backoff=2000 \
+             -Dorg.gradle.internal.http.connectionTimeout=60000 \
+             -Dorg.gradle.internal.http.socketTimeout=60000
++          cp app/build/outputs/apk/release/app-release-unsigned.apk "../TimorLauncher-unsigned.apk"
++      - uses: actions/upload-artifact@v4
++        with:
++          name: TimorLauncher-android-unsigned
++          path: TimorLauncher-unsigned.apk
++          if-no-files-found: error
+ 
+-      # ключ берётся из секретов ANDROID_KEYSTORE_BASE64 и ANDROID_KEYSTORE_PASSWORD;
+-      # пока их нет — из репозитория (это небезопасно)
+-      - name: Sign APK
++  # PR/QA never gets signing secrets, never creates a release. The isolated main-only
++  # signing job never runs checked-out app code, and cannot publish or change the repository.
++  sign:
++    needs: [build, android]
++    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
++    runs-on: ubuntu-latest
++    environment: launcher-production
++    outputs:
++      signed: ${{ steps.result.outputs.signed }}
++    env:
++      VERSION: ${{ needs.build.outputs.version }}
++      PREVIOUS_CERT_SHA256: 6b7d91c9d9ec8e8f3773a11c4e00d995f3833de006230e03df0988a29f998893
++      PREVIOUS_APK_SHA256: 6f56f13660696b9161b06d0582fa443031f2984cb1f13553a2a8d83a9e3986d1
++    steps:
++      - name: Check protected signing credentials
++        id: key
+         env:
+           KEY_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+           KEY_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+         run: |
+-          if [ -n "$KEY_B64" ]; then
+-            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
++          if [[ -z "$KEY_B64" || -z "$KEY_PASS" ]]; then
++            echo '::warning::Protected Android signing key not configured; Windows release only.'
++            echo 'configured=false' >> "$GITHUB_OUTPUT"
+           else
+-            echo "::warning::APK подписан ключом из репозитория. Добавьте секреты ANDROID_KEYSTORE_*"
+-            cp android-release.p12 "$RUNNER_TEMP/release.p12"
+-            KEY_PASS=f0493c19e04868aa5510c8e37234c8a5
++            echo 'configured=true' >> "$GITHUB_OUTPUT"
+           fi
+-          export KEY_PASS
+-          TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+-          "$TOOLS/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+-          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass env:KEY_PASS --out "TimorLauncher-$VERSION.apk" aligned.apk
+-
++      - uses: actions/setup-java@v4
++        if: steps.key.outputs.configured == 'true'
++        with:
++          distribution: temurin
++          java-version: 21
++      - uses: actions/download-artifact@v4
++        if: steps.key.outputs.configured == 'true'
++        with:
++          name: TimorLauncher-android-unsigned
++      - name: Verify previous public Android signing identity
++        if: steps.key.outputs.configured == 'true'
++        run: |
++          set -euo pipefail
++          sdkmanager 'build-tools;35.0.0'
++          BT="$ANDROID_HOME/build-tools/35.0.0"
++          curl --fail --location --retry 3 --output previous.apk 'https://github.com/boxtimur003-collab/launcher/releases/download/v1.17.60/TimorLauncher-1.17.60.apk'
++          echo "$PREVIOUS_APK_SHA256  previous.apk" | sha256sum -c
++          "$BT/apksigner" verify --min-sdk-version 26 --verbose --print-certs previous.apk | tee previous-verification.txt
++          cert=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' previous-verification.txt)
++          test "$cert" = "$PREVIOUS_CERT_SHA256"
++          test "$(grep -c 'certificate SHA-256 digest:' previous-verification.txt)" = '1'
++      - name: Sign APK using configured protected key; preserve update compatibility
++        if: steps.key.outputs.configured == 'true'
++        env:
++          KEY_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
++          KEY_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
++          KEY_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
++        run: |
++          set -euo pipefail
++          if [[ -z "$KEY_B64" || -z "$KEY_PASS" ]]; then
++            echo '::error::Protected Android signing key not configured; no Android APK will be published.'
++            exit 1
++          fi
++          umask 077
++          key=$(mktemp "$RUNNER_TEMP/timor-signing.XXXXXX.p12")
++          trap 'rm -f "$key" aligned.apk' EXIT
++          printf '%s' "$KEY_B64" | base64 -d > "$key"
++          BT="$ANDROID_HOME/build-tools/35.0.0"
++          "$BT/zipalign" -f -P 16 4 TimorLauncher-unsigned.apk aligned.apk
++          args=()
++          if [[ -n "$KEY_ALIAS" ]]; then args=(--ks-key-alias "$KEY_ALIAS"); fi
++          "$BT/apksigner" sign --ks "$key" --ks-pass env:KEY_PASS "${args[@]}" --out "TimorLauncher-$VERSION.apk" aligned.apk
++          "$BT/apksigner" verify --min-sdk-version 26 --verbose --print-certs "TimorLauncher-$VERSION.apk" | tee new-verification.txt
++          cert=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' new-verification.txt)
++          if [[ "$cert" != "$PREVIOUS_CERT_SHA256" ]] || [[ "$(grep -c 'certificate SHA-256 digest:' new-verification.txt)" != '1' ]]; then
++            echo '::error::APK signing identity differs from released Android version. A deliberate verified rotation/lineage migration is needed; do not break installed apps.'
++            exit 1
++          fi
++          "$BT/aapt" dump badging "TimorLauncher-$VERSION.apk" > manifest.txt
++          grep -F "package: name='io.github.timorlauncher.app' versionCode='$GITHUB_RUN_NUMBER' versionName='$VERSION'" manifest.txt
++          sha256sum "TimorLauncher-$VERSION.apk" > "TimorLauncher-$VERSION.apk.sha256"
+       - uses: actions/upload-artifact@v4
++        if: steps.key.outputs.configured == 'true'
+         with:
+-          name: TimorLauncher-android
+-          path: TimorLauncher-*.apk
++          name: TimorLauncher-android-signed
++          path: |
++            TimorLauncher-${{ env.VERSION }}.apk
++            TimorLauncher-${{ env.VERSION }}.apk.sha256
++            new-verification.txt
+           if-no-files-found: error
+-
+-      - name: Add APK to the release
+-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+-        uses: softprops/action-gh-release@v2
++      - name: Record verified APK result
++        id: result
++        run: echo "signed=${{ steps.key.outputs.configured }}" >> "$GITHUB_OUTPUT"
++
++  # Upload every required file to a draft before changing Latest. All mod builds,
++  # Windows and unsigned Android must succeed; an unverified APK is NEVER published.
++  release:
++    needs: [mods, build, android, sign]
++    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.mods.result == 'success' && needs.build.result == 'success' && needs.android.result == 'success' }}
++    runs-on: ubuntu-latest
++    permissions:
++      contents: write
++    env:
++      GH_TOKEN: ${{ github.token }}
++      GH_REPO: ${{ github.repository }}
++      VERSION: ${{ needs.build.outputs.version }}
++      ANDROID_SIGNED: ${{ needs.sign.result == 'success' && needs.sign.outputs.signed == 'true' }}
++    steps:
++      - uses: actions/download-artifact@v4
+         with:
+-          tag_name: v${{ env.VERSION }}
+-          files: TimorLauncher-*.apk
+-          fail_on_unmatched_files: true
++          name: TimorLauncher-windows
++          path: windows
++      - uses: actions/download-artifact@v4
++        if: env.ANDROID_SIGNED == 'true'
++        with:
++          name: TimorLauncher-android-signed
++          path: signed
++      - name: Verify complete bundle and publish atomically from draft
++        run: |
++          set -euo pipefail
++          tag="v$VERSION"
++          (cd windows && sha256sum -c windows.sha256)
++          assets=("windows/TimorLauncher-Setup-$VERSION.exe" "windows/TimorLauncher-Setup-$VERSION.exe.blockmap" "windows/TimorLauncher-$VERSION-portable.exe" "windows/latest.yml")
++          if [[ "$ANDROID_SIGNED" == 'true' ]]; then
++            (cd signed && sha256sum -c "TimorLauncher-$VERSION.apk.sha256")
++            assets+=("signed/TimorLauncher-$VERSION.apk" "signed/TimorLauncher-$VERSION.apk.sha256")
++            printf '\n\nAndroid APK: проверена подпись и совместимость обновления.\n' >> windows/release-notes.md
++          else
++            printf '\n\nAndroid APK собран, но не опубликован: нет проверенного защищённого ключа подписи, совместимого с установленной версией. Windows EXE и автообновление доступны.\n' >> windows/release-notes.md
++          fi
++          for f in "${assets[@]}"; do test -s "$f"; done
++          if gh release view "$tag" --json isDraft >/dev/null 2>&1; then
++            [[ $(gh release view "$tag" --json isDraft --jq '.isDraft') == 'true' ]] || { echo '::error::Refusing to overwrite an existing published release.'; exit 1; }
++          else
++            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Timor Launcher $VERSION" --notes-file windows/release-notes.md
++          fi
++          gh release upload "$tag" "${assets[@]}" --clobber
++          gh release view "$tag" --json assets --jq '.assets[].name' | sort > uploaded.txt
++          for f in "${assets[@]}"; do printf '%s\n' "${f##*/}"; done | sort > expected.txt
++          diff -u expected.txt uploaded.txt
++          gh release edit "$tag" --notes-file windows/release-notes.md --draft=false --latest
++          test "$(gh release view "$tag" --json isDraft --jq '.isDraft')" = 'false'
+diff --git a/.github/workflows/mod.yml b/.github/workflows/mod.yml
+index 34ab17d..2f55f6b 100644
+--- a/.github/workflows/mod.yml
++++ b/.github/workflows/mod.yml
+@@ -1,27 +1,34 @@
+ name: Call mod
+ on: [workflow_dispatch, workflow_call]
++permissions:
++  contents: read
+ jobs:
+   mod:
+     runs-on: ubuntu-latest
+     strategy:
+       fail-fast: false
+       matrix:
+-        mc: ['1.19.2', '1.21.11', '26.2', '26.3', '26.4']
++        mc: ['1.19.2', '1.21.11', '26.1', '26.2', '26.3', '26.4']
+     steps:
+       - uses: actions/checkout@v4
+       - uses: actions/setup-java@v4
+         with: { distribution: temurin, java-version: '25' }
+       - uses: gradle/actions/setup-gradle@v4
+         with: { gradle-version: '9.8.0' }
++      - run: bash callmod/appearance/test.sh
++        if: matrix.mc == '1.21.11'
+       - run: bash callmod/build.sh ${{ matrix.mc }}
+       - uses: actions/upload-artifact@v4
+-        with: { name: 'mod-${{ matrix.mc }}', path: callmod/dist/*.jar }
++        with:
++          name: 'mod-${{ matrix.mc }}'
++          path: callmod/dist/*.jar
++          if-no-files-found: error
+   forge:
+     runs-on: ubuntu-latest
+     strategy:
+       fail-fast: false
+       matrix:
+-        mc: ['1.19.2', '1.21.11', '26.2', '26.3', '26.4']
++        mc: ['1.19.2', '1.21.11', '26.1', '26.2', '26.3', '26.4']
+     steps:
+       - uses: actions/checkout@v4
+       - uses: actions/setup-java@v4
+@@ -33,4 +40,7 @@ jobs:
+             25
+       - run: bash callmod/forge/build.sh ${{ matrix.mc }}
+       - uses: actions/upload-artifact@v4
+-        with: { name: 'forge-${{ matrix.mc }}', path: callmod/dist/*.jar }
++        with:
++          name: 'forge-${{ matrix.mc }}'
++          path: callmod/dist/*.jar
++          if-no-files-found: error
