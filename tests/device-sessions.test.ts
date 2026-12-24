@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coarseDevice, cleanSession, inspectPermissions, permissionLabel, activityLabel, activityOnline, canPromptSession, startDeviceSession } from '../web/assets/device-sessions.mjs';
+import { coarseDevice, cleanSession, inspectPermissions, permissionLabel, activityLabel, activityOnline, canPromptSession, startDeviceSession, type DeviceRow } from '../web/assets/device-sessions.mjs';
 
 test('device metadata is coarse and excludes identificatory details',()=>{
   assert.deepEqual(coarseDevice('Mozilla/5.0 (Linux; Android 15; Pixel 8) Chrome/133.0.0.0'),{platform:'Android',browser:'Chrome',surface:'web'});
@@ -12,10 +12,10 @@ test('permissions unknown and unavailable are never falsely shown as denied or g
   assert.equal(permissionLabel('unexpected'),'Неизвестно');
   assert.equal(permissionLabel('notGranted'),'Не выдано');
   assert.equal(permissionLabel('granted'),'Разрешено');
-  assert.deepEqual(await inspectPermissions({permissions:{query:async (o:PermissionDescriptor)=>{if(o.name==='camera')throw Error('unsupported');return {state:'granted'}}}} as Navigator),{mic:'granted',cam:'unknown'});
+  assert.deepEqual(await inspectPermissions({permissions:{query:async (o:{name:string})=>{if(o.name==='camera')throw Error('unsupported');return {state:'granted'}}}} as unknown as Navigator),{mic:'granted',cam:'unknown'});
 });
 test('foreground freshness and targeted prompt eligibility expire independently',()=>{
-  const now=1000000,row={name:'Synthetic',platform:'Android',browser:'—',surface:'app',foreground:true,mic:'unknown',cam:'prompt',at:now};
+  const now=1000000,row:DeviceRow={name:'Synthetic',platform:'Android',browser:'—',surface:'app',foreground:true,mic:'unknown',cam:'prompt',at:now};
   assert.equal(activityLabel(now-35000,now,true),'Был(а) в сети 30 сек назад');
   assert.equal(activityLabel(now-45000,now,true),'Был(а) в сети 40 сек назад');
   assert.equal(activityLabel(now-125000,now,true),'Был(а) в сети 2 мин назад');
@@ -33,7 +33,7 @@ test('session writes and voluntary targeted prompts do not start media or keep h
   const writes:unknown[]=[],shown:(string|null)[]=[],removed:string[]=[],watched:string[]=[];let touches=0,reads=0,now=1000000;
   let connection:(yes:boolean)=>void=()=>{},prompt:(value:unknown)=>void=()=>{};
   const controller=startDeviceSession({name:'Synthetic',device:coarseDevice('Android Chrome/1','app'),now:()=>now,onPrompt:v=>shown.push(v),readPermissions:async()=>{reads++;return {mic:'unknown',cam:'prompt'}},transport:{
-    timestamp:()=>now,write:(sid,row)=>{writes.push({sid,row})},touchActivity:()=>{touches++},watchPrompt:(sid,cb)=>{watched.push(sid);prompt=cb;return ()=>{}},watchConnection:cb=>{connection=cb;return ()=>{}},registerDisconnect:()=>Promise.resolve(),dismiss:sid=>{removed.push(sid)},remove:sid=>{removed.push(sid)}
+    timestamp:()=>now,write:async(sid,row)=>{writes.push({sid,row})},touchActivity:async()=>{touches++},watchPrompt:(sid,cb)=>{watched.push(sid);prompt=cb;return ()=>{}},watchConnection:cb=>{connection=cb;return ()=>{}},registerDisconnect:()=>Promise.resolve(),dismiss:async sid=>{removed.push(sid)},remove:async sid=>{removed.push(sid)}
   }});
   const tick=()=>new Promise(resolve=>setImmediate(resolve));
   try{
