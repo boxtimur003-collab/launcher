@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import {mkdirSync,writeFileSync} from 'node:fs';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function run(){
 const output=process.env.TIMOR_BUBBLE_QA_REPORT;
 assert.equal(process.platform,'win32');
 assert.ok(output);
@@ -92,3 +93,6 @@ finally{
  if(w&&!w.isDestroyed())w.destroy();
  app.exit(report.ok?0:1);
 }
+
+}
+void run().catch(error=>{console.error(error);app.exit(1);});
