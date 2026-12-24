@@ -1,5 +1,6 @@
 /** Dedicated QA executable, not imported by the launcher or production Electron entry. */
 import {app,BrowserWindow,session} from 'electron';
+import {pathToFileURL} from 'node:url';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,7 +32,7 @@ async function ipcFixture(erase:boolean):Promise<void>{
   const file=path.join(__dirname,'qa.html'),otherFile=path.join(__dirname,'qa-other.html');
   stage='ipc-network-deny';session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_details,cb)=>cb({cancel:true}));
   // Inject only QA-local consent fixture. Production registration always uses the native confirmation dialog.
-  stage='ipc-register';const gate=registerLocalVpnIpc(()=>win,file,async()=>{consentCalls++;return confirm;});
+  stage='ipc-register';const gate=registerLocalVpnIpc(()=>win,file,async()=>{consentCalls++;return confirm;},reason=>{if(stage==='ipc-status-default-off'||stage==='ipc-reload-off')stage='ipc-guard-'+reason;});
   const options={show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}};
   const request=(target:BrowserWindow,raw:unknown):Promise<{ok:boolean;data?:unknown}>=>target.webContents.executeJavaScript('window.vpnQa.request('+JSON.stringify(raw)+')');
   stage='ipc-window-create';win=new BrowserWindow(options);gate.trackWindow(win);
@@ -39,7 +40,7 @@ async function ipcFixture(erase:boolean):Promise<void>{
   try{
     stage='ipc-load-files';await win.loadFile(file);await other.loadFile(file);
     stage='ipc-wrong-window';assert.equal((await request(other,{op:'status'})).ok,false);
-    stage='ipc-status-default-off';assert.deepEqual(await request(win,{op:'status'}),{ok:true,data:{available:true,enabled:false}});
+    stage='ipc-status-default-off';{const status=await request(win,{op:'status'});assert.equal(status.ok,true);const data=status.data as {available:boolean;enabled:boolean};assert.equal(data.available,true);assert.equal(data.enabled,false);assert.deepEqual(Object.keys(data).sort(),['available','enabled']);}
     assert.equal((await request(win,{op:'snapshot'})).ok,false);
     stage='ipc-consent-denied';confirm=false;assert.equal((await request(win,{op:'enable'})).ok,false);
     stage='ipc-consent-approved';confirm=true;assert.equal((await request(win,{op:'enable'})).ok,true);
@@ -62,8 +63,10 @@ async function ipcFixture(erase:boolean):Promise<void>{
     }
     stage='ipc-wrong-file';await win.loadFile(otherFile);
     assert.equal((await request(win,{op:'snapshot'})).ok,false);
+    stage='ipc-query';await win.loadURL(pathToFileURL(file).href+'?unexpected=1');assert.equal((await request(win,{op:'status'})).ok,false);
+    stage='ipc-hash';await win.loadURL(pathToFileURL(file).href+'#unexpected');assert.equal((await request(win,{op:'status'})).ok,false);
     await win.loadFile(file);
-    stage='ipc-status-default-off';assert.deepEqual(await request(win,{op:'status'}),{ok:true,data:{available:true,enabled:false}});
+    stage='ipc-reload-off';{const status=await request(win,{op:'status'});assert.equal(status.ok,true);const data=status.data as {available:boolean;enabled:boolean};assert.equal(data.available,true);assert.equal(data.enabled,false);assert.deepEqual(Object.keys(data).sort(),['available','enabled']);}
     assert(consentCalls>=3);
   }finally{gate.revoke();other.destroy();win.destroy();win=null;}
 }

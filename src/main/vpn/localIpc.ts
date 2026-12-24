@@ -2,6 +2,7 @@ import {app,BrowserWindow,dialog,ipcMain,type IpcMainInvokeEvent} from 'electron
 import {pathToFileURL} from 'node:url';
 import {LocalVpnSession} from './localSession';
 import {makeWindowsVpnVault} from './windowsVault';
+import {localVpnGuard,type GuardFailure} from './localGuard';
 type ConsentAction='enable'|'add'|'remove'|'erase';
 type ConsentFactory=(win:BrowserWindow,op:ConsentAction)=>Promise<boolean>;
 const CHANNEL='vpn:local';
@@ -16,14 +17,19 @@ async function localConsent(win:BrowserWindow,op:ConsentAction):Promise<boolean>
   return response.response===1;
 }
 /** Separate narrow guard, never shared logging IPC handler. QA may inject a consent fixture only from its isolated main entry. */
-export function registerLocalVpnIpc(getWin:()=>BrowserWindow|null,rendererFile:string,confirm:ConsentFactory=localConsent):{trackWindow(win:BrowserWindow):void;revoke():void}{
+export function registerLocalVpnIpc(getWin:()=>BrowserWindow|null,rendererFile:string,confirm:ConsentFactory=localConsent,qaGuardNote?:(reason:GuardFailure)=>void):{trackWindow(win:BrowserWindow):void;revoke():void}{
   const session=new LocalVpnSession(makeWindowsVpnVault),expected=pathToFileURL(rendererFile).href;
   const valid=(e:IpcMainInvokeEvent,win:BrowserWindow|null):boolean=>{
     try{
-      const frame=e.senderFrame;
-      return process.platform==='win32'&&app.isPackaged&&!!win&&!win.isDestroyed()&&
-        win===getWin()&&e.sender===win.webContents&&!e.sender.isDestroyed()&&
-        !!frame&&frame===win.webContents.mainFrame&&frame.url===expected&&e.sender.getURL()===expected;
+      const frame=e.senderFrame,main=win?.webContents.mainFrame;
+      const failure=localVpnGuard({
+        eligible:process.platform==='win32'&&app.isPackaged&&!!win&&!win.isDestroyed()&&!e.sender.isDestroyed(),
+        currentWindow:!!win&&win===getWin(),senderId:e.sender.id,expectedSenderId:win?.webContents.id??-1,
+        frame:frame?{processId:frame.processId,routingId:frame.routingId,hasParent:frame.parent!==null,url:frame.url}:null,
+        main:main?{processId:main.processId,routingId:main.routingId}:null,contentsUrl:e.sender.getURL(),
+      },expected);
+      if(failure)qaGuardNote?.(failure);
+      return failure===null;
     }catch{return false;}
   };
   if(process.platform==='win32'&&app.isPackaged)ipcMain.handle(CHANNEL,(e,...args:unknown[])=>{
