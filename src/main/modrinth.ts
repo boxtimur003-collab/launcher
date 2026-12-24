@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { selectUpdatePlan } from '../shared/modUpdates';
 import { downloadFile, fetchJson, postJson, sha1File, type Report } from './download';
 import { safeChild } from './gamedata';
 import { importMrpack } from './mrpack';
@@ -61,6 +62,8 @@ interface MrVersion {
     size: number;
     hashes: { sha1?: string };
   }[];
+  game_versions?: string[];
+  loaders?: string[];
   dependencies: { project_id: string | null; version_id: string | null; dependency_type: string }[];
 }
 
@@ -270,7 +273,7 @@ export function toggleMod(instanceId: string, fileName: string): void {
 
 interface PendingUpdate extends ModUpdate {
   url: string;
-  sha1?: string;
+  sha1: string;
   size: number;
 }
 
@@ -280,9 +283,12 @@ async function findUpdates(instanceId: string): Promise<PendingUpdate[]> {
   if (inst.loader === 'vanilla') return [];
   const dir = path.join(instanceDir(instanceId), 'mods');
   const byHash = new Map<string, string>();
+  const ambiguous = new Set<string>();
   for (const m of listMods(instanceId)) {
     if (/\.disabled$/i.test(m.fileName)) continue;
-    byHash.set(await sha1File(path.join(dir, m.fileName)), m.fileName);
+    const sha = await sha1File(path.join(dir, m.fileName));
+    if (byHash.has(sha)) ambiguous.add(sha);
+    byHash.set(sha, m.fileName);
   }
   if (byHash.size === 0) return [];
   const latest = await postJson<Record<string, MrVersion>>(`${API}/version_files/update`, {
@@ -295,11 +301,17 @@ async function findUpdates(instanceId: string): Promise<PendingUpdate[]> {
   for (const [hash, v] of Object.entries(latest)) {
     const fileName = byHash.get(hash);
     const file = v.files.find((f) => f.primary) ?? v.files[0];
-    if (!fileName || !file || v.files.some((f) => f.hashes.sha1 === hash)) continue;
+    if (!fileName || ambiguous.has(hash) || !file || v.files.some((f) => f.hashes.sha1 === hash)) continue;
+    if (!v.game_versions?.includes(inst.mcVersion) || !v.loaders?.some(l => l === inst.loader || inst.loader === 'quilt' && l === 'fabric')) continue;
+    if (!file.hashes.sha1 || !/^[a-f0-9]{40}$/i.test(file.hashes.sha1) || !/^[a-f0-9]{40}$/i.test(hash) || !/\.jar$/i.test(file.filename) || path.basename(file.filename)!==file.filename || /[<>:"/\\|?*\x00-\x1f]/.test(file.filename)) continue;
+    const url = new URL(file.url);
+    if (url.protocol !== 'https:' || url.hostname !== 'cdn.modrinth.com') continue;
     out.push({
       fileName,
       newFileName: path.basename(file.filename),
       version: v.version_number,
+      oldSha1: hash,
+      newSha1: file.hashes.sha1,
       url: file.url,
       sha1: file.hashes.sha1,
       size: file.size,
@@ -309,23 +321,51 @@ async function findUpdates(instanceId: string): Promise<PendingUpdate[]> {
 }
 
 export async function checkUpdates(instanceId: string): Promise<ModUpdate[]> {
-  return (await findUpdates(instanceId)).map(({ fileName, newFileName, version }) => ({
-    fileName,
-    newFileName,
-    version,
+  return (await findUpdates(instanceId)).map(({ fileName, newFileName, version, oldSha1, newSha1 }) => ({
+    fileName, newFileName, version, oldSha1, newSha1,
   }));
 }
 
-export async function updateMods(instanceId: string, onStep: (m: string) => void): Promise<number> {
+export async function updateMods(instanceId: string, selected: ModUpdate[], onStep: (m: string) => void): Promise<number> {
   const dir = path.join(instanceDir(instanceId), 'mods');
-  const list = await findUpdates(instanceId);
+  const before = getInstance(instanceId);
+  const scope = JSON.stringify([before.mcVersion, before.loader, before.loaderVersion]);
+  const list = selectUpdatePlan(await findUpdates(instanceId), selected);
+  const checkScope = () => {
+    const current = getInstance(instanceId);
+    if (JSON.stringify([current.mcVersion, current.loader, current.loaderVersion]) !== scope) throw new Error('Версия сборки изменилась. Проверьте обновления заново.');
+  };
+  checkScope();
+  // Never replace an unrelated existing mod (including another selected source).
   for (const u of list) {
-    onStep(`Обновление ${u.fileName}…`);
-    // старый файл удаляем только после успешной загрузки нового
-    await downloadFile(u.url, path.join(dir, u.newFileName), { sha1: u.sha1, size: u.size });
-    if (u.newFileName !== u.fileName) fs.rmSync(path.join(dir, u.fileName), { force: true });
+    if (u.newFileName !== u.fileName && fs.existsSync(path.join(dir, u.newFileName))) throw new Error('Файл назначения уже существует: ' + u.newFileName);
   }
-  return list.length;
+  // Download and verify everything before modifying the original mods.
+  const staging = fs.mkdtempSync(path.join(path.dirname(dir), '.timor-mod-update-'));
+  try {
+    for (const [i, u] of list.entries()) {
+      onStep(`Обновление ${u.fileName}…`);
+      await downloadFile(u.url, path.join(staging, String(i)), { sha1: u.sha1, size: u.size });
+    }
+    checkScope();
+    // Reject a changed source before committing anything.
+    for (const u of list) {
+      const current = path.join(dir, u.fileName);
+      if (!fs.existsSync(current) || await sha1File(current) !== u.oldSha1 || (u.newFileName !== u.fileName && fs.existsSync(path.join(dir, u.newFileName)))) {
+        throw new Error('Файлы сборки изменились. Проверьте обновления заново.');
+      }
+    }
+    checkScope();
+    for (const [i, u] of list.entries()) {
+      const old = path.join(dir, u.fileName), dest = path.join(dir, u.newFileName), tmp = path.join(staging, String(i));
+      if (dest === old) fs.renameSync(tmp, old);
+      else {
+        fs.copyFileSync(tmp, dest, fs.constants.COPYFILE_EXCL);
+        fs.rmSync(old);
+      }
+    }
+    return list.length;
+  } finally { fs.rmSync(staging, { recursive: true, force: true }); }
 }
 
 /** Скачивает последнюю версию модпака и создаёт из неё инстанс. */

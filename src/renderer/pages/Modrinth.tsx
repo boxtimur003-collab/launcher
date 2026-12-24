@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Download, FolderOpen, Globe2, Loader2, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
 import { assets } from '../assets';
 import { useLauncher } from '../store';
-import { formatBytes } from '../components/ui';
-import { LOADER_LABEL, type ContentKind, type Instance, type ModFile, type ModrinthHit, type WorldInfo } from '../../shared/types';
+import { Modal, formatBytes } from '../components/ui';
+import { LOADER_LABEL, type ContentKind, type Instance, type ModFile, type ModUpdate, type ModrinthHit, type WorldInfo } from '../../shared/types';
 
 type CatalogKind = ContentKind | 'world';
 const KINDS: [CatalogKind, string][] = [
@@ -19,7 +19,7 @@ export function Modrinth(): JSX.Element {
   const busyRef=useRef(false);
   const [revision,setRevision]=useState(0);
   const inst=L.selected;
-  const scope=JSON.stringify([inst?.id,inst?.mcVersion,inst?.loader,kind]);
+  const scope=JSON.stringify([inst?.id,inst?.mcVersion,inst?.loader,inst?.loaderVersion,kind]);
   const runOperation:RunOperation=async(key,fn)=>{
     if(busyRef.current)return;
     busyRef.current=true;setOperation(key);
@@ -29,13 +29,13 @@ export function Modrinth(): JSX.Element {
   return <div className="page">
     <div className="page-head">
       <h1><img src={assets.iconModrinth} alt="" width={30} height={30}/> Modrinth</h1>
-      <select value={L.selectedId??''} onChange={e=>L.select(e.target.value)} aria-label="Инстанс для установки">
+      <select value={L.selectedId??''} disabled={operation!==null} onChange={e=>L.select(e.target.value)} aria-label="Инстанс для установки">
         {!inst&&<option value="">Нет инстансов</option>}
         {L.instances.map(i=><option key={i.id} value={i.id}>{i.name} — {LOADER_LABEL[i.loader]} {i.mcVersion}</option>)}
       </select>
     </div>
     <div className="tabs" role="tablist">
-      {KINDS.map(([id,label])=><button key={id} role="tab" aria-selected={kind===id} className={`tab${kind===id?' active':''}`} onClick={()=>setKind(id)}>{label}</button>)}
+      {KINDS.map(([id,label])=><button key={id} role="tab" disabled={operation!==null} aria-selected={kind===id} className={`tab${kind===id?' active':''}`} onClick={()=>setKind(id)}>{label}</button>)}
     </div>
     {kind==='world'
       ? <WorldCatalog key={scope} inst={inst} revision={revision} busy={operation!==null}
@@ -91,6 +91,10 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
   const [error,setError]=useState('');
   const [mods,setMods]=useState<ModFile[]>([]);
   const [have,setHave]=useState<Set<string>>(new Set());
+  const [updates,setUpdates]=useState<ModUpdate[]|null>(null);
+  const [selectedUpdates,setSelectedUpdates]=useState<Set<string>>(new Set());
+  const [confirmUpdates,setConfirmUpdates]=useState<ModUpdate[]|null>(null);
+  const [updateError,setUpdateError]=useState('');
   const searchSeq=useRef(0);const loadSeq=useRef(0);
   const installing=operation?.startsWith(scope+':')?operation.slice(scope.length+1):null;
   const loadMods=useCallback(async()=>{
@@ -126,6 +130,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
     return()=>{loadSeq.current++;};},[loadMods,revision]);
 
   const install=(h:ModrinthHit):Promise<void>=>runOperation(scope+':'+h.project_id,async()=>{
+    setUpdates(null);setSelectedUpdates(new Set());
     if(kind==='modpack'){
       const created=await window.timor.modrinth.installModpack(h.project_id);await L.refresh();
       setHave(x=>new Set(x).add(h.project_id));L.toast('success',`Модпак «${created.name}» установлен.`);return;
@@ -135,6 +140,29 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
     L.toast('success',`В «${inst.name}» установлено файлов: ${r.installed.length}${r.skipped.length?`, пропущено зависимостей: ${r.skipped.length}`:''}`);
     setHave(x=>new Set(x).add(h.project_id));
   });
+  const targetRunning=!!inst&&L.running.has(inst.id);
+  const checking=operation===scope+':check-updates';
+  const applying=operation===scope+':apply-updates';
+  const checked=updates?.filter(u=>selectedUpdates.has(u.fileName))??[];
+  const checkUpdates=()=>{if(!inst)return;void runOperation(scope+':check-updates',async()=>{
+    setUpdates(null);setSelectedUpdates(new Set());setUpdateError('');
+    try{
+      const result=await window.timor.modrinth.checkUpdates(inst.id);
+      setUpdates(result);setSelectedUpdates(new Set(result.map(u=>u.fileName)));
+    }catch(e){setUpdateError((e as Error).message);throw e;}
+  });};
+  const applyUpdates=(plan:ModUpdate[])=>{
+    if(!inst||targetRunning||operation!==null)return;
+    const target=inst;setConfirmUpdates(null);
+    void runOperation(scope+':apply-updates',async()=>{
+      setUpdateError('');setUpdates(null);setSelectedUpdates(new Set());
+      try{
+        const count=await window.timor.modrinth.updateAll(target.id,plan);
+        L.toast('success',`В «${target.name}» обновлено модов: ${count}.`);
+      }catch(e){setUpdateError((e as Error).message);throw e;}
+      finally{await loadMods();}
+    });
+  };
   return (
     <>
       {!inst && kind !== 'modpack' && <p className="empty">Сначала создайте инстанс.</p>}
@@ -144,6 +172,34 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
           Forge, Quilt или NeoForge.
         </p>
       )}
+
+      {kind==='mod'&&inst&&inst.loader!=='vanilla'&&<section className="card mod-update-card" aria-label="Обновления модов">
+        <div className="mod-update-head">
+          <div><h2>Обновления модов{updates?.length? <span className="badge">{updates.length}</span>:null}</h2><p className="muted small">{inst.name} · {LOADER_LABEL[inst.loader]} {inst.mcVersion}</p></div>
+          <button className="btn" disabled={operation!==null} onClick={checkUpdates}>
+            <RefreshCw size={16} className={checking?'spin':''}/>{checking?'Проверяю…':'Проверить обновления'}
+          </button>
+        </div>
+        {targetRunning&&<p className="muted small">Проверить можно сейчас. Для установки закройте игру.</p>}
+        {applying&&<p role="status" className="muted small">Скачиваю и проверяю файлы…</p>}
+        {updateError&&<p role="alert" className="error-text">{updateError}</p>}
+        {updates?.length===0&&<p role="status" className="muted small">Совместимых обновлений активных модов не найдено.</p>}
+        {updates&&updates.length>0&&<>
+          <div className="mod-update-selection"><label className="check"><input type="checkbox" checked={checked.length===updates.length} disabled={operation!==null} onChange={e=>setSelectedUpdates(e.target.checked?new Set(updates.map(u=>u.fileName)):new Set())}/> Выбрать все</label><small className="muted">Выбрано {checked.length} из {updates.length}</small></div>
+          <ul className="list mod-update-list">{updates.map(u=><li key={u.fileName}>
+            <input type="checkbox" aria-label={'Обновить '+u.fileName} checked={selectedUpdates.has(u.fileName)} disabled={operation!==null} onChange={e=>setSelectedUpdates(prev=>{const next=new Set(prev);if(e.target.checked)next.add(u.fileName);else next.delete(u.fileName);return next;})}/>
+            <div className="grow"><b title={u.fileName}>{u.fileName}</b><small className="muted" title={u.newFileName}>→ {u.newFileName}</small></div>
+            <span className="badge">{u.version}</span>
+          </li>)}</ul>
+          <button className="btn primary" disabled={!checked.length||operation!==null||targetRunning} onClick={()=>setConfirmUpdates(checked)}>
+            <Download size={16}/>{checked.length===updates.length?'Обновить все':'Обновить выбранные'} ({checked.length})
+          </button>
+        </>}
+        {confirmUpdates&&<Modal title="Подтвердите обновление" onClose={()=>setConfirmUpdates(null)} footer={<><button className="btn" onClick={()=>setConfirmUpdates(null)}>Отмена</button><button className="btn primary" disabled={targetRunning||operation!==null} onClick={()=>applyUpdates(confirmUpdates)}>Обновить ({confirmUpdates.length})</button></>}>
+          <div className="stack"><p>Сборка <b>{inst.name}</b> · {LOADER_LABEL[inst.loader]} {inst.mcVersion}. Будут заменены только выбранные файлы после скачивания и проверки.</p>
+          <ul className="list mod-update-list">{confirmUpdates.map(u=><li key={u.fileName}><b className="grow">{u.fileName}</b><span>{u.version}</span></li>)}</ul></div>
+        </Modal>}
+      </section>}
 
       {(kind === 'modpack' || (inst && !(kind === 'mod' && inst.loader === 'vanilla'))) && (
         <div className={kind === 'mod' ? 'mr-layout' : ''}>
@@ -208,10 +264,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
                       title="Удалить мод"
                       disabled={operation !== null || L.running.has(inst.id)}
                       onClick={() =>
-                        void window.timor.modrinth
-                          .removeMod(inst.id, m.fileName)
-                          .then(loadMods)
-                          .catch((e: Error) => L.toast('error', e.message))
+                        void runOperation(scope+':remove:'+m.fileName,async()=>{setUpdates(null);setSelectedUpdates(new Set());await window.timor.modrinth.removeMod(inst.id,m.fileName);await loadMods();})
                       }
                     >
                       <Trash2 size={15} />

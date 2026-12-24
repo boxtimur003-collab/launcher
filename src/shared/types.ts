@@ -136,6 +136,8 @@ export interface ModUpdate {
   fileName: string;
   newFileName: string;
   version: string;
+  oldSha1: string;
+  newSha1: string;
 }
 
 export type ContentKind = 'mod' | 'resourcepack' | 'shader' | 'modpack';

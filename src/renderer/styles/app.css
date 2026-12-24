@@ -3221,3 +3221,27 @@ img.instance-art-icon.preset {object-fit:cover!important}
 }
 
 .vanilla-advisory{margin:0;display:flex;align-items:flex-start;gap:8px;color:var(--text-secondary);padding:10px 12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);font-size:12px;line-height:1.45}.vanilla-advisory>svg{flex:none;color:var(--accent);margin-top:1px}
+
+/* Instance settings: frequently used controls first, optional sections collapsed. */
+.instance-tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}
+.instance-tabs .tab{white-space:nowrap;flex-shrink:0}
+.instance-tab-panel{height:auto;max-height:min(64vh,560px);min-height:180px;scrollbar-gutter:stable;padding-right:4px}
+.instance-stack{gap:var(--space-2)}
+.instance-stack .fold-head{padding:10px 12px}
+.instance-stack .fold-title{min-width:0;overflow-wrap:anywhere}
+.instance-stack .fold-hint{max-width:42%;overflow-wrap:anywhere;text-align:right}
+.instance-stack .fold-content .row{flex-wrap:wrap}
+.instance-stack .field{min-width:0}
+.instance-primary-actions{margin-top:2px}
+.mod-update-card{margin-bottom:var(--space-4);display:flex;flex-direction:column;gap:var(--space-3)}
+.mod-update-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--space-3)}
+.mod-update-head h2{display:flex;gap:8px;align-items:center;margin:0}
+.mod-update-head p{margin:4px 0 0;overflow-wrap:anywhere}
+.mod-update-selection{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.mod-update-list{max-height:240px;overflow:auto;min-width:0;margin:0}
+.mod-update-list li{gap:10px;min-width:0}
+.mod-update-list li .grow{min-width:0;display:flex;flex-direction:column;gap:3px}
+.mod-update-list li .grow b,.mod-update-list li .grow small{overflow-wrap:anywhere}
+.mod-update-list li .badge{max-width:35%;overflow-wrap:anywhere}
+.mod-update-list input[type=checkbox],.mod-update-selection input[type=checkbox]{width:auto;flex:none}
+.mod-update-card>.btn{align-self:flex-end}

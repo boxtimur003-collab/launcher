@@ -146,7 +146,7 @@ export interface TimorApi {
     installModpack(projectId: string): Promise<Instance>;
     toggleMod(instanceId: string, fileName: string): Promise<void>;
     checkUpdates(instanceId: string): Promise<ModUpdate[]>;
-    updateAll(instanceId: string): Promise<number>;
+    updateAll(instanceId: string, selected: ModUpdate[]): Promise<number>;
     listMods(instanceId: string): Promise<ModFile[]>;
     /** ID проектов Modrinth, уже лежащих в папке инстанса (моды, ресурспаки, шейдеры). */
     installedIds(instanceId: string, kind: Exclude<ContentKind, 'modpack'>): Promise<string[]>;

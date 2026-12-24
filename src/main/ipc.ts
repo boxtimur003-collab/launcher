@@ -63,6 +63,7 @@ import type {
   ExternalCandidate,
   LauncherKind,
   InstancePatch,
+  ModUpdate,
   ScreenshotInfo,
   WorldInfo,
   GameActivityEvent,
@@ -126,6 +127,7 @@ export function isSafeExternal(url: string): boolean {
 
 export function registerIpc(getWin: () => BrowserWindow | null): void {
   const importingWorlds = new Set<string>();
+  const modifyingMods = new Set<string>();
   const emit: Emit = (channel, payload) => {
     const win = getWin();
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -186,7 +188,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   };
 
   handle('instance:transfer', (id: string, from: string, parts: TransferParts) => {
-    if (isBusy(id) || importingWorlds.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
+    if (isBusy(id) || importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
     return transfer(getInstance(id), from, parts);
   });
   handle('instance:describeShare', (id: string) => describeBuild(getInstance(id), instanceDir(id)));
@@ -325,7 +327,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     return inst;
   });
   handle('instances:remove', (id: string) => {
-    if (isBusy(id) || importingWorlds.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
+    if (isBusy(id) || importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
     deleteInstance(id);
   });
   handle('instances:openFolder', (id: string) => openInstanceFolder(id));
@@ -369,7 +371,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
   handle('instances:stop', (id: string) => stopGame(id));
   handle('instances:launch', async (id: string, join?: JoinTarget) => {
-    if (importingWorlds.has(id)) throw new Error('Дождитесь окончания импорта мира.');
+    if (importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Дождитесь окончания импорта или обновления модов.');
     const inst = getInstance(id);
     // адрес приходит от друга через сеть: проверяем, прежде чем отдавать его игре
     const target = join ? parseHostPort(`${join.host}:${join.port}`) : null;
@@ -445,8 +447,10 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   );
   handle('modrinth:install', async (instanceId: string, projectId: string, kind?: ContentKind) => {
     if (kind === 'modpack') throw new Error('Модпак устанавливается отдельным инстансом.');
+    stopped(instanceId);
     const key = `modrinth:${instanceId}:${projectId}`;
     const title = `Modrinth · ${getInstance(instanceId).name}`;
+    modifyingMods.add(instanceId);
     try {
       const r = await installMod(
         instanceId,
@@ -459,7 +463,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     } catch (e) {
       finish('modrinth', key, title, (e as Error).message, 'error', instanceId);
       throw e;
-    }
+    } finally { modifyingMods.delete(instanceId); }
   });
   handle('skins:cached', (nick: string) => cachedSkin(nick));
   handle('skins:store', (nick: string, png: string | null, cape: string | null) =>
@@ -469,11 +473,11 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   handle('modrinth:installedIds', (id: string, kind: Exclude<ContentKind, 'modpack'>) =>
     installedProjectIds(id, kind),
   );
-  handle('modrinth:removeMod', (id: string, file: string) => removeMod(id, file));
+  handle('modrinth:removeMod', (id: string, file: string) => { stopped(id); return removeMod(id, file); });
 
   // ---------- окно инстанса ----------
   const stopped = (id: string): void => {
-    if (isBusy(id) || importingWorlds.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
+    if (isBusy(id) || importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
   };
   const pickOne = async (opts: Electron.OpenDialogOptions): Promise<string | null> => {
     const win = getWin();
@@ -628,18 +632,19 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     toggleMod(id, file);
   });
   handle('mods:checkUpdates', (id: string) => checkUpdates(id));
-  handle('mods:updateAll', async (id: string) => {
+  handle('mods:updateAll', async (id: string, selected: ModUpdate[]) => {
     stopped(id);
+    modifyingMods.add(id);
     const key = `update:${id}`;
     const title = 'Обновление модов';
     try {
-      const n = await updateMods(id, (m) => reporter('modrinth', key, title)(m, null));
-      finish('modrinth', key, title, `Обновлено: ${n}`, 'done');
+      const n = await updateMods(id, selected, (m) => reporter('modrinth', key, title, id)(m, null));
+      finish('modrinth', key, title, `Обновлено: ${n}`, 'done', id);
       return n;
     } catch (e) {
-      finish('modrinth', key, title, (e as Error).message, 'error');
+      finish('modrinth', key, title, (e as Error).message, 'error', id);
       throw e;
-    }
+    } finally { modifyingMods.delete(id); }
   });
   handle('modrinth:installModpack', async (projectId: string) => {
     let key = '';
