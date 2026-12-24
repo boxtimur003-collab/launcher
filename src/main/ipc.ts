@@ -1,3 +1,4 @@
+import { rememberAssistantFailure,clearAssistantInstanceFailures } from './localAssistant';
 import type { CatalogSearchParams } from '../shared/catalogFilters';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -151,7 +152,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     status: ProgressEvent['status'],
     instanceId?:string,
   ): void =>
-    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status, instanceId });
+    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status, instanceId, assistantFailureId:status==='error'&&['create','import','launch'].includes(scope)?rememberAssistantFailure(scope==='launch'?'launch':'import',scope==='launch'?instanceId??null:null,[message]):undefined });
 
   const lookup: Lookup = (hashes) =>
     postJson('https://api.modrinth.com/v2/version_files', { hashes, algorithm: 'sha1' });
@@ -335,7 +336,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
   handle('instances:remove', (id: string) => {
     if (isBusy(id) || importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
-    deleteInstance(id);
+    clearAssistantInstanceFailures(id);deleteInstance(id);
   });
   handle('instances:openFolder', (id: string) => openInstanceFolder(id));
   handle('instances:running', () => runningIds());
@@ -356,7 +357,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
-  handle('mrpack:inspect', (file: string) => inspectMrpack(file));
+  handle('mrpack:inspect', async (file: string) => {try{return await inspectMrpack(file);}catch(e){finish('import','mrpack-inspect','Проверка модпака',(e as Error).message,'error');throw e;}});
   handle('mrpack:import', async (file: string, group: string | null) => {
     let key = '';
     let title = '';
@@ -371,7 +372,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       finish('create', key, title, 'Готово к запуску', 'done');
       return inst;
     } catch (e) {
-      if (key) finish('create', key, title, `Ошибка: ${(e as Error).message}`, 'error');
+      finish('create',key||'mrpack-import',title||'Импорт модпака',`Ошибка: ${(e as Error).message}`,'error');
       emit('instances:changed', null);
       throw e;
     }
@@ -390,19 +391,21 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         id,
         reporter('launch', key, title),
         {
-          onStart: (startedAt) => emit('game:start', { instanceId: id, startedAt } satisfies GameStartEvent),
+          onStart: (startedAt) => {clearAssistantInstanceFailures(id);emit('game:start', { instanceId: id, startedAt } satisfies GameStartEvent);},
           onLog: (line) => emit('game:log', { instanceId: id, line } satisfies GameLogEvent),
           onActivity: (activity) =>
             emit('game:activity', { instanceId: id, activity } satisfies GameActivityEvent),
           onExit: (e) => {
-            emit('game:exit', { instanceId: id, ...e } satisfies GameExitEvent);
+            const failed=e.code!==0&&(e.code!==null||e.signal!==null)||('phase' in e&&e.phase==='preflight');
+            const ramFix=e.diagnosis?.fix?.kind==='memory'?{fromMb:e.diagnosis.fix.fromMb,toMb:e.diagnosis.fix.toMb}:null;
+            emit('game:exit', { instanceId: id, ...e,assistantFailureId:failed?rememberAssistantFailure('launch',id,[...e.tail.slice(-196),...(e.diagnosis?.evidence??[]).map(x=>x.text)],e.code,ramFix):undefined } satisfies GameExitEvent);
           },
         },
         target ?? undefined,
       );
       finish('launch', key, title, 'Игра запущена', 'done');
     } catch (e) {
-      finish('launch', key, title, (e as Error).message, 'error');
+      finish('launch', key, title, (e as Error).message, 'error',id);
       throw e;
     }
   });
@@ -435,7 +438,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         percent,
         status: status ?? 'running',
       });
-    });
+    }).catch(e=>{finish('import','prism-import-error','Импорт Prism',(e as Error).message,'error');throw e;});
     for (const c of scan.instances) {
       const key = `import:${c.dirName}`;
       const title = `Импорт: ${c.name}`;
@@ -694,7 +697,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       finish('create', key, title, 'Готово к запуску', 'done');
       return tagged;
     } catch (e) {
-      if (key) finish('create', key, title, `Ошибка: ${(e as Error).message}`, 'error');
+      finish('create',key||'mrpack-import',title||'Импорт модпака',`Ошибка: ${(e as Error).message}`,'error');
       emit('instances:changed', null);
       throw e;
     }
@@ -721,7 +724,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     const r = await importExternal(items, (name, key, message, percent) => {
       keys.set(key, name);
       reporter('import', key, `Импорт: ${name}`)(message, percent);
-    });
+    }).catch(e=>{finish('import','external-import-error','Импорт сборки',(e as Error).message,'error');throw e;});
     for (const [key, name] of keys) {
       const failed = r.failed.find((f) => f.name === name);
       finish(
