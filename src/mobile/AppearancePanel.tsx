@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Check, Moon, Sun } from 'lucide-react';
 import { STYLES, styleFx } from '../shared/styles';
 import { DEFAULT_APPEARANCE, type MobileAppearance as Preference } from '../shared/mobileAppearance';
 import { loadMobileAppearance, saveMobileAppearance } from './appearance';
@@ -10,9 +11,7 @@ const AppearanceContext = createContext<Preference & { update(patch: Partial<Pre
 
 export function MobileAppearanceProvider({ children }: { children: ReactNode }): JSX.Element {
   const [prefs, setPrefs] = useState(loadMobileAppearance);
-  useEffect(() => {
-    saveMobileAppearance(prefs);
-  }, [prefs]);
+  useEffect(() => { saveMobileAppearance(prefs); }, [prefs]);
   const fx = styleFx(prefs.style);
   return (
     <AppearanceContext.Provider value={{ ...prefs, update: patch => setPrefs(prev => ({ ...prev, ...patch })) }}>
@@ -22,34 +21,59 @@ export function MobileAppearanceProvider({ children }: { children: ReactNode }):
   );
 }
 
+export function useMobileAppearance(): Preference & { update(patch: Partial<Preference>): void } {
+  return useContext(AppearanceContext);
+}
+
 export function MobileAppearance(): JSX.Element {
-  const prefs = useContext(AppearanceContext);
+  const prefs = useMobileAppearance();
   return (
-    <>
-      <div className="mobile-appearance">
-        <div className="appearance-seg" role="radiogroup" aria-label="Тема">
-          {(['dark', 'light'] as const).map(theme => <button key={theme} role="radio" aria-checked={prefs.theme === theme}
-            className={prefs.theme === theme ? 'on' : ''} onClick={() => prefs.update({ theme })}>{theme === 'dark' ? 'Тёмная' : 'Светлая'}</button>)}
+    <div className="settings-appearance">
+      <section className="settings-section" aria-label="Режим">
+        <h3>Режим</h3>
+        <div className="settings-segment" role="radiogroup" aria-label="Тема приложения">
+          {(['dark', 'light'] as const).map(theme => {
+            const Icon = theme === 'dark' ? Moon : Sun;
+            return <button key={theme} role="radio" type="button" aria-checked={prefs.theme === theme}
+              className={prefs.theme === theme ? 'on' : ''} onClick={() => prefs.update({ theme })}>
+              <Icon size={17} strokeWidth={1.8} aria-hidden="true" /> {theme === 'dark' ? 'Тёмная' : 'Светлая'}
+            </button>;
+          })}
         </div>
-        <div className="mobile-style-grid" role="radiogroup" aria-label="Стиль оформления">
-        {STYLES.map(style => (
-          <button key={style.id} role="radio" aria-checked={prefs.style === style.id}
-            className={prefs.style === style.id ? 'on' : ''} onClick={() => prefs.update({ style: style.id })}>
-            <span style={{ background: style.swatch }} aria-hidden="true" />
-            <strong>{style.label}</strong>
-          </button>
-        ))}
+      </section>
+      <section className="settings-section" aria-label="Стиль">
+        <h3>Стиль</h3>
+        <div className="settings-style-grid" role="radiogroup" aria-label="Стиль оформления">
+          {STYLES.map(style => (
+            <button key={style.id} role="radio" type="button" aria-checked={prefs.style === style.id}
+              className={prefs.style === style.id ? 'on' : ''} onClick={() => prefs.update({ style: style.id })}>
+              <span className="settings-style-swatch" style={{ background: style.swatch }} aria-hidden="true">
+                {prefs.style === style.id && <Check size={14} strokeWidth={2.5} />}
+              </span>
+              <span>{style.label}</span>
+            </button>
+          ))}
         </div>
-        {prefs.style === 'classic' && <div className="appearance-seg" role="radiogroup" aria-label="Акцент">
-          {(['green', 'amber', 'blue'] as const).map(accent => <button key={accent} role="radio" aria-checked={prefs.accent === accent}
-            className={prefs.accent === accent ? 'on' : ''} onClick={() => prefs.update({ accent })}><i className={`accent-swatch ${accent}`} />
-            {accent === 'green' ? 'Зелёный' : accent === 'amber' ? 'Янтарный' : 'Синий'}</button>)}
-        </div>}
-      </div>
-      <label className="srow mobile-style-motion">
-        <span className="row-main"><b>Живой фон</b><small>Падающие детали и лопающиеся пузыри</small></span>
-        <input type="checkbox" checked={prefs.motion} onChange={e => prefs.update({ motion: e.target.checked })} />
-      </label>
-    </>
+      </section>
+      {prefs.style === 'classic' && <section className="settings-section" aria-label="Акцент">
+        <h3>Акцент</h3>
+        <div className="settings-segment settings-accents" role="radiogroup" aria-label="Акцент">
+          {(['green', 'amber', 'blue'] as const).map(accent => <button key={accent} role="radio" type="button" aria-checked={prefs.accent === accent}
+            className={prefs.accent === accent ? 'on' : ''} onClick={() => prefs.update({ accent })}><i className={`accent-swatch ${accent}`} aria-hidden="true" />
+            {accent === 'green' ? 'Зелёный' : accent === 'amber' ? 'Янтарный' : 'Синий'}
+          </button>)}
+        </div>
+      </section>}
+      <section className="settings-section" aria-label="Движение">
+        <h3>Движение</h3>
+        <div className="settings-list">
+          <label className="settings-row settings-motion">
+            <span className="settings-row-text"><b>Живой фон</b><small>Падающие детали и лопающиеся пузыри</small></span>
+            <input type="checkbox" role="switch" checked={prefs.motion} onChange={e => prefs.update({ motion: e.target.checked })} />
+          </label>
+        </div>
+        <p className="settings-note">Эффекты учитывают настройку уменьшения анимации Android.</p>
+      </section>
+    </div>
   );
 }
