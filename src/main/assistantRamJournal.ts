@@ -28,6 +28,8 @@ export class RamJournalStore{
   if(!parsed)throw new Error('Журнал восстановления повреждён; ничего не изменено.');
   return parsed;
  }
- put(j:RamJournal):void{writeFileAtomic(this.file,JSON.stringify(j));const fd=fs.openSync(this.file,'r');try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}}
+ // Windows FlushFileBuffers requires a writable handle. r+ retains the atomic
+ // journal bytes without truncating, and keeps mandatory durable flush on all platforms.
+ put(j:RamJournal):void{writeFileAtomic(this.file,JSON.stringify(j));const fd=fs.openSync(this.file,'r+');try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}}
  clear():void{fs.rmSync(this.file,{force:true})}
 }
