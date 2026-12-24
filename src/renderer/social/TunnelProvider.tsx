@@ -141,6 +141,7 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
   const [pending,setPending] = useState<HostAccessCommand|null>(null);
   const [worldHostFeedback,setWorldHostFeedback] = useState<Invites['worldHostFeedback']>(null);
   const applying=useRef(false);
+  const [applyingUi,setApplyingUi]=useState(false);
   const generation=useRef(0);
   const [invites,setInvites]=useState<WorldInvite[]>([]);
   const [asked,setAsked]=useState<ReadonlySet<string>>(new Set());
@@ -149,7 +150,7 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
   const myName=S.status==='ready'?S.name:'';
   const worldHost=localWorld!==undefined&&localSession ? {
     world:localWorld,session:localSession,
-    ready:Boolean(uid&&permissions.desktop&&grantReady&&share&&hasTurn(servers.current)&&!applying.current),
+    ready:Boolean(uid&&permissions.desktop&&grantReady&&share&&hasTurn(servers.current)&&!applyingUi),
     selectedIds,
   }:null;
   const latest=useRef({uid,localActivity,permissions,S,share,worldHost});
@@ -206,7 +207,7 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
     const command=pending;
     const recipients=validatedRecipients(command);
     if(!recipients||!uid){setPending(null);setOpening(null);feedback(command,'Друг больше не в EXE или мир изменился.');return;}
-    applying.current=true;
+    applying.current=true;setApplyingUi(true);
     setPending(null);setOpening(null);
     const epoch=generation.current;
     const before={...grantMap.current};
@@ -216,6 +217,8 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
       if(epoch!==generation.current||latest.current.uid!==uid||!matchesHostAccess(command,latest.current.localActivity))return;
       grantMap.current=next;
       setSelectedIds(recipients.map(f=>f.id));
+      // Clear any still-live incoming requests actually granted by this explicit choice.
+      for(const i of invites)if(i.kind==='ask'&&next[i.from])void remove(ref(rtdb,`worldInvites/${uid}/${i.from}`)).catch(()=>undefined);
       // Send a private chat message only to newly selected, currently eligible friends.
       const fresh=recipients.filter(f=>!before[f.otherUid]&&latest.current.permissions.eligible.has(f.otherUid)&&latest.current.S.friends.some(current=>current.id===f.id&&current.state==='friend'));
       const sent=await Promise.allSettled(fresh.map(f=>S.sendWorldInvite(f,{world:command.world,session:next[f.otherUid]!})));
@@ -229,7 +232,7 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
         grantMap.current={};setSelectedIds([]);void remove(ref(rtdb,`worldAccess/${uid}`)).catch(()=>undefined);
         feedback(command,'Не удалось сохранить доступ. Попробуйте снова.');
       }
-    }).finally(()=>{applying.current=false;});
+    }).finally(()=>{applying.current=false;setApplyingUi(false);});
     // One explicit selection produces one authorization write.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[pending,localActivity,uid]);
@@ -316,7 +319,7 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
             <div style={{maxHeight:240,overflowY:'auto'}}>{choiceFriends.map(f=><label key={f.id} className="row" style={{padding:8}}>
               <input type="checkbox" checked={choice.ids.includes(f.id)} onChange={e=>setChoice({...choice,ids:e.target.checked?[...choice.ids,f.id].slice(0,100):choice.ids.filter(id=>id!==f.id)})}/>{f.name}
             </label>)}</div>
-            <button className="btn primary" onClick={()=>{if(localSession&&localWorld!==undefined){queueSelection({friendIds:choice.ids.filter(id=>choiceFriends.some(f=>f.id===id)),world:localWorld,session:localSession});drop(choice.from);}setChoice(null);}}>Подтвердить</button>
+            <button className="btn primary" onClick={()=>{if(localSession&&localWorld!==undefined){queueSelection({friendIds:choice.ids.filter(id=>choiceFriends.some(f=>f.id===id)),world:localWorld,session:localSession});}setChoice(null);}}>Подтвердить</button>
             <button className="btn" onClick={()=>setChoice(null)}>Отмена</button>
           </div>
         </div>}
