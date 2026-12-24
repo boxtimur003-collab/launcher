@@ -78,3 +78,30 @@ function subscribeMotion(listener: () => void): () => void {
 export function useEffectsMotionAllowed(): boolean {
   return useSyncExternalStore(subscribeMotion, motionSnapshot, () => false);
 }
+
+// Optional higher interaction response, local and per-theme; never changes
+// global frame budget or resumes background decoration.
+const FAST_KEY = 'timor.fx.fastBubblesByStyle';
+let sessionFast: Partial<Record<StyleName, boolean>> = {};
+let fastSessionOnly = false;
+function fastMap(): Partial<Record<StyleName, boolean>> {
+  if (fastSessionOnly) return sessionFast;
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(FAST_KEY) ?? '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Partial<Record<StyleName, boolean>> : {};
+  } catch { return sessionFast; }
+}
+export function getFastBubbles(style: StyleName): boolean {
+  const values = fastMap();
+  return isStyleName(style) && Object.hasOwn(values,style) && values[style] === true;
+}
+export function setFastBubbles(style: StyleName, value: boolean): void {
+  if (!isStyleName(style)) return;
+  sessionFast = {...fastMap(), [style]:value === true};
+  try { localStorage.setItem(FAST_KEY,JSON.stringify(sessionFast)); fastSessionOnly = false; }
+  catch { fastSessionOnly = true; }
+  window.dispatchEvent(new Event(EVENT));
+}
+export function useFastBubbles(style: StyleName): readonly [boolean,(value:boolean)=>void] {
+  return [useSyncExternalStore(subscribe,()=>getFastBubbles(style),()=>false),value=>setFastBubbles(style,value)] as const;
+}

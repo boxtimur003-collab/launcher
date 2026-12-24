@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { ambientBudget } from '../ambientPerformance';
 import type { StyleFxKind } from '../../shared/styles';
 import {
-  bubblePop, hitBubble, bindBubblePointer, makeThemeSprites, moveParticle, moveBubbles,
+  bubblePop, hitBubble, bindBubblePointer, makeThemeSprites, moveParticle, moveBubbles, reactBubblesToPointer,
   paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, normalizeFxSpeed,
   type Particle, type Pop,
 } from '../../../web/assets/live-fx.mjs';
@@ -11,9 +11,11 @@ import {
 const FONT = 17;
 const GLYPHS = 'アイウエオカキクケコ0123456789ABCDEF';
 
-export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>; speed?: number }): JSX.Element {
+export function StyleFx({ kind, speed = 1, fast = false }: { kind: Exclude<StyleFxKind, null>; speed?: number; fast?: boolean }): JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
   const speedRef = useRef(1);
+  const fastRef = useRef(fast);
+  useEffect(() => { fastRef.current = fast; }, [fast]);
   useEffect(() => { speedRef.current = normalizeFxSpeed(speed); }, [speed]);
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
       }
       if (kind === 'bubbles') {
         const approaching = t - pointerAt <= 700;
-        moveBubbles(parts, motionDt, dt, approaching ? pointerX : NaN, approaching ? pointerY : NaN);
+        moveBubbles(parts, motionDt, dt, approaching ? pointerX : NaN, approaching ? pointerY : NaN, fastRef.current);
       }
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
@@ -117,7 +119,10 @@ export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>;
     const clearPointer = (): void => { pointerX = pointerY = NaN; pointerAt = -Infinity; };
     const stopBubblePointer = kind === 'bubbles' ? bindBubblePointer(window, document, {
       active: () => allowsMotion(),
-      point: (x, y) => { pointerX = x; pointerY = y; pointerAt = performance.now(); },
+      point: (x, y, previousX, previousY) => {
+        pointerX = x; pointerY = y; pointerAt = performance.now();
+        reactBubblesToPointer(parts, x, y, previousX, previousY, fastRef.current);
+      },
       clear: clearPointer,
       hit: (x, y) => {
         if (getComputedStyle(canvas).visibility !== 'visible') return null;

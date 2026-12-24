@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bubblePop, hitBubble, isFreePointerTarget, moveParticle, moveBubbles, paintParticle, particleCount,
+  bubblePop, hitBubble, isFreePointerTarget, moveParticle, moveBubbles, reactBubblesToPointer, bindBubblePointer, paintParticle, particleCount,
   particleDpr, particleOutside, spawnParticle, makeThemeSprites, paintPop, resolveBubblePalette, normalizeFxSpeed, themeFxSpeed,
 } from '../web/assets/live-fx.mjs';
 const rnd = () => .5;
@@ -115,7 +115,7 @@ test('bubble evasion is capped, throttled and leaves center hits and touch catch
   moveBubbles([b], 0, .033, 60, 100);
   assert.ok(b.reactionX > 0);
   assert.ok(b.evadeCooldown > 0);
-  assert.ok(Math.hypot(b.reactionX,b.reactionY) <= 132.0001);
+  assert.ok(Math.hypot(b.reactionX,b.reactionY) <= 190.0001);
   const before = b.reactionX;
   moveBubbles([b], 0, .033, 140, 100);
   assert.ok(b.reactionX > 0 && b.reactionX < before);
@@ -129,11 +129,11 @@ test('pointer approach starts before the edge and visibly escapes, then decays i
   const b={...spawnParticle('bubbles',360,800,true,rnd),x:180,y:200,vx:0,vy:0,phase:0,flutter:0};
   const x=b.x, pointer=x-b.size-70;
   moveBubbles([b],0,.033,pointer,b.y);
-  assert.ok(b.reactionX>=75);assert.ok(b.evadeCooldown>=.79);
+  assert.ok(b.reactionX>=140);assert.ok(b.evadeCooldown>=.57);
   for(let i=0;i<8;i++)moveBubbles([b],0,.033,pointer,b.y);
-  assert.ok(b.x-x>=15);assert.ok(b.reactionX<75 && b.evadeCooldown>0);
+  assert.ok(b.x-x>=15);assert.ok(b.reactionX<100 && b.evadeCooldown>0);
   for(let i=0;i<15;i++)moveBubbles([b],0,.033,NaN,NaN);
-  assert.ok(b.reactionX<15);assert.equal(hitBubble([b],b.x,b.y),0);
+  assert.ok(b.reactionX<25);assert.equal(hitBubble([b],b.x,b.y),0);
 });
 test('bubble collisions separate gently with bounded work and temporary squash', () => {
   const a = {...spawnParticle('bubbles',360,800,true,rnd),x:100,y:100,size:20,vx:0,vy:0};
@@ -152,4 +152,49 @@ test('bubble collisions separate gently with bounded work and temporary squash',
   const excess={...many[35]};
   moveBubbles(many,.033,.033);
   assert.deepEqual(many[35],excess,'hard cap on physics');
+});
+
+test('a fast native pointer trajectory crossing between painted frames applies an immediate bounded reaction', () => {
+  const b={...spawnParticle('bubbles',360,800,true,rnd),x:180,y:200,vx:0,vy:0,phase:0,flutter:0};
+  const first={...b};
+  reactBubblesToPointer([first],180,200);
+  assert.equal(first.reactionX,undefined,'first center sample remains catchable');
+  reactBubblesToPointer([b],340,200,20,200);
+  assert.ok(b.reactionX>=145 && b.reactionX<=190);
+  assert.equal(b.x,180,'input handler does not move the particle');
+  const reaction=b.reactionX;
+  reactBubblesToPointer([b],20,200,340,200);
+  assert.equal(b.reactionX,reaction,'cooldown bounds rapid input');
+  for(let i=0;i<8;i++) moveBubbles([b],0,.033);
+  assert.ok(b.x-180>=27,'visible escape despite missing intermediate paint samples');
+});
+
+test('hover on a modal and input still reacts, but actual click-to-pop remains gated and events passive', () => {
+  const listeners=new Map(), points=[], pops=[], clears=[];
+  const target={closest:()=>({})};
+  const win={addEventListener:(type,fn,opts)=>{if(type.startsWith('pointer'))assert.equal(opts.passive,true);listeners.set(type,fn);},removeEventListener:type=>listeners.delete(type)};
+  const doc={addEventListener(){},removeEventListener(){}};
+  const dispose=bindBubblePointer(win,doc,{active:()=>true,point:(...args)=>points.push(args),clear:()=>clears.push(true),hit:()=>({}),pop:p=>pops.push(p)});
+  const ev={target,pointerId:1,pointerType:'mouse',button:0,buttons:0,isPrimary:true,clientX:20,clientY:100};
+  listeners.get('pointermove')(ev);
+  listeners.get('pointermove')({...ev,clientX:300});
+  assert.deepEqual(points,[[20,100,20,100],[300,100,20,100]]);
+  listeners.get('pointerdown')(ev);listeners.get('pointerup')(ev);
+  assert.equal(pops.length,0);
+  listeners.get('pointermove')({...ev,pointerType:'touch'});
+  listeners.get('pointermove')({...ev,clientX:70});
+  assert.deepEqual(points.at(-1),[70,100,70,100]);
+  dispose();assert.ok(clears.length>0);
+});
+
+test('optional fast bubble response is stronger and re-arms sooner without advancing extra frames', () => {
+  const seed={...spawnParticle('bubbles',360,800,true,rnd),x:180,y:200,vx:0,vy:0,phase:0,flutter:0};
+  const normal={...seed}, fast={...seed};
+  reactBubblesToPointer([normal],90,200,90,200);
+  reactBubblesToPointer([fast],90,200,90,200,true);
+  assert.ok(fast.reactionX>normal.reactionX*1.5 && fast.reactionX<=320);
+  assert.ok(fast.evadeCooldown<normal.evadeCooldown);
+  for(let i=0;i<8;i++){moveBubbles([normal],0,.033);moveBubbles([fast],0,.033,NaN,NaN,true);}
+  assert.ok(fast.x-180>(normal.x-180)*1.5);
+  assert.ok(fast.evadeCooldown<.03&&normal.evadeCooldown>.25);
 });

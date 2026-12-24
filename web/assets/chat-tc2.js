@@ -6,7 +6,7 @@ import {presetAvatarArt as tcPresetAvatarArt,PRESET_ART_COUNT as tcPresetArtCoun
 import {mountHolidayGarland,holidayGarlandEnabled,setHolidayGarlandEnabled} from './holiday-garland.mjs?v=1';
 import {coarseDevice as tcCoarseDevice,startDeviceSession as tcStartDeviceSession,cleanSession as tcCleanSession,canPromptSession as tcCanPromptSession,sessionActivityLabel as tcSessionActivityLabel,permissionLabel as tcPermissionLabel,watchDiagnosticLease as tcWatchDiagnosticLease,activityLabel as tcActivityLabel,activityOnline as tcActivityOnline} from "./device-sessions.mjs?v=2";
 import {defaultUserAvatarSrc as tcUserArt,defaultGroupAvatarSrc as tcGroupArt} from "./default-avatar-art.mjs";
-import { bubblePop, hitBubble, bindBubblePointer, isFreePointerTarget, makeThemeSprites, moveParticle, moveBubbles, paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, themeFxSpeed, normalizeFxSpeed } from './live-fx.mjs?v=2';
+import { bubblePop, hitBubble, bindBubblePointer, isFreePointerTarget, makeThemeSprites, moveParticle, moveBubbles, reactBubblesToPointer, paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, themeFxSpeed, normalizeFxSpeed } from './live-fx.mjs?v=2';
 import {parseInvite as tcCinemaInvite} from './invites.js';
 (function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))r(s);new MutationObserver(s=>{for(const o of s)if(o.type==="childList")for(const l of o.addedNodes)l.tagName==="LINK"&&l.rel==="modulepreload"&&r(l)}).observe(document,{childList:!0,subtree:!0});function t(s){const o={};return s.integrity&&(o.integrity=s.integrity),s.referrerPolicy&&(o.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?o.credentials="include":s.crossOrigin==="anonymous"?o.credentials="omit":o.credentials="same-origin",o}function r(s){if(s.ep)return;s.ep=!0;const o=t(s);fetch(s.href,o)}})();var bm={exports:{}},zc={},Lm={exports:{}},ot={};/**
  * @license React
@@ -5816,7 +5816,7 @@ function tcStartFx() {
   document.addEventListener('pointerleave', () => { mx = my = -999; });
   bindBubblePointer(window, document, {
     active: () => mode === 'bubbles' && !motion.matches && !document.hidden,
-    point: (x,y) => { bx=x; by=y; bubblePointerAt=performance.now(); },
+    point: (x,y,px,py) => { bx=x; by=y; bubblePointerAt=performance.now(); reactBubblesToPointer(ps,x,y,px,py); },
     clear: clearBubblePointer,
     hit: (x,y) => ps[hitBubble(ps,x,y)],
     pop: particle => {
