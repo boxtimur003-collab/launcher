@@ -1,6 +1,6 @@
 import {presetAvatarArt as tcPresetAvatarArt,PRESET_ART_COUNT as tcPresetArtCount} from "./preset-avatar-art.mjs";
 import {defaultUserAvatarSrc as tcUserArt,defaultGroupAvatarSrc as tcGroupArt} from "./default-avatar-art.mjs";
-import { bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette } from './live-fx.mjs';
+import { bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, themeFxSpeed, normalizeFxSpeed } from './live-fx.mjs';
 import {parseInvite as tcCinemaInvite} from './invites.js';
 (function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))r(s);new MutationObserver(s=>{for(const o of s)if(o.type==="childList")for(const l of o.addedNodes)l.tagName==="LINK"&&l.rel==="modulepreload"&&r(l)}).observe(document,{childList:!0,subtree:!0});function t(s){const o={};return s.integrity&&(o.integrity=s.integrity),s.referrerPolicy&&(o.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?o.credentials="include":s.crossOrigin==="anonymous"?o.credentials="omit":o.credentials="same-origin",o}function r(s){if(s.ep)return;s.ep=!0;const o=t(s);fetch(s.href,o)}})();var bm={exports:{}},zc={},Lm={exports:{}},ot={};/**
  * @license React
@@ -5057,7 +5057,7 @@ const TC_WALLS = { image: 'Своя картинка', none: 'Без фона', 
 const TC_FX = ['particles', 'stars', 'bubbles'];
 const TC_DEF = {
   v: 5, theme: 'glass', accent: '', wall: 'stars', scene: true, font: 'm', round: 'pill', ring: true, keys: true,
-  joinMuted: false, msgNotify: true, msgSound: true, msgPreview: true, noise: true, echo: true, agc: true, mirrorCircle: true,
+  joinMuted: false, msgNotify: true, msgSound: true, msgPreview: true, noise: true, echo: true, agc: true, mirrorCircle: true, fxSpeeds: {},
 };
 let tcUi = { ...TC_DEF };
 try { { const s = JSON.parse(localStorage.getItem('tc.ui') || '{}'); tcUi = { ...TC_DEF, ...s }; if (s.v !== 5) { Object.assign(tcUi, { v: 5, theme: 'glass', wall: 'stars', font: 'm', round: 'pill', accent: '' }); localStorage.setItem('tc.ui', JSON.stringify(tcUi)); } } } catch {}
@@ -5160,6 +5160,21 @@ function TcSelect({ label, kind, items, onPick }) {
     tcH('select', { defaultValue: cur, onChange: (e) => onPick(e.target.value) },
       tcH('option', { value: '' }, 'По умолчанию'),
       items.map((d, i) => tcH('option', { key: d.deviceId + i, value: d.deviceId }, d.label || `Устройство ${i + 1}`))));
+}
+function TcEffectSpeed({ set }) {
+  const [reduced, setReduced] = te.useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  te.useEffect(() => {
+    const m = matchMedia('(prefers-reduced-motion: reduce)'), change = () => setReduced(m.matches);
+    m.addEventListener('change', change);
+    return () => m.removeEventListener('change', change);
+  }, []);
+  if (reduced || (!TC_THEME_FX[tcUi.theme] && !TC_FX.includes(tcUi.wall))) return null;
+  const speed = themeFxSpeed(tcUi.fxSpeeds, tcUi.theme);
+  return tcH('label', { className: 'tc-fx-speed' },
+    tcH('span', null, tcH('b', null, 'Скорость эффекта'), tcH('output', null, speed.toFixed(1) + '×')),
+    tcH('input', { type:'range', min:.5, max:1.5, step:.1, value:speed, 'aria-label':'Скорость эффекта',
+      onChange:e => set({ fxSpeeds: { ...(tcUi.fxSpeeds && typeof tcUi.fxSpeeds === 'object' ? tcUi.fxSpeeds : {}), [tcUi.theme]: normalizeFxSpeed(Number(e.target.value)) } }) }),
+    tcH('small', { className:'muted' }, 'Только для выбранной темы'));
 }
 function tcThemeTile(id, set) {
   const [name, , acc] = TC_THEMES[id];
@@ -5266,6 +5281,7 @@ function TcSettings({ initial, onClose }) {
         tcH('button', { key: id, className: 'tc-wall' + (tcUi.wall === id ? ' on' : ''), onClick: () => set({ wall: id }) },
           tcH('span', { className: 'tc-wp', 'data-w': id }, TC_FX.includes(id) && tcH('em', null, 'live')), n))),
       tcH(TcBgPicker, { key: 'bgp', set }),
+      tcH(TcEffectSpeed, { key: 'fxspeed', set }),
       tcH('h4', { key: 'g' }, 'Размер текста'),
       tcH('div', { key: 'h', className: 'tc-seg' }, [['s', 'Мелкий'], ['m', 'Обычный'], ['l', 'Крупный']].map(([id, n]) => tcH('button', { key: id, className: tcUi.font === id ? 'on' : '', onClick: () => set({ font: id }) }, n))),
       tcH('h4', { key: 'i' }, 'Форма сообщений'),
@@ -5546,6 +5562,7 @@ function tcStartFx() {
   let W = 0, H = 0, ps = [], bs = [], pops = [], mx = -999, my = -999, raf = 0, last = 0, mode = '', col = '#22c55e', n = 0;
   let tmode = '', tp = [], cols = [], tSprites = [], bubbleSprites = [], light = tcUi.theme === 'light';
   let bubbleTheme = tcUi.theme, bubbleTone = resolveBubblePalette(bubbleTheme, light, tcUi.accent);
+  let lastPrefs = null, speed = 1;
   const R = Math.random, GL = 'アイウエオカキクケコサシスセソ0123456789ABCDEF', FS = 17;
   const seed = () => {
     mode = tcUi.wall; ps = []; pops = [];
@@ -5585,6 +5602,8 @@ function tcStartFx() {
     if (motion.matches || document.hidden) { halt(); return; }
     if (last && now - last < 33) { kick(); return; }
     const dt = last ? Math.min(.09, (now - last) / 1000) : .033;
+    if (lastPrefs !== tcUi) { lastPrefs = tcUi; speed = themeFxSpeed(tcUi.fxSpeeds, tcUi.theme); }
+    const motionDt = dt * speed;
     last = now;
     const nextLight = tcUi.theme === 'light';
     if (bubbleTheme !== tcUi.theme || light !== nextLight) {
@@ -5605,7 +5624,7 @@ function tcStartFx() {
     if (tfx && tmode === 'matrix') {
       cb.font = `${FS - 2}px ui-monospace,Consolas,monospace`;
       for (const c of cols) {
-        c.h += c.v * dt;
+        c.h += c.v * motionDt;
         const row = Math.floor(c.h);
         for (let k = 0; k < c.len; k++) {
           const r = row - k, y = r * FS;
@@ -5621,17 +5640,17 @@ function tcStartFx() {
     if (fx && mode === 'bubbles') {
       for (let i = 0; i < ps.length; i++) {
         const p = ps[i];
-        moveParticle(p, dt);
+        moveParticle(p, motionDt);
         if (particleOutside(p, W, H)) ps[i] = spawnParticle('bubbles', W, H);
         else paintParticle(cb, p, bubbleSprites, 'bubbles');
       }
     } else if (fx) {
       cb.fillStyle = col; cb.strokeStyle = col;
       for (const p of ps) {
-        p.t += dt * .7;
+        p.t += motionDt * .7;
         const dx = p.x - mx, dy = p.y - my, d2 = dx * dx + dy * dy;
-        if (d2 < 22000 && d2 > 1) { const f = (1 - d2 / 22000) * 60 * dt, d = Math.sqrt(d2); p.x += (dx / d) * f; p.y += (dy / d) * f; }
-        p.x += p.vx * dt; p.y += p.vy * dt;
+        if (d2 < 22000 && d2 > 1) { const f = (1 - d2 / 22000) * 60 * motionDt, d = Math.sqrt(d2); p.x += (dx / d) * f; p.y += (dy / d) * f; }
+        p.x += p.vx * motionDt; p.y += p.vy * motionDt;
         if (p.x < -40) p.x = W + 40; if (p.x > W + 40) p.x = -40;
         if (p.y < -40) p.y = H + 40; if (p.y > H + 40) p.y = -40;
         if (mode === 'stars') {
@@ -5656,7 +5675,7 @@ function tcStartFx() {
     ct.clearRect(0, 0, W, H);
     if (tfx && tmode !== 'matrix') {
       for (let i = 0; i < tp.length; i++) {
-        const p = tp[i]; moveParticle(p, dt);
+        const p = tp[i]; moveParticle(p, motionDt);
         if (particleOutside(p, W, H)) tp[i] = spawnParticle(tmode, W, H);
         else paintParticle(ct, p, tSprites, tmode);
       }

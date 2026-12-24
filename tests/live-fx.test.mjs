@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bubblePop, hitBubble, isFreePointerTarget, moveParticle, particleCount,
-  particleDpr, particleOutside, spawnParticle, makeThemeSprites, paintPop, resolveBubblePalette,
+  particleDpr, particleOutside, spawnParticle, makeThemeSprites, paintPop, resolveBubblePalette, normalizeFxSpeed, themeFxSpeed,
 } from '../web/assets/live-fx.mjs';
 const rnd = () => .5;
 
@@ -86,4 +86,21 @@ test('bubble colors follow theme without altering geometry, count or Glass iride
   assert.equal(ctx.strokeStyle, autumn.popRing);
   assert.equal(ctx.fillStyle, autumn.popFill);
   assert.equal(paintPop(ctx, bubblePop(particle, rnd), .5, false, matrix), false, 'same .48s pop lifetime');
+});
+
+
+test('theme speeds are independent, finite, bounded and do not alter frame budget', () => {
+  for (const invalid of [undefined, null, NaN, Infinity, '0.5', {}]) assert.equal(normalizeFxSpeed(invalid), 1);
+  assert.equal(normalizeFxSpeed(-100), .5);
+  assert.equal(normalizeFxSpeed(100), 1.5);
+  assert.equal(normalizeFxSpeed(1.24), 1.2);
+  assert.equal(themeFxSpeed({matrix: .6, autumn: 1.4}, 'matrix'), .6);
+  assert.equal(themeFxSpeed({matrix: .6, autumn: 1.4}, 'autumn'), 1.4);
+  assert.equal(themeFxSpeed({matrix: .6}, 'glass'), 1);
+  assert.equal(themeFxSpeed(Object.create({matrix: .5}), 'matrix'), 1);
+  const a = spawnParticle('leaves', 360, 800, true, rnd), b = { ...a }, start = a.y;
+  moveParticle(a, .1 * normalizeFxSpeed(.5));
+  moveParticle(b, .1 * normalizeFxSpeed(1.5));
+  assert.ok(Math.abs((b.y - start)/(a.y - start)-3) < 1e-8);
+  assert.equal(particleCount('bubbles', 3840, 2160), 35);
 });

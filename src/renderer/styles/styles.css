@@ -759,3 +759,11 @@
   --accent-nav-gradient: linear-gradient(90deg,rgba(39,116,157,.14),transparent);
   --bg-image: linear-gradient(160deg,#d9ebf6,#d4e5f4,#e8dff8);
 }
+
+/* Compact optional speed control, shared by desktop and mobile settings. */
+.effect-speed-slider{display:grid;gap:6px;min-width:0;padding:8px 0;color:var(--text-primary)}
+.effect-speed-slider>span{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.effect-speed-slider output{color:var(--accent);font-variant-numeric:tabular-nums}
+.effect-speed-slider input[type=range]{width:100%;margin:0;accent-color:var(--accent);appearance:auto}
+.effect-speed-slider small{font-size:11px;color:var(--text-secondary)}
+.theme-live-badge{display:inline-block;margin-inline-start:5px;padding:1px 5px;border-radius:4px;background:var(--accent-soft);color:var(--text-primary);font-size:9px;font-weight:650;line-height:1.4;vertical-align:middle}

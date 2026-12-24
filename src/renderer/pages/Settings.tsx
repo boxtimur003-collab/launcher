@@ -27,10 +27,11 @@ import { OwnerSection } from '../components/OwnerSection';
 import { NickStyleSection } from '../components/NickStyleSection';
 import { MinecraftNickPicker } from '../components/NickMenu';
 import { settingsGroups, type SettingsGroup } from './settingsGroups';
-import { STYLES } from '../../shared/styles';
+import { STYLES, styleFx } from '../../shared/styles';
 import { loadThemeScene, saveThemeScene } from '../themeScene';
 import { useBubbleOverride } from '../bubblePreference';
-import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
+import { EffectSpeedSlider } from '../components/EffectSpeedSlider';
+import type { AccentName, JavaInfo, ThemeName, StyleName } from '../../shared/types';
 
 const GROUP_ICONS: Record<SettingsGroup, SettingsArtName> = {
   account: 'account',
@@ -251,12 +252,15 @@ function MotionSection(): JSX.Element {
     </>
   );
 }
-function BubbleOverlayOption(): JSX.Element {
+function BubbleOverlayOption({style}: {style: StyleName}): JSX.Element {
   const [enabled, setEnabled] = useBubbleOverride();
-  return <label className="row">
+  return <>
+    <label className="row">
     <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
     <span>Пузыри в других темах <small className="muted">· вместо обычных частиц, в цветах темы</small></span>
-  </label>;
+  </label>
+    <EffectSpeedSlider style={style} active={enabled || !!styleFx(style)} />
+  </>;
 }
 function ProfileSection(): JSX.Element {
   const S = useSocial();
@@ -496,7 +500,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
               ))}
             </div>
           )}
-        <div className="settings-divider"/><MotionSection/><BubbleOverlayOption/></Fold><Fold title="Имя в чатах" defaultOpen>
+        <div className="settings-divider"/><MotionSection/><BubbleOverlayOption style={s.style}/></Fold><Fold title="Имя в чатах" defaultOpen>
           <NickStyleSection />
         </Fold></>}
         {activeGroup==='communication'&&<><Fold title="Микрофон, динамики и камера">

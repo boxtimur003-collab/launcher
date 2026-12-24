@@ -3,15 +3,17 @@ import { useEffect, useRef } from 'react';
 import type { StyleFxKind } from '../../shared/styles';
 import {
   bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle,
-  paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette,
+  paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, normalizeFxSpeed,
   type Particle, type Pop,
 } from '../../../web/assets/live-fx.mjs';
 
 const FONT = 17;
 const GLYPHS = 'アイウエオカキクケコ0123456789ABCDEF';
 
-export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Element {
+export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>; speed?: number }): JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
+  const speedRef = useRef(1);
+  useEffect(() => { speedRef.current = normalizeFxSpeed(speed); }, [speed]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -61,6 +63,7 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
       kick();
       if (last && t - last < 33) return;
       const dt = last ? Math.min(.09, (t - last) / 1000) : .033;
+      const motionDt = dt * speedRef.current;
       last = t;
       ctx.clearRect(0, 0, w, h);
       if (kind === 'matrix') {
@@ -68,7 +71,7 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
         ctx.font = `15px ui-monospace,Consolas,monospace`;
         const spacing = Math.max(FONT, w / cols.length);
         cols.forEach((column, i) => {
-          column.row += column.speed * dt;
+          column.row += column.speed * motionDt;
           const row = Math.floor(column.row);
           for (let j = 0; j < column.length; j++) {
             const r = row - j, y = r * FONT;
@@ -85,7 +88,7 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
       }
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
-        moveParticle(p, dt);
+        moveParticle(p, motionDt);
         if (particleOutside(p, w, h)) parts[i] = spawnParticle(kind, w, h);
         else paintParticle(ctx, p, sprites, kind);
       }

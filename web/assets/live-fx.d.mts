@@ -10,6 +10,8 @@ export interface Pop {
 export interface BubblePalette { shades: readonly string[]; edge: string; highlight: string; popRing: string; popFill: string }
 export function resolveBubblePalette(theme?: string, light?: boolean, accent?: string): BubblePalette;
 export function makeThemeSprites(kind: ParticleKind, light?: boolean, bubblePalette?: BubblePalette): HTMLCanvasElement[];
+export function normalizeFxSpeed(value: unknown): number;
+export function themeFxSpeed(speeds: unknown, theme: string): number;
 export function particleCount(kind: ParticleKind, w: number, h: number): number;
 export function particleDpr(w: number, h: number, dpr?: number): number;
 export function spawnParticle(kind: ParticleKind, w: number, h: number, anywhere?: boolean, rnd?: () => number): Particle;

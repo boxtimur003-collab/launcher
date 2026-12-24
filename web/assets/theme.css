@@ -540,3 +540,9 @@ html[data-wall=image] .chat{background-image:var(--tc-bgimg);background-size:cov
 }
 @media(max-width:350px){.chat .tc-composer-v48 .tc-rec-hint{max-width:70px}.chat .tc-composer-v48 .tc-rec-info b{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.app.conv-open .main .chat,.chat .tc-rec-gesture.active,.chat .tc-composer-v48 .tc-banner,.head .tc-typing-dots i{animation:none!important}.chat .tc-composer-v48 button{transition:none!important}}
+
+/* Theme-local speed uses the native range control, no separate animation. */
+.tc-fx-speed{display:grid;gap:6px;min-width:0;padding:10px 0;color:var(--txt)}
+.tc-fx-speed>span{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.tc-fx-speed output{color:var(--green);font-variant-numeric:tabular-nums}
+.tc-fx-speed input[type=range]{width:100%;accent-color:var(--green);appearance:auto;margin:0;padding:0}

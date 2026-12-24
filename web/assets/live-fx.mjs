@@ -175,6 +175,16 @@ export function makeThemeSprites(kind, light = false, bubblePalette = resolveBub
   return [];
 }
 
+/** Adjustable motion rate, independent of fixed frame budget and pop lifetime. */
+export function normalizeFxSpeed(value) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.round(Math.max(.5, Math.min(1.5, value)) * 10) / 10 : 1;
+}
+export function themeFxSpeed(speeds, theme) {
+  if (!speeds || typeof speeds !== 'object' || !Object.prototype.hasOwnProperty.call(speeds, theme)) return 1;
+  return normalizeFxSpeed(speeds[theme]);
+}
+
 export function particleCount(kind, w, h) {
   const area = Math.max(0, w * h);
   const [cap, density, min] = kind === 'snow' ? [78, 15500, 13] :
