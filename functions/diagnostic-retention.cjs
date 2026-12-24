@@ -17,10 +17,11 @@ function stale(path,value,now,ttl){
   const at=path==='lastActive'?value:value?.at;
   return !Number.isFinite(at)||at>now+10_000||at<=now-ttl;
 }
-async function retentionPass(db,now=Date.now()){
+async function retentionPass(db,now=Date.now(),{purgeLegacyOnly=false}={}){
   let visits=0,deletes=0,complete=true;
   const candidates=[];
   for(const [name,nested,ttl] of targets){
+    if(purgeLegacyOnly&&ttl===0){await db.ref(name).remove();continue;}
     // Query only these exact branches, never the database root or Auth users.
     const tree=await db.ref(name).orderByKey().limitToFirst(MAX_UIDS+1).get();
     if(tree.numChildren()>MAX_UIDS)complete=false;
@@ -53,20 +54,26 @@ async function retentionPass(db,now=Date.now()){
   }
   return {complete,visits:Math.min(visits,MAX_VISITS),deletes};
 }
-function startDiagnosticMaintenance(db,{enabled=false,now=Date.now,report=()=>{}}={}){
+function startDiagnosticMaintenance(db,{enabled=false,now=Date.now,report=()=>{},purgeLegacyOnly=false,verify=async()=>{}}={}){
   if(!enabled)return {stop(){},run:async()=>false}; // default: no access or writes
   const flag=db.ref('diagRollout');
   let active=true,busy=false,timer;
   const revoke=()=>flag.remove();
+  async function verified(){
+    try{await verify();return active;}
+    catch{active=false;clearInterval(timer);try{await revoke();}catch{}report('diagnostics worker authorization unavailable; rollout paused');return false;}
+  }
   async function run(){
     if(!active||busy)return false;
     busy=true;
     try{
-      const result=await retentionPass(db,now());
+      if(!await verified())return false;
+      const result=await retentionPass(db,now(),{purgeLegacyOnly});
       if(!active)return false;
       if(!result.complete){await revoke();report('diagnostics retention budget exceeded; rollout paused');return false;}
       // Old clients accept only boolean true; they remain off. Only a current,
       // successful, explicitly authorized worker can renew this short lease.
+      if(!await verified())return false;
       await flag.set({schema:1,enabled:true,until:now()+LEASE_MS});
       if(!active){await revoke();return false;}
       return true;
@@ -75,6 +82,6 @@ function startDiagnosticMaintenance(db,{enabled=false,now=Date.now,report=()=>{}
   }
   void run();
   timer=setInterval(()=>void run(),INTERVAL_MS);timer.unref?.();
-  return {run,stop(){active=false;clearInterval(timer);void revoke().catch(()=>{});}};
+  return {run,stop(){active=false;clearInterval(timer);return revoke().catch(()=>{});}};
 }
 module.exports={SESSION_MS,PROMPT_MS,ACTIVITY_MS,LEASE_MS,MAX_UIDS,MAX_VISITS,MAX_DELETES,stale,retentionPass,startDiagnosticMaintenance};

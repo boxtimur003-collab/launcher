@@ -1,0 +1,5 @@
+{
+  "database":{"rules":"worker-rtdb-scope.generated.json"},
+  "firestore":{"rules":"worker-firestore-scope.generated.rules"},
+  "emulators":{"auth":{"host":"127.0.0.1","port":9099},"database":{"host":"127.0.0.1","port":9009},"firestore":{"host":"127.0.0.1","port":8089},"ui":{"enabled":false},"singleProjectMode":true}
+}

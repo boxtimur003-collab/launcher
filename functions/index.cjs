@@ -4,7 +4,7 @@ const {initializeApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
 const {getFirestore,FieldValue}=require('firebase-admin/firestore');
 const {getDatabase}=require('firebase-admin/database');
-const {OWNER,isOwner,validUid,validateDelete}=require('./account-policy.cjs');
+const {OWNER,isOwner,isWorker,validUid,validateDelete}=require('./account-policy.cjs');
 
 initializeApp({projectId:'launcher-timor',databaseURL:'https://launcher-timor-default-rtdb.asia-southeast1.firebasedatabase.app'});
 const auth=getAuth(),fs=getFirestore(),db=getDatabase();
@@ -18,8 +18,9 @@ async function owner(request){
 async function list(actor,pageToken) {
   if(pageToken!==undefined&&pageToken!==null&&(typeof pageToken!=='string'||pageToken.length>4096))throw new HttpsError('invalid-argument','Некорректная страница.');
   const page=await auth.listUsers(100,pageToken||undefined);
-  const profiles=page.users.length?await fs.getAll(...page.users.map(u=>fs.doc('users/'+u.uid))):[];
-  return {accounts:page.users.map((u,i)=>({
+  const users=page.users.filter(u=>!isWorker(u));
+  const profiles=users.length?await fs.getAll(...users.map(u=>fs.doc('users/'+u.uid))):[];
+  return {accounts:users.map((u,i)=>({
     uid:u.uid,email:u.email||'',name:profiles[i]?.get('name')||u.displayName||'',
     verified:u.emailVerified,disabled:u.disabled,registered:u.metadata.creationTime||'',lastSignIn:u.metadata.lastSignInTime||'',
     protected:u.uid===actor.uid||u.email?.toLowerCase()===OWNER,
