@@ -43,6 +43,11 @@ edit(manifest, /android:allowBackup="true"/, 'android:allowBackup="false"');
 // Keep the generated native namespace. Fully-qualified classes prevent the new package
 // name from being mistaken for the Java package when Android resolves components.
 edit(manifest, /android:name="\.MainActivity"/, `android:name="${nativeNamespace}.MainActivity"`);
+// Only aliases are launchable. MainActivity must remain enabled for Google callback,
+// incoming calls, and explicit intents regardless of the chosen icon.
+const launcherIcons = ['default', 'forest', 'moon', 'sakura', 'aurora'];
+const launcherNames = ['Default', 'Forest', 'Moon', 'Sakura', 'Aurora'];
+edit(manifest, /<intent-filter>\s*<action android:name="android.intent.action.MAIN"\s*\/>\s*<category android:name="android.intent.category.LAUNCHER"\s*\/>\s*<\/intent-filter>/, '');
 // клавиатура уменьшает окно, а не закрывает поле ввода
 edit(manifest, /<activity\b/, '<activity android:windowSoftInputMode="adjustResize"');
 edit(
@@ -55,6 +60,15 @@ edit(
                 <data android:scheme="${scheme}" />
             </intent-filter>
         </activity>
+        ${launcherIcons.map((id, i) => `<activity-alias android:name="${nativeNamespace}.Icon${launcherNames[i]}"
+            android:targetActivity="${nativeNamespace}.MainActivity" android:enabled="${i === 0}"
+            android:exported="true" android:label="@string/app_name"
+            android:icon="@mipmap/${id === 'default' ? 'ic_launcher' : `ic_launcher_${id}`}">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>`).join('\n        ')}
         <service android:name="${nativeNamespace}.CallService" android:exported="false"
             android:foregroundServiceType="microphone|specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -100,6 +114,11 @@ for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
   for (const name of ['ic_launcher', 'ic_launcher_round']) {
     cpSync('build/icon.png', `${res}/mipmap-${d}/${name}.png`);
   }
+}
+// The alternatives are optimized 192px artwork, stored once rather than five copies.
+mkdirSync(`${res}/mipmap-nodpi`, { recursive: true });
+for (const id of launcherIcons.slice(1)) {
+  cpSync(`src/mobile/app-icons/${id}.png`, `${res}/mipmap-nodpi/ic_launcher_${id}.png`);
 }
 
 // Use the branded launcher icon in the OS launch screen, not Capacitor's placeholder.

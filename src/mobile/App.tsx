@@ -15,7 +15,7 @@ import { ChatInput, MessageRow, dayLabel, time } from '../renderer/components/ch
 import { previewText } from '../renderer/components/media';
 import { UpdateBar } from './update';
 import { PermissionOnboarding, rememberPermissionExplanation, shouldExplainPermissions } from './PermissionChecklist';
-import { Pickaxe, Splash } from './Splash';
+import { LoginProgress, Pickaxe, Splash } from './Splash';
 import { people } from './clock';
 import { googleLogin, useNative } from './native';
 import { useAnimatedMobileMessages } from './animatedMessages';
@@ -76,18 +76,25 @@ function Login(): JSX.Element {
   const S = useSocial();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const signIn = async (action: () => Promise<unknown>): Promise<void> => {
+    if (pending) return;
+    setPending(true);
+    try { await action(); } catch (error) { showToast(socialError(error)); }
+    finally { setPending(false); }
+  };
   /** Проверяем поля до запроса, чтобы сказать, что именно не заполнено. */
   const withFields = (action: () => Promise<unknown>): void => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim()))
       showToast('Впишите почту целиком, например name@gmail.com.');
     else if (password.length < 6) showToast('Пароль должен быть не короче 6 символов.');
-    else run(action());
+    else void signIn(action);
   };
   // Splash handles the initial session restoration.
-  if (S.status === 'loading') return <div className="login login-loading" role="status">Подключаем аккаунт…</div>;
+  if (S.status === 'loading') return <div className="login login-loading"><LoginProgress /></div>;
   return (
     <div className="login">
-      <Pickaxe size={88} />
+      {pending ? <LoginProgress label="Входим в аккаунт…" /> : <Pickaxe size={88} />}
       <h1>Тимор лаунчер</h1>
       {S.status === 'profileError' && <>
         <p>Ваш вход сохранён. Не удалось получить профиль.</p>
@@ -100,7 +107,7 @@ function Login(): JSX.Element {
       )}
       {S.status === 'signedOut' && (
         <>
-          <button className="primary" onClick={() => run(googleLogin())}>
+          <button className="primary" disabled={pending} onClick={() => void signIn(googleLogin)}>
             Войти через Google
           </button>
           <input
@@ -115,10 +122,10 @@ function Login(): JSX.Element {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <button className="primary" onClick={() => withFields(() => S.login(email, password))}>
+          <button className="primary" disabled={pending} onClick={() => withFields(() => S.login(email, password))}>
             Войти
           </button>
-          <button onClick={() => withFields(() => S.register(email, password))}>
+          <button disabled={pending} onClick={() => withFields(() => S.register(email, password))}>
             Зарегистрироваться
           </button>
           <button

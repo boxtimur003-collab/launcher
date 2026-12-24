@@ -15,6 +15,8 @@ export interface PermissionOverview {
   fullscreenRequired: boolean;
 }
 interface Timor {
+  getLauncherIcon(): Promise<{ id: string }>;
+  setLauncherIcon(o: { id: string }): Promise<{ id: string }>;
   permissionOverview(): Promise<PermissionOverview>;
   requestFeaturePermission(o: { feature: FeaturePermission }): Promise<PermissionOverview>;
   install(o: { url: string }): Promise<void>;
@@ -35,6 +37,8 @@ interface Timor {
 }
 
 const native = registerPlugin<Timor>('Timor');
+export const getLauncherIcon = (): Promise<{ id: string }> => native.getLauncherIcon();
+export const setLauncherIcon = (id: string): Promise<{ id: string }> => native.setLauncherIcon({ id });
 
 export const permissionOverview = (): Promise<PermissionOverview> => native.permissionOverview();
 export const requestFeaturePermission = (feature: FeaturePermission): Promise<PermissionOverview> => native.requestFeaturePermission({ feature });

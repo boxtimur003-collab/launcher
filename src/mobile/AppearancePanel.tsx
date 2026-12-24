@@ -4,6 +4,7 @@ import { Check, Moon, Sun } from 'lucide-react';
 import { STYLES, styleFx } from '../shared/styles';
 import { DEFAULT_APPEARANCE, type MobileAppearance as Preference } from '../shared/mobileAppearance';
 import { loadMobileAppearance, saveMobileAppearance } from './appearance';
+import { LauncherIconPicker } from './LauncherIconPicker';
 import { StyleFx } from '../renderer/components/StyleFx';
 import { useBubbleOverride, useEffectsMotionAllowed, useFxSpeed } from '../renderer/bubblePreference';
 import { EffectSpeedSlider } from '../renderer/components/EffectSpeedSlider';
@@ -74,6 +75,7 @@ export function MobileAppearance(): JSX.Element {
           </button>)}
         </div>
       </section>}
+      <LauncherIconPicker />
       <section className="settings-section" aria-label="Движение">
         <h3>Фон и движение</h3>
         <div className="settings-list">
