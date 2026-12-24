@@ -14,7 +14,9 @@ import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -24,7 +26,10 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.json.JSONObject;
 
 /**
@@ -35,11 +40,44 @@ public class CallService extends Service {
     static final int ONGOING = 1;
     static final int RINGING = 2;
     static volatile boolean inCall = false;
+    private static volatile CallService active;
+    private static volatile String ringingIntentToken = "";
+    private static volatile boolean hasIncoming = false;
 
     private Thread worker;
     private volatile HttpURLConnection stream;
     private volatile int generation = 0;
     private String session = "";
+    // Состояние уведомления принадлежит потоку UI, не меняется напрямую из SSE-потока.
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Map<String, String> incoming = new LinkedHashMap<>();
+    private final Set<String> notified = new HashSet<>();
+    private String ringingFrom = "";
+
+    static boolean hasIncomingCall() {
+        return hasIncoming;
+    }
+
+    static boolean isCallIntent(Intent intent) {
+        String token = ringingIntentToken;
+        return hasIncoming && intent != null && !token.isEmpty()
+            && token.equals(intent.getStringExtra("ringingIntentToken"));
+    }
+
+    static void activityVisibilityChanged() {
+        CallService service = active;
+        if (service != null) service.main.post(service::refreshCallNotification);
+    }
+
+    static void webCallDestroyed() {
+        inCall = false;
+        CallService service = active;
+        if (service != null) service.main.post(() -> {
+            if (active != service) return;
+            service.refreshForeground();
+            service.refreshCallNotification();
+        });
+    }
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("timor", Context.MODE_PRIVATE);
@@ -56,6 +94,7 @@ public class CallService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        active = this;
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(
             new NotificationChannel("service", "Работа в фоне", NotificationManager.IMPORTANCE_MIN));
@@ -65,8 +104,26 @@ public class CallService extends Service {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
             new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
         calls.enableVibration(true);
+        calls.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         nm.createNotificationChannel(calls);
+        refreshForeground();
 
+        SharedPreferences p = prefs(this);
+        String now = p.getString("uid", "") + "|" + p.getString("refreshToken", "");
+        if (!now.equals(session)) {
+            session = now;
+            incoming.clear();
+            notified.clear();
+            ringingFrom = "";
+            ringingIntentToken = "";
+            nm.cancel(RINGING);
+            restart();
+        }
+        refreshCallNotification();
+        return START_STICKY;
+    }
+
+    private void refreshForeground() {
         Notification n = new Notification.Builder(this, "service")
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle(inCall ? "Идёт разговор" : "Тимор лаунчер ждёт звонки")
@@ -79,14 +136,6 @@ public class CallService extends Service {
         }
         if (Build.VERSION.SDK_INT >= 29) startForeground(ONGOING, n, type);
         else startForeground(ONGOING, n);
-
-        SharedPreferences p = prefs(this);
-        String now = p.getString("uid", "") + "|" + p.getString("refreshToken", "");
-        if (!now.equals(session)) {
-            session = now;
-            restart();
-        }
-        return START_STICKY;
     }
 
     @Override
@@ -94,13 +143,24 @@ public class CallService extends Service {
         session = "";
         generation++;
         disconnect();
+        main.removeCallbacksAndMessages(null);
+        incoming.clear();
+        notified.clear();
+        ringingFrom = "";
+        if (active == this) {
+            active = null;
+            hasIncoming = false;
+            ringingIntentToken = "";
+            getSystemService(NotificationManager.class).cancel(RINGING);
+            MainActivity.callStateChanged();
+        }
         super.onDestroy();
     }
 
     private PendingIntent open(boolean call) {
         Intent i = new Intent(this, MainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("call", call);
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (call) i.putExtra("ringingIntentToken", ringingIntentToken);
         return PendingIntent.getActivity(
             this, call ? 1 : 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -162,7 +222,6 @@ public class CallService extends Service {
         c.setReadTimeout(90000); // сервер шлёт keep-alive каждые 30 секунд
         stream = c;
         JSONObject calls = new JSONObject();
-        Set<String> known = new HashSet<>();
         try (BufferedReader r = reader(c)) {
             String event = "";
             for (String line; mine == generation && (line = r.readLine()) != null; ) {
@@ -171,7 +230,7 @@ public class CallService extends Service {
                     if (event.equals("auth_revoked") || event.equals("cancel")) return;
                 } else if (line.startsWith("data:") && (event.equals("put") || event.equals("patch"))) {
                     apply(calls, new JSONObject(line.substring(5).trim()), event.equals("patch"));
-                    show(calls, known);
+                    show(calls, mine);
                 }
             }
         } finally {
@@ -208,26 +267,76 @@ public class CallService extends Service {
         }
     }
 
-    private void show(JSONObject calls, Set<String> known) {
-        NotificationManager nm = getSystemService(NotificationManager.class);
+    /** Передаёт на UI-поток только записи входящих со знакомой схемой room/name. */
+    private void show(JSONObject calls, int mine) {
+        Map<String, String> fresh = new LinkedHashMap<>();
         for (Iterator<String> it = calls.keys(); it.hasNext(); ) {
             String from = it.next();
-            if (!known.add(from) || MainActivity.visible) continue;
             JSONObject call = calls.optJSONObject(from);
-            Notification n = new Notification.Builder(this, "calls")
+            if (call != null && !call.optString("room", "").isEmpty()) {
+                fresh.put(from, call.optString("name", "Входящий звонок"));
+            }
+        }
+        main.post(() -> {
+            if (active != this || mine != generation) return;
+            incoming.clear();
+            incoming.putAll(fresh);
+            notified.retainAll(incoming.keySet());
+            refreshCallNotification();
+        });
+    }
+
+    private void refreshCallNotification() {
+        if (active != this) return;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        hasIncoming = !incoming.isEmpty();
+        MainActivity.callStateChanged();
+        if (!hasIncoming || MainActivity.visible || inCall) {
+            // Если открыли приложение, ringtone и кнопки управляются существующим экраном звонка.
+            nm.cancel(RINGING);
+            ringingFrom = "";
+            if (!hasIncoming) ringingIntentToken = "";
+            return;
+        }
+        if (!nm.areNotificationsEnabled()) return;
+        if (!ringingFrom.isEmpty()) {
+            if (incoming.containsKey(ringingFrom)) return;
+            nm.cancel(RINGING);
+            ringingFrom = "";
+            ringingIntentToken = "";
+        }
+
+        for (Map.Entry<String, String> entry : incoming.entrySet()) {
+            // Если вызов пришёл в открытом приложении, но его свернули до ответа, уведомление
+            // всё-таки появится. Уже показанные вызовы не открываем повторно после сворачивания.
+            if (notified.contains(entry.getKey())) continue;
+            ringingIntentToken = UUID.randomUUID().toString();
+            PendingIntent openCall = open(true);
+            Notification.Builder builder = new Notification.Builder(this, "calls")
                 .setSmallIcon(android.R.drawable.sym_action_call)
-                .setContentTitle(call == null ? "Входящий звонок" : call.optString("name", "?"))
+                .setContentTitle(entry.getValue())
                 .setContentText("Входящий звонок. Нажмите, чтобы ответить")
                 .setCategory(Notification.CATEGORY_CALL)
-                .setContentIntent(open(true))
-                .setFullScreenIntent(open(true), true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setContentIntent(openCall)
                 .setAutoCancel(true)
-                .setTimeoutAfter(45000)
-                .build();
+                .setTimeoutAfter(45000);
+            // На Android 14+ это специальное пользовательское разрешение. При запрете
+            // сохраняем обычное приоритетное уведомление; не пытаемся обходить систему.
+            if (Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()) {
+                builder.setFullScreenIntent(openCall, true);
+            }
+            Notification n = builder.build();
             n.flags |= Notification.FLAG_INSISTENT;
-            nm.notify(RINGING, n);
+            try {
+                nm.notify(RINGING, n);
+                notified.add(entry.getKey());
+                ringingFrom = entry.getKey();
+            } catch (SecurityException ignored) {
+                // Разрешение могло измениться в системных настройках прямо сейчас.
+            }
+            // Один звонящий экран/уведомление; другие вызовы разберёт приложение.
+            break;
         }
-        known.removeIf(from -> !calls.has(from));
-        if (calls.length() == 0) nm.cancel(RINGING);
     }
 }

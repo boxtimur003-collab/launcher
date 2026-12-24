@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useGroups } from '../social/GroupsProvider';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
+import { useWorldInvites } from '../social/TunnelProvider';
 import { avatarSrc, defaultAvatar } from '../social/avatars';
 import { profileNow } from '../social/profiles';
 import { pixelsOf } from './callPixels';
+import { setGameRingtoneActive } from '../social/ringtone';
 
 const FW = 80;
 const FH = 45;
@@ -28,8 +30,9 @@ export function CallPublisher(): null {
   const S = useSocial();
   const V = useVoice();
   const G = useGroups();
-  const now = useRef({ S, V, G });
-  now.current = { S, V, G };
+  const W = useWorldInvites();
+  const now = useRef({ S, V, G, W });
+  now.current = { S, V, G, W };
   const videoOn = useRef(false);
   // видео собеседника (или своя камера) уменьшаем до 80×45 и отдаём моду пять раз в секунду
   useEffect(() => {
@@ -83,7 +86,7 @@ export function CallPublisher(): null {
   }, []);
   useEffect(() => {
     const t = window.setInterval(() => {
-      const { S, V, G } = now.current;
+      const { S, V, G, W } = now.current;
       // «конфы» — голосовые каналы всех групп
       const rooms = G.groups.flatMap((g) =>
         g.channels
@@ -112,10 +115,14 @@ export function CallPublisher(): null {
         : null;
       const data = {
         at: Date.now(),
+        worldRequest: W.worldRequest ? { ...W.worldRequest, at: Date.now() } : null,
         muted: V.state?.muted ?? false,
         deafened: V.state?.deafened ?? false,
         camera: V.state?.video === 'camera',
         incoming: V.incoming[0]?.name,
+        ringing: V.incoming.length > 0 && !V.room,
+        outgoing: V.calling?.name,
+        connected: Boolean(V.state?.peers.length),
         friends: S.friends
           .filter((f) => f.state === 'friend')
           .map((f) => ({
@@ -134,9 +141,12 @@ export function CallPublisher(): null {
         .publish(JSON.stringify(data))
         .then(async (text) => {
           if (!text) return;
-          const { action, arg } = JSON.parse(text) as { action: string; arg: string };
+          const { action, arg, modSound } = JSON.parse(text) as { action?: string; arg?: string; modSound?: boolean };
+          setGameRingtoneActive(modSound === true);
+          if (!action || typeof arg !== 'string') return;
           const friend = S.friends.find((f) => f.id === arg);
           const ring = V.incoming[0];
+          if (action.startsWith('world-')) now.current.W.worldAction(action, arg);
           if (action === 'call' && friend) await V.call(friend);
           const room = rooms.find((r) => r.id === arg);
           if (action === 'join' && room) {
@@ -157,9 +167,9 @@ export function CallPublisher(): null {
             await V.setVideo(V.state?.video === 'camera' ? null : 'camera');
           if (action === 'leave') await V.leave();
         })
-        .catch(() => undefined);
+        .catch(() => setGameRingtoneActive(false));
     }, 500);
-    return () => window.clearInterval(t);
+    return () => { window.clearInterval(t); setGameRingtoneActive(false); };
   }, []);
   return null;
 }

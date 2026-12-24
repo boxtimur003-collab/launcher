@@ -721,3 +721,41 @@
   background: var(--border-strong);
   background-clip: content-box;
 }
+
+/* Мыльные пузыри: прозрачная бирюзово-сиреневая гамма. */
+:root[data-style='bubbles'] {
+  --bg-app: radial-gradient(800px 500px at 85% 0%, #274963, transparent 70%), #10263a;
+  --bg-surface: rgba(26, 49, 73, .94);
+  --bg-surface-raised: rgba(39, 67, 93, .95);
+  --bg-surface-sunken: #13293e;
+  --text-primary: #eef9ff;
+  --text-secondary: #bfd4e4;
+  --text-muted: #9ab5cc;
+  --accent: #9bd8f2;
+  --accent-hover: #c1eaff;
+  --accent-pressed: #74bad9;
+  --accent-contrast: #10263a;
+  --accent-gradient: linear-gradient(180deg,#c1eaff,#74bad9);
+  --accent-soft: rgba(155,216,242,.16);
+  --accent-glow: 0 0 18px rgba(155,216,242,.26);
+  --accent-nav-gradient: linear-gradient(90deg,rgba(155,216,242,.27),transparent);
+  --bg-image: radial-gradient(circle at 75% 30%, #bda9dc70, transparent 42%), linear-gradient(160deg,#386b8c,#13293e);
+}
+:root[data-style='bubbles'][data-theme='light'] {
+  --bg-app: radial-gradient(800px 500px at 85% 0%, #e1d9f6, transparent 70%), #e6f3f9;
+  --bg-surface: #fafeff;
+  --bg-surface-raised: #f1f8fd;
+  --bg-surface-sunken: #e0edf5;
+  --text-primary: #182b3d;
+  --text-secondary: #3d5970;
+  --text-muted: #58758b;
+  --accent: #27749d;
+  --accent-hover: #2f83ae;
+  --accent-pressed: #205c80;
+  --accent-contrast: #ffffff;
+  --accent-gradient: linear-gradient(180deg,#2f83ae,#205c80);
+  --accent-soft: rgba(39,116,157,.14);
+  --accent-glow: 0 0 18px rgba(39,116,157,.18);
+  --accent-nav-gradient: linear-gradient(90deg,rgba(39,116,157,.14),transparent);
+  --bg-image: linear-gradient(160deg,#d9ebf6,#d4e5f4,#e8dff8);
+}

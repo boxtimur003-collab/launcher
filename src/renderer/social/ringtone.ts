@@ -1,34 +1,46 @@
-/** Мелодия звонка без аудиофайлов: два коротких тона раз в 2 секунды. */
-export function startRingtone(): () => void {
-  let ctx: AudioContext | null = null;
-  try {
-    ctx = new AudioContext();
-  } catch {
-    return () => undefined;
-  }
+/** Original melodic chime and outgoing ringback; shared by the desktop and Android UI. */
+let gameSound = false;
+const gameSoundListeners = new Set<() => void>();
+export function setGameRingtoneActive(active: boolean): void {
+  if (gameSound === active) return;
+  gameSound = active;
+  for (const listener of gameSoundListeners) listener();
+}
+export const gameRingtoneActive = (): boolean => gameSound;
+export function subscribeGameRingtone(listener: () => void): () => void {
+  gameSoundListeners.add(listener);
+  return () => { gameSoundListeners.delete(listener); };
+}
+
+type RingKind = 'incoming' | 'outgoing';
+export function startRingtone(kind: RingKind = 'incoming'): () => void {
+  let ctx: AudioContext;
+  try { ctx = new AudioContext(); } catch { return () => undefined; }
   const c = ctx;
-  const beep = (at: number, freq: number): void => {
-    const o = c.createOscillator();
-    const g = c.createGain();
-    o.frequency.value = freq;
-    g.gain.setValueAtTime(0.0001, c.currentTime + at);
-    g.gain.exponentialRampToValueAtTime(0.12, c.currentTime + at + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + at + 0.28);
-    o.connect(g).connect(c.destination);
-    o.start(c.currentTime + at);
-    o.stop(c.currentTime + at + 0.3);
+  const beep = (at: number, freq: number, duration: number): void => {
+    const o = c.createOscillator(), g = c.createGain(), overtone = c.createOscillator(), overtoneGain = c.createGain();
+    const t = c.currentTime + at;
+    o.frequency.value = freq; o.type = 'sine'; overtone.frequency.value = freq * 2;
+    overtoneGain.gain.value = .24;
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(kind === 'incoming' ? .19 : .115, t + .025);
+    g.gain.exponentialRampToValueAtTime(.0001, t + duration);
+    o.connect(g); overtone.connect(overtoneGain).connect(g); g.connect(c.destination);
+    o.start(t); overtone.start(t); o.stop(t + duration + .01); overtone.stop(t + duration + .01);
   };
+  const notes = kind === 'incoming'
+    ? [[0,783.99,.24],[.17,987.77,.24],[.34,1174.66,.24],[.58,1318.51,.38],[1.12,1174.66,.28],[1.34,987.77,.36]]
+    : [[0,523.25,.27],[.38,659.25,.3],[1.3,523.25,.27],[1.68,659.25,.3]];
   const ring = (): void => {
     void c.resume().catch(() => undefined);
-    navigator.vibrate?.([300, 100, 300]);
-    beep(0, 660);
-    beep(0.35, 880);
+    if (kind === 'incoming') navigator.vibrate?.([220, 100, 220, 100, 350]);
+    for (const [at, freq, duration] of notes) beep(at!, freq!, duration!);
   };
   ring();
-  const t = window.setInterval(ring, 2000);
+  const t = window.setInterval(ring, 3000);
   return () => {
     window.clearInterval(t);
-    navigator.vibrate?.(0);
+    if (kind === 'incoming') navigator.vibrate?.(0);
     void c.close().catch(() => undefined);
   };
 }

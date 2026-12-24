@@ -52,6 +52,7 @@ import { socialError } from './errors';
 import { cleanAbout, isValidAvatar } from './avatars';
 import { playPing } from './ringtone';
 import { buildStatus } from '../../shared/activity';
+import { buildSummary, parseBuildManifest, type BuildManifest } from '../../shared/buildManifest';
 import { useLauncher } from '../store';
 
 interface Social {
@@ -78,6 +79,7 @@ interface Social {
   /** Последнее сообщение каждого чата (ID дружбы → сообщение). */
   last: Record<string, ChatMessage>;
   send(f: Friendship, text: string, reply?: ChatMessage['reply']): Promise<void>;
+  sendBuild(f: Friendship, build: BuildManifest): Promise<void>;
   editMessage(f: Friendship, id: string, text: string): Promise<void>;
   /** Ставит реакцию; та же реакция второй раз снимает её. */
   react(f: Friendship, m: ChatMessage, emoji: string): Promise<void>;
@@ -101,6 +103,7 @@ type ChatDoc = {
   from: string;
   text: string;
   at: Timestamp | null;
+  build?: string;
   reply?: ChatMessage['reply'];
   edited?: boolean;
   reactions?: Record<string, string>;
@@ -108,12 +111,14 @@ type ChatDoc = {
 
 function toMessage(d: QueryDocumentSnapshot): ChatMessage {
   const data = d.data({ serverTimestamps: 'estimate' }) as ChatDoc;
+  const build = parseBuildManifest(data.build);
   return {
     id: d.id,
     from: data.from,
     text: data.text,
     at: data.at?.toMillis() ?? Date.now(),
     pending: d.metadata.hasPendingWrites,
+    ...(build ? { build } : {}),
     ...(data.reply ? { reply: data.reply } : {}),
     ...(data.edited ? { edited: true } : {}),
     ...(data.reactions ? { reactions: data.reactions } : {}),
@@ -511,6 +516,13 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
           text,
           at: serverTimestamp(),
           ...(reply ? { reply } : {}),
+        });
+      },
+      async sendBuild(f, raw) {
+        const build = parseBuildManifest(raw);
+        if (!uid || f.state !== 'friend' || !build) throw new Error('Не удалось отправить сборку.');
+        await addDoc(collection(db, 'chats', f.id, 'messages'), {
+          from: uid, text: buildSummary(build), at: serverTimestamp(), build: JSON.stringify(build),
         });
       },
       async editMessage(f, id, raw) {

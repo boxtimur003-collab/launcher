@@ -21,6 +21,7 @@ const manifest = 'android/app/src/main/AndroidManifest.xml';
 const permissions = [
   'RECORD_AUDIO',
   'MODIFY_AUDIO_SETTINGS',
+  'WAKE_LOCK',
   'CAMERA',
   'VIBRATE',
   'POST_NOTIFICATIONS',

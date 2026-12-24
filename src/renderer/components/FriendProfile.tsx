@@ -20,7 +20,7 @@ function whereLine(p: NonNullable<Presence>): string {
     case 'single':
       return p.world ? `Одиночный мир «${p.world}»` : 'Одиночный мир';
     case 'server':
-      return `Сервер ${p.server ?? ''}`.trim();
+      return p.server ?? 'Адрес сервера скрыт';
     case 'lan':
       return `Мир открыт для сети${p.world ? ` («${p.world}»)` : ''}`;
     case 'menu':
@@ -96,8 +96,8 @@ export function FriendProfile(props: {
 
       {p?.where === 'single' && (
         <p className="muted small">
-          Это одиночный мир. Предложите другу открыть его для сети: у него появится уведомление, а
-          когда он откроет мир, вы получите сообщение и сможете зайти.
+          Мир не открыт. Предложите другу открыть его для сети: у него появится уведомление, а когда
+          он откроет мир, вы получите сообщение и сможете зайти.
         </p>
       )}
       {p?.where === 'server' && (

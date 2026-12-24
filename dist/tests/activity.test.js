@@ -88,8 +88,38 @@ function parseHostPort(raw) {
 }
 function joinTarget(p) {
   if (!p) return null;
-  if (p.where === "server" && p.server) return parseHostPort(p.server);
+  if (p.where === "server" && p.server && publicServer(p.server)) return parseHostPort(p.server);
   if (p.where === "lan" && p.lan) return parseHostPort(p.lan);
+  return null;
+}
+function publicServer(raw) {
+  const target = parseHostPort(raw);
+  if (!target) return false;
+  const host = target.host.toLowerCase().replace(/\.$/, "");
+  if (!host.includes(".") || /\.(local|lan|internal|home|localhost)$/.test(host)) return false;
+  const parts = host.split(".");
+  if (parts.every((part) => /^\d+$/.test(part))) {
+    if (parts.length !== 4 || parts.some((p) => Number(p) > 255 || p.length > 1 && p.startsWith("0")))
+      return false;
+    const [a, b] = parts.map(Number);
+    return a !== 0 && a !== 10 && a !== 127 && a < 224 && !(a === 169 && b === 254) && !(a === 172 && b >= 16 && b <= 31) && !(a === 192 && b === 168) && !(a === 100 && b >= 64 && b <= 127);
+  }
+  return !/^(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+))*$/i.test(host);
+}
+function parseModActivity(raw, startedAt, now = Date.now()) {
+  if (!raw || typeof raw !== "object") return null;
+  const a = raw;
+  if (typeof a.at !== "number" || a.at < startedAt || a.at < now - 5e3 || a.at > now + 1e3)
+    return null;
+  if (a.where === "menu") return MENU;
+  if (a.where === "server" && typeof a.server === "string" && parseHostPort(a.server)) {
+    return { where: "server", server: a.server.slice(0, 130) };
+  }
+  const world = typeof a.world === "string" ? a.world.trim().slice(0, 40) : void 0;
+  const session = typeof a.session === "string" && /^[a-f0-9-]{36}$/.test(a.session) ? a.session : void 0;
+  if (a.where === "single") return { where: "single", world, ...session ? { session } : {} };
+  if (a.where === "lan" && typeof a.lanPort === "number" && isPort(a.lanPort))
+    return { where: "lan", world, lanPort: a.lanPort, ...session ? { session } : {} };
   return null;
 }
 function sameLan(a, b) {
@@ -112,8 +142,9 @@ function buildStatus(inst, activity, share) {
   const a = activity ?? MENU;
   out["where"] = a.where;
   if (a.world) out["world"] = a.world.slice(0, 40);
-  if (a.where === "server" && a.server) out["server"] = a.server.slice(0, 130);
-  if (a.where === "lan" && a.lanPort) out["lan"] = `${a.lanIp ?? "127.0.0.1"}:${a.lanPort}`;
+  if (a.where === "server" && a.server && publicServer(a.server))
+    out["server"] = a.server.slice(0, 130);
+  if (a.where === "lan" && a.lanPort) out["lan"] = `127.0.0.1:${a.lanPort}`;
   return out;
 }
 
@@ -172,11 +203,58 @@ function buildStatus(inst, activity, share) {
   import_strict.default.equal(s["pack"], "abc");
   import_strict.default.equal(
     buildStatus(inst, { where: "lan", lanIp: "192.168.0.2", lanPort: 5 }, true)["lan"],
-    "192.168.0.2:5"
+    "127.0.0.1:5"
   );
   import_strict.default.match(describePlaying({ ...s, game: "\u041C\u043E\u044F" }), /Fabric 1\.20\.1 · сервер x\.y/);
 });
 (0, import_node_test.test)("\u043E\u0434\u043D\u0430 \u0441\u0435\u0442\u044C", () => {
   import_strict.default.equal(sameLan("192.168.1.5", "192.168.1.77"), true);
   import_strict.default.equal(sameLan("192.168.1.5", "192.168.2.5"), false);
+});
+(0, import_node_test.test)("private IPs are not transmitted to friends", () => {
+  for (const host of [
+    "127.0.0.1",
+    "10.0.0.5:25570",
+    "169.254.2.3",
+    "172.16.0.1",
+    "192.168.1.1",
+    "100.64.1.3",
+    "foo.local",
+    "localhost",
+    "2130706433",
+    "0x7f.0.0.1"
+  ]) {
+    import_strict.default.equal(publicServer(host), false, host);
+    import_strict.default.equal(joinTarget({ where: "server", server: host }), null);
+  }
+  import_strict.default.ok(publicServer("play.example.com:25566"));
+  import_strict.default.ok(publicServer("8.8.8.8"));
+});
+(0, import_node_test.test)("mod status is authoritative but only while fresh and in this game session", () => {
+  import_strict.default.deepEqual(
+    parseModActivity({ at: 1e4, where: "single", world: "\u041C\u043E\u0439 \u043C\u0438\u0440" }, 9e3, 10010),
+    { where: "single", world: "\u041C\u043E\u0439 \u043C\u0438\u0440" }
+  );
+  import_strict.default.deepEqual(
+    parseModActivity({ at: 1e4, where: "lan", world: "\u041C\u043E\u0439 \u043C\u0438\u0440", lanPort: 51234 }, 9e3, 10010),
+    { where: "lan", world: "\u041C\u043E\u0439 \u043C\u0438\u0440", lanPort: 51234 }
+  );
+  import_strict.default.equal(parseModActivity({ at: 5e3, where: "single" }, 9e3, 10010), null);
+  import_strict.default.equal(parseModActivity({ at: 1e4, where: "lan", lanPort: 99999 }, 9e3, 10010), null);
+  import_strict.default.equal(parseModActivity({ at: 1e4, where: "menu" }, 9e3, 10010), MENU);
+});
+(0, import_node_test.test)("local session ID identifies the loaded world but is never published", () => {
+  const session = "3ab9291e-e6ae-46c9-90dc-82a06bf7707a";
+  const world = parseModActivity(
+    { at: 1e4, where: "single", world: "\u041E\u0434\u0438\u043D", session },
+    9e3,
+    10010
+  );
+  import_strict.default.equal(world?.session, session);
+  const published = buildStatus(
+    { name: "Minecraft", mcVersion: "1.21.11", loader: "fabric", loaderVersion: "0.20.1" },
+    world,
+    true
+  );
+  import_strict.default.equal(published.session, void 0);
 });

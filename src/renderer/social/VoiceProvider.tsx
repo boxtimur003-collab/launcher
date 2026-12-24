@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { onDisconnect, onValue, ref, remove, serverTimestamp, set } from 'firebase/database';
@@ -17,7 +18,7 @@ import { useSocial } from './SocialProvider';
 import { VoiceSession, type CameraFacing, type VideoKind, type VoiceState } from './voice';
 import { buildIceServers, hasTurn } from './ice';
 import { useTurn } from './TurnProvider';
-import { startRingtone } from './ringtone';
+import { gameRingtoneActive, startRingtone, subscribeGameRingtone } from './ringtone';
 import { loadAudioPrefs, onAudioPrefs } from './audioDevices';
 import { useLauncher } from '../store';
 import { parseMissed, type Friendship, type MissedCall } from './model';
@@ -265,6 +266,8 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
 
   // мелодия и системное уведомление, пока кто-то звонит
   const ringing = incoming.length > 0 && !room;
+  const outgoingRing = Boolean(calling) && peerCount === 0;
+  const gameAudio = useSyncExternalStore(subscribeGameRingtone, gameRingtoneActive);
   useEffect(() => {
     if (!ringing) return;
     if (!document.hasFocus()) {
@@ -276,9 +279,15 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
         /* остаётся окно в лаунчере */
       }
     }
-    return startRingtone();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ringing, incoming.length]);
+  // The Minecraft mod plays the same distinct sounds while its audio lease is alive.
+  // On exit or mixer failure the launcher resumes automatically, without double audio.
+  useEffect(() => {
+    if (gameAudio) return;
+    if (ringing) return startRingtone('incoming');
+    if (outgoingRing) return startRingtone('outgoing');
+  }, [gameAudio, ringing, outgoingRing]);
 
   const value = useMemo<Voice>(
     () => ({

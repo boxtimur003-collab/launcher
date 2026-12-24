@@ -156,8 +156,8 @@ function BackgroundSection(): JSX.Element | null {
         Показывать друзьям, где я играю
       </label>
       <small className="muted">
-        Версия игры, мир, сервер и кнопка «Присоединиться». Если выключить, друзья увидят только
-        «играет».
+        Версия игры, название мира, публичный адрес сервера и кнопка «Присоединиться». Локальные IP
+        не публикуются. Если выключить, друзья увидят только «играет».
       </small>
       <small className="muted">
         Статистика игры: пока вы вошли в аккаунт, лаунчер сообщает создателю, сколько вы играли,
@@ -223,14 +223,17 @@ function ProfileSection(): JSX.Element {
   const S = useSocial();
   const profile = useProfile(S.uid);
   const [open, setOpen] = useState(false);
-  if (S.status !== 'ready') return <small className="muted">Войдите в аккаунт, чтобы изменить профиль.</small>;
+  if (S.status !== 'ready')
+    return <small className="muted">Войдите в аккаунт, чтобы изменить профиль.</small>;
   return (
     <>
       <div className="row">
         <Avatar uid={S.uid} name={S.name} size={64} />
         <div className="stack grow">
           <b>{S.name}</b>
-          <small className="muted">{profile.about || 'Фото и «о себе» видят друзья и участники ваших групп.'}</small>
+          <small className="muted">
+            {profile.about || 'Фото и «о себе» видят друзья и участники ваших групп.'}
+          </small>
         </div>
         <button className="btn primary" onClick={() => setOpen(true)}>
           <ImagePlus size={16} /> Изменить фото
@@ -368,8 +371,8 @@ export function SettingsPage(): JSX.Element | null {
             Устанавливать моды лаунчера при запуске игры
           </label>
           <small className="muted">
-            Скины, игра по сети и панель звонка. Если выключить, при следующем запуске сборки лаунчер
-            уберёт эти моды, а после включения вернёт. Моды сервера это не заменяет.
+            Скины, игра по сети и панель звонка. Если выключить, при следующем запуске сборки
+            лаунчер уберёт эти моды, а после включения вернёт. Моды сервера это не заменяет.
           </small>
         </Fold>
 
@@ -405,7 +408,11 @@ export function SettingsPage(): JSX.Element | null {
             <GatePin />
           </Fold>
         )}
-        {T.isAdmin&&<Fold title="Управление аккаунтами"><AccountManager/></Fold>}
+        {T.isAdmin && (
+          <Fold title="Управление аккаунтами">
+            <AccountManager />
+          </Fold>
+        )}
 
         <Fold title="Подключение">
           <ConnectionSection className="stack" />
@@ -444,7 +451,10 @@ export function SettingsPage(): JSX.Element | null {
             />
             Переносить в новые сборки автоматически
           </label>
-          <PartChecks value={s.transferParts} onChange={(transferParts) => void L.updateSettings({ transferParts })} />
+          <PartChecks
+            value={s.transferParts}
+            onChange={(transferParts) => void L.updateSettings({ transferParts })}
+          />
         </Fold>
 
         <Fold title="Оформление" hint="Тема — для любого стиля, акцент — только для классики">
@@ -485,7 +495,8 @@ export function SettingsPage(): JSX.Element | null {
                   className={s.accent === a ? 'on' : ''}
                   onClick={() => void L.updateSettings({ accent: a })}
                 >
-                  <i className={`swatch ${a}`} /> {a === 'green' ? 'Зелёный' : a === 'amber' ? 'Янтарный' : 'Синий'}
+                  <i className={`swatch ${a}`} />{' '}
+                  {a === 'green' ? 'Зелёный' : a === 'amber' ? 'Янтарный' : 'Синий'}
                 </button>
               ))}
             </div>

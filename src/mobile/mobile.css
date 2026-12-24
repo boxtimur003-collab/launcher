@@ -511,3 +511,77 @@ meter::-webkit-meter-optimum-value, meter::-webkit-meter-suboptimum-value, meter
 .pe-grid button { aspect-ratio: 1; padding: 0; border-radius: 50%; background: none; box-shadow: 0 0 0 2px transparent; }
 .pe-grid button.on { box-shadow: 0 0 0 3px var(--accent); }
 .pe-grid img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+
+/* Android uses the same palette and theme styles as the desktop client. */
+:root {
+  --bg: var(--bg-surface-sunken);
+  --field: var(--bg-surface-raised);
+  --bar: var(--bg-surface);
+  --on-accent: var(--accent-contrast);
+  --muted: var(--text-secondary);
+}
+body { background: var(--bg-app); color: var(--text-primary); overflow: hidden; }
+#root, .app { height: var(--app-height, 100dvh); max-height: 100%; }
+.app { overflow: hidden; }
+.screen { background: var(--bg-app); min-height: 0; }
+.screen > header { flex: none; }
+.screen > .composer { min-height: 0; }
+.screen .scroll { min-height: 0; }
+small, p, h3 { color: var(--muted); }
+.chips .on, nav .on span, .pill, .tag { background: var(--accent-soft); }
+.tag { color: var(--accent); }
+.bubble.mine { background: color-mix(in srgb, var(--accent) 23%, var(--field)); }
+.bubble .bubble-meta { margin-left: 6px; color: var(--muted); }
+.bubble.big-emoji .bubble-meta { display: flex; justify-content: flex-end; }
+.msg-col { display: flex; flex-direction: column; align-items: flex-start; }
+.msg.mine .msg-col { align-items: flex-end; }
+.screen > .scroll { background-image: radial-gradient(var(--border-subtle) 1px, transparent 1px); }
+.gcard > * + *, .conn .btn + .btn { border-color: var(--border-subtle); }
+.srow:active:not(:disabled) { background: var(--accent-soft); }
+.conn p { color: var(--text-primary); }
+.toast { background: var(--field); box-shadow: var(--shadow-float); }
+.splash { background: var(--bg-app); }
+.profile .av img { box-shadow: 0 0 0 3px var(--bg-surface), 0 0 0 5px var(--accent-soft); }
+.call {
+  --c-bg: var(--bg-surface-sunken);
+  background: var(--bg-app);
+  --c-tile: var(--bg-surface);
+  --c-btn: var(--bg-surface-raised);
+  --c-text: var(--text-primary);
+  --c-muted: var(--text-secondary);
+  --c-green: var(--accent);
+  --c-green-ink: var(--accent-contrast);
+}
+.call-pill { background: var(--bar); color: var(--text-primary); }
+.call-pill.live { background: var(--accent); color: var(--accent-contrast); }
+.mobile-appearance { display: grid; gap: 12px; padding: 12px; }
+.appearance-seg, .appearance-grid { display: grid; gap: 6px; }
+.appearance-seg { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.appearance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.appearance-seg button, .appearance-grid button {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 0; min-height: 44px; padding: 8px; border: 1px solid var(--border-subtle);
+  background: var(--field); color: var(--text-primary); font-size: 13px;
+}
+.appearance-grid button { flex-direction: column; }
+.appearance-grid button i { width: 100%; min-height: 46px; border-radius: 6px; }
+.appearance-seg button.on, .appearance-grid button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; color: var(--accent); }
+.accent-swatch { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 50%; }
+.accent-swatch.green { background: #1fd15c; }
+.accent-swatch.amber { background: #e8a33d; }
+.accent-swatch.blue { background: #4a9eff; }
+@media (prefers-reduced-motion: no-preference) {
+  .screen { animation: slide-in .26s cubic-bezier(.16,1,.3,1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen { animation: none; }
+}
+
+.mobile-style-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;padding:12px; }
+.mobile-style-grid button { min-width:0;display:grid;gap:6px;justify-items:center;padding:8px 4px;background:var(--field);border:2px solid transparent;font-size:12px; }
+.mobile-style-grid button.on { border-color:var(--accent); }
+.mobile-style-grid button span { width:100%;height:44px;border-radius:8px; }
+.mobile-style-grid button strong { font-size:12px;font-weight:600; }
+.mobile-style-motion input { flex:none;width:24px;height:24px;accent-color:var(--accent); }
+.style-fx { position:fixed;inset:0;z-index:40;width:100%;height:100%;opacity:.64;pointer-events:none; }
+@media(prefers-reduced-motion:reduce) { .style-fx { visibility:hidden; } }

@@ -29,9 +29,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// node_modules/adm-zip/util/constants.js
+// ../launcher-themes/node_modules/adm-zip/util/constants.js
 var require_constants = __commonJS({
-  "node_modules/adm-zip/util/constants.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/util/constants.js"(exports2, module2) {
     module2.exports = {
       /* The local file header */
       LOCHDR: 30,
@@ -248,9 +248,9 @@ var require_constants = __commonJS({
   }
 });
 
-// node_modules/adm-zip/util/errors.js
+// ../launcher-themes/node_modules/adm-zip/util/errors.js
 var require_errors = __commonJS({
-  "node_modules/adm-zip/util/errors.js"(exports2) {
+  "../launcher-themes/node_modules/adm-zip/util/errors.js"(exports2) {
     var errors = {
       /* Header error messages */
       INVALID_LOC: "Invalid LOC header (bad signature)",
@@ -311,9 +311,9 @@ var require_errors = __commonJS({
   }
 });
 
-// node_modules/adm-zip/util/utils.js
+// ../launcher-themes/node_modules/adm-zip/util/utils.js
 var require_utils = __commonJS({
-  "node_modules/adm-zip/util/utils.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/util/utils.js"(exports2, module2) {
     var fsystem = require("fs");
     var pth = require("path");
     var Constants = require_constants();
@@ -669,9 +669,9 @@ var require_utils = __commonJS({
   }
 });
 
-// node_modules/adm-zip/util/fattr.js
+// ../launcher-themes/node_modules/adm-zip/util/fattr.js
 var require_fattr = __commonJS({
-  "node_modules/adm-zip/util/fattr.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/util/fattr.js"(exports2, module2) {
     var pth = require("path");
     module2.exports = function(path4, { fs: fs4 }) {
       var _path = path4 || "", _obj = newAttr(), _stat = null;
@@ -738,9 +738,9 @@ var require_fattr = __commonJS({
   }
 });
 
-// node_modules/adm-zip/util/decoder.js
+// ../launcher-themes/node_modules/adm-zip/util/decoder.js
 var require_decoder = __commonJS({
-  "node_modules/adm-zip/util/decoder.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/util/decoder.js"(exports2, module2) {
     module2.exports = {
       efs: true,
       encode: (data) => Buffer.from(data, "utf8"),
@@ -749,9 +749,9 @@ var require_decoder = __commonJS({
   }
 });
 
-// node_modules/adm-zip/util/index.js
+// ../launcher-themes/node_modules/adm-zip/util/index.js
 var require_util = __commonJS({
-  "node_modules/adm-zip/util/index.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/util/index.js"(exports2, module2) {
     module2.exports = require_utils();
     module2.exports.Constants = require_constants();
     module2.exports.Errors = require_errors();
@@ -760,9 +760,9 @@ var require_util = __commonJS({
   }
 });
 
-// node_modules/adm-zip/headers/entryHeader.js
+// ../launcher-themes/node_modules/adm-zip/headers/entryHeader.js
 var require_entryHeader = __commonJS({
-  "node_modules/adm-zip/headers/entryHeader.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/headers/entryHeader.js"(exports2, module2) {
     var Utils = require_util();
     var Constants = Utils.Constants;
     module2.exports = function() {
@@ -1034,9 +1034,9 @@ var require_entryHeader = __commonJS({
   }
 });
 
-// node_modules/adm-zip/headers/mainHeader.js
+// ../launcher-themes/node_modules/adm-zip/headers/mainHeader.js
 var require_mainHeader = __commonJS({
-  "node_modules/adm-zip/headers/mainHeader.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/headers/mainHeader.js"(exports2, module2) {
     var Utils = require_util();
     var Constants = Utils.Constants;
     module2.exports = function() {
@@ -1158,17 +1158,17 @@ var require_mainHeader = __commonJS({
   }
 });
 
-// node_modules/adm-zip/headers/index.js
+// ../launcher-themes/node_modules/adm-zip/headers/index.js
 var require_headers = __commonJS({
-  "node_modules/adm-zip/headers/index.js"(exports2) {
+  "../launcher-themes/node_modules/adm-zip/headers/index.js"(exports2) {
     exports2.EntryHeader = require_entryHeader();
     exports2.MainHeader = require_mainHeader();
   }
 });
 
-// node_modules/adm-zip/methods/deflater.js
+// ../launcher-themes/node_modules/adm-zip/methods/deflater.js
 var require_deflater = __commonJS({
-  "node_modules/adm-zip/methods/deflater.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/methods/deflater.js"(exports2, module2) {
     module2.exports = function(inbuf) {
       var zlib = require("zlib");
       var opts = { chunkSize: (parseInt(inbuf.length / 1024) + 1) * 1024 };
@@ -1199,9 +1199,9 @@ var require_deflater = __commonJS({
   }
 });
 
-// node_modules/adm-zip/methods/inflater.js
+// ../launcher-themes/node_modules/adm-zip/methods/inflater.js
 var require_inflater = __commonJS({
-  "node_modules/adm-zip/methods/inflater.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/methods/inflater.js"(exports2, module2) {
     var version = +(process?.versions?.node ?? "").split(".")[0] || 0;
     var Errors = require_errors();
     module2.exports = function(inbuf, expectedLength) {
@@ -1250,9 +1250,9 @@ var require_inflater = __commonJS({
   }
 });
 
-// node_modules/adm-zip/methods/zipcrypto.js
+// ../launcher-themes/node_modules/adm-zip/methods/zipcrypto.js
 var require_zipcrypto = __commonJS({
-  "node_modules/adm-zip/methods/zipcrypto.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/methods/zipcrypto.js"(exports2, module2) {
     "use strict";
     var { randomFillSync } = require("crypto");
     var Errors = require_errors();
@@ -1366,18 +1366,18 @@ var require_zipcrypto = __commonJS({
   }
 });
 
-// node_modules/adm-zip/methods/index.js
+// ../launcher-themes/node_modules/adm-zip/methods/index.js
 var require_methods = __commonJS({
-  "node_modules/adm-zip/methods/index.js"(exports2) {
+  "../launcher-themes/node_modules/adm-zip/methods/index.js"(exports2) {
     exports2.Deflater = require_deflater();
     exports2.Inflater = require_inflater();
     exports2.ZipCrypto = require_zipcrypto();
   }
 });
 
-// node_modules/adm-zip/zipEntry.js
+// ../launcher-themes/node_modules/adm-zip/zipEntry.js
 var require_zipEntry = __commonJS({
-  "node_modules/adm-zip/zipEntry.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/zipEntry.js"(exports2, module2) {
     var Utils = require_util();
     var Headers = require_headers();
     var Constants = Utils.Constants;
@@ -1693,9 +1693,9 @@ var require_zipEntry = __commonJS({
   }
 });
 
-// node_modules/adm-zip/zipFile.js
+// ../launcher-themes/node_modules/adm-zip/zipFile.js
 var require_zipFile = __commonJS({
-  "node_modules/adm-zip/zipFile.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/zipFile.js"(exports2, module2) {
     var ZipEntry = require_zipEntry();
     var Headers = require_headers();
     var Utils = require_util();
@@ -2042,9 +2042,9 @@ var require_zipFile = __commonJS({
   }
 });
 
-// node_modules/adm-zip/adm-zip.js
+// ../launcher-themes/node_modules/adm-zip/adm-zip.js
 var require_adm_zip = __commonJS({
-  "node_modules/adm-zip/adm-zip.js"(exports2, module2) {
+  "../launcher-themes/node_modules/adm-zip/adm-zip.js"(exports2, module2) {
     var Utils = require_util();
     var pth = require("path");
     var ZipEntry = require_zipEntry();

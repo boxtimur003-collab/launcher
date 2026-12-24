@@ -19,6 +19,11 @@ export function videoPage(value){
   try{u=new URL(value.trim())}catch{return null}
   if(u.protocol!=='https:'||u.port||u.username||u.password)return null;
   const host=u.hostname.replace(/^(?:www|m)\./,''),q=u.searchParams;
+  if(host==='youtube.com'||host==='youtu.be'){
+    const id=host==='youtu.be'?u.pathname.match(/^\/([A-Za-z0-9_-]{11})\/?$/)?.[1]:u.pathname==='/watch'?q.get('v'):u.pathname.match(/^\/(?:shorts|embed)\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
+    if(!id||! /^[A-Za-z0-9_-]{11}$/.test(id))return null;
+    return 'https://www.youtube.com/watch?v='+id;
+  }
   if(host==='rutube.ru'){
     const id=u.pathname.match(/^\/(?:(?:live\/)?video(?:\/private)?|shorts|(?:play\/)?embed)\/([a-z0-9]{32})\/?$/i)?.[1];
     const embed=u.pathname.match(/^\/(?:video|play)\/embed\/(\d{1,20})\/?$/)?.[1];
@@ -45,19 +50,49 @@ async function freeBytes(dir){
   return disk.bavail*disk.bsize;
 }
 
+export function playlistPage(value){
+  if(typeof value!=='string'||value.length>4096)return null;
+  let u;try{u=new URL(value)}catch{return null}
+  if(u.protocol!=='https:'||u.port||u.username||u.password||!['vk.com','vk.ru','vkvideo.ru','vkvideo.com'].includes(u.hostname.replace(/^(www|m)\./,'')))return null;
+  const path=u.searchParams.get('z')||u.pathname;
+  const m=path.match(/(?:^|\/)(?:video\/playlist\/|playlist\/|video_album)(-?\d{1,20})_(-?\d{1,20})(?:\/|\?|$)/);
+  if(!m)return null;
+  return 'https://vkvideo.ru/playlist/'+m[1]+'_'+m[2];
+}
+export async function inspectPlaylist(value){
+  const url=playlistPage(value);if(!url)throw new VideoImportError('Укажите ссылку на плейлист VK Видео.');
+  try{
+    const {stdout}=await probe(process.env.YT_DLP||'yt-dlp',['--ignore-config','--no-cache-dir','--use-extractors','vk:uservideos,vk','--flat-playlist','--playlist-end','100','--skip-download','--dump-single-json','--socket-timeout','15','--retries','0','--',url],{timeout:60000,maxBuffer:8*1024*1024});
+    const p=JSON.parse(stdout),items=[],seen=new Set();
+    for(const entry of p.entries||[]){const candidate=entry?.url||entry?.webpage_url||'';const id=String(entry?.id||'');const source=videoPage(candidate)||(/^-?\d+_\d+$/.test(id)?videoPage('https://vk.com/video'+id):null);if(!source||seen.has(source))continue;seen.add(source);items.push({url:source,title:String(entry.title||'Видео').slice(0,120)})}
+    if(!items.length)throw Error('Плейлист пуст или недоступен.');
+    return {url,title:String(p.title||'Плейлист VK').slice(0,120),items};
+  }catch(e){throw new VideoImportError('Не удалось получить плейлист: '+String(e.stderr||e.message).replace(/https?:\/\/[^\s]+/g,'[ссылка]').slice(-320))}
+}
+const extractors='vk,rutube,rutube:embed,youtube';
+export async function inspectVideo(url,dir,reserve){
+  const free=await freeBytes(dir),available=Math.max(0,free-reserve);
+  try{
+    const {stdout}=await probe(process.env.YT_DLP||'yt-dlp',['--ignore-config','--no-cache-dir','--use-extractors',extractors,'--no-playlist','--match-filters','!is_live','--socket-timeout','15','--retries','0','-S','res:720','-t','mp4','--dump-single-json','--skip-download','--',url],{timeout:45000,maxBuffer:8*1024*1024});
+    const v=JSON.parse(stdout);if(v.is_live||v._type==='playlist')throw new VideoImportError('Только отдельные записанные видео.');
+    const size=f=>Number(f.filesize||f.filesize_approx)||0;
+    const approx=Array.isArray(v.requested_formats)?v.requested_formats.reduce((a,f)=>a+size(f),0):size(v);
+    return {title:String(v.title||'Видео').slice(0,120),estimatedBytes:approx||null,freeBytes:free,availableBytes:available,duration:Number(v.duration)||null};
+  }catch(e){if(e instanceof VideoImportError)throw e;const reason=String(e.stderr||e.message||'').replace(/https?:\/\/[^\s]+/g,'[ссылка]').slice(-350);throw new VideoImportError('Не удалось получить сведения о ролике. '+reason)}
+}
 async function download(url,dir,reserve,progress){
   const available=await freeBytes(dir)-reserve;
   if(available<=0)throw new VideoImportError(noSpace);
   const child=spawn(process.env.YT_DLP||'yt-dlp',[
-    '--ignore-config','--no-cache-dir','--use-extractors','vk,rutube,rutube:embed',
+    '--ignore-config','--no-cache-dir','--use-extractors',extractors,
     '--no-playlist','--match-filters','!is_live','--abort-on-unavailable-fragments',
     '--socket-timeout','20','--retries','3','--fragment-retries','3',
     '--max-filesize',String(available),'-S','res:720','--concurrent-fragments','4','--progress','--newline','--no-simulate',
-    '--progress-template','download:PCT %(progress._percent_str)s',
+    '--progress-template','download:PCT %(progress._percent_str)s BYTES %(progress.downloaded_bytes)s TOTAL %(progress.total_bytes)s EST %(progress.total_bytes_estimate)s',
     '--print','after_move:TITLE %(title)j','-t','mp4','-o','video.%(ext)s','--',url
   ],{cwd:dir,detached:true,stdio:['ignore','pipe','pipe']});
   let output='',errors='',failure='';
-  const percent=s=>{const p=[...s.matchAll(/PCT\s+([\d.]+)%/g)].pop();if(p)progress('download',Number(p[1]))};
+  const percent=s=>{const p=[...s.matchAll(/PCT\s+([\d.]+)%\s+BYTES\s+(\S+)\s+TOTAL\s+(\S+)\s+EST\s+(\S+)/g)].pop();if(p)progress('download',Number(p[1]),{downloadedBytes:Number(p[2])||null,totalBytes:Number(p[3])||Number(p[4])||null})};
   child.stdout.setEncoding('utf8').on('data',s=>{output=(output+s).slice(-16384);percent(s)});
   child.stderr.setEncoding('utf8').on('data',s=>{errors=(errors+s).slice(-4096);percent(s)});
   const stop=reason=>{

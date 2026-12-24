@@ -93,6 +93,12 @@ var init_styles = __esm({
         fx: null
       },
       {
+        id: "bubbles",
+        label: "\u041F\u0443\u0437\u044B\u0440\u0438",
+        swatch: "linear-gradient(135deg,#10263a,#4c87a9 55%,#c9b3ff)",
+        fx: "bubbles"
+      },
+      {
         id: "gradient",
         label: "\u0413\u0440\u0430\u0434\u0438\u0435\u043D\u0442\u043D\u044B\u0439",
         swatch: "linear-gradient(135deg,#3a2a6b,#d7647f 60%,#ffb36b)",

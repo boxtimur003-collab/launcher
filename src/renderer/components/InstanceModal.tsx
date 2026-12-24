@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Archive, ArrowUpCircle, Copy, FolderOpen, Trash2 } from 'lucide-react';
+import { Archive, ArrowUpCircle, Copy, FolderOpen, Star, Trash2 } from 'lucide-react';
 import { Modal, formatBytes } from './ui';
+import { BuildShareDialog } from './BuildShareDialog';
 import { useLauncher } from '../store';
 import { loaderIcon } from '../assets';
 import { PartChecks, SourceSelect } from './TransferPicker';
@@ -116,6 +117,7 @@ function General({ inst, running }: TabProps): JSX.Element {
   const [versions, setVersions] = useState<McVersionInfo[]>([]);
   const [loaderVersions, setLoaderVersions] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     void act(async () => setVersions(await window.timor.versions.minecraft()));
@@ -295,24 +297,15 @@ function General({ inst, running }: TabProps): JSX.Element {
       <TransferBlock inst={inst} running={running} />
 
       <h3>Поделиться с другом</h3>
-      <p className="muted small">
-        Сохранит сборку в один файл .mrpack: моды, ресурспаки, конфиги и управление, без миров и
-        серверов. Отправьте файл другу, он откроет его кнопкой «Импорт .mrpack».
-      </p>
-      <div className="row">
-        <button
-          className="btn"
-          disabled={running || busy}
-          onClick={() => {
-            setBusy(true);
-            void act(async () => {
-              if (await window.timor.instance.share(inst.id)) L.toast('success', 'Файл сборки готов.');
-            }).finally(() => setBusy(false));
-          }}
-        >
-          {busy ? 'Подождите…' : 'Поделиться сборкой'}
-        </button>
-      </div>
+      <p className="muted small">Сохранить файл сборки или отправить карточку с точным составом в чат.</p>
+      <button className="btn" disabled={running || busy} onClick={() => setSharing(true)}>Поделиться сборкой</button>
+      {sharing && <BuildShareDialog inst={inst} close={() => setSharing(false)} />}
+      <button className="btn" aria-pressed={L.settings?.pinnedInstanceIds?.includes(inst.id) ?? false}
+        onClick={() => {
+          const pinned = new Set(L.settings?.pinnedInstanceIds ?? []);
+          if (pinned.has(inst.id)) pinned.delete(inst.id); else pinned.add(inst.id);
+          void L.updateSettings({ pinnedInstanceIds: [...pinned] });
+        }}><Star size={15} />{L.settings?.pinnedInstanceIds?.includes(inst.id) ? 'Убрать из быстрого доступа' : 'Закрепить для быстрого запуска'}</button>
 
       <h3>Перенос из прежнего лаунчера</h3>
       <p className="muted small">

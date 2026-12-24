@@ -1,0 +1,175 @@
+/* Shared chat polish for Windows and the Android WebView. */
+.chat-row .bubble,
+.chat-row .msg-author,
+.chat-row .msg-av {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.chat-row .bubble img,
+.chat-row .bubble video {
+  -webkit-user-drag: none;
+}
+.chat-row .bubble.pending {
+  opacity: 1;
+}
+.chat-row .bubble.big-emoji {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  padding: 2px 4px;
+  font-size: 44px;
+  line-height: 1.15;
+  color: var(--text-primary, inherit);
+}
+.chat-row .bubble.sticker-media {
+  background: transparent !important; border-color: transparent !important; box-shadow: none !important; padding: 2px 4px; color: var(--text-primary);
+}
+.chat-row .bubble.big-emoji .bubble-meta, .chat-row .bubble.sticker-media .bubble-meta {
+  color: var(--text-secondary, var(--muted, #929aa5));
+  opacity: 1;
+}
+.chat-row .bubble-meta {
+  display: inline-flex;
+  float: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-inline-start: 6px;
+  vertical-align: baseline;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.chat-row .receipt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 16px;
+  min-width: 16px;
+  color: currentColor;
+  opacity: .8;
+}
+.chat-row .receipt.read { opacity: 1; }
+.chat-row .receipt svg { display: block; stroke-width: 2.4; }
+.chat-row .bubble.big-emoji .receipt.read { color: var(--accent); }
+.chat-typing-status {
+  color: var(--accent) !important;
+  font-weight: 500;
+  opacity: 1 !important;
+  animation: chat-pop .18s ease-out;
+}
+.composer {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.composer .composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 4px 5px;
+  border-radius: 27px;
+  background: var(--bg-surface-raised, var(--field, #25252a));
+  border: 1px solid var(--border-subtle, transparent);
+}
+.composer .composer-bar textarea {
+  display: block;
+  flex: 1 1 0;
+  min-height: 42px;
+  min-width: 0;
+  align-self: center;
+  padding: 11px 2px 9px;
+  font-size: 16px;
+  line-height: 22px;
+  color: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+.composer .composer-bar button {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-secondary, var(--muted));
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.composer .composer-bar button.compose-action {
+  width: 44px;
+  height: 44px;
+  background: var(--accent);
+  color: var(--accent-contrast, var(--on-accent, #fff));
+  transition: background-color .18s, transform .15s, opacity .18s;
+}
+.composer .composer-bar button.compose-action svg { animation: chat-pop .18s cubic-bezier(.2,.8,.2,1); }
+.composer .composer-bar button:disabled, .composer .composer-bar button[aria-disabled=true] { opacity: .5; }
+.composer .composer-bar button.cancel-recording { color: #ea5f59; }
+.composer .att-menu {
+  left: auto;
+  right: 12px;
+}
+.composer .recording-status {
+  min-height: 29px;
+  padding: 2px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary, var(--muted));
+}
+.composer .recording-status b { font-variant-numeric: tabular-nums; color: var(--text-primary, inherit); }
+.composer .recording-dot {
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  background: #ea5f59;
+  flex: none;
+  animation: rec-blink 1.2s ease-in-out infinite;
+}
+.msg-menu-back { position: fixed; inset: 0; z-index: 9998; }
+.msg-menu {
+  position: fixed;
+  width: min(230px, calc(100vw - 16px));
+  min-width: 0;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--bg-surface, var(--bar, #24262d));
+  color: var(--text-primary, inherit);
+  box-shadow: 0 10px 40px rgba(0,0,0,.33);
+}
+.msg-menu .msg-react-row { display: flex; justify-content: space-between; padding: 4px 0 8px; border-bottom: 1px solid var(--border-subtle, #8883); }
+.msg-menu .msg-react-row button { display: grid; place-items: center; padding: 2px; min-width: 29px; font-size: 22px; background: transparent; }
+.msg-menu .msg-react-row button.on { background: var(--accent-soft, #8883); }
+.msg-menu .msg-menu-item { display: flex; align-items: center; gap: 10px; padding: 11px; width: 100%; background: transparent; text-align: left; }
+.msg-menu .msg-menu-item.danger { color: #ea5f59; }
+.bubble .bubble-quote { display: flex; flex-direction: column; width: 100%; max-width: 100%; padding: 4px 8px; border-radius: 6px; border-left: 3px solid var(--accent); background: color-mix(in srgb, currentColor 12%, transparent); text-align: left; }
+.bubble .bubble-quote span { font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
+.msg-reactions { display: flex; gap: 4px; flex-wrap: wrap; }
+.msg-reactions button { padding: 2px 8px; border-radius: 12px; background: var(--bg-surface-raised, var(--field)); font-size: 12px; }
+.msg-reactions button.mine { background: var(--accent-soft); }
+.composer .composer-banner { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-left: 3px solid var(--accent); border-radius: 8px; background: var(--bg-surface-raised, var(--field)); }
+.composer .composer-banner div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.composer .composer-banner b { font-size: 12px; color: var(--accent); }
+.composer .composer-banner span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+.composer .composer-banner button { padding: 5px; background: none; display: flex; }
+@media (prefers-reduced-motion: no-preference) {
+  .composer .att-menu, .composer .composer-banner, .composer .recording-status, .msg-menu { animation: chat-pop .2s cubic-bezier(.2,.8,.2,1) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer .compose-action, .composer .compose-action svg, .composer .recording-dot, .chat-typing-status { animation: none; transition: none; }
+}
+@keyframes chat-pop { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes rec-blink { 50% { opacity: .4; } }
+
+@media (hover: none) { .chat-row .bubble-del { display: none; } }

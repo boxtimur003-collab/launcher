@@ -42,7 +42,7 @@ function parseVideo(link) {
   if (host === "youtube.com") id = u.pathname === "/watch" ? u.searchParams.get("v") : u.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]{11})(?:\/|$)/)?.[1];
   if (id && /^[\w-]{11}$/.test(id)) return { kind: "youtube", src: `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1` };
   if (host === "rutube.ru") {
-    const m = u.pathname.match(/^\/(?:video|shorts|play\/embed)\/(?:private\/)?(\w+)(?:\/|$)/);
+    const m = u.pathname.match(/^\/(?:video|shorts|live\/video|play\/embed)\/(?:private\/)?(\w+)(?:\/|$)/);
     if (m) {
       const p = u.searchParams.get("p");
       return { kind: "rutube", src: `https://rutube.ru/play/embed/${m[1]}${p && /^[\w-]+$/.test(p) ? "?p=" + p : ""}` };

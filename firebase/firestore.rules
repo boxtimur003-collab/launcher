@@ -152,12 +152,15 @@ service cloud.firestore {
       allow read: if gate() && (signedIn() && isFriend()
       );
       allow create: if gate() && (signedIn() && isFriend()
-        && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'reply'])
+        && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'reply', 'build'])
         && request.resource.data.from == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() >= 1
         && request.resource.data.text.size() <= 1000
         && request.resource.data.at == request.time
+        && (!('build' in request.resource.data)
+            || (request.resource.data.build is string && request.resource.data.build.size() >= 2
+                && request.resource.data.build.size() <= 180000))
         && (!('reply' in request.resource.data)
             || (request.resource.data.reply is map
                 && request.resource.data.reply.keys().hasOnly(['id', 'name', 'text'])
@@ -169,6 +172,7 @@ service cloud.firestore {
       // в карте реакций могут быть только ключи-UID участников, значение — один эмодзи (до 16 символов)
       allow update: if gate() && (signedIn() && isFriend()
         && ((resource.data.from == request.auth.uid
+             && !('build' in resource.data)
              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited'])
              && request.resource.data.text is string
              && request.resource.data.text.size() >= 1

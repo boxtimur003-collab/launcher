@@ -22,7 +22,8 @@ export type StyleName =
   | 'winter'
   | 'anime'
   | 'minimal'
-  | 'gradient';
+  | 'gradient'
+  | 'bubbles';
 
 export type LibSort = 'name' | 'lastPlayed' | 'version' | 'created';
 export type LibSortDir = 'asc' | 'desc';
@@ -56,6 +57,8 @@ export interface Settings {
   theme: ThemeName;
   accent: AccentName;
   lastInstanceId: string | null;
+  /** Сборки в быстром доступе. */
+  pinnedInstanceIds?: string[];
   prismBannerDismissed: boolean;
   /** Порядок групп инстансов (источник истины для пустых групп и их очерёдности). */
   groups: string[];

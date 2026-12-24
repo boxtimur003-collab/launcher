@@ -5,6 +5,7 @@ MC=$1
 cd "$(dirname "$0")"
 source ./gradle-retry.sh
 rm -rf work && mkdir work && cp -r src work/
+bash patch-world.sh "$MC" work/src/main/java/timor/WorldBridge.java
 J=work/src/main/java/timor/CallHud.java
 P=work/src/main/java/timor/Panel.java
 sed -i "s/@MC@/$MC/" work/src/main/resources/fabric.mod.json
@@ -14,6 +15,8 @@ H=work/src/main/java/timor/CallHud.java
 S=work/src/main/java/timor/PhoneScreen.java
 case $MC in
   26.4*) ;;
+  26.1|26.1.*) sed -i 's|/\*DELTA\*/|, delta|' $H
+     sed -i 's/mc\.gui\.screen()/mc.screen/g; s/mc\.gui\.setScreen/mc.setScreen/g' $P $S ;;
   26.*) sed -i 's|/\*DELTA\*/|, delta|' $H ;;
   # 1.19.x: ещё нет GuiGraphics, рисуют через PoseStack. Свои CallHud, PhoneScreen и обёртка Gfx лежат в legacy/
   1.19*) cp legacy/Gfx.java legacy/PhoneScreen.java legacy/CallHud.java work/src/main/java/timor/
@@ -44,6 +47,7 @@ dependencies {
 }
 tasks.withType(JavaCompile).configureEach { options.release = $RELEASE; options.encoding = 'UTF-8' }
 G
+bash ./patch-appearance.sh "$MC" fabric work
 (cd work && gradle_retry gradle build --no-daemon "${GR_OPTS[@]}")
 mkdir -p dist
 cp "$(ls work/build/libs/*.jar | grep -v sources | head -1)" "dist/timor-call-$MC.jar"

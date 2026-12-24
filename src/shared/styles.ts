@@ -1,7 +1,7 @@
 import type { StyleName } from './types';
 
 /** Что рисуем поверх интерфейса: частицы для настроения темы. */
-export type StyleFxKind = 'matrix' | 'snow' | 'leaves' | 'petals' | null;
+export type StyleFxKind = 'matrix' | 'snow' | 'leaves' | 'petals' | 'bubbles' | null;
 
 export interface StyleInfo {
   id: StyleName;
@@ -60,6 +60,12 @@ export const STYLES: StyleInfo[] = [
     label: 'Минимализм',
     swatch: 'linear-gradient(135deg,#0e0e0e,#2a2a2a 60%,#ff9a2e)',
     fx: null,
+  },
+  {
+    id: 'bubbles',
+    label: 'Пузыри',
+    swatch: 'linear-gradient(135deg,#10263a,#4c87a9 55%,#c9b3ff)',
+    fx: 'bubbles',
   },
   {
     id: 'gradient',

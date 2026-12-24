@@ -1,0 +1,8 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "timor.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["ScreenLookMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

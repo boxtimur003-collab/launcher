@@ -217,9 +217,9 @@ function Side({
       )}
 
       {cinema && <Cinema onClose={() => setCinema(false)} />}
-      {adding && canWatch && (
+      {canWatch && (
         <button className="btn" onClick={() => setCinema(true)}>
-          🎬 Кинозал
+          🎬 Войти в кинозал
         </button>
       )}
       {adding && (

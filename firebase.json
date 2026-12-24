@@ -28,7 +28,8 @@
           }
         ]
       }
-    ]
+    ],
+    "site": "launcher-timor"
   },
   "functions": {
     "source": "functions",
