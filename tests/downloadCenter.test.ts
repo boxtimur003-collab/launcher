@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addDownloadEvent,downloadInstanceId,normalizePercent,updateTransfer,RECENT_DOWNLOAD_LIMIT,type DownloadRecord} from '../src/shared/downloadCenter';
+import {addDownloadEvent,downloadInstanceId,normalizePercent,updateTransfer,RECENT_DOWNLOAD_LIMIT} from '../src/shared/downloadCenter';
 import type {ProgressEvent,UpdateState} from '../src/shared/types';
 const event=(key:string,status:ProgressEvent['status'],percent:number|null):ProgressEvent=>({key,scope:'create',title:'Game',message:'Downloading',status,percent});
 test('recent progress bounded, unknown not stale',()=>{
