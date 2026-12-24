@@ -42,7 +42,7 @@ try{
  assert.ok(archiveEntries.includes('/dist/main/index.js')&&archiveEntries.includes('/dist/preload/index.js')&&archiveEntries.includes('/dist/renderer/assistant-inference.html'));
  assert.ok(!archiveEntries.some(x=>/\.(?:gguf|key|pem)$/i.test(x)||x.includes('node_modules')||x.includes('firebase.json')),'no weights, production profile or credentials archived');
  // Assert the package really stores byte-identical built inference assets, not a mock.
- for(const name of names){const body=asar.extractFile(out,'dist/renderer/assets/'+name);assert.deepEqual(body,await fs.readFile(path.join(source,'assets',name)));}
+ for(const name of names){const body=asar.extractFile(out,path.join('dist','renderer','assets',name));assert.deepEqual(body,await fs.readFile(path.join(source,'assets',name)));}
  console.log('Prepared QA-only ASAR with',names.length,'real local runtime assets;', (await fs.stat(out)).size,'bytes. No weights.');
  if(prepareOnly){console.log('Prepare-only fixture passed; no app executed.');}
  else{
