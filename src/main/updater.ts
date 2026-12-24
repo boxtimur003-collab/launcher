@@ -24,6 +24,7 @@ let notify: (s: UpdateState) => void = () => undefined;
 
 function set(patch: Partial<UpdateState>): void {
   state = { ...state, message: null, ...patch };
+  if(state.status!=='downloading'){delete state.transferred;delete state.total;delete state.bytesPerSecond;}
   notify(state);
 }
 
@@ -64,8 +65,8 @@ export async function checkForUpdate(): Promise<UpdateState> {
 
 export async function downloadUpdate(): Promise<void> {
   if (state.status !== 'available' || state.manual) return;
-  set({ status: 'downloading', percent: 0 });
-  await autoUpdater.downloadUpdate();
+  set({ status: 'downloading', percent: 0, transferred: undefined, total: undefined, bytesPerSecond: undefined });
+  try{await autoUpdater.downloadUpdate();}catch(e){if(updateState().status==='downloading')set({status:'error',message:'Не удалось скачать обновление. Подробности в логе.'});throw e;}
 }
 
 export function installUpdate(): void {
@@ -94,7 +95,7 @@ export function initUpdater(onChange: (s: UpdateState) => void): void {
   autoUpdater.on('update-not-available', () => set({ status: 'latest' }));
   autoUpdater.on('update-available', (i) => set({ status: 'available', version: i.version }));
   autoUpdater.on('download-progress', (p) =>
-    set({ status: 'downloading', percent: Math.round(p.percent) }),
+    set({ status: 'downloading', percent: Math.round(p.percent), transferred:p.transferred,total:p.total,bytesPerSecond:p.bytesPerSecond }),
   );
   autoUpdater.on('update-downloaded', (i) => {
     set({ status: 'ready', version: i.version, percent: 100 });

@@ -1,8 +1,12 @@
-import { ArrowRight, ChevronDown, Download, Plus, Boxes } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, ChevronDown, Download, Plus, Boxes, Share2, Users } from 'lucide-react';
+import { BuildShareDialog } from '../components/BuildShareDialog';
+import type { Instance } from '../../shared/types';
 import { Dropdown } from '../components/Dropdown';
 import { InstanceMenu } from '../components/InstanceMenu';
 import { PlayButton } from '../components/PlayButton';
-import { assets, loaderIcon } from '../assets';
+import { assets } from '../assets';
+import { InstanceArtwork } from '../components/InstanceArtwork';
 import { useLauncher } from '../store';
 import { timeAgo } from '../components/ui';
 import { LOADER_LABEL } from '../../shared/types';
@@ -11,6 +15,7 @@ import { MODRINTH_URL, NEWS_URL } from '../../shared/config';
 export function Home(): JSX.Element {
   const L = useLauncher();
   const sel = L.selected;
+  const [sharing, setSharing] = useState<Instance | null>(null);
   const showBanner = L.prism && L.prism.instances.length > 0 && !L.settings?.prismBannerDismissed;
 
   return (
@@ -35,6 +40,7 @@ export function Home(): JSX.Element {
       )}
 
       <section className="hero">
+        <img className="hero-art" src={assets.launcherLandscape} alt="" draggable={false} fetchPriority="high" />
         <div className="hero-text">
           <h1>Добро пожаловать в Тимор лаунчер!</h1>
           <p>
@@ -55,6 +61,7 @@ export function Home(): JSX.Element {
         </div>
       </section>
 
+      {sharing && <BuildShareDialog inst={sharing} close={() => setSharing(null)} />}
       <section className="card news">
         <div className="card-head">
           <h2>Новости</h2>
@@ -87,17 +94,18 @@ export function Home(): JSX.Element {
             Все <ArrowRight size={14} />
           </button>
         </div>
-        <div className="tiles">
+        <div className="home-builds">
           {L.instances.slice(0, 3).map((i) => (
             <button
               key={i.id}
-              className={`tile${i.id === L.selectedId ? ' selected' : ''}`}
+              className={`home-build${i.id === L.selectedId ? ' selected' : ''}`}
+              aria-pressed={i.id === L.selectedId}
               onClick={() => L.select(i.id)}
               onDoubleClick={() => void L.play(i.id)}
-              title="Двойной щелчок — запустить"
+              title={`${i.name} · ${LOADER_LABEL[i.loader]} ${i.mcVersion} — двойной щелчок для запуска`}
             >
-              <img src={i.icon ?? loaderIcon[i.loader]} alt="" width={44} height={44} />
-              <span>
+              <InstanceArtwork instance={i} />
+              <span className="home-build-info">
                 <b>{i.name}</b>
                 <small>
                   {LOADER_LABEL[i.loader]} {i.mcVersion} · {timeAgo(i.lastPlayed)}
@@ -105,7 +113,7 @@ export function Home(): JSX.Element {
               </span>
             </button>
           ))}
-          <button className="tile create" onClick={() => L.setModal('create')}>
+          <button className="home-build home-build-create" onClick={() => L.setModal('create')}>
             <Plus size={22} />
             <span>Создать инстанс</span>
           </button>
@@ -117,6 +125,8 @@ export function Home(): JSX.Element {
           <h2>Быстрые действия</h2>
         </div>
         <div className="quick-grid">
+          {sel && <button onClick={() => setSharing(sel)}><span className="qi"><Share2 size={26} color="var(--accent)" /></span>Поделиться сборкой</button>}
+          <button onClick={() => L.setPage('friends')}><span className="qi"><Users size={26} color="var(--accent)" /></span>Играть с другом</button>
           <button onClick={() => L.setModal('prism')}>
             <span className="qi">
               <img src={assets.iconImport} alt="" width={34} height={34} />

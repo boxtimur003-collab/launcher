@@ -3,6 +3,7 @@ import { AccountManager } from '../components/AccountManager';
 import { autoMedia, clearChatCache } from '../components/media';
 import { ConnectionSection } from '../components/ConnectionSection';
 import { Fold } from '../components/Fold';
+import { SettingsArtwork, type SettingsArtName } from '../components/SettingsArtwork';
 import { PartChecks, SourceSelect } from '../components/TransferPicker';
 import { useTurn } from '../social/TurnProvider';
 import { useSocial } from '../social/SocialProvider';
@@ -10,7 +11,11 @@ import { useProfile } from '../social/profiles';
 import { Avatar } from '../components/Avatar';
 import { ProfileModal } from '../components/ProfileModal';
 import { useEffect, useState } from 'react';
-import { FolderOpen, ImagePlus, RefreshCw } from 'lucide-react';
+import {
+  FolderOpen,
+  ImagePlus,
+  RefreshCw,
+} from 'lucide-react';
 import { useLauncher } from '../store';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audioDevices';
 import { resolveDevice, type DeviceInfo } from '../social/model';
@@ -20,9 +25,19 @@ import { FlipSetting } from '../components/FlipSetting';
 import { TurnSection } from '../components/TurnSection';
 import { OwnerSection } from '../components/OwnerSection';
 import { NickStyleSection } from '../components/NickStyleSection';
+import { MinecraftNickPicker } from '../components/NickMenu';
+import { settingsGroups, type SettingsGroup } from './settingsGroups';
 import { STYLES } from '../../shared/styles';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
+const GROUP_ICONS: Record<SettingsGroup, SettingsArtName> = {
+  account: 'account',
+  game: 'game',
+  appearance: 'appearance',
+  communication: 'calls',
+  system: 'system',
+  admin: 'admin',
+};
 function AudioSection(): JSX.Element {
   const [prefs, setPrefs] = useState(loadAudioPrefs);
   const [mics, setMics] = useState<DeviceInfo[]>([]);
@@ -30,8 +45,8 @@ function AudioSection(): JSX.Element {
   const [cameras, setCameras] = useState<DeviceInfo[]>([]);
   const [sound, setSound] = useState(msgSoundOn);
 
-  const refresh = (ask: boolean): void => {
-    void listAudioDevices(ask, true)
+  const refresh = (ask = false, askCamera = false): void => {
+    void listAudioDevices(ask, askCamera)
       .then((d) => {
         setMics(d.mics);
         setSpeakers(d.speakers);
@@ -40,7 +55,7 @@ function AudioSection(): JSX.Element {
       .catch(() => undefined);
   };
   useEffect(() => {
-    refresh(true);
+    refresh(false);
     const h = (): void => refresh(false);
     navigator.mediaDevices.addEventListener('devicechange', h);
     return () => navigator.mediaDevices.removeEventListener('devicechange', h);
@@ -97,11 +112,15 @@ function AudioSection(): JSX.Element {
         </select>
       </label>
       <div className="row">
-        <button className="btn" onClick={() => refresh(true)}>
+        <button className="btn" onClick={() => refresh()}>
           <RefreshCw size={16} /> Обновить список
         </button>
       </div>
-      <small className="muted">Действует сразу, в том числе во время звонка.</small>
+      <div className="row">
+        <button className="btn" onClick={() => refresh(true)}>Уточнить названия микрофонов</button>
+        <button className="btn" onClick={() => refresh(false, true)}>Уточнить названия камер</button>
+      </div>
+      <small className="muted">Уточнение названий ненадолго запрашивает доступ только к выбранному типу устройства. Можно пропустить. Выбор устройства действует сразу.</small>
       <SoundCheck className="btn" />
       <FlipSetting />
       <label className="check">
@@ -171,7 +190,6 @@ function BackgroundSection(): JSX.Element | null {
 /** Аватар и «о себе»: то же окно, что открывается из левой панели по своему нику. */
 function ChatDataSection(): JSX.Element {
   const [auto, setAuto] = useState(autoMedia());
-  const [motion, setMotion] = useState(localStorage.getItem('timor.motion') !== 'off');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   return (
@@ -186,18 +204,6 @@ function ChatDataSection(): JSX.Element {
           }}
         />
         <span>Загружать фото, видео и кружки автоматически</span>
-      </label>
-      <label className="row">
-        <input
-          type="checkbox"
-          checked={motion}
-          onChange={(e) => {
-            setMotion(e.target.checked);
-            localStorage.setItem('timor.motion', e.target.checked ? 'on' : 'off');
-            document.documentElement.dataset.motion = e.target.checked ? 'on' : 'off';
-          }}
-        />
-        <span>Плавные анимации</span>
       </label>
       <small className="muted">
         Сообщения и файлы сохраняются на устройстве, поэтому чат открывается мгновенно.
@@ -219,6 +225,23 @@ function ChatDataSection(): JSX.Element {
   );
 }
 
+function MotionSection(): JSX.Element {
+  const [motion,setMotion]=useState(localStorage.getItem('timor.motion')!=='off');
+  return (
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={motion}
+          onChange={(e) => {
+            setMotion(e.target.checked);
+            localStorage.setItem('timor.motion', e.target.checked ? 'on' : 'off');
+            document.documentElement.dataset.motion = e.target.checked ? 'on' : 'off';
+          }}
+        />
+        <span>Плавные анимации</span>
+      </label>
+  );
+}
 function ProfileSection(): JSX.Element {
   const S = useSocial();
   const profile = useProfile(S.uid);
@@ -253,6 +276,7 @@ export function SettingsPage(): JSX.Element | null {
   const [totalMem, setTotalMem] = useState(16384);
   const [javas, setJavas] = useState<JavaInfo[]>([]);
   const [scanning, setScanning] = useState(false);
+  const [group,setGroup]=useState<SettingsGroup>('account');
 
   useEffect(() => {
     void window.timor.system
@@ -282,7 +306,8 @@ export function SettingsPage(): JSX.Element | null {
 
   const maxRam = Math.max(2048, Math.floor((totalMem * 0.75) / 512) * 512);
 
-  const showTurn = T.isAdmin || T.needsVerify;
+  const showTurn=T.isAdmin||T.needsVerify;
+  const groups=settingsGroups(T.isAdmin);const currentGroup=groups.find(item=>item.id===group)??groups[0]!;const activeGroup=currentGroup.id;
 
   return (
     <div className="page">
@@ -290,11 +315,13 @@ export function SettingsPage(): JSX.Element | null {
         <h1>Настройки</h1>
       </div>
       <div className="settings">
-        <Fold title="Профиль" hint="фото, «о себе»" defaultOpen>
+        <nav className="settings-nav" aria-label="Разделы настроек">{groups.map(item=>{
+return <button key={item.id} type="button" className={`settings-nav-item${activeGroup===item.id?' active':''}`} aria-pressed={activeGroup===item.id} onClick={e=>{setGroup(item.id);e.currentTarget.closest('.main')?.scrollTo({top:0});}}><SettingsArtwork name={GROUP_ICONS[item.id]} size={30} /><span>{item.label}</span></button>;})}</nav>
+        <div className="settings-group" key={activeGroup}><div className="settings-group-heading"><h2>{currentGroup.label}</h2><p className="muted small">{currentGroup.description}</p></div>
+        {activeGroup==='account'&&<><Fold title="Аккаунт лаунчера" hint="Фото и «о себе»" defaultOpen>
           <ProfileSection />
-        </Fold>
-
-        <Fold title="Java">
+        </Fold><Fold title="Игровой ник Minecraft" defaultOpen><MinecraftNickPicker/></Fold></>}
+        {activeGroup==='game'&&<><Fold title="Java и производительность" defaultOpen><h3>Java</h3>
           <label>
             Путь к java.exe
             <div className="row">
@@ -342,9 +369,7 @@ export function SettingsPage(): JSX.Element | null {
               ))}
             </ul>
           )}
-        </Fold>
-
-        <Fold title="Память">
+        <div className="settings-divider"/><h3>Оперативная память</h3>
           <label>
             Выделить для игры: <b>{(ram / 1024).toFixed(1)} ГБ</b>
             <input
@@ -360,8 +385,7 @@ export function SettingsPage(): JSX.Element | null {
           </label>
           <small className="muted">Всего в системе: {(totalMem / 1024).toFixed(1)} ГБ.</small>
         </Fold>
-
-        <Fold title="Моды лаунчера">
+        <Fold title="Сборки и моды" defaultOpen><h3>Автоматическая установка модов</h3>
           <label className="check">
             <input
               type="checkbox"
@@ -374,51 +398,7 @@ export function SettingsPage(): JSX.Element | null {
             Скины, игра по сети и панель звонка. Если выключить, при следующем запуске сборки
             лаунчер уберёт эти моды, а после включения вернёт. Моды сервера это не заменяет.
           </small>
-        </Fold>
-
-        <Fold title="Звонки и сообщения">
-          <AudioSection />
-        </Fold>
-
-        <Fold title="Чаты и данные" hint="кэш, автозагрузка, анимации">
-          <ChatDataSection />
-        </Fold>
-
-        <Fold title="Мой ник">
-          <NickStyleSection />
-        </Fold>
-
-        <Fold title="Друзья и фон">
-          <BackgroundSection />
-        </Fold>
-
-        {showTurn && (
-          <Fold title="Сеть звонков (TURN)">
-            <TurnSection />
-          </Fold>
-        )}
-
-        {T.isAdmin && (
-          <Fold title="Пранки">
-            <OwnerSection />
-          </Fold>
-        )}
-        {T.isAdmin && (
-          <Fold title="ПИН-код и доступ">
-            <GatePin />
-          </Fold>
-        )}
-        {T.isAdmin && (
-          <Fold title="Управление аккаунтами">
-            <AccountManager />
-          </Fold>
-        )}
-
-        <Fold title="Подключение">
-          <ConnectionSection className="stack" />
-        </Fold>
-
-        <Fold title="Папка инстансов" hint="и перенос управления">
+        <div className="settings-divider"/><h3>Папка инстансов</h3>
           <div className="row">
             <input value={s.instancesDir} readOnly />
             <button
@@ -455,9 +435,8 @@ export function SettingsPage(): JSX.Element | null {
             value={s.transferParts}
             onChange={(transferParts) => void L.updateSettings({ transferParts })}
           />
-        </Fold>
-
-        <Fold title="Оформление" hint="Тема — для любого стиля, акцент — только для классики">
+        </Fold></>}
+        {activeGroup==='appearance'&&<><Fold title="Темы и эффекты" defaultOpen><p className="muted small">Тема — для всех стилей, акцент — только для классического оформления.</p>
           <div className="seg" role="radiogroup" aria-label="Тема">
             {(['dark', 'light'] as ThemeName[]).map((t) => (
               <button
@@ -501,7 +480,29 @@ export function SettingsPage(): JSX.Element | null {
               ))}
             </div>
           )}
-        </Fold>
+        <div className="settings-divider"/><MotionSection/></Fold><Fold title="Имя в чатах" defaultOpen>
+          <NickStyleSection />
+        </Fold></>}
+        {activeGroup==='communication'&&<><Fold title="Микрофон, динамики и камера">
+          <AudioSection />
+        </Fold><Fold title="Чаты и данные" defaultOpen>
+          <ChatDataSection />
+        </Fold></>}
+        {activeGroup==='system'&&<><Fold title="Работа в фоне и игровая активность" defaultOpen>
+          <BackgroundSection />
+        </Fold><Fold title="Подключение" defaultOpen>
+          <ConnectionSection className="stack" />
+        {showTurn&&<><div className="settings-divider"/><h3>Сеть звонков (TURN)</h3>
+            <TurnSection />
+          </>}</Fold></>}
+        {activeGroup==='admin'&&T.isAdmin&&<><Fold title="Управление аккаунтами" defaultOpen>
+            <AccountManager />
+          </Fold><Fold title="ПИН-код и доступ">
+            <GatePin />
+          </Fold><Fold title="Пранки">
+            <OwnerSection />
+          </Fold></>}
+        </div>
       </div>
     </div>
   );

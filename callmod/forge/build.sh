@@ -14,15 +14,17 @@ rm -rf src/main/java && mkdir -p src/main/java/timor src/main/resources/META-INF
 if [[ $MC == 1.19* ]]; then
   # 1.19.x: ещё нет GuiGraphics, свои CallForge, PhoneScreen, mods.toml и обёртка Gfx лежат в legacy/
   cp "$ROOT/legacy/CallForge.java" "$ROOT/legacy/Gfx.java" "$ROOT/legacy/PhoneScreen.java" "$ROOT/src/main/java/timor/Panel.java" src/main/java/timor/
-  cp "$ROOT/src/main/java/timor/CallAlertSound.java" src/main/java/timor/
+  cp "$ROOT/src/main/java/timor/CallAlertSound.java" "$ROOT/src/main/java/timor/SocialLook.java" src/main/java/timor/
   bash "$ROOT/legacy/patch-panel.sh" src/main/java/timor/Panel.java
   cp "$ROOT/legacy/mods.toml" src/main/resources/META-INF/mods.toml
 else
   cp "$ROOT/forge/CallForge.java" "$ROOT/src/main/java/timor/Panel.java" "$ROOT/src/main/java/timor/PhoneScreen.java" src/main/java/timor/
-  cp "$ROOT/src/main/java/timor/CallAlertSound.java" src/main/java/timor/
+  cp "$ROOT/src/main/java/timor/CallAlertSound.java" "$ROOT/src/main/java/timor/SocialLook.java" src/main/java/timor/
   cp "$ROOT/forge/mods.toml" src/main/resources/META-INF/mods.toml
 fi
 cp "$ROOT/src/main/java/timor/WorldBridge.java" src/main/java/timor/
+if [[ $MC != 1.19* ]]; then cp "$ROOT/src/main/java/timor/LanScreen.java" src/main/java/timor/; fi
+bash "$ROOT/patch-lan.sh" "$MC" src/main/java/timor
 bash "$ROOT/patch-world.sh" "$MC" src/main/java/timor/WorldBridge.java
 cp -r "$ROOT/src/main/resources/assets" src/main/resources/
 sed -i 's/^mod_id=.*/mod_id=timorcall/; s/^mod_group_id=.*/mod_group_id=timor/' gradle.properties
@@ -42,5 +44,6 @@ case $MC in 26.4*) sed -i 's/(GuiGraphicsExtractor g, int mouseX, int mouseY, fl
 # в 26.4 у MouseHandler нет xpos/ypos: координаты берём из GuiGraphicsExtractor
 case $MC in 26.4*) sed -i 's/mx = (int) (mc\.mouseHandler\.xpos().*;/mx = g.mouseX();/; s/my = (int) (mc\.mouseHandler\.ypos().*;/my = g.mouseY();/' src/main/java/timor/Panel.java ;; esac
 bash "$ROOT/patch-appearance.sh" "$MC" forge "$PWD"
+bash "$ROOT/patch-lan-entry.sh" "$MC" forge "$PWD"
 chmod +x gradlew && gradle_retry ./gradlew build --no-daemon "${GR_OPTS[@]}"
 cp "$(ls build/libs/*.jar | grep -v sources | head -1)" "$ROOT/dist/timor-call-forge-$MC.jar"

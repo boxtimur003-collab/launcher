@@ -6,7 +6,17 @@ import { auth, rtdb } from '../renderer/social/firebase';
 import { useVoice } from '../renderer/social/VoiceProvider';
 import { GOOGLE_LOGIN_URL } from '../shared/google';
 
+export type FeaturePermission = 'mic' | 'camera' | 'notifications';
+export interface PermissionOverview {
+  mic: boolean;
+  camera: boolean;
+  notifications: boolean;
+  fullscreen: boolean;
+  fullscreenRequired: boolean;
+}
 interface Timor {
+  permissionOverview(): Promise<PermissionOverview>;
+  requestFeaturePermission(o: { feature: FeaturePermission }): Promise<PermissionOverview>;
   install(o: { url: string }): Promise<void>;
   cleanup(): Promise<{ freed: number }>;
   google(o: { url: string }): Promise<{ idToken: string; accessToken?: string }>;
@@ -25,6 +35,8 @@ interface Timor {
 
 const native = registerPlugin<Timor>('Timor');
 
+export const permissionOverview = (): Promise<PermissionOverview> => native.permissionOverview();
+export const requestFeaturePermission = (feature: FeaturePermission): Promise<PermissionOverview> => native.requestFeaturePermission({ feature });
 export const installUpdate = (url: string): Promise<void> => native.install({ url });
 
 /** Громкая связь или разговорный динамик. В старых версиях приложения метода нет, тогда ничего не меняется. */

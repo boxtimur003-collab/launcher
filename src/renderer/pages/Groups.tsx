@@ -33,6 +33,7 @@ import { Avatar, GroupTile } from '../components/Avatar';
 import { ChatScroll } from '../components/ChatScroll';
 import { ChatInput, MessageRow, dayLabel } from '../components/chatBits';
 import { previewText } from '../components/media';
+import { ForwardMessageDialog } from '../components/ForwardMessageDialog';
 
 const members = (n: number): string => `${n} ${plural(n, ['участник', 'участника', 'участников'])}`;
 
@@ -80,7 +81,10 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
   const L = useLauncher();
   const names = new Map(group.members.map((m) => [m.uid, m.name]));
 
-  const last = G.chat[G.chat.length - 1];
+  const messages=G.open?.gid===group.id&&G.open.cid===channel.id?G.chat:[];
+  const last=messages[messages.length-1];
+  const writable=group.settings.membersSend||isAdmin(group,S.uid);
+  const [forward,setForward]=useState<GroupMessage|null>(null);
   const [compose, setCompose] = useState<{ kind: 'reply' | 'edit'; msg: GroupMessage } | null>(null);
   const [fill, setFill] = useState({ text: '', n: 0 });
   useEffect(() => setCompose(null), [channel.id]);
@@ -110,6 +114,7 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
   let prevFrom = '';
   return (
     <section className="chat card g-chat" aria-label={`Канал ${channel.name}`}>
+      {forward&&<ForwardMessageDialog text={forward.text} close={()=>setForward(null)}/>}
       <GroupHead group={group} channel={channel} onInfo={props.onInfo} />
       <ChatScroll
         className="chat-list"
@@ -117,10 +122,10 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
         newest={last?.id}
         mine={last?.from === S.uid}
       >
-        {G.chat.length === 0 && (
+        {messages.length === 0 && (
           <p className="muted chat-empty">Здесь пока тихо. Напишите первым.</p>
         )}
-        {G.chat.map((m: GroupMessage) => {
+        {messages.map((m: GroupMessage) => {
           const day = m.at ? dayLabel(m.at) : prevDay;
           const newDay = day !== prevDay;
           prevDay = day;
@@ -139,7 +144,7 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
               day={newDay && day ? day : undefined}
               onDelete={
                 m.from === S.uid || can(group, S.uid, 'delete')
-                  ? () => void G.deleteMessage(group.id, channel.id, m.id).catch(() => undefined)
+                  ? () => G.deleteMessage(group.id, channel.id, m.id)
                   : undefined
               }
               id={m.id}
@@ -147,9 +152,10 @@ function GroupChat(props: { group: Group; channel: Channel; onInfo(): void }): J
               reply={m.reply}
               edited={m.edited}
               reactions={m.reactions}
-              onReply={() => setCompose({ kind: 'reply', msg: m })}
+              onForward={S.friends.some(f=>f.state==='friend')?()=>setForward(m):undefined}
+              onReply={writable?()=>setCompose({ kind: 'reply', msg: m }):undefined}
               onEdit={
-                m.from === S.uid
+                writable && m.from === S.uid
                   ? () => {
                       setCompose({ kind: 'edit', msg: m });
                       setFill((f) => ({ text: m.text, n: f.n + 1 }));
@@ -573,7 +579,7 @@ export function Groups({ start }: { start: string }): JSX.Element {
   } else if (!channel) {
     main = <p className="muted">В группе пока нет каналов.</p>;
   } else if (channel.type === 'text') {
-    main = <GroupChat group={group} channel={channel} onInfo={() => setInfo((v) => !v)} />;
+    main = <GroupChat key={group.id+'/'+channel.id} group={group} channel={channel} onInfo={() => setInfo((v) => !v)} />;
   } else {
     main = <VoicePanel group={group} channel={channel} onInfo={() => setInfo((v) => !v)} />;
   }

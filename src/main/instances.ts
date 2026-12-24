@@ -10,6 +10,7 @@ import { dropManagedMods } from './managed-mods';
 import { writeFileAtomic } from './atomic';
 import { sharedTasks } from './shared-task';
 import type { CreateInstanceInput, Instance, InstancePatch } from '../shared/types';
+import { isBuildArtwork, normalizeBuildArtwork, type BuildArtworkId } from '../shared/buildArtwork';
 
 const META_FILE = 'timor-instance.json';
 const ICON_FILE = 'timor-icon.png';
@@ -52,6 +53,7 @@ function readMeta(dir: string): Instance | null {
     const data = JSON.parse(fs.readFileSync(file, 'utf8')) as Instance;
     data.id = path.basename(dir);
     if (typeof data.group !== 'string' || !data.group) data.group = null;
+    data.artwork = normalizeBuildArtwork(data.artwork);
     const icon = path.join(dir, ICON_FILE);
     data.icon = fs.existsSync(icon)
       ? `data:image/png;base64,${fs.readFileSync(icon).toString('base64')}`
@@ -109,6 +111,7 @@ export function createInstanceRecord(
     lastPlayed: null,
     source: 'manual',
     group: null,
+    artwork: normalizeBuildArtwork(input.artwork),
     ...extra,
   };
   saveInstance(inst);
@@ -181,6 +184,11 @@ export function setInstanceIcon(id: string, sourceFile: string): void {
   const img = nativeImage.createFromPath(sourceFile);
   if (img.isEmpty()) throw new Error('Не удалось прочитать картинку (нужен PNG или JPG).');
   fs.writeFileSync(path.join(instanceDir(id), ICON_FILE), img.resize({ width: 128 }).toPNG());
+}
+
+export function setInstanceArtwork(id: string, value: BuildArtworkId | null): void {
+  if (value !== null && !isBuildArtwork(value)) throw new Error('Неизвестный рисунок сборки.');
+  saveInstance({ ...getInstance(id), artwork: value });
 }
 
 export function resetInstanceIcon(id: string): void {

@@ -70,7 +70,7 @@ test('статус: приватность и содержимое', () => {
   assert.equal(s['pack'], 'abc');
   assert.equal(
     buildStatus(inst, { where: 'lan', lanIp: '192.168.0.2', lanPort: 5 }, true)['lan'],
-    '127.0.0.1:5',
+    'relay',
   );
   assert.match(describePlaying({ ...s, game: 'Моя' }), /Fabric 1\.20\.1 · сервер x\.y/);
 });

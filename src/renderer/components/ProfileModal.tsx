@@ -14,6 +14,7 @@ import {
   MAX_ABOUT,
   avatarId,
   avatarSrc,
+  avatarViewSrc,
   cleanAbout,
 } from '../social/avatars';
 
@@ -33,7 +34,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
   const hidden = L.settings?.ownerHidden === true;
   const file = useRef<HTMLInputElement>(null);
 
-  const preview = avatarSrc(avatar);
+  const preview = avatarViewSrc(avatar, S.uid ?? S.name);
   const changed = avatar !== current.avatar || cleanAbout(about) !== current.about;
 
   const upload = async (f: File | undefined): Promise<void> => {
@@ -75,13 +76,9 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
     >
       <div className="profile-edit">
         <div className="profile-preview">
-          {preview ? (
-            <span className="av" style={{ width: 96, height: 96 }}>
-              <img src={preview} alt="" />
-            </span>
-          ) : (
-            <Avatar uid={S.uid} name={S.name} size={96} />
-          )}
+          <span className="av" style={{ width: 96, height: 96 }}>
+            <img src={preview} alt="" />
+          </span>
           <div className="stack grow">
             <b className="profile-name">
               <OwnerName uid={S.uid ?? ''} name={S.name} />

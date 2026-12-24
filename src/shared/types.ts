@@ -1,4 +1,6 @@
 import type { Activity } from './activity';
+import type { BuildArtworkId } from './buildArtwork';
+import type { CrashDiagnosis } from './crashDiagnosis';
 
 export type Loader = 'vanilla' | 'fabric' | 'forge' | 'quilt' | 'neoforge';
 export const LOADERS: Loader[] = ['vanilla', 'fabric', 'forge', 'quilt', 'neoforge'];
@@ -49,6 +51,8 @@ export interface TransferResult {
 
 export interface Settings {
   nickname: string;
+  /** true после явного выбора ника; старые установки Player уточняются один раз. */
+  nicknameConfigured?: boolean;
   /** Сохранённые ники для быстрого переключения. */
   nicknames: string[];
   javaPath: string;
@@ -107,6 +111,8 @@ export interface Instance {
   playSeconds?: number;
   /** Своя иконка (data URL); не сохраняется в метаданных. */
   icon?: string | null;
+  /** Готовый рисунок; собственная иконка остаётся в файле. */
+  artwork?: BuildArtworkId | null;
   /** ID проекта на Modrinth, если инстанс поставлен как модпак. Нужен, чтобы друг мог скачать такую же сборку. */
   packProject?: string | null;
 }
@@ -130,6 +136,8 @@ export interface ModUpdate {
   fileName: string;
   newFileName: string;
   version: string;
+  oldSha1: string;
+  newSha1: string;
 }
 
 export type ContentKind = 'mod' | 'resourcepack' | 'shader' | 'modpack';
@@ -145,6 +153,7 @@ export interface InstancePatch {
 }
 
 export interface CreateInstanceInput {
+  artwork?: BuildArtworkId | null;
   /** Откуда перенести настройки; null — не переносить; не задано — как в настройках лаунчера. */
   transfer?: { from: string; parts: TransferParts } | null;
   name: string;
@@ -158,6 +167,7 @@ export type ProgressScope = 'create' | 'import' | 'launch' | 'modrinth';
 export interface ProgressEvent {
   key: string;
   scope: ProgressScope;
+  instanceId?: string;
   title: string;
   message: string;
   percent: number | null;
@@ -171,6 +181,7 @@ export interface GameLogEvent {
 
 export interface GameStartEvent {
   instanceId: string;
+  startedAt?: number;
 }
 
 export interface GameActivityEvent {
@@ -183,6 +194,7 @@ export interface GameExitEvent {
   code: number | null;
   signal: string | null;
   tail: string[];
+  diagnosis?: CrashDiagnosis;
 }
 
 export interface McVersionInfo {
@@ -279,6 +291,9 @@ export interface UpdateState {
     | 'unsupported';
   version: string | null;
   percent: number | null;
+  transferred?: number;
+  total?: number;
+  bytesPerSecond?: number;
   message: string | null;
   /** Portable: обновление можно только скачать вручную. */
   manual: boolean;

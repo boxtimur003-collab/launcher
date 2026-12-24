@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Archive, ArrowUpCircle, Copy, FolderOpen, Star, Trash2 } from 'lucide-react';
+import { Archive, Copy, FolderOpen, Star, Trash2 } from 'lucide-react';
 import { Modal, formatBytes } from './ui';
+import { Fold } from './Fold';
 import { BuildShareDialog } from './BuildShareDialog';
 import { useLauncher } from '../store';
-import { loaderIcon } from '../assets';
+import { InstanceIcon } from './InstanceArtwork';
+import { BuildArtworkPicker } from './BuildArtworkPicker';
+import type { BuildArtworkId } from '../../shared/buildArtwork';
 import { PartChecks, SourceSelect } from './TransferPicker';
 import { DEFAULT_PARTS } from '../../shared/types';
 import {
@@ -13,7 +16,6 @@ import {
   type Loader,
   type McVersionInfo,
   type ModFile,
-  type ModUpdate,
   type ScreenshotInfo,
   type ServerEntry,
   type WorldInfo,
@@ -72,7 +74,7 @@ export function InstanceModal(): JSX.Element | null {
 
   return (
     <Modal title={inst.name} wide onClose={() => L.openDetails(null)}>
-      <div className="tabs" role="tablist">
+      <div className="tabs instance-tabs" role="tablist">
         {TABS.map(([id, label]) => (
           <button
             key={id}
@@ -88,7 +90,7 @@ export function InstanceModal(): JSX.Element | null {
       {running && tab !== 'log' && (
         <p className="muted small">Игра запущена: изменения доступны после её закрытия.</p>
       )}
-      <div className="tab-panel">
+      <div className="tab-panel instance-tab-panel" key={inst.id}>
         {tab === 'general' && <General inst={inst} running={running} />}
         {tab === 'mods' && <Mods inst={inst} running={running} />}
         {tab === 'worlds' && <Worlds inst={inst} running={running} />}
@@ -118,6 +120,8 @@ function General({ inst, running }: TabProps): JSX.Element {
   const [loaderVersions, setLoaderVersions] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [showArtwork, setShowArtwork] = useState(false);
+  const [artBusy, setArtBusy] = useState(false);
 
   useEffect(() => {
     void act(async () => setVersions(await window.timor.versions.minecraft()));
@@ -182,36 +186,34 @@ function General({ inst, running }: TabProps): JSX.Element {
   const knownMc = versions.filter((v) => v.type === 'release' || v.id === inst.mcVersion);
 
   return (
-    <div className="stack">
-      <div className="row">
-        <img src={inst.icon ?? loaderIcon[inst.loader]} alt="" width={56} height={56} />
-        <button
-          className="btn"
-          onClick={() =>
-            void act(async () => {
-              await window.timor.instance.pickIcon(inst.id);
-              await L.refresh();
-            })
-          }
-        >
-          Сменить иконку
+    <div className="stack instance-stack">
+      <div className="row build-appearance-row">
+        <InstanceIcon instance={inst} size={56} />
+        <button className="btn" type="button" aria-expanded={showArtwork} onClick={() => setShowArtwork(v => !v)}>
+          {showArtwork ? 'Скрыть рисунки' : 'Сменить оформление'}
         </button>
-        {inst.icon && (
-          <button
-            className="btn"
-            onClick={() =>
-              void act(async () => {
-                await window.timor.instance.resetIcon(inst.id);
-                await L.refresh();
-              })
-            }
-          >
-            Убрать
-          </button>
-        )}
         <span className="muted small">Наиграно: {hours} ч.</span>
       </div>
-
+      {showArtwork && <section className="build-appearance-panel" aria-label="Оформление сборки">
+          <h3>Готовые рисунки</h3>
+          <p className="muted small">Рисунок станет обложкой и значком этой сборки. Своя иконка не удаляется.</p>
+          <BuildArtworkPicker value={inst.artwork ?? null} disabled={artBusy} onChange={(artwork: BuildArtworkId | null) => {
+            if ((inst.artwork ?? null) === artwork) return;
+            setArtBusy(true);
+            void act(async () => { await window.timor.instance.setArtwork(inst.id, artwork); await L.refresh(); }).finally(() => setArtBusy(false));
+          }}/>
+          <div className="row build-appearance-actions">
+            <button type="button" className="btn" disabled={artBusy} onClick={() => {
+              setArtBusy(true); void act(async () => { await window.timor.instance.pickIcon(inst.id); await L.refresh(); }).finally(() => setArtBusy(false));
+            }}>Загрузить свою иконку</button>
+            {inst.icon && inst.artwork && <button type="button" className="btn" disabled={artBusy} onClick={() => {
+              setArtBusy(true); void act(async () => { await window.timor.instance.setArtwork(inst.id, null); await L.refresh(); }).finally(() => setArtBusy(false));
+            }}>Вернуть свою иконку</button>}
+            {inst.icon && !inst.artwork && <button type="button" className="btn" disabled={artBusy} onClick={() => {
+              setArtBusy(true); void act(async () => { await window.timor.instance.resetIcon(inst.id); await L.refresh(); }).finally(() => setArtBusy(false));
+            }}>Убрать свою иконку</button>}
+          </div>
+        </section>}
       <label className="field">
         Название
         <input value={name} onChange={(e) => setName(e.target.value)} />
@@ -259,6 +261,7 @@ function General({ inst, running }: TabProps): JSX.Element {
           Новая версия скачается при запуске. Перед сменой будут сделаны копии миров.
         </p>
       )}
+      <Fold title="Производительность" hint="Память и аргументы Java">
       <div className="row">
         <label className="field">
           Память, МБ (пусто — из общих настроек)
@@ -275,7 +278,8 @@ function General({ inst, running }: TabProps): JSX.Element {
           <input value={jvm} onChange={(e) => setJvm(e.target.value)} />
         </label>
       </div>
-      <div className="row">
+      </Fold>
+      <div className="row instance-primary-actions">
         <button className="btn primary" disabled={running} onClick={() => void save()}>
           Сохранить
         </button>
@@ -294,9 +298,11 @@ function General({ inst, running }: TabProps): JSX.Element {
         </button>
       </div>
 
-      <TransferBlock inst={inst} running={running} />
+      <Fold title="Перенос управления" hint="Настройки другой сборки">
+        <TransferBlock inst={inst} running={running} />
+      </Fold>
 
-      <h3>Поделиться с другом</h3>
+      <Fold title="Поделиться и быстрый доступ" hint="Экспорт / закрепление">
       <p className="muted small">Сохранить файл сборки или отправить карточку с точным составом в чат.</p>
       <button className="btn" disabled={running || busy} onClick={() => setSharing(true)}>Поделиться сборкой</button>
       {sharing && <BuildShareDialog inst={inst} close={() => setSharing(false)} />}
@@ -307,7 +313,8 @@ function General({ inst, running }: TabProps): JSX.Element {
           void L.updateSettings({ pinnedInstanceIds: [...pinned] });
         }}><Star size={15} />{L.settings?.pinnedInstanceIds?.includes(inst.id) ? 'Убрать из быстрого доступа' : 'Закрепить для быстрого запуска'}</button>
 
-      <h3>Перенос из прежнего лаунчера</h3>
+      </Fold>
+      <Fold title="Импорт из прежнего лаунчера" hint="Миры, серверы, настройки">
       <p className="muted small">
         Докопирует серверы, миры, карты и настройки. Если мир там новее, здешний уйдёт в
         timor-backups. Уже имеющийся набор модов не меняется.
@@ -320,6 +327,7 @@ function General({ inst, running }: TabProps): JSX.Element {
           Выбрать другую папку
         </button>
       </div>
+      </Fold>
     </div>
   );
 }
@@ -333,7 +341,6 @@ function TransferBlock({ inst, running }: TabProps): JSX.Element {
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <h3>Перенести управление</h3>
       <label className="field">
         Из какой сборки
         <SourceSelect value={from} skip={inst.id} empty="Выберите сборку" onChange={setFrom} />
@@ -372,7 +379,6 @@ function Mods({ inst, running }: TabProps): JSX.Element {
   const L = useLauncher();
   const act = useAct();
   const [mods, reload] = useList<ModFile>(() => window.timor.modrinth.listMods(inst.id));
-  const [updates, setUpdates] = useState<ModUpdate[] | null>(null);
   const [busy, setBusy] = useState(false);
 
   const run = async (fn: () => Promise<unknown>): Promise<void> => {
@@ -391,58 +397,32 @@ function Mods({ inst, running }: TabProps): JSX.Element {
             L.openMods(inst.id);
           }}
         >
-          Добавить моды
+          Открыть Modrinth
         </button>
-        <button
-          className="btn"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => setUpdates(await window.timor.modrinth.checkUpdates(inst.id)))
-          }
-        >
-          {busy ? 'Подождите…' : 'Проверить обновления'}
-        </button>
-        {updates && updates.length > 0 && (
-          <button
-            className="btn"
-            disabled={busy || running}
-            onClick={() =>
-              void run(async () => {
-                await window.timor.modrinth.updateAll(inst.id);
-                setUpdates(null);
-                await reload();
-              })
-            }
-          >
-            <ArrowUpCircle size={15} /> Обновить все ({updates.length})
-          </button>
-        )}
         <OpenFolder id={inst.id} sub="mods" />
       </div>
-      {updates?.length === 0 && <p className="muted">Обновлений на Modrinth не найдено.</p>}
+      <p className="muted small">Поиск, установка и обновления модов находятся в Modrinth.</p>
       {mods?.length === 0 && <p className="muted">Модов нет.</p>}
       <ul className="list">
         {mods?.map((m) => {
           const enabled = !m.fileName.endsWith('.disabled');
-          const update = updates?.find((u) => u.fileName === m.fileName);
           return (
             <li key={m.fileName}>
               <input
                 type="checkbox"
+                className="instance-mod-toggle"
                 checked={enabled}
-                disabled={running}
-                aria-label={`Включить ${m.fileName}`}
+                disabled={running || busy}
+                aria-label={`${enabled ? 'Выключить' : 'Включить'} ${m.fileName.replace(/\.disabled$/, '')}`}
                 onChange={() =>
-                  void act(async () => {
+                  void run(async () => {
                     await window.timor.modrinth.toggleMod(inst.id, m.fileName);
-                    setUpdates(null);
                     await reload();
                   })
                 }
               />
               <span className={`grow${enabled ? '' : ' muted'}`} title={m.fileName}>
                 {m.fileName.replace(/\.disabled$/, '')}
-                {update && <span className="badge">есть {update.version}</span>}
               </span>
               <small className="muted">{formatBytes(m.size)}</small>
               <button

@@ -1,5 +1,5 @@
 /**
- * Настройки → «Мой ник»: цвет и анимация ника для любого игрока. Не зависит от почты создателя
+ * Настройки → «Имя в чатах»: цвет и анимация ника для любого игрока. Не зависит от почты создателя
  * и от его правил: каждый пишет только свой узел `nickStyles/<uid>`.
  */
 import { useState } from 'react';
@@ -22,13 +22,13 @@ export function NickStyleSection(): JSX.Element {
     const r = await O.setMyStyle(style);
     setBusy(false);
     if (!S.uid) {
-      L.toast('info', 'Ник изменён у вас. Войдите в аккаунт, чтобы его видели друзья.');
+      L.toast('info', 'Стиль имени изменён у вас. Войдите в аккаунт, чтобы его видели друзья.');
     } else if (r === 'saved') {
-      L.toast('success', style ? 'Ник обновлён: его увидят все.' : 'Стиль ника сброшен.');
+      L.toast('success', style ? 'Стиль имени обновлён: его увидят друзья.' : 'Стиль имени сброшен.');
     } else {
       L.toast(
         'info',
-        'Ник изменён у вас. Друзья увидят его, когда в Firebase будут опубликованы правила (файл firebase/database.rules.json).',
+        'Стиль имени изменён у вас. Друзья увидят его, когда в Firebase будут опубликованы правила (файл firebase/database.rules.json).',
       );
     }
   };
@@ -37,25 +37,24 @@ export function NickStyleSection(): JSX.Element {
   return (
     <div className="stack">
       <p className="muted small">
-        Цвет и анимацию вашего ника видят все, у кого открыт лаунчер. Работает у каждого игрока.
+        Цвет и анимация имени аккаунта в чатах лаунчера. Игровой ник Minecraft не меняется.
       </p>
-      <div className="row wrap">
+      <div className="chat-name-style-controls">
         <input
           type="color"
           value={color}
-          aria-label="Цвет ника"
+          aria-label="Цвет имени в чатах"
           onChange={(e) => setColor(e.target.value)}
         />
-        <select value={anim} onChange={(e) => setAnim(e.target.value as NickAnim)}>
+        <select aria-label="Анимация имени в чатах" value={anim} onChange={(e) => setAnim(e.target.value as NickAnim)}>
           {NICK_ANIMS.map((a) => (
             <option key={a} value={a}>
               {NICK_ANIM_LABEL[a]}
             </option>
           ))}
         </select>
-        <b className={anim !== 'none' ? `owner-nick anim-${anim}` : undefined} style={preview}>
-          {L.settings?.nickname ?? 'Ник'}
-        </b>
+        <div className="chat-name-style-preview"><small className="muted">Предпросмотр</small>
+        <b className={anim !== 'none' ? `owner-nick anim-${anim}` : undefined} style={preview}>{S.name || 'Имя в чатах'}</b></div>
       </div>
       <div className="row wrap">
         <button className="btn primary" disabled={busy} onClick={() => void apply({ color, anim })}>

@@ -203,12 +203,12 @@ function Circle({ src }: { src: string }): JSX.Element {
   const [dur, setDur] = useState(0);
   const C = 2 * Math.PI * 48;
   return (
-    <div
+    <button type="button" aria-label={on ? 'Пауза' : 'Воспроизвести видеосообщение'}
       className={`att-circle-box${on ? ' playing' : ''}`}
       onClick={() => {
         const el = v.current;
         if (!el) return;
-        if (el.paused) void el.play();
+        if (el.paused) void el.play().catch(() => undefined);
         else el.pause();
       }}
     >
@@ -245,7 +245,7 @@ function Circle({ src }: { src: string }): JSX.Element {
         </span>
       )}
       <small className="att-circle-time">{fmt(on || t ? t : dur)}</small>
-    </div>
+    </button>
   );
 }
 

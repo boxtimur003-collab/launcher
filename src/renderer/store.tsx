@@ -24,7 +24,7 @@ export interface Toast {
   text: string;
 }
 
-export type ModalName = 'create' | 'prism' | 'launchers' | 'mrpack' | null;
+export type ModalName = 'create' | 'prism' | 'launchers' | 'mrpack' | 'nickname' | null;
 
 export type Page =
   'home' | 'library' | 'modrinth' | 'friends' | 'groups' | 'skin' | 'settings' | 'about';
@@ -43,6 +43,7 @@ export interface Launcher {
   crash: GameExitEvent | null;
   modal: ModalName;
   mrpackPreview: MrpackPreview | null;
+  /** Catalog follows the active launcher instance. */
   modrinthTarget: string | null;
   /** Открытое окно настроек инстанса. */
   detailsId: string | null;
@@ -91,7 +92,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
   const [crash, setCrash] = useState<GameExitEvent | null>(null);
   const [modal, setModal] = useState<ModalName>(null);
   const [mrpackPreview, setMrpackPreview] = useState<MrpackPreview | null>(null);
-  const [modrinthTarget, setModrinthTarget] = useState<string | null>(null);
+
   const toastId = useRef(0);
   const [detailsId, openDetails] = useState<string | null>(null);
   const [logs, setLogs] = useState<Record<string, string[]>>({});
@@ -213,7 +214,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       delete pending[e.instanceId];
       setRunning((r) => new Set(r).add(e.instanceId));
       setLogs((l) => ({ ...l, [e.instanceId]: [] }));
-      setActivity((a) => ({ ...a, [e.instanceId]: MENU }));
+      setActivity((a) => ({ ...a, [e.instanceId]: { ...MENU, startedAt: e.startedAt ?? Date.now() } }));
     });
     const offActivity = window.timor.on.gameActivity((e) =>
       setActivity((a) => ({ ...a, [e.instanceId]: e.activity })),
@@ -233,7 +234,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
         n.delete(e.instanceId);
         return n;
       });
-      if (e.code !== 0 && e.code !== null) setCrash(e);
+      if (e.code !== 0 && (e.code !== null || e.signal !== null)) setCrash(e);
       void refresh();
     });
     const offChanged = window.timor.on.instancesChanged(() => {
@@ -276,6 +277,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
 
   const play = useCallback(
     async (id?: string, join?: JoinTarget) => {
+      if (!settings?.nicknameConfigured) { setModal('nickname'); return; }
       const target = id ?? selectedId;
       if (!target) {
         setModal('create');
@@ -287,7 +289,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
         toast('error', (e as Error).message);
       }
     },
-    [selectedId, toast],
+    [selectedId, settings?.nicknameConfigured, toast],
   );
 
   const stop = useCallback(
@@ -317,7 +319,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       crash,
       modal,
       mrpackPreview,
-      modrinthTarget,
+      modrinthTarget: selectedId,
       detailsId,
       openDetails,
       logs,
@@ -336,7 +338,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       dismissTask: (key) => setTasks((p) => p.filter((t) => t.key !== key)),
       closeCrash: () => setCrash(null),
       openMods: (instanceId) => {
-        setModrinthTarget(instanceId);
+        select(instanceId);
         setPage('modrinth');
       },
     }),
@@ -353,7 +355,6 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       crash,
       modal,
       mrpackPreview,
-      modrinthTarget,
       detailsId,
       logs,
       activity,

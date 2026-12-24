@@ -2,7 +2,8 @@
  * Туннель в мир друга: по одному каналу WebRTC на каждое TCP-соединение Minecraft.
  * Напрямую, а если не выходит — через TURN. Обмен offer/answer: Realtime Database, tunnel/{хозяин}/{гость}.
  */
-import { onDisconnect, onValue, ref, remove, set, update } from 'firebase/database';
+import { get, onDisconnect, onValue, ref, remove, set, update } from 'firebase/database';
+import { parseWorldGrant } from './worldPermissions';
 import { rtdb } from './firebase';
 import type { IceServer } from './ice';
 import type { TunnelEvent } from '../../shared/types';
@@ -75,7 +76,10 @@ export async function joinWorld(
   host: string,
   me: string,
   iceServers: IceServer[],
+  expectedSession?: string,
 ): Promise<Link & { port: number }> {
+  const grant = parseWorldGrant((await get(ref(rtdb, `worldAccess/${host}/${me}`))).val());
+  if (!grant || (expectedSession && expectedSession !== grant.session)) throw new Error('Друг не предоставил доступ к текущему миру.');
   subscribe();
   const pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: 'relay' });
   const node = ref(rtdb, `tunnel/${host}/${me}`);
@@ -97,7 +101,7 @@ export async function joinWorld(
     await pc.setLocalDescription(await pc.createOffer());
     const offer = await gathered(pc);
     await onDisconnect(node).remove();
-    await set(node, { offer });
+    await set(node, { offer, session: grant.session });
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(
         () =>
@@ -139,13 +143,14 @@ export async function joinWorld(
 export function hostWorld(
   me: string,
   lanPort: number,
-  friends: () => string[],
+  authorized: (guest: string) => string | undefined,
   iceServers: IceServer[],
 ): Link {
   subscribe();
-  const guests = new Map<string, { offer: string; pc: RTCPeerConnection; own: Set<string> }>();
+  const guests = new Map<string, { offer: string; session: string; pc: RTCPeerConnection; own: Set<string> }>();
 
-  const accept = async (guest: string, offer: string): Promise<void> => {
+  const accept = async (guest: string, offer: string, session: string): Promise<void> => {
+    if (authorized(guest) !== session) return;
     const old = guests.get(guest);
     if (old) {
       drop(old.own);
@@ -153,10 +158,10 @@ export function hostWorld(
     }
     const pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: 'relay' });
     const own = new Set<string>();
-    guests.set(guest, { offer, pc, own });
+    guests.set(guest, { offer, session, pc, own });
     pc.ondatachannel = ({ channel }) => {
       if (!channel.label.startsWith('tcp:')) return;
-      if (!friends().includes(guest)) return channel.close();
+      if (authorized(guest) !== session) return channel.close();
       // Minecraft держит одно соединение (и ещё пару коротких для списка серверов)
       if (own.size >= MAX_CONNECTIONS) return channel.close();
       const id = `${guest}:${channel.label.slice(4)}`;
@@ -166,23 +171,24 @@ export function hostWorld(
     };
     await pc.setRemoteDescription({ type: 'offer', sdp: offer });
     await pc.setLocalDescription(await pc.createAnswer());
-    await update(ref(rtdb, `tunnel/${me}/${guest}`), { answer: await gathered(pc) });
+    const answer = await gathered(pc);
+    if (authorized(guest) !== session || guests.get(guest)?.pc !== pc) { drop(own); pc.close(); return; }
+    await update(ref(rtdb, `tunnel/${me}/${guest}`), { answer });
   };
 
   const off = onValue(ref(rtdb, `tunnel/${me}`), (snap) => {
-    const all = (snap.val() ?? {}) as Record<string, { offer?: string; answer?: string }>;
+    const all = (snap.val() ?? {}) as Record<string, { offer?: string; answer?: string; session?: string }>;
     for (const [guest, v] of Object.entries(all)) {
-      if (!v.offer || v.answer || !friends().includes(guest)) continue;
+      if (!v.offer || v.answer || !v.session || authorized(guest) !== v.session) continue;
       if (guests.get(guest)?.offer === v.offer) continue;
-      void accept(guest, v.offer).catch((e) => console.warn('tunnel', e));
+      void accept(guest, v.offer, v.session).catch((e) => console.warn('tunnel', e));
     }
   });
 
   // If a friend is removed while connected, their already-established socket must also be closed.
   const prune = window.setInterval(() => {
-    const allowed = friends();
     for (const [guest, link] of guests) {
-      if (allowed.includes(guest)) continue;
+      if (authorized(guest) === link.session) continue;
       drop(link.own);
       link.pc.close();
       guests.delete(guest);

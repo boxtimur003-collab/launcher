@@ -1,8 +1,9 @@
+import { useWorldInvites } from '../social/TunnelProvider';
 import { Cinema, useCinemaAccess } from '../components/Cinema';
 import { GroupTile } from '../components/Avatar';
 import { useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
-import { Check, Ghost, LogOut, Pencil, PhoneMissed, Plus, Search, Users, X } from 'lucide-react';
+import { Check, Clapperboard, Ghost, LogOut, Pencil, PhoneMissed, Phone, Plus, Search, Users, X, MessageCircle, Copy, Trash2, UserRound, Package } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
@@ -19,6 +20,11 @@ import { useProfile } from '../social/profiles';
 import { previewText } from '../components/media';
 import { useGroups } from '../social/GroupsProvider';
 import { Groups } from './Groups';
+import { ChatContextMenu, menuPoint, keyboardMenu, type MenuPoint, type ChatMenuAction } from '../components/ChatContextMenu';
+import { ChatConfirm } from '../components/ChatConfirm';
+import { animateChatRemoval } from '../components/chatExit';
+import { FriendProfile } from '../components/FriendProfile';
+import { BuildShareDialog } from '../components/BuildShareDialog';
 
 function useRun(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
   const L = useLauncher();
@@ -159,6 +165,7 @@ function Side({
   const S = useSocial();
   const V = useVoice();
   const L = useLauncher();
+  const { grantFor } = useWorldInvites();
   const [busy, run] = useRun();
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
@@ -166,6 +173,10 @@ function Side({
   const [profile, setProfile] = useState(false);
   const [cinema, setCinema] = useState(false);
   const canWatch = useCinemaAccess();
+  const [context,setContext]=useState<{point:MenuPoint;kind:'friend'|'group';id:string}|null>(null);
+  const [confirm,setConfirm]=useState<{title:string;description:string;run:()=>Promise<unknown>;id:string}|null>(null);
+  const [friendCard,setFriendCard]=useState<Friendship|null>(null);
+  const [share,setShare]=useState<string|null>(null);
   const [join, setJoin] = useState<Friendship | null>(null);
   const mine = useProfile(S.uid);
 
@@ -184,8 +195,28 @@ function Side({
   const joinFriend = join ? S.friends.find((f) => f.id === join.id) : undefined;
   const joinPresence = joinFriend ? S.presence[joinFriend.otherUid] : undefined;
 
+  const contextFriend=context?.kind==='friend'?friends.find(f=>f.id===context.id):undefined;
+  const contextGroup=context?.kind==='group'?G.groups.find(g=>g.id===context.id):undefined;
+  const copy=(value:string)=>void navigator.clipboard.writeText(value).catch(()=>undefined);
+  const openFriend=(f:Friendship)=>{onGroup(null);S.setActiveChat(f.id);void V.dismissMissed(f.otherUid)};
+  const actions:ChatMenuAction[]=contextFriend?[
+    {label:'Открыть чат',icon:<MessageCircle size={16}/>,run:()=>openFriend(contextFriend)},
+    {label:'Открыть профиль',icon:<UserRound size={16}/>,run:()=>setFriendCard(contextFriend)},
+    {label:'Позвонить',icon:<Phone size={16}/>,disabled:V.joining||Boolean(V.calling),run:()=>void V.call(contextFriend)},
+    {label:'Отправить сборку',icon:<Package size={16}/>,disabled:!L.instances.length,run:()=>setShare(contextFriend.id)},
+    {label:'Копировать ник',icon:<Copy size={16}/>,run:()=>copy(contextFriend.name)},
+    {label:'Удалить из друзей',icon:<Trash2 size={16}/>,danger:true,run:()=>setConfirm({title:'Удалить из друзей?',description:contextFriend.name+' больше не будет в списке друзей.',id:'friend-'+contextFriend.id,run:()=>S.remove(contextFriend)})}
+  ]:contextGroup?[
+    {label:'Открыть группу',icon:<MessageCircle size={16}/>,run:()=>onGroup(contextGroup.id)},
+    {label:'Копировать название',icon:<Copy size={16}/>,run:()=>copy(contextGroup.name)},
+    {label:contextGroup.owner===S.uid?'Удалить группу':'Покинуть группу',icon:<Trash2 size={16}/>,danger:true,run:()=>setConfirm({title:contextGroup.owner===S.uid?'Удалить группу?':'Покинуть группу?',description:contextGroup.owner===S.uid?'Группа и переписка будут удалены для всех.':'Группа исчезнет из списка.',id:'group-'+contextGroup.id,run:async()=>{if(V.room?.gid===contextGroup.id)await V.leave();if(contextGroup.owner===S.uid)await G.deleteGroup(contextGroup.id);else await G.leave(contextGroup.id);if(group===contextGroup.id)onGroup(null)}})}
+  ]:[];
   return (
     <aside className="tg-side card">
+      {context&&actions.length>0&&<ChatContextMenu point={context.point} actions={actions} label={contextFriend?.name??contextGroup?.name??'Чат'} onClose={()=>setContext(null)}/>}
+      {confirm&&<ChatConfirm title={confirm.title} description={confirm.description} onCancel={()=>setConfirm(null)} onConfirm={()=>{const pending=confirm;setConfirm(null);void animateChatRemoval(document.getElementById(pending.id),pending.run).catch(e=>L.toast('error',socialError(e)))}}/>}
+      {friendCard&&<FriendProfile friend={friendCard} presence={S.presence[friendCard.otherUid]} onClose={()=>setFriendCard(null)} onJoin={()=>{setJoin(friendCard);setFriendCard(null)}}/>}
+      {share&&<BuildShareDialog recipientId={share} close={()=>setShare(null)}/>}
       <header className="tg-side-head">
         <button className="tg-me" title="Мой профиль" onClick={() => setProfile(true)}>
           <Avatar uid={S.uid} name={S.name} size={40} online={!L.settings?.ownerHidden} />
@@ -218,8 +249,8 @@ function Side({
 
       {cinema && <Cinema onClose={() => setCinema(false)} />}
       {canWatch && (
-        <button className="btn" onClick={() => setCinema(true)}>
-          🎬 Войти в кинозал
+        <button className="btn cinema-entry-button" onClick={() => setCinema(true)}>
+          <Clapperboard size={18} aria-hidden="true" /> Войти в кинозал
         </button>
       )}
       {adding && (
@@ -260,8 +291,8 @@ function Side({
             .map((g) => {
               const unread = g.channels.some((c) => G.unread.has(`${g.id}/${c.id}`));
               return (
-                <li key={g.id}>
-                  <button
+                <li key={g.id} id={'group-'+g.id}>
+                  <button aria-haspopup="menu" onContextMenu={e=>{e.preventDefault();setContext({kind:'group',id:g.id,point:menuPoint(e)})}} onKeyDown={e=>keyboardMenu(e,point=>setContext({kind:'group',id:g.id,point}))}
                     className={`tg-chat${group === g.id ? ' active' : ''}`}
                     onClick={() => onGroup(g.id)}
                   >
@@ -347,10 +378,10 @@ function Side({
             }
             const when = missed ? shortWhen(missed.at) : lastMsg ? shortWhen(lastMsg.at) : '';
             const active = S.activeChat === f.id;
-            const canJoin = Boolean(joinTarget(p));
+            const canJoin = Boolean(joinTarget(p)) && (p?.where!=='lan'||Boolean(grantFor(f.otherUid)));
             return (
-              <li key={f.id}>
-                <button
+              <li key={f.id} id={'friend-'+f.id}>
+                <button aria-haspopup="menu" onContextMenu={e=>{e.preventDefault();setContext({kind:'friend',id:f.id,point:menuPoint(e)})}} onKeyDown={e=>keyboardMenu(e,point=>setContext({kind:'friend',id:f.id,point}))}
                   className={`tg-chat${active ? ' active' : ''}`}
                   onClick={() => {
                     onGroup(null);
@@ -435,6 +466,7 @@ export function Friends(): JSX.Element {
         {S.status === 'loading' && <p className="muted">Подключение…</p>}
         {S.status === 'signedOut' && <SignIn />}
         {S.status === 'needName' && <ChooseName />}
+        {S.status === 'profileError' && <><p>Аккаунт сохранён. Не удалось загрузить профиль.</p><button className="btn primary" onClick={S.retryProfile}>Повторить</button><button className="btn" onClick={() => void S.logout()}>Выйти</button></>}
       </div>
     );
   }
@@ -447,7 +479,7 @@ export function Friends(): JSX.Element {
           {group ? (
             <Groups key={group} start={group} />
           ) : chatFriend ? (
-            <ChatPanel friend={chatFriend} />
+            <ChatPanel key={chatFriend.id} friend={chatFriend} />
           ) : (
             <div className="tg-placeholder">
               <Users size={44} />

@@ -1,5 +1,6 @@
 package io.github.timorlauncher.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -32,6 +33,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import com.getcapacitor.PermissionState;
 import java.io.BufferedInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -42,7 +46,11 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 
-@CapacitorPlugin(name = "Timor")
+@CapacitorPlugin(name = "Timor", permissions = {
+    @Permission(alias = "mic", strings = {Manifest.permission.RECORD_AUDIO}),
+    @Permission(alias = "camera", strings = {Manifest.permission.CAMERA}),
+    @Permission(alias = "notifications", strings = {Manifest.permission.POST_NOTIFICATIONS})
+})
 public class TimorPlugin extends Plugin {
     private ServerSocket server;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -288,6 +296,60 @@ public class TimorPlugin extends Plugin {
             }
         });
         call.resolve();
+    }
+
+    /** Status only: opening settings or the app never starts recording or requests permission. */
+    @PluginMethod
+    public void permissionOverview(PluginCall call) {
+        NotificationManager nm = getContext().getSystemService(NotificationManager.class);
+        NotificationChannel calls = nm == null ? null : nm.getNotificationChannel("calls");
+        JSObject result = new JSObject();
+        result.put("mic", getPermissionState("mic") == PermissionState.GRANTED);
+        result.put("camera", getPermissionState("camera") == PermissionState.GRANTED);
+        result.put("notifications", nm != null && nm.areNotificationsEnabled());
+        result.put("fullscreen", nm != null && nm.areNotificationsEnabled()
+            && (calls == null || calls.getImportance() >= NotificationManager.IMPORTANCE_HIGH)
+            && (Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()));
+        result.put("fullscreenRequired", Build.VERSION.SDK_INT >= 34
+            || (calls != null && calls.getImportance() < NotificationManager.IMPORTANCE_HIGH));
+        call.resolve(result);
+    }
+
+    /** User taps a particular permission; no blanket requests. */
+    @PluginMethod
+    public void requestFeaturePermission(PluginCall call) {
+        String feature = call.getString("feature", "");
+        if (!feature.equals("mic") && !feature.equals("camera") && !feature.equals("notifications")) {
+            call.reject("Неизвестное разрешение."); return;
+        }
+        if (feature.equals("notifications") && Build.VERSION.SDK_INT < 33) {
+            openFeatureSettings(call, feature); return;
+        }
+        PermissionState state = getPermissionState(feature);
+        if (state == PermissionState.GRANTED && !feature.equals("notifications")) {
+            permissionOverview(call); return;
+        }
+        if (state == PermissionState.DENIED || state == PermissionState.GRANTED) {
+            openFeatureSettings(call, feature); return;
+        }
+        requestPermissionForAlias(feature, call, "featurePermissionResult");
+    }
+
+    @PermissionCallback
+    private void featurePermissionResult(PluginCall call) {
+        if (call != null) permissionOverview(call);
+    }
+
+    private void openFeatureSettings(PluginCall call, String feature) {
+        Intent settings = feature.equals("notifications")
+            ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName())
+            : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+        try {
+            getActivity().startActivity(settings);
+            permissionOverview(call);
+        } catch (Exception e) {
+            call.reject("Откройте настройки приложения вручную.");
+        }
     }
 
     /** Android 14+ даёт пользователю отдельное управление полноэкранными входящими. */

@@ -98,7 +98,7 @@ export function GatePin(): JSX.Element | null {
   );
 }
 
-export function Gate({ children }: { children: ReactNode }): JSX.Element {
+export function Gate({ children, initialLoading }: { children: ReactNode; initialLoading?: ReactNode }): JSX.Element {
   const [access, setAccess] = useState<Access>('checking');
   const [pin, setPin] = useState('');
   const [note, setNote] = useState('');
@@ -152,6 +152,7 @@ export function Gate({ children }: { children: ReactNode }): JSX.Element {
     }
   };
 
+  if (access === 'checking' && !user && initialLoading) return <>{initialLoading}</>;
   if (access === 'open') return <>{children}</>;
   return (
     <div className="pin-gate">

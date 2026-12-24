@@ -4,7 +4,7 @@ import { useGroups } from '../social/GroupsProvider';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
 import { useWorldInvites } from '../social/TunnelProvider';
-import { avatarSrc, defaultAvatar } from '../social/avatars';
+import { avatarViewSrc } from '../social/avatars';
 import { profileNow } from '../social/profiles';
 import { pixelsOf } from './callPixels';
 import { setGameRingtoneActive } from '../social/ringtone';
@@ -14,7 +14,7 @@ const FH = 45;
 
 function avatarPixels(uid: string | null | undefined, name: string): string {
   const p = uid ? profileNow(uid) : { avatar: '' };
-  return pixelsOf(avatarSrc(p.avatar) || avatarSrc(defaultAvatar(uid ?? name)));
+  return pixelsOf(avatarViewSrc(p.avatar, uid ?? name));
 }
 
 const START = { size: 'medium', x: 0.5, y: 0.02 };
@@ -116,10 +116,13 @@ export function CallPublisher(): null {
       const data = {
         at: Date.now(),
         worldRequest: W.worldRequest ? { ...W.worldRequest, at: Date.now() } : null,
+        worldHost: W.worldHost,
+        worldHostFeedback: W.worldHostFeedback,
         muted: V.state?.muted ?? false,
         deafened: V.state?.deafened ?? false,
         camera: V.state?.video === 'camera',
         incoming: V.incoming[0]?.name,
+        incomingKey: V.incoming[0] ? V.incoming[0].from + "/" + V.incoming[0].room : undefined,
         ringing: V.incoming.length > 0 && !V.room,
         outgoing: V.calling?.name,
         connected: Boolean(V.state?.peers.length),
@@ -129,6 +132,7 @@ export function CallPublisher(): null {
             id: f.id,
             name: f.name,
             online: Boolean(S.presence[f.otherUid]),
+            desktop: W.desktopEligible.has(f.otherUid),
             av: avatarPixels(f.otherUid, f.name),
           })),
         people,
@@ -145,7 +149,10 @@ export function CallPublisher(): null {
           setGameRingtoneActive(modSound === true);
           if (!action || typeof arg !== 'string') return;
           const friend = S.friends.find((f) => f.id === arg);
-          const ring = V.incoming[0];
+          // New mods bind the response to the exact caller/room. Old mods send an empty arg.
+          // Re-read current incoming calls after asynchronous IPC, not the snapshot at publish time.
+          const currentVoice = now.current.V;
+          const ring = arg ? currentVoice.incoming.find(c => c.from + "/" + c.room === arg) : currentVoice.incoming[0];
           if (action.startsWith('world-')) now.current.W.worldAction(action, arg);
           if (action === 'call' && friend) await V.call(friend);
           const room = rooms.find((r) => r.id === arg);
@@ -159,8 +166,8 @@ export function CallPublisher(): null {
               JSON.stringify({ size, x: Number(x), y: Number(y) }),
             );
           }
-          if (action === 'accept' && ring) await V.accept(ring);
-          if (action === 'decline' && ring) await V.decline(ring);
+          if (action === 'accept' && ring) await currentVoice.accept(ring);
+          if (action === 'decline' && ring) await currentVoice.decline(ring);
           if (action === 'mute') V.toggleMute();
           if (action === 'deafen') V.toggleDeafen();
           if (action === 'camera' && V.room)

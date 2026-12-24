@@ -1,4 +1,5 @@
 import { isStyleName } from '../shared/styles';
+import { DEFAULT_MINECRAFT_NICK, MINECRAFT_NICK_HINT, isMinecraftNick, normalizeMinecraftNicks, hasConfiguredMinecraftNick } from '../shared/minecraftNick';
 import Store from 'electron-store';
 import os from 'node:os';
 import { defaultInstancesDir } from './paths';
@@ -10,8 +11,9 @@ function defaultRam(): number {
 }
 
 const defaults: Settings = {
-  nickname: 'Player',
+  nickname: DEFAULT_MINECRAFT_NICK,
   nicknames: [],
+  nicknameConfigured: false,
   javaPath: '',
   ramMb: defaultRam(),
   instancesDir: defaultInstancesDir,
@@ -44,10 +46,9 @@ export function getSettings(): Settings {
   const saved = store.get('settings') ?? {};
   const merged: Settings = { ...defaults, ...saved };
   if (!merged.instancesDir) merged.instancesDir = defaults.instancesDir;
-  if (!Array.isArray(merged.nicknames)) merged.nicknames = [];
-  if (!merged.nicknames.includes(merged.nickname)) {
-    merged.nicknames = [merged.nickname, ...merged.nicknames];
-  }
+  merged.nicknameConfigured = hasConfiguredMinecraftNick(saved.nickname, saved.nicknames, saved.nicknameConfigured);
+  Object.assign(merged, normalizeMinecraftNicks(merged.nickname, merged.nicknames));
+  if (!merged.nicknameConfigured) merged.nicknames = merged.nicknames.filter(n => n !== DEFAULT_MINECRAFT_NICK);
   merged.pinnedInstanceIds = Array.isArray(merged.pinnedInstanceIds)
     ? [...new Set(merged.pinnedInstanceIds.filter((id) => typeof id === 'string'))].slice(0, 40) : [];
   if (!Array.isArray(merged.groups)) merged.groups = [];
@@ -69,9 +70,11 @@ export function getSettings(): Settings {
 
 export function setSettings(patch: Partial<Settings>): Settings {
   const next: Settings = { ...getSettings(), ...patch };
-  if (!/^[A-Za-z0-9_]{3,16}$/.test(next.nickname)) {
-    throw new Error('Ник: 3–16 символов, только латиница, цифры и «_».');
-  }
+  if (!isMinecraftNick(next.nickname)) throw new Error(`Ник Minecraft: ${MINECRAFT_NICK_HINT}.`);
+  Object.assign(next, normalizeMinecraftNicks(next.nickname, next.nicknames));
+  // Only an explicit validated nickname patch records user selection.
+  next.nicknameConfigured = patch.nickname !== undefined ? true : getSettings().nicknameConfigured;
+  if (!next.nicknameConfigured) next.nicknames = next.nicknames.filter(n => n !== DEFAULT_MINECRAFT_NICK);
   if (!Number.isFinite(next.ramMb) || next.ramMb < 512) {
     throw new Error('Минимум оперативной памяти — 512 МБ.');
   }

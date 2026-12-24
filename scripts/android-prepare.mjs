@@ -37,7 +37,6 @@ const permissions = [
   'FOREGROUND_SERVICE_MEDIA_PROJECTION',
   'USE_FULL_SCREEN_INTENT',
   'RECEIVE_BOOT_COMPLETED',
-  'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
   'REQUEST_INSTALL_PACKAGES',
 ];
 edit(manifest, /android:allowBackup="true"/, 'android:allowBackup="false"');
@@ -102,6 +101,13 @@ for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
     cpSync('build/icon.png', `${res}/mipmap-${d}/${name}.png`);
   }
 }
+
+// Use the branded launcher icon in the OS launch screen, not Capacitor's placeholder.
+edit(`${res}/values/styles.xml`, /<item name="android:background">@drawable\/splash<\/item>/,
+  `<item name="windowSplashScreenBackground">#151517</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="android:windowBackground">#151517</item>`);
 
 // Maven Central отвечает 429 (Too Many Requests) на общие адреса GitHub-раннеров, и сборка падает
 // на скачивании плагина Android. Ставим зеркало Maven Central от Google первым в списке:

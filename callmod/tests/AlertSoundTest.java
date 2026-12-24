@@ -4,6 +4,11 @@ import java.util.Arrays;
 
 public final class AlertSoundTest {
     public static void main(String[] args) {
+        check(CallAlertSound.interfaceVolume(.5f,.5f) == .25f);
+        check(CallAlertSound.interfaceVolume(0f,1f) == 0f);
+        check(CallAlertSound.interfaceVolume(1f,0f) == 0f);
+        check(CallAlertSound.interfaceVolume(4f,.5f) == .5f);
+        check(CallAlertSound.interfaceVolume(Float.NaN,1f) == 0f);
         check(CallAlertSound.select(true, true, false, false) == CallAlertSound.Mode.INCOMING);
         check(CallAlertSound.select(true, false, true, false) == CallAlertSound.Mode.OUTGOING);
         check(CallAlertSound.select(true, true, true, true) == CallAlertSound.Mode.NONE);

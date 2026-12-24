@@ -6,6 +6,7 @@ import { setupLan } from './lanmod';
 import { setupCallMod } from './callmod';
 import { disableManagedMods, restoreManagedMods } from './managed-mods';
 import path from 'node:path';
+import os from 'node:os';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { assetsDir, librariesDir } from './paths';
 import { getSettings } from './store';
@@ -37,6 +38,8 @@ import type { Report } from './download';
 import type { GameExitEvent } from '../shared/types';
 import type { Activity, JoinTarget } from '../shared/activity';
 import { ActivityWatcher } from './gameWatch';
+import { analyzeCrash, isCrashClue } from '../shared/crashDiagnosis';
+import { snapshotCrashArtifacts, freshCrashLines } from './crashArtifacts';
 
 function substitute(s: string, vars: Record<string, string>): string {
   return s.replace(/\$\{([^}]+)\}/g, (m, k: string) => vars[k] ?? m);
@@ -177,7 +180,7 @@ export async function launchInstance(
   id: string,
   report: Report,
   hooks: {
-    onStart: () => void;
+    onStart: (startedAt: number) => void;
     onLog: (line: string) => void;
     onExit: (e: Omit<GameExitEvent, 'instanceId'>) => void;
     onActivity?: (a: Activity) => void;
@@ -202,6 +205,7 @@ async function prepareAndSpawn(
   join?: JoinTarget,
 ): Promise<void> {
   const settings = getSettings();
+  if (!settings.nicknameConfigured) throw new Error('У вас не установлен ник Minecraft. Сначала выберите игровой ник.');
   let inst = getInstance(id);
 
   inst = await ensureInstalled(inst, (m, p) => report(m, p === null ? null : p * 0.8));
@@ -280,17 +284,20 @@ async function prepareAndSpawn(
   }
 
   report('Запуск Minecraft…', 95);
+  const artifactsBefore = snapshotCrashArtifacts(gameDir);
   const startedAt = Date.now();
   const child = spawn(plan.java, plan.args, { cwd: plan.cwd, windowsHide: true });
   running.set(id, child);
   saveInstance({ ...inst, lastPlayed: Date.now() });
-  hooks.onStart();
+  hooks.onStart(startedAt);
 
   const watcher = new ActivityWatcher(gameDir, startedAt, (a) => hooks.onActivity?.(a));
   const tail: string[] = [];
+  const clues: string[] = [];
   const onLine = (line: string): void => {
     tail.push(line);
     if (tail.length > 200) tail.shift();
+    if (isCrashClue(line)) { clues.push(line.slice(0,2500)); if (clues.length > 80) clues.shift(); }
     hooks.onLog(line);
     watcher.feed(line);
   };
@@ -320,7 +327,25 @@ async function prepareAndSpawn(
     }
     const stopped = stopping.delete(id);
     if (!stopped && code !== 0 && Date.now() - startedAt < 120_000) dropSkinFallback(gameDir);
-    hooks.onExit(stopped ? { code: 0, signal: null, tail } : { code, signal, tail });
+    if (stopped) { hooks.onExit({ code: 0, signal: null, tail }); return; }
+    if (code !== 0 && (code !== null || signal !== null)) {
+      try {
+        const custom = splitArgs(inst.jvmArgs ?? '');
+        const context = {
+          ramMb: ram, totalMb: Math.floor(os.totalmem() / 1048576), freeMb: Math.floor(os.freemem() / 1048576),
+          customHeap: custom.some(a => /^-Xmx/i.test(a)), customJvmArgs: custom,
+        };
+        const recent = [...tail.map(text => ({ source: 'console' as const, text })), ...freshCrashLines(gameDir, artifactsBefore, startedAt)];
+        let diagnosis = analyzeCrash({ code, signal, lines: recent, context });
+        if (diagnosis.kind === 'unknown' && clues.length) {
+          const earlier = analyzeCrash({ code, signal, lines: clues.map(text => ({ source: 'console', text })) });
+          if (earlier.kind !== 'unknown') diagnosis = { ...earlier, confidence: 'likely',
+            explanation: earlier.explanation + ' Этот признак встретился раньше в выводе игры и не обязательно вызвал именно последний сбой.', fix: undefined };
+        }
+        hooks.onExit({ code, signal, tail, diagnosis }); return;
+      } catch (e) { log.warn(`Не удалось разобрать журнал ${id}: ${(e as Error).message}`); }
+    }
+    hooks.onExit({ code, signal, tail });
   };
   child.on('error', (e) => {
     log.error(`Ошибка процесса игры ${id}`, e);

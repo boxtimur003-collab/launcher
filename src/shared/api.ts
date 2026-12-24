@@ -33,6 +33,7 @@ import type {
 } from './types';
 
 import type { JoinTarget } from './activity';
+import type { BuildArtworkId } from './buildArtwork';
 import type { BuildManifest, BuildImportOptions } from './buildManifest';
 
 export type Unsubscribe = () => void;
@@ -44,6 +45,8 @@ export interface TimorApi {
   };
   system: {
     totalMemMb(): Promise<number>;
+    /** True only for a native packaged Windows application. */
+    windowsDesktop?(): Promise<boolean>;
     openExternal(url: string): Promise<void>;
     pickFolder(title: string): Promise<string | null>;
     pickJava(): Promise<string | null>;
@@ -143,7 +146,7 @@ export interface TimorApi {
     installModpack(projectId: string): Promise<Instance>;
     toggleMod(instanceId: string, fileName: string): Promise<void>;
     checkUpdates(instanceId: string): Promise<ModUpdate[]>;
-    updateAll(instanceId: string): Promise<number>;
+    updateAll(instanceId: string, selected: ModUpdate[]): Promise<number>;
     listMods(instanceId: string): Promise<ModFile[]>;
     /** ID проектов Modrinth, уже лежащих в папке инстанса (моды, ресурспаки, шейдеры). */
     installedIds(instanceId: string, kind: Exclude<ContentKind, 'modpack'>): Promise<string[]>;
@@ -159,10 +162,13 @@ export interface TimorApi {
     duplicate(id: string): Promise<Instance>;
     pickIcon(id: string): Promise<void>;
     resetIcon(id: string): Promise<void>;
+    setArtwork(id: string, artwork: BuildArtworkId | null): Promise<void>;
     /** Докопировать данные из Prism; null — пользователь отменил выбор папки. */
     sync(id: string, pickFolder: boolean): Promise<{ copied: number; errors: string[] } | null>;
     openSub(id: string, sub: string): Promise<void>;
     worlds(id: string): Promise<WorldInfo[]>;
+    /** Импорт одного локального ZIP-мира через системный диалог; null — отмена. */
+    importWorld(id: string): Promise<{ dirName: string; name: string; dataVersion: number | null; files: number } | null>;
     backupWorld(id: string, world: string): Promise<string>;
     deleteWorld(id: string, world: string): Promise<void>;
     servers(id: string): Promise<ServerEntry[]>;

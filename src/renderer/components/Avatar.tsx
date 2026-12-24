@@ -1,4 +1,4 @@
-import { avatarSrc, defaultAvatar } from '../social/avatars';
+import { avatarViewSrc, defaultUserAvatarSrc, defaultGroupAvatarSrc, groupIconSrc } from '../social/avatars';
 import { useProfile } from '../social/profiles';
 
 /** Круглый аватар человека. Пока профиль не загрузился или аватар не выбран, берётся «свой по умолчанию». */
@@ -13,13 +13,15 @@ export function Avatar(props: {
 }): JSX.Element {
   const size = props.size ?? 40;
   const p = useProfile(props.uid);
-  const src = avatarSrc(p.avatar) || avatarSrc(defaultAvatar(props.uid ?? props.name));
+  const seed = props.uid ?? props.name;
+  const fallback = defaultUserAvatarSrc(seed);
+  const src = avatarViewSrc(p.avatar, seed);
   return (
     <span
       className={`av${props.speaking ? ' speaking' : ''}${props.className ? ` ${props.className}` : ''}`}
       style={{ width: size, height: size }}
     >
-      <img src={src} alt="" draggable={false} />
+      <img src={src} alt="" draggable={false} onError={e => { if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback; }} />
       {props.online !== undefined && (
         <i
           className={`av-dot${props.online ? ' on' : ''}`}
@@ -36,9 +38,10 @@ export function GroupTile(props: { id: string; size?: number; icon?: string }): 
   return (
     <span className="av tile-sq" style={{ width: size, height: size }}>
       <img
-        src={props.icon || avatarSrc(defaultAvatar(`group:${props.id}`))}
+        src={groupIconSrc(props.id, props.icon)}
         alt=""
         draggable={false}
+        onError={e => { const fallback = defaultGroupAvatarSrc(props.id); if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback; }}
       />
     </span>
   );

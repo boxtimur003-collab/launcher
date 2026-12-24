@@ -26,24 +26,20 @@ public abstract class ScreenLookMixin {
     @Inject(method = "extractPanorama", at = @At("HEAD"), cancellable = true)
     private void timor$panorama(GuiGraphicsExtractor g, float delta, CallbackInfo ci) {
         if (MenuLook.title((Screen)(Object)this)) {
-            MenuLook.draw(g);
+            MenuLook.drawTitle(g);
             ci.cancel();
         }
     }
 
-    // PauseScreen's own background calls this helper. Leave its subtitle extraction untouched.
-    @Inject(method = "extractMenuBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
-    private void timor$pause(GuiGraphicsExtractor g, CallbackInfo ci) {
-        if (MenuLook.pause((Screen)(Object)this)) {
-            MenuLook.draw(g);
-            ci.cancel();
-        }
-    }
-
-    // In containers this runs before the inventory/chest UI and slots are drawn by the subclass.
+    // Only explicit world and server selection screens, never inventory or loading.
     @Inject(method = "extractBackground", at = @At("RETURN"))
     private void timor$background(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (MenuLook.base((Screen)(Object)this)) MenuLook.draw(g);
+        if (MenuLook.base((Screen)(Object)this)) MenuLook.drawStatic(g);
+    }
+
+    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    private void timor$icons(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        MenuLook.decorate((Screen)(Object)this, g);
     }
 
     @Inject(method = "init(II)V", at = @At("RETURN"))

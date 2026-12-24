@@ -17,8 +17,10 @@ import {
   Trash2,
   X,
   Settings2,
+  Share2,
 } from 'lucide-react';
-import { loaderIcon } from '../assets';
+import { InstanceArtwork } from '../components/InstanceArtwork';
+import { BuildShareDialog } from '../components/BuildShareDialog';
 import { useLauncher } from '../store';
 import { Modal, timeAgo } from '../components/ui';
 import { allGroupNames, buildSections, moveGroup, type Section } from '../lib/library';
@@ -77,6 +79,7 @@ export function Library(): JSX.Element {
   const L = useLauncher();
   const s = L.settings;
   const [query, setQuery] = useState('');
+  const [sharing, setSharing] = useState<Instance | null>(null);
   const [toDelete, setToDelete] = useState<Instance | null>(null);
   const [groupDialog, setGroupDialog] = useState<GroupDialog>(null);
   const [groupToRemove, setGroupToRemove] = useState<string | null>(null);
@@ -209,28 +212,15 @@ export function Library(): JSX.Element {
         }}
         onDragEnd={clearDrag}
       >
-        <header onClick={() => L.select(i.id)}>
-          <img
-            src={i.icon ?? loaderIcon[i.loader]}
-            alt=""
-            width={52}
-            height={52}
-            draggable={false}
-          />
-          <div>
-            <h3>{i.name}</h3>
-            <small>
-              {LOADER_LABEL[i.loader]} {i.loaderVersion ?? ''} · Minecraft {i.mcVersion}
-            </small>
-            <small>
-              {installing
-                ? 'Идёт установка…'
-                : i.installed
-                  ? `Играли: ${timeAgo(i.lastPlayed)}`
-                  : 'Требуется установка'}
-              {origin}
-            </small>
-          </div>
+        <header>
+          <button type="button" className="inst-select" aria-pressed={i.id === L.selectedId} onClick={() => L.select(i.id)}>
+            <InstanceArtwork instance={i} />
+            <span className="inst-info">
+              <strong className="inst-name">{i.name}</strong>
+              <small>{LOADER_LABEL[i.loader]} {i.loaderVersion ?? ''} · Minecraft {i.mcVersion}</small>
+              <small>{installing ? 'Идёт установка…' : i.installed ? `Играли: ${timeAgo(i.lastPlayed)}` : 'Требуется установка'}{origin}</small>
+            </span>
+          </button>
         </header>
         <footer>
           <button
@@ -279,6 +269,7 @@ export function Library(): JSX.Element {
             <Trash2 size={18} />
           </button>
         </footer>
+        <button className="btn ghost inst-share-action" disabled={installing || run} onClick={() => setSharing(i)}><Share2 size={15} /> Поделиться сборкой</button>
       </article>
     );
   };
@@ -364,7 +355,7 @@ export function Library(): JSX.Element {
 
   return (
     <div
-      className={`page${fileDrag ? ' file-drag' : ''}`}
+      className={`page library-page${fileDrag ? ' file-drag' : ''}`}
       onDragOver={onFilesOver}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFileDrag(false);
@@ -500,6 +491,7 @@ export function Library(): JSX.Element {
           </p>
         </Modal>
       )}
+      {sharing && <BuildShareDialog inst={sharing} close={() => setSharing(null)} />}
       {moving && (
         <Modal title={`Группа для «${moving.name}»`} onClose={() => setMoving(null)}>
           <ul className="javalist">

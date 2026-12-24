@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
-import { MoreVertical, Phone, Trash2, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { MoreVertical, Phone, Trash2, Users, Package, UserRound, Copy, Globe } from 'lucide-react';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
 import { describePlaying, joinTarget } from '../../shared/activity';
-import { Dropdown } from './Dropdown';
+import { ChatContextMenu, menuPoint, type MenuPoint } from './ChatContextMenu';
+import { ChatConfirm } from './ChatConfirm';
+import { ForwardMessageDialog } from './ForwardMessageDialog';
+import { animateChatRemoval } from './chatExit';
+import { useWorldInvites } from '../social/TunnelProvider';
+import { canAskToOpen } from '../../shared/invite';
 import { JoinModal } from './JoinModal';
 import { FriendProfile } from './FriendProfile';
 import { useProfile } from '../social/profiles';
@@ -15,43 +20,32 @@ import { OwnerName } from './OwnerName';
 import { ChatScroll } from './ChatScroll';
 import { ChatInput, MessageRow, dayLabel } from './chatBits';
 import { previewText } from './media';
-import { ImportBuildDialog } from './BuildShareDialog';
+import { BuildShareDialog, ImportBuildDialog } from './BuildShareDialog';
 import type { BuildManifest } from '../../shared/buildManifest';
-
-function FriendMenu(props: { friend: Friendship; close: () => void }): JSX.Element {
-  const S = useSocial();
-  const L = useLauncher();
-  const [sure, setSure] = useState(false);
-  return (
-    <button
-      className="tg-menu-item danger"
-      onClick={() => {
-        if (!sure) {
-          setSure(true);
-          return;
-        }
-        props.close();
-        S.remove(props.friend).catch((e) => L.toast('error', socialError(e)));
-      }}
-    >
-      <Trash2 size={15} /> {sure ? 'Точно удалить из друзей?' : 'Удалить из друзей'}
-    </button>
-  );
-}
 
 export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const L = useLauncher();
+  const { grantFor, chooseRequest, requestAvailable, desktopEligible } = useWorldInvites();
   const S = useSocial();
   const V = useVoice();
+  const [menu,setMenu]=useState<MenuPoint|null>(null);
+  const [confirm,setConfirm]=useState(false);
+  const [sharing,setSharing]=useState(false);
+  const [forward,setForward]=useState<ChatMessage|null>(null);
+  const {askToOpen,asked}=useWorldInvites();
+  const ask=()=>void askToOpen(friend).then(()=>L.toast('success','Предложение открыть мир отправлено.')).catch(e=>L.toast('error',socialError(e)));
   const [joining, setJoining] = useState(false);
+  const [joinSession,setJoinSession]=useState<string|undefined>(undefined);
   const [importBuild, setImportBuild] = useState<BuildManifest | null>(null);
   const [card, setCard] = useState(false);
+  const profileAnchor = useRef<HTMLButtonElement>(null);
   const [shown, setShown] = useState(40);
   const [compose, setCompose] = useState<{ kind: 'reply' | 'edit'; msg: ChatMessage } | null>(null);
   const [fill, setFill] = useState({ text: '', n: 0 });
   useEffect(() => {
     setShown(40);
     setCompose(null);
+    setCard(false);
   }, [friend.id]);
   const visible = S.messages.slice(-shown);
   const p = S.presence[friend.otherUid];
@@ -62,11 +56,11 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') S.setActiveChat(null);
+      if (e.key === 'Escape' && !card && !document.querySelector('[aria-modal=true]')) S.setActiveChat(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [S]);
+  }, [S, card]);
 
   const send = async (value: string): Promise<void> => {
     const c = compose;
@@ -99,16 +93,14 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
     window.setTimeout(() => el.classList.remove('flash'), 1200);
   };
 
-  const remove = (m: ChatMessage): void => {
-    S.deleteMessage(friend, m.id).catch((e) => L.toast('error', socialError(e)));
-  };
+  const remove = (m: ChatMessage): Promise<void> => S.deleteMessage(friend,m.id);
 
   let prevDay = '';
   let prevFrom = '';
   return (
     <section className="chat card tg-chat-panel" aria-label={`Чат с ${friend.name}`}>
       <header className="chat-head tg-chat-head">
-        <button type="button" className="grow" aria-label="Открыть профиль друга" onClick={() => setCard(true)}
+        <button type="button" className="grow" ref={profileAnchor} aria-label="Открыть профиль друга" aria-expanded={card} aria-haspopup="dialog" onClick={() => setCard(v => !v)}
           style={{ display: 'flex', alignItems: 'center', textAlign: 'left', gap: 10, padding: 0, border: 0, background: 'transparent', color: 'inherit', minWidth: 0 }}>
           <Avatar uid={friend.otherUid} name={friend.name} size={42} online={Boolean(p)} />
           <div className="grow chat-title">
@@ -119,11 +111,13 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
             </small>
           </div>
         </button>
-        {p && joinTarget(p) && (
-          <button className="btn primary tg-join" onClick={() => setJoining(true)}>
+        {p && joinTarget(p) && (p.where!=='lan'||grantFor(friend.otherUid)) && (
+          <button className="btn primary tg-join" onClick={() => {setJoinSession(grantFor(friend.otherUid));setJoining(true);}}>
             <Users size={15} /> Присоединиться
           </button>
         )}
+        {canAskToOpen(p)&&desktopEligible.has(friend.otherUid)&&<button className="btn tg-join" disabled={asked.has(friend.otherUid)} onClick={ask}><Globe size={15}/>{asked.has(friend.otherUid)?'Предложение отправлено':'Открыть мир?'}</button>}
+        <button className="icon-btn" title="Отправить сборку" aria-label="Отправить сборку" disabled={!L.instances.length} onClick={()=>setSharing(true)}><Package size={18}/></button>
         <button
           className="icon-btn call-start"
           title={
@@ -134,29 +128,39 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
         >
           <Phone size={17} />
         </button>
-        <Dropdown className="icon-btn" label="Меню чата" trigger={<MoreVertical size={17} />}>
-          {(close) => <FriendMenu friend={friend} close={close} />}
-        </Dropdown>
+        <button type="button" className="icon-btn" aria-label="Меню чата" aria-haspopup="menu" onClick={e=>setMenu(menuPoint(e))}><MoreVertical size={17}/></button>
       </header>
+      {menu&&<ChatContextMenu point={menu} label="Чат" onClose={()=>setMenu(null)} actions={[
+        {label:'Открыть профиль',icon:<UserRound size={16}/>,run:()=>setCard(true)},
+        {label:'Позвонить',icon:<Phone size={16}/>,disabled:V.joining||Boolean(V.calling),run:()=>void V.call(friend)},
+        {label:'Отправить сборку',icon:<Package size={16}/>,disabled:!L.instances.length,run:()=>setSharing(true)},
+        {label:'Копировать ник',icon:<Copy size={16}/>,run:()=>void navigator.clipboard.writeText(friend.name).catch(()=>undefined)},
+        {label:'Удалить из друзей',icon:<Trash2 size={16}/>,danger:true,run:()=>setConfirm(true)}
+      ]}/>}
+      {confirm&&<ChatConfirm title="Удалить из друзей?" description={friend.name+' больше не будет в списке друзей.'} onCancel={()=>setConfirm(false)} onConfirm={()=>{setConfirm(false);void animateChatRemoval(document.getElementById('friend-'+friend.id),()=>S.remove(friend)).catch(e=>L.toast('error',socialError(e)))}}/>}
+      {sharing&&<BuildShareDialog recipientId={friend.id} close={()=>setSharing(false)}/>}
+      {forward&&<ForwardMessageDialog text={forward.text} build={forward.build} sourceId={friend.id} close={()=>setForward(null)}/>}
       {card && (
         <FriendProfile
           friend={friend}
           presence={p}
+          anchor={profileAnchor}
           onClose={() => setCard(false)}
           onJoin={() => {
             setCard(false);
+            setJoinSession(grantFor(friend.otherUid));
             setJoining(true);
           }}
         />
       )}
       {importBuild && <ImportBuildDialog build={importBuild} close={() => setImportBuild(null)} />}
-      {joining && p && <JoinModal friend={friend} presence={p} onClose={() => setJoining(false)} />}
+      {joining && p && <JoinModal friend={friend} presence={p} expectedSession={joinSession} onClose={() => setJoining(false)} />}
 
       <ChatScroll
         className="chat-list"
         chatKey={friend.id}
         newest={last?.id}
-        mine={last !== undefined && last.from !== friend.otherUid}
+        mine={last !== undefined && last.from === S.uid}
         onTop={S.messages.length > shown ? () => setShown((n) => n + 40) : undefined}
       >
         {S.messagesLoading && (
@@ -175,7 +179,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
           prevDay = day;
           const head = newDay || prevFrom !== m.from;
           prevFrom = m.from;
-          const mine = m.from !== friend.otherUid;
+          const mine = m.from === S.uid;
           return (
             <MessageRow
               key={m.id}
@@ -184,6 +188,9 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
               name={friend.name}
               text={m.text}
               build={m.build}
+              worldInvite={m.worldInvite}
+              onOpenRequest={!mine && m.text==='Предлагаю открыть мир для сети.' && requestAvailable(friend.otherUid) ? ()=>chooseRequest(friend.otherUid) : undefined}
+              onOpenWorldInvite={!mine && m.worldInvite && grantFor(friend.otherUid)===m.worldInvite.session && p?.where==='lan' ? ()=>{setJoinSession(m.worldInvite!.session);setJoining(true);} : undefined}
               onOpenBuild={setImportBuild}
               at={m.at}
               pending={m.pending}
@@ -196,6 +203,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
               reply={m.reply}
               edited={m.edited}
               reactions={m.reactions}
+              onForward={S.friends.some(f=>f.state==='friend'&&f.id!==friend.id)?()=>setForward(m):undefined}
               onReply={() => setCompose({ kind: 'reply', msg: m })}
               onEdit={
                 mine

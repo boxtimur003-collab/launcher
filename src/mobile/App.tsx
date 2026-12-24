@@ -13,11 +13,14 @@ import { ChatScroll } from '../renderer/components/ChatScroll';
 import { ChatInput, MessageRow, dayLabel, time } from '../renderer/components/chatBits';
 import { previewText } from '../renderer/components/media';
 import { UpdateBar } from './update';
+import { PermissionOnboarding, rememberPermissionExplanation, shouldExplainPermissions } from './PermissionChecklist';
 import { Pickaxe, Splash } from './Splash';
 import { people } from './clock';
 import { googleLogin, useNative } from './native';
+import { useAnimatedMobileMessages } from './animatedMessages';
 import {
   ArrowLeft,
+  Clapperboard,
   Hash,
   MessageCircle,
   Phone,
@@ -77,12 +80,18 @@ function Login(): JSX.Element {
     else if (password.length < 6) showToast('Пароль должен быть не короче 6 символов.');
     else run(action());
   };
-  // пока идёт загрузка, поверх экрана крутится кирка (Splash), отдельного текста не нужно
-  if (S.status === 'loading') return <div className="login" />;
+  // Splash handles the initial session restoration.
+  if (S.status === 'loading') return <div className="login login-loading" role="status">Подключаем аккаунт…</div>;
   return (
     <div className="login">
       <Pickaxe size={88} />
       <h1>Тимор лаунчер</h1>
+      {S.status === 'profileError' && <>
+        <p>Ваш вход сохранён. Не удалось получить профиль.</p>
+        {S.error && <small role="alert">{S.error}</small>}
+        <button className="primary" onClick={S.retryProfile}>Повторить</button>
+        <button onClick={() => void S.logout()}>Выйти из аккаунта</button>
+      </>}
       {S.status === 'needName' && (
         <Line hint="Придумайте ник" button="Готово" onSend={(n) => S.chooseName(n)} />
       )}
@@ -229,17 +238,25 @@ function Messages({
   const S = useSocial();
   // сразу рисуем только последние сообщения, иначе открытие и выход тормозят
   const [count, setCount] = useState(40);
-  const shown = list.slice(-count);
+  const { rows, ownNew, finish } = useAnimatedMobileMessages(chat, list, count);
   const last = list[list.length - 1];
   return (
-    <ChatScroll className="scroll" chatKey={chat} newest={last?.id} mine={last?.from === S.uid}>
+    <ChatScroll className="scroll mobile-chat" chatKey={chat} newest={last?.id} mine={Boolean(last && last.from === S.uid && ownNew(last.id))}>
       {list.length > count && <button onClick={() => setCount(count + 40)}>Показать раньше</button>}
-      {shown.map((m, i) => {
-        const prev = shown[i - 1];
+      {rows.map(({ message: m, exiting }, i) => {
+        const prev = rows[i - 1]?.message;
         const day = !prev || dayLabel(prev.at) !== dayLabel(m.at) ? dayLabel(m.at) : undefined;
         return (
-          <MessageRow
+          <div
             key={m.id}
+            className={`mobile-message-slot${exiting ? ' exiting' : ''}`}
+            aria-hidden={exiting || undefined}
+            onAnimationEnd={(e) => { if (exiting && e.target === e.currentTarget && e.animationName === 'mobile-message-collapse') finish(m.id); }}
+          >
+          <div className="mobile-message-body">
+          <MessageRow
+            mobile
+            removing={exiting}
             mine={m.from === S.uid}
             uid={m.from}
             name={name(m.from)}
@@ -270,6 +287,8 @@ function Messages({
                 }
               : {})}
           />
+          </div>
+          </div>
         );
       })}
     </ChatScroll>
@@ -604,7 +623,7 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
     sub: `Участников: ${g.members.length}`,
     at: 0,
     unread: g.channels.some((c) => G.unread.has(`${g.id}/${c.id}`)),
-    icon: <GroupTile id={g.id} size={54} />,
+    icon: <GroupTile id={g.id} icon={g.icon} size={54} />,
     open: () => setGid(g.id),
   }));
   const rows = (contacts ? friends : [...friends, ...groups])
@@ -628,7 +647,7 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
       </header>
       <div className="scroll">
         {cinema && <Cinema onClose={() => setCinema(false)} />}
-        {canWatch && (<button className="card" onClick={() => setCinema(true)}>🎬 Войти в кинозал</button>)}
+        {canWatch && (<button className="card cinema-entry-button" onClick={() => setCinema(true)}><Clapperboard size={20} aria-hidden="true" /> Войти в кинозал</button>)}
         {adding && (
           <>
             <Line hint="Ник друга" button="Добавить" onSend={(n) => S.addFriend(n)} />
@@ -701,6 +720,9 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
 
 export function App(): JSX.Element {
   const S = useSocial();
+  const V = useVoice();
+  const [showPermissions, setShowPermissions] = useState(shouldExplainPermissions);
+  const closePermissions = (): void => { rememberPermissionExplanation(); setShowPermissions(false); };
   const [tab, setTab] = useState<'contacts' | 'chats' | 'settings'>('chats');
   const [gid, setGid] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -776,6 +798,7 @@ export function App(): JSX.Element {
           </nav>
           <CallScreen run={run} />
           <IncomingScreen run={run} />
+          {showPermissions && !V.room && !V.incoming.length && <PermissionOnboarding onClose={closePermissions} />}
         </>
       )}
       {toast && <div className="toast">{toast}</div>}

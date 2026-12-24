@@ -3,7 +3,7 @@
  * Ключ service account сюда класть нельзя.
  */
 import { initializeApp } from 'firebase/app';
-import { indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
+import { browserLocalPersistence, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
 import { forceWebSockets, getDatabase } from 'firebase/database';
 import { getFirestore } from 'firebase/firestore';
 
@@ -18,7 +18,7 @@ const app = initializeApp({
 });
 
 // без всплывающих окон: они не работают из file://
-export const auth = initializeAuth(app, { persistence: indexedDBLocalPersistence });
+export const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 export const db = getFirestore(app);
 // Один сбой WebSocket SDK запоминает в localStorage (папка данных) и дальше ходит через long polling,
 // а тот подгружает скрипты с сервера, что у нас запрещено (CSP). Поэтому только WebSocket.

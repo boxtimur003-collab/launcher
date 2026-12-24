@@ -1,3 +1,4 @@
+import { conversationVisible } from '../../shared/contextMenu';
 import { withTimeout } from './connection';
 /** Аккаунт, друзья и статус «в сети». Живёт всё время, пока открыт лаунчер. */
 import {
@@ -36,7 +37,7 @@ import {
   type QueryDocumentSnapshot,
   type Timestamp,
 } from 'firebase/firestore';
-import { onDisconnect, onValue, ref, remove, set } from 'firebase/database';
+import { onDisconnect, onValue, ref, remove, set, serverTimestamp as realtimeTimestamp } from 'firebase/database';
 import { auth, db, rtdb } from './firebase';
 import {
   cleanMessage,
@@ -52,11 +53,14 @@ import { socialError } from './errors';
 import { cleanAbout, isValidAvatar } from './avatars';
 import { playPing } from './ringtone';
 import { buildStatus } from '../../shared/activity';
+import { parseWorldChatInvite, type WorldChatInvite } from '../../shared/invite';
+import { PRESENCE_HEARTBEAT_MS, heartbeatDelay, readTimedPresence, safeSessionStart, sameVisiblePresence } from '../../shared/presenceTiming';
+import { presenceNow, serverSessionStart, updatePresenceOffset } from './presenceClock';
 import { buildSummary, parseBuildManifest, type BuildManifest } from '../../shared/buildManifest';
 import { useLauncher } from '../store';
 
 interface Social {
-  status: 'loading' | 'signedOut' | 'needName' | 'ready';
+  status: 'loading' | 'signedOut' | 'needName' | 'profileError' | 'ready';
   uid: string | null;
   name: string;
   friends: Friendship[];
@@ -80,6 +84,7 @@ interface Social {
   last: Record<string, ChatMessage>;
   send(f: Friendship, text: string, reply?: ChatMessage['reply']): Promise<void>;
   sendBuild(f: Friendship, build: BuildManifest): Promise<void>;
+  sendWorldInvite(f: Friendship, invite: WorldChatInvite): Promise<void>;
   editMessage(f: Friendship, id: string, text: string): Promise<void>;
   /** Ставит реакцию; та же реакция второй раз снимает её. */
   react(f: Friendship, m: ChatMessage, emoji: string): Promise<void>;
@@ -89,6 +94,7 @@ interface Social {
   loginWithGoogle(): Promise<void>;
   resetPassword(email: string): Promise<void>;
   chooseName(name: string): Promise<void>;
+  retryProfile(): void;
   /** Аватар и «о себе» в карточке профиля. */
   saveProfile(p: { avatar: string; about: string }): Promise<void>;
   logout(): Promise<void>;
@@ -104,6 +110,7 @@ type ChatDoc = {
   text: string;
   at: Timestamp | null;
   build?: string;
+  worldInvite?: unknown;
   reply?: ChatMessage['reply'];
   edited?: boolean;
   reactions?: Record<string, string>;
@@ -112,6 +119,7 @@ type ChatDoc = {
 function toMessage(d: QueryDocumentSnapshot): ChatMessage {
   const data = d.data({ serverTimestamps: 'estimate' }) as ChatDoc;
   const build = parseBuildManifest(data.build);
+  const worldInvite=parseWorldChatInvite(data.worldInvite);
   return {
     id: d.id,
     from: data.from,
@@ -119,6 +127,7 @@ function toMessage(d: QueryDocumentSnapshot): ChatMessage {
     at: data.at?.toMillis() ?? Date.now(),
     pending: d.metadata.hasPendingWrites,
     ...(build ? { build } : {}),
+    ...(worldInvite ? { worldInvite } : {}),
     ...(data.reply ? { reply: data.reply } : {}),
     ...(data.edited ? { edited: true } : {}),
     ...(data.reactions ? { reactions: data.reactions } : {}),
@@ -177,17 +186,21 @@ export function useSocial(): Social {
   return v;
 }
 
+const EMPTY_CHAT:ChatMessage[]=[];
 export function SocialProvider({ children }: { children: ReactNode }): JSX.Element {
   const L = useLauncher();
   const [uid, setUid] = useState<string | null>(null);
   const [status, setStatus] = useState<Social['status']>('loading');
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const [name, setName] = useState('');
   const [friends, setFriends] = useState<Friendship[]>([]);
   const [presence, setPresence] = useState<Record<string, Presence>>({});
   const [error, setError] = useState('');
   const [activeChat, setActiveChat] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messageState,setMessageState]=useState<{key:string;messages:ChatMessage[];loading:boolean}>({key:'',messages:EMPTY_CHAT,loading:false});
+  const messageKey=uid&&activeChat&&status==='ready'?uid+'/'+activeChat:'';
+  const messages=conversationVisible(messageState.key,messageKey)?messageState.messages:EMPTY_CHAT;
+  const messagesLoading=Boolean(messageKey)&&(messageState.key!==messageKey||messageState.loading);
   const [peerRead, setPeerRead] = useState(0);
   const [peerTyping, setPeerTyping] = useState(false);
   const pushed = useRef<Record<string, number>>({});
@@ -200,26 +213,31 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   /** Идёт выход из аккаунта: статус «в сети» обратно не выставляем. */
   const leaving = useRef(false);
 
-  // что публикуем для друзей: запущена ли игра и где игрок (меню, мир, сервер, мир по сети)
+  // Desired content changes only when the game or its location/settings actually change.
   const playing = L.instances.find((i) => L.running.has(i.id)) ?? null;
-  const statusJson = JSON.stringify(
-    buildStatus(
-      playing,
-      playing ? (L.activity[playing.id] ?? null) : null,
-      L.settings?.shareActivity !== false,
-    ),
-  );
+  const activity = playing ? (L.activity[playing.id] ?? null) : null;
+  const share = L.settings?.shareActivity !== false;
+  const statusJson = JSON.stringify(buildStatus(playing, activity, share));
+  const localSessionStart = share && playing ? activity?.startedAt : undefined;
+  const wanted = useRef({ statusJson, localSessionStart });
+  wanted.current = { statusJson, localSessionStart };
+  const publishPresence = useRef<(() => void) | null>(null);
+  useEffect(() => onValue(ref(rtdb, '.info/serverTimeOffset'), snapshot => {
+    updatePresenceOffset(snapshot.val());
+    publishPresence.current?.();
+  }), []);
+  useEffect(() => { publishPresence.current?.(); }, [statusJson, localSessionStart]);
 
-  useEffect(
-    () =>
-      onAuthStateChanged(auth, (user) => {
+  useEffect(() => {
+    let active = true;
+    const off = onAuthStateChanged(auth, (user) => {
         leaving.current = false;
         setUid(user?.uid ?? null);
         setName('');
         setFriends([]);
         setError('');
         setActiveChat(null);
-        setMessages([]);
+        setMessageState({key:'',messages:EMPTY_CHAT,loading:false});
         setLast({});
         setReadAt(user ? loadRead(user.uid) : {});
         if (!user) {
@@ -227,20 +245,21 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
           return;
         }
         setStatus('loading');
-        getDoc(doc(db, 'users', user.uid))
+        void withTimeout(getDoc(doc(db, 'users', user.uid)))
           .then((snap) => {
-            if (auth.currentUser?.uid !== user.uid) return;
+            if (!active || auth.currentUser?.uid !== user.uid) return;
             const n = (snap.data()?.['name'] as string | undefined) ?? '';
             setName(n);
             setStatus(n ? 'ready' : 'needName');
           })
           .catch((e) => {
+            if (!active || auth.currentUser?.uid !== user.uid) return;
             setError(socialError(e));
-            setStatus('needName');
+            setStatus('profileError');
           });
-      }),
-    [],
-  );
+    });
+    return () => { active = false; off(); };
+  }, [profileAttempt]);
 
   // список друзей и заявок
   useEffect(() => {
@@ -259,85 +278,114 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
 
   const hidden = L.settings?.ownerHidden === true;
 
-  // свой статус; сервер сам удалит его, если лаунчер закрылся или пропала сеть
+  // Single connection subscription; changes publish immediately, one heartbeat after 25s.
   useEffect(() => {
     if (!uid || status !== 'ready') return;
     const mine = ref(rtdb, `status/${uid}`);
-    // скрытый режим создателя: статус не публикуем, друзья видят «не в сети»
-    if (hidden) {
-      void remove(mine).catch(() => undefined);
-      return;
-    }
-    const want = JSON.parse(statusJson) as Record<string, string>;
-    // один аккаунт на компьютере и телефоне: статус общий, главный в нём компьютер
+    if (hidden) { void remove(mine).catch(() => undefined); return; }
+    // Mobile is secondary: never overwrite the desktop's current game.
     const secondary = 'secondary' in L;
     const fail = (e: unknown): void => setError(socialError(e));
-    const offConnected = onValue(ref(rtdb, '.info/connected'), (snap) => {
-      if (snap.val() !== true) return;
-      void onDisconnect(mine)
-        .remove()
-        .then(() => (secondary ? undefined : set(mine, want)))
-        .catch(fail);
-    });
-    // другое устройство отключилось и стёрло статус или перебило «играет» — ставим свой заново
-    const offMine = onValue(
-      mine,
-      (snap) => {
-        if (leaving.current) return;
-        const now = snap.val() as { state?: string } | null;
-        if (!now || (!secondary && want['state'] === 'playing' && now.state === 'online')) {
-          void set(mine, want).catch(fail);
-        }
-      },
-      fail,
-    );
-    return () => {
-      offConnected();
-      offMine();
+    let closed = false, connected = false, pending = false;
+    let latest: { state?: string } | null = null, lastKey = '', lastSent = -Infinity, timer = 0;
+    let memo: { local: number; server: number } | null = null;
+    const clear = (): void => window.clearTimeout(timer);
+    const schedule = (ms = PRESENCE_HEARTBEAT_MS): void => {
+      clear();
+      if (!secondary && connected && !closed) timer = window.setTimeout(() => publish(), Math.max(50, ms));
     };
+    const publish = (repair = false): void => {
+      if (closed || !connected || leaving.current) return;
+      if (secondary && (!repair || latest)) return;
+      const desired = wanted.current;
+      const payload = JSON.parse(desired.statusJson) as Record<string, string | number>;
+      if (payload.state === 'playing' && payload.mc && payload.where && desired.localSessionStart !== undefined) {
+        if (!memo || memo.local !== desired.localSessionStart) {
+          const estimated = safeSessionStart(serverSessionStart(desired.localSessionStart), presenceNow());
+          memo = estimated === undefined ? null : {local: desired.localSessionStart, server: estimated};
+        }
+        if (memo && safeSessionStart(memo.server, presenceNow()) !== undefined) payload.sessionStartedAt = memo.server;
+      } else memo = null;
+      const key = JSON.stringify(payload);
+      const age = performance.now() - lastSent;
+      if (pending && key === lastKey) { schedule(); return; }
+      if (!repair && key === lastKey && age < PRESENCE_HEARTBEAT_MS) { schedule(PRESENCE_HEARTBEAT_MS - age); return; }
+      lastKey = key; lastSent = performance.now(); pending = true;
+      // Only a primary EXE publishes heartbeat/session timing. Legacy/secondary clients remain compatible.
+      void set(mine, secondary ? payload : {...payload, heartbeatAt: realtimeTimestamp()})
+        .catch(fail).finally(() => { pending = false; if (!closed && connected && !secondary) schedule(Math.max(50, PRESENCE_HEARTBEAT_MS - (performance.now() - lastSent))); });
+      schedule();
+    };
+    publishPresence.current = () => publish();
+    const offConnected = onValue(ref(rtdb, '.info/connected'), snap => {
+      connected = false; clear();
+      if (snap.val() !== true || closed) return;
+      void onDisconnect(mine).remove().then(() => {
+        if (closed) return;
+        connected = true; lastKey = ''; lastSent = -Infinity;
+        if (secondary) { if (!latest) publish(true); }
+        else publish(true);
+      }).catch(fail);
+    });
+    const offMine = onValue(mine, snap => {
+      latest = snap.val() as {state?:string}|null;
+      if (!connected || leaving.current || closed) return;
+      const want = JSON.parse(wanted.current.statusJson) as {state?:string};
+      if (!latest || (!secondary && want.state === 'playing' && latest.state === 'online')) publish(true);
+    }, fail);
+    return () => { closed = true; connected = false; clear(); publishPresence.current = null; offConnected(); offMine(); };
+    // L is the stable platform distinction only; desired content stays in a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid, status, statusJson, hidden]);
+  }, [uid, status, hidden]);
 
   const friendKey = friends
     .filter((f) => f.state === 'friend')
     .map((f) => f.otherUid)
+    .sort()
     .join(',');
 
-  // кому виден мой статус и чьи статусы смотрю я
+  // Only accepted friends are subscribed. Expire heartbeats without global per-second ticks.
   useEffect(() => {
     setPresence({});
     if (!uid || status !== 'ready') return;
     const ids = friendKey ? friendKey.split(',') : [];
-    const allow = Object.fromEntries(ids.map((id) => [id, true]));
-    void set(ref(rtdb, `allow/${uid}`), allow).catch((e) => setError(socialError(e)));
-
-    const offs = new Map<string, () => void>();
-    const timers: number[] = [];
+    const allow = Object.fromEntries(ids.map(id => [id, true]));
+    void set(ref(rtdb, `allow/${uid}`), allow).catch(e => setError(socialError(e)));
+    const offs = new Map<string, () => void>(), expiry = new Map<string, number>(), retry = new Map<string, number>();
     let closed = false;
+    const clearExpiry = (id: string): void => { window.clearTimeout(expiry.get(id)); expiry.delete(id); };
+    const drop = (id: string): void => {
+      clearExpiry(id);
+      if (closed) return;
+      setPresence(p => { if (!p[id]) return p; const next = {...p}; delete next[id]; return next; });
+    };
+    const expire = (id: string, heartbeat: number): void => {
+      clearExpiry(id);
+      const delay = heartbeatDelay(heartbeat, presenceNow());
+      if (delay === null) return;
+      if (delay <= 0) { drop(id); return; }
+      expiry.set(id, window.setTimeout(() => expire(id, heartbeat), delay));
+    };
     const watch = (id: string): void => {
       if (closed) return;
-      offs.set(
-        id,
-        onValue(
-          ref(rtdb, `status/${id}`),
-          (s) =>
-            setPresence((p) => {
-              const next = { ...p };
-              const value = s.val() as Presence | null;
-              if (value) next[id] = value;
-              else delete next[id];
-              return next;
-            }),
-          // друг ещё не открывал лаунчер после добавления — пробуем позже
-          () => timers.push(window.setTimeout(() => watch(id), 20_000)),
-        ),
-      );
+      offs.get(id)?.();
+      offs.set(id, onValue(ref(rtdb, `status/${id}`), snap => {
+        if (closed) return;
+        const value = readTimedPresence(snap.val(), presenceNow());
+        if (!value) { drop(id); return; }
+        clearExpiry(id);
+        if (value.heartbeatAt !== undefined) expire(id, value.heartbeatAt);
+        setPresence(p => sameVisiblePresence(p[id], value) ? p : {...p, [id]: value});
+      }, () => {
+        // Access revoked: immediately clear previously visible data (do not retain it while retrying).
+        drop(id);
+        if (!closed) retry.set(id, window.setTimeout(() => watch(id), 20_000));
+      }));
     };
     ids.forEach(watch);
     return () => {
       closed = true;
-      timers.forEach((t) => window.clearTimeout(t));
-      offs.forEach((off) => off());
+      expiry.forEach(t => window.clearTimeout(t)); retry.forEach(t => window.clearTimeout(t)); offs.forEach(off => off());
     };
   }, [uid, status, friendKey]);
 
@@ -389,30 +437,16 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, status, chatKey]);
 
-  // сообщения открытого чата: сразу показываем кэш, свежие подтягиваются следом
-  useEffect(() => {
-    if (!uid || status !== 'ready' || !activeChat) {
-      setMessages([]);
-      setMessagesLoading(false);
-      return;
-    }
-    const cached = loadCached(uid, activeChat);
-    setMessages(cached);
-    setMessagesLoading(cached.length === 0);
-    return onSnapshot(
-      query(collection(db, 'chats', activeChat, 'messages'), orderBy('at', 'desc'), limit(150)),
-      (snap) => {
-        const list = sortMessages(snap.docs.map(toMessage));
-        setMessages(list);
-        setMessagesLoading(false);
-        saveCached(uid, activeChat, list);
-      },
-      (e) => {
-        setMessagesLoading(false);
-        setError(socialError(e));
-      },
-    );
-  }, [uid, status, activeChat]);
+  // Кэш, подписки и рендер принадлежат строго текущему аккаунту и чату.
+  useEffect(()=>{
+    if(!uid||status!=='ready'||!activeChat)return;
+    const key=uid+'/'+activeChat,cached=loadCached(uid,activeChat);
+    let live=true;setMessageState({key,messages:cached,loading:cached.length===0});
+    const off=onSnapshot(query(collection(db,'chats',activeChat,'messages'),orderBy('at','desc'),limit(150)),snap=>{
+      if(!live)return;const list=sortMessages(snap.docs.map(toMessage));setMessageState({key,messages:list,loading:false});saveCached(uid,activeChat,list);
+    },e=>{if(!live)return;setMessageState({key,messages:EMPTY_CHAT,loading:false});setError(socialError(e))});
+    return()=>{live=false;off()};
+  },[uid,status,activeChat]);
 
   // прочитанное синхронизируется между устройствами аккаунта
   useEffect(() => {
@@ -492,6 +526,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
   const value = useMemo<Social>(
     () => ({
       status,
+      retryProfile: () => setProfileAttempt(n => n + 1),
       uid,
       name,
       friends,
@@ -523,6 +558,14 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         if (!uid || f.state !== 'friend' || !build) throw new Error('Не удалось отправить сборку.');
         await addDoc(collection(db, 'chats', f.id, 'messages'), {
           from: uid, text: buildSummary(build), at: serverTimestamp(), build: JSON.stringify(build),
+        });
+      },
+      async sendWorldInvite(f, raw) {
+        const worldInvite=parseWorldChatInvite(raw);
+        if (!uid || f.state!=='friend' || !worldInvite) throw new Error('Не удалось отправить приглашение.');
+        await addDoc(collection(db,'chats',f.id,'messages'), {
+          from:uid,text:`Приглашение в мир «${worldInvite.world}». Откройте Timor Launcher (EXE).`,
+          at:serverTimestamp(),worldInvite,
         });
       },
       async editMessage(f, id, raw) {

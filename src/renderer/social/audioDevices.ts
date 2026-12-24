@@ -55,7 +55,7 @@ export async function listAudioDevices(
   let all = await navigator.mediaDevices.enumerateDevices();
   // у камер то же самое: пока доступа не было, подписей нет. Просим его только если без него не обойтись,
   // чтобы индикатор камеры не мигал при каждом открытии настроек
-  if (ask && askCamera && all.some((d) => d.kind === 'videoinput' && !d.label)) {
+  if (askCamera && all.some((d) => d.kind === 'videoinput' && !d.label)) {
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: true });
       s.getTracks().forEach((t) => t.stop());

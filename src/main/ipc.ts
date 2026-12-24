@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { addServer, backupWorld, listServers, removeServer, safeChild } from './gamedata';
+import { importWorldZip } from './worldImport';
 import { getSettings, setSettings } from './store';
 import { detectJava, pickJava } from './java';
 import { listVersions, loadVersion } from './mojang';
@@ -14,6 +15,7 @@ import {
   instanceDir,
   resetInstanceIcon,
   setInstanceIcon,
+  setInstanceArtwork,
   updateInstance,
   ensureInstalled,
   getInstance,
@@ -42,6 +44,7 @@ import { transferSettings } from './transfer';
 import { exportMrpack, type Lookup } from './share';
 import { describeBuild, importSharedBuild } from './buildShare';
 import type { BuildManifest, BuildImportOptions } from '../shared/buildManifest';
+import type { BuildArtworkId } from '../shared/buildArtwork';
 import { postJson, sha1File } from './download';
 import {
   checkForUpdate,
@@ -60,6 +63,7 @@ import type {
   ExternalCandidate,
   LauncherKind,
   InstancePatch,
+  ModUpdate,
   ScreenshotInfo,
   WorldInfo,
   GameActivityEvent,
@@ -122,23 +126,26 @@ export function isSafeExternal(url: string): boolean {
 }
 
 export function registerIpc(getWin: () => BrowserWindow | null): void {
+  const importingWorlds = new Set<string>();
+  const modifyingMods = new Set<string>();
   const emit: Emit = (channel, payload) => {
     const win = getWin();
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
   };
   const progress = (e: ProgressEvent): void => emit('progress', e);
   const reporter =
-    (scope: ProgressScope, key: string, title: string) =>
+    (scope: ProgressScope, key: string, title: string, instanceId?:string) =>
     (message: string, percent: number | null): void =>
-      progress({ key, scope, title, message, percent, status: 'running' });
+      progress({ key, scope, title, message, percent, status: 'running', instanceId });
   const finish = (
     scope: ProgressScope,
     key: string,
     title: string,
     message: string,
     status: ProgressEvent['status'],
+    instanceId?:string,
   ): void =>
-    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status });
+    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status, instanceId });
 
   const lookup: Lookup = (hashes) =>
     postJson('https://api.modrinth.com/v2/version_files', { hashes, algorithm: 'sha1' });
@@ -181,7 +188,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   };
 
   handle('instance:transfer', (id: string, from: string, parts: TransferParts) => {
-    if (isBusy(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
+    if (isBusy(id) || importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
     return transfer(getInstance(id), from, parts);
   });
   handle('instance:describeShare', (id: string) => describeBuild(getInstance(id), instanceDir(id)));
@@ -194,7 +201,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         emit('instances:changed', null);
         return (m, p) => reporter('import', key, title)(m, p);
       });
-      finish('import', key, title, 'Готово', 'done');
+      finish('import', key, title, 'Готово', 'done', inst.id);
       return inst;
     } catch (e) {
       finish('import', key, title, (e as Error).message, 'error');
@@ -235,6 +242,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
 
   handle('system:totalMem', () => Math.floor(os.totalmem() / 1024 / 1024));
+  handle('system:windowsDesktop', () => process.platform === 'win32' && app.isPackaged);
   handle('system:openExternal', async (url: string) => {
     if (!isSafeExternal(url)) throw new Error('Недопустимая ссылка.');
     await shell.openExternal(url);
@@ -319,7 +327,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     return inst;
   });
   handle('instances:remove', (id: string) => {
-    if (isBusy(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
+    if (isBusy(id) || importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
     deleteInstance(id);
   });
   handle('instances:openFolder', (id: string) => openInstanceFolder(id));
@@ -363,6 +371,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
   handle('instances:stop', (id: string) => stopGame(id));
   handle('instances:launch', async (id: string, join?: JoinTarget) => {
+    if (importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Дождитесь окончания импорта или обновления модов.');
     const inst = getInstance(id);
     // адрес приходит от друга через сеть: проверяем, прежде чем отдавать его игре
     const target = join ? parseHostPort(`${join.host}:${join.port}`) : null;
@@ -374,7 +383,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         id,
         reporter('launch', key, title),
         {
-          onStart: () => emit('game:start', { instanceId: id } satisfies GameStartEvent),
+          onStart: (startedAt) => emit('game:start', { instanceId: id, startedAt } satisfies GameStartEvent),
           onLog: (line) => emit('game:log', { instanceId: id, line } satisfies GameLogEvent),
           onActivity: (activity) =>
             emit('game:activity', { instanceId: id, activity } satisfies GameActivityEvent),
@@ -438,21 +447,23 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   );
   handle('modrinth:install', async (instanceId: string, projectId: string, kind?: ContentKind) => {
     if (kind === 'modpack') throw new Error('Модпак устанавливается отдельным инстансом.');
-    const key = `modrinth:${projectId}`;
-    const title = 'Modrinth';
+    stopped(instanceId);
+    const key = `modrinth:${instanceId}:${projectId}`;
+    const title = `Modrinth · ${getInstance(instanceId).name}`;
+    modifyingMods.add(instanceId);
     try {
       const r = await installMod(
         instanceId,
         projectId,
-        (m) => reporter('modrinth', key, title)(m, null),
+        (m) => reporter('modrinth', key, title, instanceId)(m, null),
         kind,
       );
-      finish('modrinth', key, title, `Установлено: ${r.installed.join(', ')}`, 'done');
+      finish('modrinth', key, title, `Установлено: ${r.installed.join(', ')}`, 'done', instanceId);
       return r;
     } catch (e) {
-      finish('modrinth', key, title, (e as Error).message, 'error');
+      finish('modrinth', key, title, (e as Error).message, 'error', instanceId);
       throw e;
-    }
+    } finally { modifyingMods.delete(instanceId); }
   });
   handle('skins:cached', (nick: string) => cachedSkin(nick));
   handle('skins:store', (nick: string, png: string | null, cape: string | null) =>
@@ -462,11 +473,11 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   handle('modrinth:installedIds', (id: string, kind: Exclude<ContentKind, 'modpack'>) =>
     installedProjectIds(id, kind),
   );
-  handle('modrinth:removeMod', (id: string, file: string) => removeMod(id, file));
+  handle('modrinth:removeMod', (id: string, file: string) => { stopped(id); return removeMod(id, file); });
 
   // ---------- окно инстанса ----------
   const stopped = (id: string): void => {
-    if (isBusy(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
+    if (isBusy(id) || importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
   };
   const pickOne = async (opts: Electron.OpenDialogOptions): Promise<string | null> => {
     const win = getWin();
@@ -495,9 +506,13 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       properties: ['openFile'],
       filters: [{ name: 'Картинки', extensions: ['png', 'jpg', 'jpeg'] }],
     });
-    if (file) setInstanceIcon(id, file);
+    if (file) {
+      setInstanceIcon(id, file);
+      setInstanceArtwork(id, null); // только после успешной загрузки
+    }
   });
   handle('instance:resetIcon', (id: string) => resetInstanceIcon(id));
+  handle('instance:setArtwork', (id: string, artwork: BuildArtworkId | null) => setInstanceArtwork(id, artwork));
 
   handle('instance:sync', async (id: string, pickFolder: boolean) => {
     stopped(id);
@@ -523,7 +538,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
 
   handle('instance:openSub', async (id: string, sub: string) => {
-    const allowed = ['mods', 'saves', 'screenshots', 'resourcepacks', 'shaderpacks', 'logs'];
+    const allowed = ['mods', 'saves', 'screenshots', 'resourcepacks', 'shaderpacks', 'logs', 'crash-reports'];
     if (!allowed.includes(sub)) throw new Error('Недопустимая папка.');
     const dir = path.join(instanceDir(id), sub);
     fs.mkdirSync(dir, { recursive: true });
@@ -541,6 +556,30 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         return fs.existsSync(level) ? [{ dirName, lastPlayed: fs.statSync(level).mtimeMs }] : [];
       })
       .sort((a, b) => b.lastPlayed - a.lastPlayed);
+  });
+  handle('instance:importWorld', async (id: string) => {
+    getInstance(id); stopped(id);
+    const win = getWin();
+    const opts = {
+      title: 'Выберите ZIP-архив мира Minecraft Java Edition',
+      properties: ['openFile' as const],
+      filters: [{ name: 'Minecraft world ZIP', extensions: ['zip'] }],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths[0]) return null;
+    const inst = getInstance(id); stopped(id);
+    const key = `world-import:${id}`;
+    const title = `Импорт мира: ${inst.name}`;
+    importingWorlds.add(id);
+    reporter('import', key, title)('Проверяем архив и импортируем мир…', null);
+    try {
+      const result = await importWorldZip(instanceDir(id), r.filePaths[0]);
+      finish('import', key, title, `Добавлен мир «${result.name}»`, 'done');
+      return result;
+    } catch (e) {
+      finish('import', key, title, (e as Error).message, 'error');
+      throw e;
+    } finally { importingWorlds.delete(id); }
   });
   handle('instance:backupWorld', async (id: string, world: string) => {
     stopped(id);
@@ -593,18 +632,19 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     toggleMod(id, file);
   });
   handle('mods:checkUpdates', (id: string) => checkUpdates(id));
-  handle('mods:updateAll', async (id: string) => {
+  handle('mods:updateAll', async (id: string, selected: ModUpdate[]) => {
     stopped(id);
+    modifyingMods.add(id);
     const key = `update:${id}`;
     const title = 'Обновление модов';
     try {
-      const n = await updateMods(id, (m) => reporter('modrinth', key, title)(m, null));
-      finish('modrinth', key, title, `Обновлено: ${n}`, 'done');
+      const n = await updateMods(id, selected, (m) => reporter('modrinth', key, title, id)(m, null));
+      finish('modrinth', key, title, `Обновлено: ${n}`, 'done', id);
       return n;
     } catch (e) {
-      finish('modrinth', key, title, (e as Error).message, 'error');
+      finish('modrinth', key, title, (e as Error).message, 'error', id);
       throw e;
-    }
+    } finally { modifyingMods.delete(id); }
   });
   handle('modrinth:installModpack', async (projectId: string) => {
     let key = '';

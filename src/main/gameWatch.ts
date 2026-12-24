@@ -9,6 +9,7 @@ import {
   nextActivity,
   parseModActivity,
   sameActivity,
+  timeActivity,
   type Activity,
 } from '../shared/activity';
 
@@ -56,7 +57,7 @@ export function currentWorldName(gameDir: string, since: number): string | undef
 }
 
 export class ActivityWatcher {
-  private cur: Activity = MENU;
+  private cur: Activity;
   private timer: NodeJS.Timeout | null = null;
   private modTimer: NodeJS.Timeout;
   private modActive = false;
@@ -67,6 +68,7 @@ export class ActivityWatcher {
     private readonly startedAt: number,
     private readonly onChange: (a: Activity) => void,
   ) {
+    this.cur = { ...MENU, startedAt };
     this.modTimer = setInterval(() => {
       let a: Activity | null = null;
       try {
@@ -116,8 +118,8 @@ export class ActivityWatcher {
 
   private set(a: Activity): void {
     if (sameActivity(a, this.cur)) return;
-    this.cur = a;
-    this.onChange(a);
+    this.cur = timeActivity(this.cur, a, Date.now());
+    this.onChange(this.cur);
   }
 
   stop(): void {
