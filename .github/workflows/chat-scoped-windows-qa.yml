@@ -1,0 +1,39 @@
+name: Isolated exact gated Windows scoped chat QA
+on:
+  push:
+    branches: ['qa/chat-scoped-windows-dec24']
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Run isolated packaged Windows bubble smoke
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: chat-scoped-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  chat-scoped-qa:
+    if: github.ref == 'refs/heads/qa/chat-scoped-windows-dec24' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.confirm))
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Verify source and build real renderer
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build:main
+          npm run build:renderer
+      - name: Run isolated native packaged Electron fixture
+        run: node scripts/qa-bubbles/package.mjs
