@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLauncher } from '../store';
 import { NEWS_URL } from '../../shared/config';
 import type { UpdateState } from '../../shared/types';
+import { UpdateBannerStatus } from './UpdateBannerStatus';
 
 export function useUpdate(): UpdateState | null {
   const [update, setUpdate] = useState<UpdateState | null>(null);
@@ -48,17 +49,10 @@ export function UpdateButton({ update }: { update: UpdateState }): JSX.Element |
 
 export function UpdateBanner(): JSX.Element | null {
   const u = useUpdate();
-  if (!u || !['available', 'downloading', 'ready'].includes(u.status)) return null;
-  return (
-    <div className="update-banner" role="status">
-      <span>
-        {u.status === 'downloading'
-          ? `Скачивается версия ${u.version}${u.percent===null?'':': '+u.percent+'%'}`
-          : u.status === 'ready'
-            ? `Версия ${u.version} скачана. После обновления нужно будет войти в аккаунт заново`
-            : `Доступна новая версия ${u.version}`}
-      </span>
-      <UpdateButton update={u} />
-    </div>
-  );
+  const L=useLauncher();
+  if(!u)return null;
+  const action=u.status==='error'
+    ? <button className="btn" type="button" onClick={()=>void window.timor.updates.check().catch((e:Error)=>L.toast('error',e.message))}>Проверить снова</button>
+    : <UpdateButton update={u}/>;
+  return <UpdateBannerStatus update={u} action={action}/>;
 }

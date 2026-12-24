@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Download, FolderOpen, Globe2, Loader2, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
+import { Download, FolderOpen, Globe2, Loader2, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
 import { assets } from '../assets';
+import { ModrinthHitCard } from '../components/ModrinthHitCard';
 import { useLauncher } from '../store';
 import { Modal, formatBytes } from '../components/ui';
 import { LOADER_LABEL, type ContentKind, type Instance, type ModFile, type ModUpdate, type ModrinthHit, type WorldInfo } from '../../shared/types';
@@ -227,20 +228,9 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
             </form>
             {error && <p className="error-text">{error}</p>}
             <ul className="hits">
-              {hits.map(h=>{
-                const installed=have.has(h.project_id);
-                return <li key={h.project_id} className={`card${installed?' is-installed':''}`}>
-                  {h.icon_url?<img src={h.icon_url} alt="" width={52} height={52}/>:<div className="noicon"/>}
-                  <div className="hit-text"><b>{h.title}</b><span>{h.description}</span><small>{h.author} · {h.downloads.toLocaleString('ru-RU')} загрузок</small></div>
-                  <div className="hit-actions">
-                    <span className={`badge-installed${installed?'':' is-placeholder'}`} aria-hidden={!installed} title={installed?'Уже скачано в этот инстанс':undefined}><Check size={12}/> Установлено</span>
-                    <button className={`btn hit-action${installed?'':' primary'}`} disabled={operation!==null||!!inst&&kind!=='modpack'&&L.running.has(inst.id)} onClick={()=>void install(h)}>
-                      {installing===h.project_id?<Loader2 size={16} className="spin"/>:installed?<RefreshCw size={16}/>:<Download size={16}/>}
-                      {installed?'Переустановить':'Установить'}
-                    </button>
-                  </div>
-                </li>;
-              })}
+              {hits.map(h=><ModrinthHitCard key={h.project_id} hit={h} installed={have.has(h.project_id)}
+                installing={installing===h.project_id} disabled={operation!==null||!!inst&&kind!=='modpack'&&L.running.has(inst.id)}
+                onInstall={()=>void install(h)}/>)}
             </ul>
             {loading && <p className="muted">Загрузка…</p>}
             {!loading && hits.length === 0 && !error && <p className="muted">Ничего не найдено.</p>}
