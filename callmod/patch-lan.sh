@@ -3,7 +3,9 @@ set -euo pipefail
 MC=$1
 J=$2
 case "$MC" in
-  1.19*)
+  # The native LanScreen/mixin rely on modern widget APIs. Historical builds keep
+  # the existing EXE confirmation dialog (selected friends only), not automatic/open LAN.
+  1.17*|1.18*|1.19*|1.20*|1.21.1|1.21.4|1.21.8)
     rm -f "$J/LanScreen.java"
     python3 - "$J/Panel.java" <<'PY'
 import sys
