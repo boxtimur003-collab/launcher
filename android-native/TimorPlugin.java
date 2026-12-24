@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.media.projection.MediaProjectionManager;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.ContextCompat;
@@ -380,8 +383,9 @@ public class TimorPlugin extends Plugin {
     @PluginMethod
     public void install(PluginCall call) {
         String url = call.getString("url", "");
-        // обновления берём только из релизов на GitHub
-        if (!url.startsWith("https://github.com/")) {
+        // New package accepts only the new release channel; old packages remain on legacy.
+        if (!url.startsWith("https://github.com/") || (isNextPackage() &&
+            !url.matches("https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/android-next-v(\\d+\\.\\d+\\.\\d+)/TimorLauncher-AndroidNext-\\1\\.apk"))) {
             call.reject("Недопустимый адрес обновления.");
             return;
         }
@@ -393,26 +397,63 @@ public class TimorPlugin extends Plugin {
             return;
         }
         new Thread(() -> {
+            File apk = new File(getContext().getCacheDir(), "update.apk");
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(30000);
                 if (c.getResponseCode() != 200) throw new Exception();
-                File apk = new File(getContext().getCacheDir(), "update.apk");
                 try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(apk)) {
                     byte[] buffer = new byte[65536];
                     for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
                 }
+                verifyUpdateIdentity(apk);
                 Uri uri = FileProvider.getUriForFile(
                     getContext(), getContext().getPackageName() + ".fileprovider", apk);
                 getContext().startActivity(new Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
                 call.resolve();
+            } catch (SecurityException e) {
+                apk.delete();
+                call.reject("Обновление не подходит этой версии приложения: неверный пакет, подпись или номер версии.");
             } catch (Exception e) {
+                apk.delete();
                 call.reject("Не удалось скачать обновление. Проверьте интернет.");
             }
         }).start();
+    }
+
+    private boolean isNextPackage() {
+        return "io.github.timorlauncher.app.next".equals(getContext().getPackageName());
+    }
+
+    private static long versionCode(PackageInfo info) {
+        return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+    }
+
+    private static Signature[] signers(PackageInfo info) {
+        if (Build.VERSION.SDK_INT >= 28) {
+            return info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners();
+        }
+        return info.signatures;
+    }
+
+    /** Installer also verifies signatures; this prevents opening a wrong/co-installed package. */
+    private void verifyUpdateIdentity(File apk) throws Exception {
+        PackageManager pm = getContext().getPackageManager();
+        int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        PackageInfo downloaded = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
+        PackageInfo installed = pm.getPackageInfo(getContext().getPackageName(), flags);
+        if (downloaded == null || !installed.packageName.equals(downloaded.packageName)
+            || versionCode(downloaded) <= versionCode(installed)) throw new SecurityException();
+        // Next has a dedicated pinned single signing identity. Legacy still supports a
+        // deliberate Android rotation if it is ever configured in its separate channel.
+        if (isNextPackage()) {
+            Signature[] old = signers(installed), incoming = signers(downloaded);
+            if (old == null || incoming == null || old.length != 1 || incoming.length != 1
+                || !old[0].equals(incoming[0])) throw new SecurityException();
+        }
     }
 
     /**
@@ -437,7 +478,7 @@ public class TimorPlugin extends Plugin {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     while (true) {
                         try (Socket socket = s.accept()) {
-                            JSObject tokens = read(socket, state.toString());
+                            JSObject tokens = read(socket, state.toString(), getContext().getPackageName(), isNextPackage() ? "timorlauncher-next" : "timorlauncher");
                             if (tokens != null) {
                                 call.resolve(tokens);
                                 return;
@@ -459,7 +500,7 @@ public class TimorPlugin extends Plugin {
         return b.toString();
     }
 
-    private static JSObject read(Socket socket, String state) throws Exception {
+    private static JSObject read(Socket socket, String state, String packageId, String scheme) throws Exception {
         socket.setSoTimeout(10000);
         InputStream in = new BufferedInputStream(socket.getInputStream());
         boolean post = line(in).startsWith("POST / ");
@@ -483,7 +524,7 @@ public class TimorPlugin extends Plugin {
         boolean ok = stateOk && tokens.has("idToken");
         String html = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
             + "<body style='font:20px sans-serif;text-align:center;padding:48px'>"
-            + (ok ? "<p>Готово</p><a href='intent://open#Intent;scheme=timorlauncher;package=io.github.timorlauncher.app;end'>Вернуться в приложение</a>"
+            + (ok ? "<p>Готово</p><a href='intent://open#Intent;scheme=" + scheme + ";package=" + packageId + ";end'>Вернуться в приложение</a>"
                   : "<p>Не удалось войти</p>");
         byte[] out = html.getBytes(StandardCharsets.UTF_8);
         OutputStream o = socket.getOutputStream();
