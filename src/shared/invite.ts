@@ -26,11 +26,11 @@ export function parseInvites(val: Record<string, unknown> | null | undefined): W
 
 /**
  * Можно ли предложить другу открыть мир: он играет, но ещё не в открытом мире и не на сервере.
- * Если друг скрыл, где играет, `where` неизвестен: предложение всё равно можно отправить.
+ * Скрытая активность и главное меню не допускают запросов на открытие мира.
  */
 export function canAskToOpen(p: (PlayInfo & { state: 'online' | 'playing' }) | undefined): boolean {
   if (!p || p.state !== 'playing') return false;
-  return p.where === undefined || p.where === 'single' || p.where === 'menu';
+  return p.where === 'single';
 }
 
 /** Приглашение старше этого считается забытым. */

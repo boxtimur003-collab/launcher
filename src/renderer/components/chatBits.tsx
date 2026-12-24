@@ -8,6 +8,8 @@ import { nameColor } from '../social/avatars';
 import { flipOn } from '../social/audioDevices';
 import { Avatar } from './Avatar';
 import { MsgBody, upload, type Kind } from './media';
+import { BuildCard } from './BuildCard';
+import type { BuildManifest } from '../../shared/buildManifest';
 
 export const time = (ms: number): string =>
   new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -114,6 +116,8 @@ export function MessageRow(props: {
   text: string;
   at: number;
   pending?: boolean;
+  build?: BuildManifest;
+  onOpenBuild?: (build: BuildManifest) => void;
   /** Показать аватар и ник (первое сообщение серии). */
   head: boolean;
   day?: string;
@@ -133,7 +137,7 @@ export function MessageRow(props: {
 }): JSX.Element {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const press = useRef(0);
-  const plain = !/^\[\[file:/.test(props.text);
+  const plain = !props.build && !/^\[\[file:/.test(props.text);
   const actions: MsgAction[] = [];
   if (props.onReply) actions.push({ label: 'Ответить', icon: <Reply size={16} />, run: props.onReply });
   if (plain)
@@ -186,9 +190,8 @@ export function MessageRow(props: {
                 <span>{props.reply.text}</span>
               </button>
             )}
-            <span className="bubble-text">
-              {plain ? <Linkified text={props.text} /> : <MsgBody text={props.text} />}
-            </span>
+            {props.build ? <BuildCard build={props.build} onOpen={props.onOpenBuild} /> :
+              <span className="bubble-text">{plain ? <Linkified text={props.text} /> : <MsgBody text={props.text} />}</span>}
             <small className="bubble-meta">
               {props.edited && <em>изм.</em>}
               {props.at ? time(props.at) : ''}

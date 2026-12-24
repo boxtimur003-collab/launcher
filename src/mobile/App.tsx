@@ -212,6 +212,7 @@ function Messages({
     reply?: { id: string; name: string; text: string };
     edited?: boolean;
     reactions?: Record<string, string>;
+    build?: ChatMessage['build'];
   }[];
   name(uid: string): string;
   /** Личный чат: ответы, правка, реакции и удаление. */
@@ -242,6 +243,7 @@ function Messages({
             uid={m.from}
             name={name(m.from)}
             text={m.text}
+            build={m.build}
             at={m.at}
             day={day}
             head={Boolean(day) || prev?.from !== m.from}

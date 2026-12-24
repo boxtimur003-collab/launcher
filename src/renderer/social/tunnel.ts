@@ -77,7 +77,7 @@ export async function joinWorld(
   iceServers: IceServer[],
 ): Promise<Link & { port: number }> {
   subscribe();
-  const pc = new RTCPeerConnection({ iceServers });
+  const pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: 'relay' });
   const node = ref(rtdb, `tunnel/${host}/${me}`);
   let off: () => void = () => undefined;
   let onTcp: ((id: string) => void) | null = null;
@@ -151,11 +151,12 @@ export function hostWorld(
       drop(old.own);
       old.pc.close();
     }
-    const pc = new RTCPeerConnection({ iceServers });
+    const pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: 'relay' });
     const own = new Set<string>();
     guests.set(guest, { offer, pc, own });
     pc.ondatachannel = ({ channel }) => {
       if (!channel.label.startsWith('tcp:')) return;
+      if (!friends().includes(guest)) return channel.close();
       // Minecraft держит одно соединение (и ещё пару коротких для списка серверов)
       if (own.size >= MAX_CONNECTIONS) return channel.close();
       const id = `${guest}:${channel.label.slice(4)}`;
@@ -177,8 +178,20 @@ export function hostWorld(
     }
   });
 
+  // If a friend is removed while connected, their already-established socket must also be closed.
+  const prune = window.setInterval(() => {
+    const allowed = friends();
+    for (const [guest, link] of guests) {
+      if (allowed.includes(guest)) continue;
+      drop(link.own);
+      link.pc.close();
+      guests.delete(guest);
+      void remove(ref(rtdb, `tunnel/${me}/${guest}`)).catch(() => undefined);
+    }
+  }, 2000);
   return {
     close() {
+      window.clearInterval(prune);
       off();
       guests.forEach((g) => {
         drop(g.own);

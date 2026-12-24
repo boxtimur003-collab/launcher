@@ -16,5 +16,5 @@ await build({
   logLevel: 'error',
 });
 const files = entries.map((f) => f.replace('tests/', 'dist/tests/').replace(/\.ts$/, '.js'));
-const r = spawnSync(process.execPath, ['--test', ...files, 'tests/gate-web.test.mjs', 'tests/cinema-final.test.mjs'], { stdio: 'inherit' });
+const r = spawnSync(process.execPath, ['--test', ...files, 'tests/gate-web.test.mjs', 'tests/cinema-final.test.mjs', 'tests/live-fx.test.mjs'], { stdio: 'inherit' });
 process.exit(r.status ?? 1);

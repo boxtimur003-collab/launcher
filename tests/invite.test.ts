@@ -24,9 +24,9 @@ test('parseInvites: берёт только корректные записи и
 test('canAskToOpen: только для играющего вне сервера и вне открытого мира', () => {
   assert.equal(canAskToOpen(undefined), false);
   assert.equal(canAskToOpen({ state: 'online' }), false);
-  assert.equal(canAskToOpen({ state: 'playing' }), true);
+  assert.equal(canAskToOpen({ state: 'playing' }), false);
   assert.equal(canAskToOpen({ state: 'playing', where: 'single' }), true);
-  assert.equal(canAskToOpen({ state: 'playing', where: 'menu' }), true);
+  assert.equal(canAskToOpen({ state: 'playing', where: 'menu' }), false);
   assert.equal(canAskToOpen({ state: 'playing', where: 'server', server: 'a.b' }), false);
   assert.equal(canAskToOpen({ state: 'playing', where: 'lan', lan: '1.2.3.4:5' }), false);
 });

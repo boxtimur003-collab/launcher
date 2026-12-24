@@ -39,7 +39,7 @@ function parseInvites(val) {
 }
 function canAskToOpen(p) {
   if (!p || p.state !== "playing") return false;
-  return p.where === void 0 || p.where === "single" || p.where === "menu";
+  return p.where === "single";
 }
 var INVITE_TTL_MS = 10 * 6e4;
 function isFresh(i, now = Date.now()) {
@@ -85,9 +85,9 @@ function resolveDevice(saved, list) {
 (0, import_node_test.default)("canAskToOpen: \u0442\u043E\u043B\u044C\u043A\u043E \u0434\u043B\u044F \u0438\u0433\u0440\u0430\u044E\u0449\u0435\u0433\u043E \u0432\u043D\u0435 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0438 \u0432\u043D\u0435 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u0433\u043E \u043C\u0438\u0440\u0430", () => {
   import_strict.default.equal(canAskToOpen(void 0), false);
   import_strict.default.equal(canAskToOpen({ state: "online" }), false);
-  import_strict.default.equal(canAskToOpen({ state: "playing" }), true);
+  import_strict.default.equal(canAskToOpen({ state: "playing" }), false);
   import_strict.default.equal(canAskToOpen({ state: "playing", where: "single" }), true);
-  import_strict.default.equal(canAskToOpen({ state: "playing", where: "menu" }), true);
+  import_strict.default.equal(canAskToOpen({ state: "playing", where: "menu" }), false);
   import_strict.default.equal(canAskToOpen({ state: "playing", where: "server", server: "a.b" }), false);
   import_strict.default.equal(canAskToOpen({ state: "playing", where: "lan", lan: "1.2.3.4:5" }), false);
 });

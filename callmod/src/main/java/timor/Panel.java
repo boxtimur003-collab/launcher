@@ -19,7 +19,8 @@ class Panel {
     static class Person { String name, av; boolean speaking; }
     static class Friend { String id, name, av; boolean online; }
     static class Room { String id, name; int count; }
-    static class Call { long at; String size, incoming, label; double x, y; boolean muted, deafened, camera, video; Person[] people; Friend[] friends; Room[] rooms; }
+    static class WorldRequest { String id, name, world, session; long at; boolean open; }
+    static class Call { WorldRequest worldRequest; long at; String size, incoming, label; double x, y; boolean muted, deafened, camera, video; Person[] people; Friend[] friends; Room[] rooms; }
 
     private static final Path DIR = Path.of(System.getProperty("user.home"), ".timorlauncher");
     private static final int BG = 0xEE1C2030, CARD = 0xFF2A2F42, ACCENT = 0xFF6C5CE7, GREEN = 0xFF2EBD6B, RED = 0xFFE5484D, WHITE = 0xFFFFFFFF, GRAY = 0xFF9AA0B4;
@@ -33,9 +34,12 @@ class Panel {
 
     /** Настройки мода: хранятся рядом с остальными файлами лаунчера. */
     static class Cfg { boolean on = true, bar = true; int theme = 0, scale = 100; float barX = -1, barY = -1, miniX = -1, miniY = -1; }
-    private static final int[] BGS = {0xEE1C2030, 0xEE2E1A4A, 0xEE132A45, 0xEE1D3320};
+    private static final int[] BGS = {0xEE1C2030, 0xEE302054, 0xEE132A45, 0xEE1D3320};
+    private static final int[] ENDS = {0xEE38445A, 0xEE72387B, 0xEE136B82, 0xEE427044};
     private static final int[] ACCENTS = {0xFF3D63F0, 0xFF8B4FE0, 0xFF2387C9, 0xFF4C9A3B};
     private final Cfg cfg = load();
+    private final WorldBridge world = new WorldBridge();
+    private String answeredWorld = "";
     private Room ask;
 
     private static Cfg load() {
@@ -67,7 +71,11 @@ class Panel {
 
     private void send(String action, String arg) {
         try {
-            Files.writeString(DIR.resolve("cmd.json"), new Gson().toJson(Map.of("action", action, "arg", arg)));
+            Path temp = Files.createTempFile(DIR, "cmd-", ".tmp");
+            try {
+                Files.writeString(temp, new Gson().toJson(Map.of("action", action, "arg", arg)));
+                Files.move(temp, DIR.resolve("cmd.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } finally { Files.deleteIfExists(temp); }
         } catch (Exception ignored) {
         }
     }
@@ -98,6 +106,10 @@ class Panel {
     void tick() {
         read();
         Minecraft mc = Minecraft.getInstance();
+        world.report(mc);
+        WorldRequest request = call == null ? null : call.worldRequest;
+        String result = world.open(mc, request);
+        if (result != null) send("world-result", request.id + "|" + result);
         var screen = mc.gui.screen();
         // в меню игра не считает нажатия клавиш, там опрашиваем клавиатуру сами
         boolean menu = screen instanceof TitleScreen || screen instanceof PauseScreen
@@ -122,6 +134,25 @@ class Panel {
             int edge = Math.min(j, h - 1 - j), cut = 0;
             if (edge < r) cut = r - (int) Math.round(Math.sqrt(r * r - (r - edge - 0.5) * (r - edge - 0.5)));
             g.fill(x + cut, y + j, x + w - cut, y + j + 1, color);
+        }
+    }
+
+    /** Rounded, subtly shifting gradient; no extra texture or full-screen effect. */
+    private static int blend(int a, int b, double t) {
+        int c = 0;
+        for (int shift = 0; shift <= 24; shift += 8)
+            c |= (int) Math.round(((a >>> shift) & 255) * (1 - t) + ((b >>> shift) & 255) * t) << shift;
+        return c;
+    }
+
+    private void paintTheme(GuiGraphicsExtractor g, int x, int y, int w, int h, int r) {
+        double wave = .12 * Math.sin(System.nanoTime() / 2_500_000_000.0);
+        // Graphics is only one short row per pixel, like the existing rounded box.
+        for (int j = 0; j < h; j++) {
+            int edge = Math.min(j, h - 1 - j), cut = 0;
+            if (edge < r) cut = r - (int) Math.round(Math.sqrt(r * r - (r - edge - .5) * (r - edge - .5)));
+            double t = Math.max(0, Math.min(1, (j + .5) / h + wave));
+            g.fill(x + cut, y + j, x + w - cut, y + j + 1, blend(BGS[cfg.theme], ENDS[cfg.theme], t));
         }
     }
 
@@ -251,12 +282,40 @@ class Panel {
         mx = (int) (mc.mouseHandler.xpos() * win.getGuiScaledWidth() / Math.max(1, win.getScreenWidth()));
         my = (int) (mc.mouseHandler.ypos() * win.getGuiScaledHeight() / Math.max(1, win.getScreenHeight()));
         boolean phone = screen instanceof PhoneScreen;
+        if (cfg.on) worldInvite(g, mc);
         if (!cfg.on && !phone) return;
         if (cfg.on && cfg.bar && mc.level != null) bar(g);
         if (call == null) {
             if (phone) center(g, "Лаунчер не запущен", g.guiWidth() / 2, g.guiHeight() / 2, GRAY);
         } else if (live && (phone || call.incoming != null)) window(g);
         else mini(g);
+    }
+
+    /** Notification visible in-game, interactive when the owner opens Chat (T) or Phone (P). */
+    private void worldInvite(GuiGraphicsExtractor g, Minecraft mc) {
+        WorldRequest i = call == null ? null : call.worldRequest;
+        if (i == null || i.open || i.id == null || i.id.equals(answeredWorld)
+                || mc.level == null || mc.getSingleplayerServer() == null
+                || !world.worldName(mc).equals(i.world) || !world.session(mc).equals(i.session)) return;
+        if (System.currentTimeMillis() - i.at > 10000) return;
+        int w = Math.min(256, g.guiWidth() - 12);
+        if (w < 130) return;
+        int x = (g.guiWidth() - w) / 2, y = 28;
+        paintTheme(g, x, y, w, 62, 9);
+        String name = mc.font.plainSubstrByWidth(i.name == null ? "Друг" : i.name, w - 24);
+        text(g, name + " хочет зайти", x + 10, y + 7, WHITE);
+        text(g, "Открыть этот мир друзьям?", x + 10, y + 20, WHITE);
+        if (live) {
+            int bw = (w - 30) / 2;
+            if (button(g, "Открыть", x + 10, y + 34, bw, GREEN)) {
+                answeredWorld = i.id;
+                send("world-accept", i.id);
+            }
+            if (button(g, "Не сейчас", x + bw + 20, y + 34, bw, CARD)) {
+                answeredWorld = i.id;
+                send("world-decline", i.id);
+            }
+        } else center(g, "Откройте чат (T), чтобы ответить", x + w / 2, y + 42, GRAY);
     }
 
     private void micIcon(GuiGraphicsExtractor g, int x, int y, int color) {
@@ -273,8 +332,7 @@ class Panel {
     /** Верхний бар: связь, сервер, время, микрофон и камера. */
     private void bar(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
-        var server = mc.getCurrentServer();
-        String name = mc.font.plainSubstrByWidth(server != null ? server.name : "Одиночный мир", 100);
+        String name = mc.font.plainSubstrByWidth(world.display(mc), 145);
         String time = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
         boolean in = call != null && call.people != null;
         int nw = mc.font.width(name), w = nw + mc.font.width(time) + 40 + (in ? 40 : 0);
@@ -293,7 +351,7 @@ class Panel {
         }
         g.pose().pushMatrix();
         g.pose().scale(k, k);
-        box(g, x, y, w, 20, 7, BGS[cfg.theme]);
+        paintTheme(g, x, y, w, 20, 7);
         for (int i = 0; i < 3; i++) g.fill(x + 7 + i * 4, y + 12 - i * 3, x + 10 + i * 4, y + 15, GREEN);
         text(g, name, x + 24, y + 6, WHITE);
         text(g, time, x + 32 + nw, y + 6, GRAY);
@@ -340,7 +398,7 @@ class Panel {
         }
         g.pose().pushMatrix();
         g.pose().scale(k, k);
-        box(g, x, y, w, 28, 11, BGS[cfg.theme]);
+        paintTheme(g, x, y, w, 28, 11);
         if (!in) center(g, "Звонок: " + call.incoming, x + w / 2, y + 10, WHITE);
         else {
             int at = x + 8;
@@ -478,7 +536,7 @@ class Panel {
             cfg.bar = !cfg.bar;
             save();
         }
-        String[] themes = {"Тёмная", "Фиолет", "Синяя", "Зелёная"};
+        String[] themes = {"Графит", "Сияние", "Океан", "Лес"};
         for (int i = 0; i < 4; i++)
             if (button(g, themes[i], x + 8 + i * 52, y + 67, 48, i == cfg.theme ? ACCENTS[i] : CARD)) {
                 cfg.theme = i;

@@ -3,7 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseNbt } from './nbt';
-import { MENU, isPrivateV4, nextActivity, sameActivity, type Activity } from '../shared/activity';
+import {
+  MENU,
+  isPrivateV4,
+  nextActivity,
+  parseModActivity,
+  sameActivity,
+  type Activity,
+} from '../shared/activity';
 
 /** Адреса компьютера в локальной сети; домашняя сеть (192.168.x.x) первой. */
 export function localIps(): string[] {
@@ -51,20 +58,45 @@ export function currentWorldName(gameDir: string, since: number): string | undef
 export class ActivityWatcher {
   private cur: Activity = MENU;
   private timer: NodeJS.Timeout | null = null;
+  private modTimer: NodeJS.Timeout;
+  private modActive = false;
+  private logged: Activity = MENU;
 
   constructor(
     private readonly gameDir: string,
     private readonly startedAt: number,
     private readonly onChange: (a: Activity) => void,
-  ) {}
+  ) {
+    this.modTimer = setInterval(() => {
+      let a: Activity | null = null;
+      try {
+        a = parseModActivity(
+          JSON.parse(fs.readFileSync(path.join(gameDir, 'timor-activity.json'), 'utf8')),
+          startedAt,
+        );
+      } catch {
+        // Old Minecraft/mod versions simply retain log-based detection.
+      }
+      if (a) {
+        this.modActive = true;
+        this.set(a);
+      } else if (this.modActive) {
+        this.modActive = false;
+        this.set(this.logged);
+      }
+    }, 1000);
+    this.modTimer.unref();
+  }
 
   get activity(): Activity {
     return this.cur;
   }
 
   feed(line: string): void {
-    const next = nextActivity(this.cur, line);
-    if (next === this.cur) return;
+    const next = nextActivity(this.logged, line);
+    if (next === this.logged) return;
+    this.logged = next;
+    if (this.modActive) return;
     this.set(next.where === 'lan' ? { ...next, lanIp: localIps()[0] } : next);
     // название мира узнаём чуть позже: игра успевает обновить замок сохранения
     if (next.where === 'single' || (next.where === 'lan' && !next.world)) {
@@ -73,7 +105,10 @@ export class ActivityWatcher {
         this.timer = null;
         if (this.cur.where !== 'single' && this.cur.where !== 'lan') return;
         const world = currentWorldName(this.gameDir, this.startedAt);
-        if (world && world !== this.cur.world) this.set({ ...this.cur, world });
+        if (world && world !== this.cur.world && !this.modActive) {
+          this.logged = { ...this.cur, world };
+          this.set(this.logged);
+        }
       }, 2500);
       this.timer.unref();
     }
@@ -86,6 +121,7 @@ export class ActivityWatcher {
   }
 
   stop(): void {
+    clearInterval(this.modTimer);
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }

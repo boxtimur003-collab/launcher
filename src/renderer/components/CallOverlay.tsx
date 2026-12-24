@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useGroups } from '../social/GroupsProvider';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
+import { useWorldInvites } from '../social/TunnelProvider';
 import { avatarSrc, defaultAvatar } from '../social/avatars';
 import { profileNow } from '../social/profiles';
 import { pixelsOf } from './callPixels';
@@ -28,8 +29,9 @@ export function CallPublisher(): null {
   const S = useSocial();
   const V = useVoice();
   const G = useGroups();
-  const now = useRef({ S, V, G });
-  now.current = { S, V, G };
+  const W = useWorldInvites();
+  const now = useRef({ S, V, G, W });
+  now.current = { S, V, G, W };
   const videoOn = useRef(false);
   // видео собеседника (или своя камера) уменьшаем до 80×45 и отдаём моду пять раз в секунду
   useEffect(() => {
@@ -83,7 +85,7 @@ export function CallPublisher(): null {
   }, []);
   useEffect(() => {
     const t = window.setInterval(() => {
-      const { S, V, G } = now.current;
+      const { S, V, G, W } = now.current;
       // «конфы» — голосовые каналы всех групп
       const rooms = G.groups.flatMap((g) =>
         g.channels
@@ -112,6 +114,7 @@ export function CallPublisher(): null {
         : null;
       const data = {
         at: Date.now(),
+        worldRequest: W.worldRequest ? { ...W.worldRequest, at: Date.now() } : null,
         muted: V.state?.muted ?? false,
         deafened: V.state?.deafened ?? false,
         camera: V.state?.video === 'camera',
@@ -137,6 +140,7 @@ export function CallPublisher(): null {
           const { action, arg } = JSON.parse(text) as { action: string; arg: string };
           const friend = S.friends.find((f) => f.id === arg);
           const ring = V.incoming[0];
+          if (action.startsWith('world-')) now.current.W.worldAction(action, arg);
           if (action === 'call' && friend) await V.call(friend);
           const room = rooms.find((r) => r.id === arg);
           if (action === 'join' && room) {

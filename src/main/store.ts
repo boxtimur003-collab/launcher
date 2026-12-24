@@ -18,6 +18,7 @@ const defaults: Settings = {
   theme: 'dark',
   accent: 'green',
   lastInstanceId: null,
+  pinnedInstanceIds: [],
   prismBannerDismissed: false,
   groups: [],
   collapsedGroups: [],
@@ -47,6 +48,8 @@ export function getSettings(): Settings {
   if (!merged.nicknames.includes(merged.nickname)) {
     merged.nicknames = [merged.nickname, ...merged.nicknames];
   }
+  merged.pinnedInstanceIds = Array.isArray(merged.pinnedInstanceIds)
+    ? [...new Set(merged.pinnedInstanceIds.filter((id) => typeof id === 'string'))].slice(0, 40) : [];
   if (!Array.isArray(merged.groups)) merged.groups = [];
   if (!Array.isArray(merged.collapsedGroups)) merged.collapsedGroups = [];
   if (!(merged.libSort in LIB_SORT_LABEL)) merged.libSort = defaults.libSort;

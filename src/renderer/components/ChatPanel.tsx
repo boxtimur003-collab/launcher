@@ -15,6 +15,8 @@ import { OwnerName } from './OwnerName';
 import { ChatScroll } from './ChatScroll';
 import { ChatInput, MessageRow, dayLabel } from './chatBits';
 import { previewText } from './media';
+import { ImportBuildDialog } from './BuildShareDialog';
+import type { BuildManifest } from '../../shared/buildManifest';
 
 function FriendMenu(props: { friend: Friendship; close: () => void }): JSX.Element {
   const S = useSocial();
@@ -42,6 +44,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   const S = useSocial();
   const V = useVoice();
   const [joining, setJoining] = useState(false);
+  const [importBuild, setImportBuild] = useState<BuildManifest | null>(null);
   const [card, setCard] = useState(false);
   const [shown, setShown] = useState(40);
   const [compose, setCompose] = useState<{ kind: 'reply' | 'edit'; msg: ChatMessage } | null>(null);
@@ -105,16 +108,16 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   return (
     <section className="chat card tg-chat-panel" aria-label={`Чат с ${friend.name}`}>
       <header className="chat-head tg-chat-head">
-        <Avatar uid={friend.otherUid} name={friend.name} size={42} online={Boolean(p)} />
-        <div className="grow chat-title">
-          <OwnerName uid={friend.otherUid} name={friend.name} />
-          <small className={p ? 'tg-status on' : 'muted'}>
-            {p ? (p.state === 'playing' ? describePlaying(p) : 'в сети') : 'не в сети'}
-            {about ? ` · ${about}` : ''}
-          </small>
-        </div>
-        <button className="btn" onClick={() => setCard(true)}>
-          Профиль
+        <button type="button" className="grow" aria-label="Открыть профиль друга" onClick={() => setCard(true)}
+          style={{ display: 'flex', alignItems: 'center', textAlign: 'left', gap: 10, padding: 0, border: 0, background: 'transparent', color: 'inherit', minWidth: 0 }}>
+          <Avatar uid={friend.otherUid} name={friend.name} size={42} online={Boolean(p)} />
+          <div className="grow chat-title">
+            <OwnerName uid={friend.otherUid} name={friend.name} />
+            <small className={p ? 'tg-status on' : 'muted'}>
+              {S.peerTyping ? 'печатает…' : p ? (p.state === 'playing' ? describePlaying(p) : 'в сети') : 'не в сети'}
+              {about && !S.peerTyping ? ` · ${about}` : ''}
+            </small>
+          </div>
         </button>
         {p && joinTarget(p) && (
           <button className="btn primary tg-join" onClick={() => setJoining(true)}>
@@ -146,6 +149,7 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
           }}
         />
       )}
+      {importBuild && <ImportBuildDialog build={importBuild} close={() => setImportBuild(null)} />}
       {joining && p && <JoinModal friend={friend} presence={p} onClose={() => setJoining(false)} />}
 
       <ChatScroll
@@ -179,6 +183,8 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
               uid={m.from}
               name={friend.name}
               text={m.text}
+              build={m.build}
+              onOpenBuild={setImportBuild}
               at={m.at}
               pending={m.pending}
               head={head}
@@ -206,7 +212,6 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
         })}
       </ChatScroll>
 
-      {S.peerTyping && <p className="typing">печатает…</p>}
       <ChatInput
         placeholder="Написать сообщение…"
         autoFocus

@@ -40,6 +40,8 @@ import {
 import { log, logFile } from './logger';
 import { transferSettings } from './transfer';
 import { exportMrpack, type Lookup } from './share';
+import { describeBuild, importSharedBuild } from './buildShare';
+import type { BuildManifest, BuildImportOptions } from '../shared/buildManifest';
 import { postJson, sha1File } from './download';
 import {
   checkForUpdate,
@@ -182,6 +184,24 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     if (isBusy(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
     return transfer(getInstance(id), from, parts);
   });
+  handle('instance:describeShare', (id: string) => describeBuild(getInstance(id), instanceDir(id)));
+  handle('instance:importShare', async (manifest: BuildManifest, options?: BuildImportOptions) => {
+    const key = `share:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const title = 'Сборка друга';
+    try {
+      reporter('import', key, title)('Проверка состава…', null);
+      const inst = await importSharedBuild(manifest, options, () => {
+        emit('instances:changed', null);
+        return (m, p) => reporter('import', key, title)(m, p);
+      });
+      finish('import', key, title, 'Готово', 'done');
+      return inst;
+    } catch (e) {
+      finish('import', key, title, (e as Error).message, 'error');
+      throw e;
+    } finally { emit('instances:changed', null); }
+  });
+
   handle('instance:share', async (id: string) => {
     const inst = getInstance(id);
     const win = getWin();

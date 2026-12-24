@@ -1,4 +1,5 @@
 import type { PlayInfo } from '../../shared/activity';
+import type { BuildManifest } from '../../shared/buildManifest';
 
 export interface Friendship {
   id: string;
@@ -55,6 +56,7 @@ export interface ChatMessage {
   /** время сервера, мс; у ещё не отправленного сообщения — оценка по часам компьютера */
   at: number;
   pending: boolean;
+  build?: BuildManifest;
   /** Ответ на сообщение: цитата. */
   reply?: { id: string; name: string; text: string };
   edited?: boolean;

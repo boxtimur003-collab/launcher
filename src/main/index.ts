@@ -49,7 +49,9 @@ if (!app.requestSingleInstanceLock()) {
       session.defaultSession.webRequest.onBeforeSendHeaders(
         { urls: ['https://www.youtube.com/*'] },
         (details, cb) =>
-          cb({ requestHeaders: { ...details.requestHeaders, Referer: 'https://timurcall.web.app/' } }),
+          cb({
+            requestHeaders: { ...details.requestHeaders, Referer: 'https://timurcall.web.app/' },
+          }),
       );
       session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
         // наша политика не должна попадать на страницы плееров внутри кинозала
@@ -110,6 +112,8 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      // The game hides the launcher to its tray; its LAN bridge and call heartbeat must keep running.
+      backgroundThrottling: false,
     },
   });
   mainWindow.once('ready-to-show', () => {

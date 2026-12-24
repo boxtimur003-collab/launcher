@@ -3,16 +3,32 @@ import { app } from 'electron';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 export async function publishCall(json: string): Promise<string> {
   const dir = path.join(os.homedir(), '.timorlauncher');
   await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(path.join(dir, 'call.json'), json);
+  const tmp = path.join(dir, `call-${randomUUID()}.tmp`);
+  try {
+    await fs.writeFile(tmp, json);
+    await fs.rename(tmp, path.join(dir, 'call.json'));
+  } finally {
+    await fs.rm(tmp, { force: true });
+  }
   // команда из меню в игре: прочитали и удалили
   const cmd = path.join(dir, 'cmd.json');
-  const text = await fs.readFile(cmd, 'utf8').catch(() => '');
-  if (text) await fs.rm(cmd, { force: true });
-  return text;
+  const claimed = path.join(dir, `cmd-${randomUUID()}.claimed`);
+  // Claim the current command before reading, so the next game click is never deleted by an earlier poll.
+  try {
+    await fs.rename(cmd, claimed);
+  } catch {
+    return '';
+  }
+  try {
+    return await fs.readFile(claimed, 'utf8');
+  } finally {
+    await fs.rm(claimed, { force: true });
+  }
 }
 
 export async function publishFrame(bytes: Uint8Array): Promise<void> {

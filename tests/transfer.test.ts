@@ -41,7 +41,7 @@ test('transfer: числовые клавиши не пишутся в суще�
   assert.doesNotMatch(fs.readFileSync(path.join(b, 'options.txt'), 'utf8'), /57/);
 });
 
-test('share: файл открывается импортом, миры не попадают', async () => {
+test('share: файл открывается импортом, миры и частные конфиги не попадают', async () => {
   const dir = tmp(), out = path.join(tmp(), 'p.mrpack');
   for (const f of ['mods/own.jar', 'config/a.toml', 'saves/w/level.dat']) {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
@@ -51,5 +51,5 @@ test('share: файл открывается импортом, миры не п�
   await exportMrpack(inst, dir, out, async () => ({}));
   const pack = openMrpack(out);
   assert.equal(pack.loader, 'fabric');
-  assert.deepEqual(overrideEntries(pack.zip).map((e) => e.entry.entryName).sort(), ['overrides/config/a.toml', 'overrides/mods/own.jar']);
+  assert.deepEqual(overrideEntries(pack.zip).map((e) => e.entry.entryName).sort(), ['overrides/mods/own.jar']);
 });

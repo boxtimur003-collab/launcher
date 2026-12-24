@@ -85,7 +85,7 @@ function dropManagedMods(gameDir) {
   const mods = import_node_path.default.join(gameDir, "mods");
   if (!import_node_fs.default.existsSync(mods)) return;
   for (const name of import_node_fs.default.readdirSync(mods)) {
-    if (/(mcwifipnp|customskinloader).*\.jar$/i.test(name)) {
+    if (/(mcwifipnp|customskinloader).*\.jar(\.timor-off)?$/i.test(name)) {
       import_node_fs.default.rmSync(import_node_path.default.join(mods, name), { force: true });
     }
   }

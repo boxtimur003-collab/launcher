@@ -12,6 +12,7 @@ import { useSocial } from '../renderer/social/SocialProvider';
 import { APP_VERSION, BUILD_REPO } from '../shared/config';
 import { cleanupUpdates, installUpdate } from './native';
 import { ProfileEdit } from './ProfileEdit';
+import { MobileAppearance } from './Appearance';
 import { latestApk } from './update';
 
 /** Цветной значок слева от пункта. */
@@ -105,6 +106,10 @@ export function SettingsTab(): JSX.Element {
           hint="Своё фото или готовый аватар"
           onClick={() => setEditing(true)}
         />
+      </Section>
+
+      <Section title="Оформление" hint="Живые эффекты автоматически выключены при уменьшении системной анимации.">
+        <MobileAppearance />
       </Section>
 
       <Section title="Звук и камера">

@@ -6,6 +6,7 @@ import { TurnProvider } from '../renderer/social/TurnProvider';
 import { GroupsProvider } from '../renderer/social/GroupsProvider';
 import { VoiceProvider } from '../renderer/social/VoiceProvider';
 import { App } from './App';
+import { MobileAppearanceProvider } from './Appearance';
 import './mobile.css';
 
 // общий код просит лаунчер показать окно; на телефоне такого окна нет
@@ -18,7 +19,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
       <TurnProvider>
         <GroupsProvider>
           <VoiceProvider>
-            <App />
+            <MobileAppearanceProvider><App /></MobileAppearanceProvider>
           </VoiceProvider>
         </GroupsProvider>
       </TurnProvider>

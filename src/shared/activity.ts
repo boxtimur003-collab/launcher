@@ -11,6 +11,8 @@ export interface Activity {
   where: PlayWhere;
   /** Название мира (одиночная игра или открытый для сети мир). */
   world?: string;
+  /** Локальный идентификатор загруженного мира, никогда не публикуется. */
+  session?: string;
   /** Адрес сервера в виде `хост` или `хост:порт` (порт 25565 не пишем). */
   server?: string;
   /** Порт, на котором мир открыт для сети. */
@@ -57,6 +59,7 @@ export function sameActivity(a: Activity, b: Activity): boolean {
   return (
     a.where === b.where &&
     a.world === b.world &&
+    a.session === b.session &&
     a.server === b.server &&
     a.lanPort === b.lanPort &&
     a.lanIp === b.lanIp
@@ -117,8 +120,59 @@ export function parseHostPort(raw: string): JoinTarget | null {
 /** К чему можно присоединиться: на сервер или в мир по сети. Иначе null. */
 export function joinTarget(p: PlayInfo | undefined): JoinTarget | null {
   if (!p) return null;
-  if (p.where === 'server' && p.server) return parseHostPort(p.server);
+  if (p.where === 'server' && p.server && publicServer(p.server)) return parseHostPort(p.server);
   if (p.where === 'lan' && p.lan) return parseHostPort(p.lan);
+  return null;
+}
+
+/** Публикуем только публичные адреса; LAN адреса и туннельный порт не раскрывают IP владельца. */
+export function publicServer(raw: string): boolean {
+  const target = parseHostPort(raw);
+  if (!target) return false;
+  const host = target.host.toLowerCase().replace(/\.$/, '');
+  if (!host.includes('.') || /\.(local|lan|internal|home|localhost)$/.test(host)) return false;
+  const parts = host.split('.');
+  if (parts.every((part) => /^\d+$/.test(part))) {
+    if (
+      parts.length !== 4 ||
+      parts.some((p) => Number(p) > 255 || (p.length > 1 && p.startsWith('0')))
+    )
+      return false;
+    const [a, b] = parts.map(Number);
+    return (
+      a !== 0 &&
+      a !== 10 &&
+      a !== 127 &&
+      a! < 224 &&
+      !(a === 169 && b === 254) &&
+      !(a === 172 && b! >= 16 && b! <= 31) &&
+      !(a === 192 && b === 168) &&
+      !(a === 100 && b! >= 64 && b! <= 127)
+    );
+  }
+  return !/^(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+))*$/i.test(host);
+}
+
+/** Состояние из локального мода. Истёкшие записи и данные прошлой игры игнорируем. */
+export function parseModActivity(
+  raw: unknown,
+  startedAt: number,
+  now = Date.now(),
+): Activity | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const a = raw as Record<string, unknown>;
+  if (typeof a.at !== 'number' || a.at < startedAt || a.at < now - 5000 || a.at > now + 1000)
+    return null;
+  if (a.where === 'menu') return MENU;
+  if (a.where === 'server' && typeof a.server === 'string' && parseHostPort(a.server)) {
+    return { where: 'server', server: a.server.slice(0, 130) };
+  }
+  const world = typeof a.world === 'string' ? a.world.trim().slice(0, 40) : undefined;
+  const session =
+    typeof a.session === 'string' && /^[a-f0-9-]{36}$/.test(a.session) ? a.session : undefined;
+  if (a.where === 'single') return { where: 'single', world, ...(session ? { session } : {}) };
+  if (a.where === 'lan' && typeof a.lanPort === 'number' && isPort(a.lanPort))
+    return { where: 'lan', world, lanPort: a.lanPort, ...(session ? { session } : {}) };
   return null;
 }
 
@@ -168,8 +222,9 @@ export function buildStatus(
   const a = activity ?? MENU;
   out['where'] = a.where;
   if (a.world) out['world'] = a.world.slice(0, 40);
-  if (a.where === 'server' && a.server) out['server'] = a.server.slice(0, 130);
+  if (a.where === 'server' && a.server && publicServer(a.server))
+    out['server'] = a.server.slice(0, 130);
   // без локальной сети тоже можно зайти (через туннель), поэтому IP не обязателен
-  if (a.where === 'lan' && a.lanPort) out['lan'] = `${a.lanIp ?? '127.0.0.1'}:${a.lanPort}`;
+  if (a.where === 'lan' && a.lanPort) out['lan'] = `127.0.0.1:${a.lanPort}`;
   return out;
 }

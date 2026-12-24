@@ -5,22 +5,23 @@ import { createHash } from 'node:crypto';
 import AdmZip from 'adm-zip';
 import { pickDownloadUrl, type MrFile } from './mrpackParse';
 import type { Instance, Loader } from '../shared/types';
+import { readBuildOptions } from './buildShareCore';
 
 const LOADER_KEY: Record<Exclude<Loader, 'vanilla'>, string> = {
   fabric: 'fabric-loader', quilt: 'quilt-loader', forge: 'forge', neoforge: 'neoforge',
 };
 /** Миры, серверы, логи и скриншоты не отдаём. */
-const FOLDERS = ['mods', 'resourcepacks', 'shaderpacks', 'config', 'defaultconfigs', 'kubejs', 'scripts'];
+const FOLDERS = ['mods', 'resourcepacks', 'shaderpacks'];
 
 export type Lookup = (sha1s: string[]) => Promise<Record<string, { files: { url: string; hashes: { sha1?: string } }[] }>>;
 
 function walk(dir: string, rel: string, out: string[]): void {
   const full = path.join(dir, rel);
-  if (!fs.existsSync(full)) return;
+  if (!fs.existsSync(full) || !fs.lstatSync(full).isDirectory()) return;
   for (const e of fs.readdirSync(full, { withFileTypes: true })) {
     if (e.name.startsWith('.') || /\.disabled$/i.test(e.name)) continue;
     if (e.isDirectory()) walk(dir, `${rel}/${e.name}`, out);
-    else if (e.isFile()) out.push(`${rel}/${e.name}`);
+    else if (e.isFile() && !/\.(?:timor-off|part)$/i.test(e.name)) out.push(`${rel}/${e.name}`);
   }
 }
 
@@ -47,11 +48,9 @@ export async function exportMrpack(inst: Instance, dir: string, out: string, loo
       });
     } else zip.addFile(`overrides/${name}`, data);
   }
-  const options = path.join(dir, 'options.txt');
-  if (fs.existsSync(options)) {
-    const text = fs.readFileSync(options, 'utf8').split(/\r?\n/).filter((l) => !l.startsWith('lastServer:')).join('\n');
-    zip.addFile('overrides/options.txt', Buffer.from(text));
-  }
+  const options = readBuildOptions(dir);
+  if (Object.keys(options).length)
+    zip.addFile('overrides/options.txt', Buffer.from(Object.entries(options).map(([k,v]) => `${k}:${v}`).join('\n') + '\n'));
   const dependencies: Record<string, string> = { minecraft: inst.mcVersion };
   if (inst.loader !== 'vanilla' && inst.loaderVersion) dependencies[LOADER_KEY[inst.loader]] = inst.loaderVersion;
   zip.addFile('modrinth.index.json', Buffer.from(JSON.stringify(

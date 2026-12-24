@@ -33,6 +33,7 @@ import type {
 } from './types';
 
 import type { JoinTarget } from './activity';
+import type { BuildManifest, BuildImportOptions } from './buildManifest';
 
 export type Unsubscribe = () => void;
 
@@ -153,6 +154,8 @@ export interface TimorApi {
     transfer(id: string, from: string, parts: TransferParts): Promise<TransferResult>;
     /** Сохранить сборку в .mrpack; null — пользователь отменил. */
     share(id: string): Promise<string | null>;
+    describeShare(id: string): Promise<BuildManifest>;
+    importShare(manifest: BuildManifest, options?: BuildImportOptions): Promise<Instance>;
     duplicate(id: string): Promise<Instance>;
     pickIcon(id: string): Promise<void>;
     resetIcon(id: string): Promise<void>;
