@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {holidaySeason,holidayVariant,holidayRefreshDelay,holidayGarlandEnabled,setHolidayGarlandEnabled,HOLIDAY_KEY} from '../web/assets/holiday-garland.mjs';
+import {holidaySeason,holidayVariant,holidayRefreshDelay,holidayGarlandEnabled} from '../web/assets/holiday-garland.mjs';
+import {acceptVisualFeatures} from '../web/assets/global-visual-features.mjs';
 test('season begins December 1 and ends after the whole of January in local device calendar',()=>{
   assert.equal(holidayVariant(new Date(2026,10,30,23,59,59,999)),null);
   assert.equal(holidaySeason(new Date(2026,11,1)),2026);
@@ -24,15 +25,13 @@ test('refresh is bounded, scheduled just after the next local midnight',()=>{
   assert.equal(holidayRefreshDelay(new Date(2026,10,30,23,59,59,990)),30);
   assert.equal(holidayRefreshDelay(new Date(2027,0,31,23,59,59,990)),30);
 });
-test('opt-out is local and survives read/write-blocked storage in the same session',()=>{
-  const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage');const data=new Map();
+test('global flag ignores legacy local overrides and unverified snapshots before rollout',()=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
   try{
-    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)}});
-    setHolidayGarlandEnabled(false);assert.equal(data.get(HOLIDAY_KEY),'off');assert.equal(holidayGarlandEnabled(),false);
-    setHolidayGarlandEnabled(true);assert.equal(holidayGarlandEnabled(),true);
-    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>null,setItem:()=>{throw Error('disabled');}}});
-    setHolidayGarlandEnabled(false);assert.equal(holidayGarlandEnabled(),false);
-    setHolidayGarlandEnabled(true);assert.equal(holidayGarlandEnabled(),true);
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=> 'off',setItem:()=>{throw Error('must not write');}}});
+    acceptVisualFeatures(null);assert.equal(holidayGarlandEnabled(),true);
+    acceptVisualFeatures({holidayGarland:false});assert.equal(holidayGarlandEnabled(),true);
+    acceptVisualFeatures({holidayGarland:'false'});assert.equal(holidayGarlandEnabled(),true);
   }finally{if(old)Object.defineProperty(globalThis,'localStorage',old);else delete globalThis.localStorage;}
 });
 test('surface imports, safe-area/non-interactive rules, bounded glow and reduced motion',()=>{

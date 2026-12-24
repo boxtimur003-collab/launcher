@@ -47,8 +47,8 @@ html[data-theme=light] ::-webkit-scrollbar-thumb{background:#c5cad4}
 html[data-wall=dots] .chat{background-image:radial-gradient(color-mix(in srgb,var(--txt) 9%,transparent) 1.2px,transparent 1.4px);background-size:22px 22px}
 html[data-wall=grid] .chat{background-image:linear-gradient(color-mix(in srgb,var(--txt) 5%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--txt) 5%,transparent) 1px,transparent 1px);background-size:32px 32px}
 html[data-wall=aurora] .chat{background-image:radial-gradient(60% 50% at 12% 8%,color-mix(in srgb,var(--green) 16%,transparent),transparent 70%),radial-gradient(50% 45% at 92% 92%,color-mix(in srgb,var(--green) 11%,transparent),transparent 70%)}
-html[data-wall=particles] .main,html[data-wall=stars] .main,html[data-wall=bubbles] .main,
-html[data-wall=particles] .chat,html[data-wall=stars] .chat,html[data-wall=bubbles] .chat{background:transparent}
+html[data-wall=particles] .main,html[data-wall=stars] .main,
+html[data-wall=particles] .chat,html[data-wall=stars] .chat{background:transparent}
 #root{position:relative;z-index:1}
 #tc-fx{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 #tc-fx-top{position:fixed;inset:0;width:100%;height:100%;z-index:120;pointer-events:none}
@@ -549,3 +549,10 @@ html[data-wall=image] .chat{background-image:var(--tc-bgimg);background-size:cov
 
 .tc-bubble-hint{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0}
 .tc-bubble-hint .btn{flex:none}
+
+/* Interactive background: one small surface inside the chat pane, behind text and controls. */
+.chat>#tc-fx-chat{position:absolute;inset:auto;z-index:1;pointer-events:none;opacity:.72;display:block}
+.chat>#tc-fx-chat[hidden]{display:none}
+html[data-wall=bubbles] .chat{background-color:var(--bg)}
+.tc-wp[data-w=bubbles]{background-image:radial-gradient(circle at 30% 34%,transparent 14%,color-mix(in srgb,var(--green) 48%,transparent) 16%,transparent 18%),radial-gradient(circle at 70% 70%,transparent 21%,color-mix(in srgb,var(--txt) 28%,transparent) 23%,transparent 25%);background-size:45px 45px,54px 54px}
+body:has(.tc-settings,.modal-bg,.modal,.incoming) #tc-fx-chat{visibility:hidden}

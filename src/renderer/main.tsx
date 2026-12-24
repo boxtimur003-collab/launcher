@@ -1,3 +1,4 @@
+import { watchVisualFeatures } from './social/visualFeatures';
 import { Gate } from './social/Gate';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -57,4 +58,5 @@ createRoot(document.getElementById('root') as HTMLElement).render(
 
 document.documentElement.dataset.motion = localStorage.getItem('timor.motion') === 'off' ? 'off' : 'on';
 
+watchVisualFeatures();
 mountHolidayGarland('desktop');

@@ -1,13 +1,12 @@
 import { SettingSwitch } from '../renderer/components/SettingSwitch';
-import { holidayGarlandEnabled, setHolidayGarlandEnabled } from '../../web/assets/holiday-garland.mjs';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Check, Moon, Sun, Image, Sparkles, Lightbulb } from 'lucide-react';
+import { Check, Moon, Sun, Image, Sparkles } from 'lucide-react';
 import { STYLES } from '../shared/styles';
 import { DEFAULT_APPEARANCE, type MobileAppearance as Preference } from '../shared/mobileAppearance';
 import { loadMobileAppearance, saveMobileAppearance } from './appearance';
 import { LauncherIconPicker } from './LauncherIconPicker';
 import { StyleFx } from '../renderer/components/StyleFx';
-import { useFxSpeed } from '../renderer/bubblePreference';
+import { useFxSpeed,useHasChatFxSurface,useInitializeChatPreferences } from '../renderer/bubblePreference';
 import { DecorationSettings,useDecorationKind } from '../renderer/components/DecorationSettings';
 
 const AppearanceContext = createContext<Preference & { update(patch: Partial<Preference>): void }>({
@@ -17,12 +16,14 @@ const AppearanceContext = createContext<Preference & { update(patch: Partial<Pre
 export function MobileAppearanceProvider({ children }: { children: ReactNode }): JSX.Element {
   const [prefs, setPrefs] = useState(loadMobileAppearance);
   useEffect(() => { saveMobileAppearance(prefs); }, [prefs]);
+  useInitializeChatPreferences(prefs.style);
   const fx = useDecorationKind(prefs.style);
   const [effectSpeed] = useFxSpeed(prefs.style);
+  const chatFx=useHasChatFxSurface();
   return (
     <AppearanceContext.Provider value={{ ...prefs, update: patch => setPrefs(prev => ({ ...prev, ...patch })) }}>
       {children}
-      {prefs.motion && fx && <StyleFx kind={fx} speed={effectSpeed} />}
+      {prefs.motion && fx && !chatFx && <StyleFx kind={fx} speed={effectSpeed} />}
     </AppearanceContext.Provider>
   );
 }
@@ -33,7 +34,6 @@ export function useMobileAppearance(): Preference & { update(patch: Partial<Pref
 
 export function MobileAppearance(): JSX.Element {
   const prefs = useMobileAppearance();
-  const [holiday,setHoliday]=useState(holidayGarlandEnabled);
   return (
     <div className="settings-appearance">
       <section className="settings-section" aria-label="Режим">
@@ -77,9 +77,8 @@ export function MobileAppearance(): JSX.Element {
         <div className="settings-list">
           <SettingSwitch icon={Image} label="Рисованный фон" hint="Пейзаж выбранного стиля" checked={prefs.scene} onChange={checked=>prefs.update({scene:checked})}/>
           <SettingSwitch icon={Sparkles} label="Анимации эффектов" hint="Выключение не меняет выбранную тему и декор." checked={prefs.motion} onChange={checked=>prefs.update({motion:checked})}/>
-          <SettingSwitch icon={Lightbulb} label="Новогодняя гирлянда" hint="С 1 декабря по 31 января" checked={holiday} onChange={checked=>{setHoliday(checked);setHolidayGarlandEnabled(checked);}}/>
         </div>
-        <DecorationSettings style={prefs.style} motion={prefs.motion}/>
+        <DecorationSettings style={prefs.style} motion={prefs.motion} nativeSelect/>
         <p className="settings-note">Эффекты учитывают настройку уменьшения анимации Android.</p>
       </section>
     </div>

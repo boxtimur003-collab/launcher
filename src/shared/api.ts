@@ -2,6 +2,7 @@ import type { MapPackSearch } from './worldCatalog';
 import type { CatalogCategory,CatalogInstalledStatus,CatalogSearchParams } from './catalogFilters';
 import type { ReleaseNewsFeed } from './releaseNews';
 import type {
+  CleanupResult,
   CreateInstanceInput,
   GameActivityEvent,
   GameExitEvent,
@@ -181,7 +182,7 @@ export interface TimorApi {
     latestLog(id: string): Promise<string>;
   };
   updates: {
-    cleanup(): Promise<number>;
+    cleanup(): Promise<CleanupResult>;
     state(): Promise<UpdateState>;
     check(): Promise<UpdateState>;
     install(): Promise<void>;
