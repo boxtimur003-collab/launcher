@@ -11,7 +11,12 @@ rm -rf work-forge && mkdir -p work-forge dist && cd work-forge
 curl -sfL -o mdk.zip "https://maven.minecraftforge.net/net/minecraftforge/forge/$MC-$V/forge-$MC-$V-mdk.zip"
 unzip -q mdk.zip
 rm -rf src/main/java && mkdir -p src/main/java/timor src/main/resources/META-INF
-if [[ $MC == 1.19* ]]; then
+COMPAT=false
+case "$MC" in 1.17.1|1.18.2|1.19.4|1.20.1|1.20.6|1.21.1|1.21.4|1.21.8) COMPAT=true;; esac
+if $COMPAT; then
+  cp "$ROOT"/src/main/java/timor/{Panel,PhoneScreen,CallAlertSound,SocialLook}.java src/main/java/timor/
+  bash "$ROOT/compat/patch-forge.sh" "$MC" src/main/java/timor src/main/resources/META-INF
+elif [[ $MC == 1.19* ]]; then
   # 1.19.x: ещё нет GuiGraphics, свои CallForge, PhoneScreen, mods.toml и обёртка Gfx лежат в legacy/
   cp "$ROOT/legacy/CallForge.java" "$ROOT/legacy/Gfx.java" "$ROOT/legacy/PhoneScreen.java" "$ROOT/src/main/java/timor/Panel.java" src/main/java/timor/
   cp "$ROOT/src/main/java/timor/CallAlertSound.java" "$ROOT/src/main/java/timor/SocialLook.java" src/main/java/timor/
@@ -28,7 +33,13 @@ bash "$ROOT/patch-lan.sh" "$MC" src/main/java/timor
 bash "$ROOT/patch-world.sh" "$MC" src/main/java/timor/WorldBridge.java
 cp -r "$ROOT/src/main/resources/assets" src/main/resources/
 sed -i 's/^mod_id=.*/mod_id=timorcall/; s/^mod_group_id=.*/mod_group_id=timor/' gradle.properties
-if [[ $MC == 1.19* ]]; then
+if $COMPAT; then
+  case "$MC" in
+    1.17.1) export JAVA_HOME=$JAVA_HOME_16_X64;;
+    1.18.2|1.19.4|1.20.1) export JAVA_HOME=$JAVA_HOME_17_X64;;
+    *) export JAVA_HOME=$JAVA_HOME_21_X64;;
+  esac
+elif [[ $MC == 1.19* ]]; then
   # ForgeGradle 5 из MDK для 1.19.2 работает только на Java 17
   export JAVA_HOME=$JAVA_HOME_17_X64
 elif [[ $MC == 1.* ]]; then
