@@ -1,9 +1,14 @@
+import { holidayGarlandEnabled, setHolidayGarlandEnabled } from '../../web/assets/holiday-garland.mjs';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Check, Moon, Sun } from 'lucide-react';
 import { STYLES, styleFx } from '../shared/styles';
 import { DEFAULT_APPEARANCE, type MobileAppearance as Preference } from '../shared/mobileAppearance';
 import { loadMobileAppearance, saveMobileAppearance } from './appearance';
+import { LauncherIconPicker } from './LauncherIconPicker';
 import { StyleFx } from '../renderer/components/StyleFx';
+import { useBubbleOverride, useEffectsMotionAllowed, useFxSpeed } from '../renderer/bubblePreference';
+import { EffectSpeedSlider } from '../renderer/components/EffectSpeedSlider';
+import { BubbleHint } from '../renderer/components/BubbleHint';
 
 const AppearanceContext = createContext<Preference & { update(patch: Partial<Preference>): void }>({
   ...DEFAULT_APPEARANCE, update: () => undefined,
@@ -12,11 +17,13 @@ const AppearanceContext = createContext<Preference & { update(patch: Partial<Pre
 export function MobileAppearanceProvider({ children }: { children: ReactNode }): JSX.Element {
   const [prefs, setPrefs] = useState(loadMobileAppearance);
   useEffect(() => { saveMobileAppearance(prefs); }, [prefs]);
-  const fx = styleFx(prefs.style);
+  const [bubbleOverlay] = useBubbleOverride();
+  const fx = bubbleOverlay ? 'bubbles' : styleFx(prefs.style);
+  const [effectSpeed] = useFxSpeed(prefs.style);
   return (
     <AppearanceContext.Provider value={{ ...prefs, update: patch => setPrefs(prev => ({ ...prev, ...patch })) }}>
       {children}
-      {prefs.motion && fx && <StyleFx kind={fx} />}
+      {prefs.motion && fx && <StyleFx kind={fx} speed={effectSpeed} />}
     </AppearanceContext.Provider>
   );
 }
@@ -27,6 +34,10 @@ export function useMobileAppearance(): Preference & { update(patch: Partial<Pref
 
 export function MobileAppearance(): JSX.Element {
   const prefs = useMobileAppearance();
+  const [bubbleOverlay, setBubbleOverlay] = useBubbleOverride();
+  const motionAllowed = useEffectsMotionAllowed();
+  const hasLive = bubbleOverlay || !!styleFx(prefs.style);
+  const [holiday,setHoliday]=useState(holidayGarlandEnabled);
   return (
     <div className="settings-appearance">
       <section className="settings-section" aria-label="Режим">
@@ -50,7 +61,7 @@ export function MobileAppearance(): JSX.Element {
               <span className="settings-style-swatch" data-theme-preview={style.id} aria-hidden="true">
                 {prefs.style === style.id && <Check size={14} strokeWidth={2.5} />}
               </span>
-              <span>{style.label}</span>
+              <span>{style.label}{style.fx && <small className="theme-live-badge">Live</small>}</span>
             </button>
           ))}
         </div>
@@ -64,6 +75,7 @@ export function MobileAppearance(): JSX.Element {
           </button>)}
         </div>
       </section>}
+      <LauncherIconPicker />
       <section className="settings-section" aria-label="Движение">
         <h3>Фон и движение</h3>
         <div className="settings-list">
@@ -72,10 +84,20 @@ export function MobileAppearance(): JSX.Element {
             <input type="checkbox" role="switch" checked={prefs.scene} onChange={e => prefs.update({ scene: e.target.checked })} />
           </label>
           <label className="settings-row settings-motion">
-            <span className="settings-row-text"><b>Живой фон</b><small>Падающие детали и лопающиеся пузыри</small></span>
-            <input type="checkbox" role="switch" checked={prefs.motion} onChange={e => prefs.update({ motion: e.target.checked })} />
+            <span className="settings-row-text"><b>Живой фон</b><small>{!motionAllowed ? 'Отключён системным уменьшением движения' : hasLive ? 'Эффекты выбранного стиля' : 'Этот стиль статичный. Пузыри можно включить ниже.'}</small></span>
+            <input type="checkbox" role="switch" checked={prefs.motion && hasLive && motionAllowed} disabled={!hasLive || !motionAllowed} onChange={e => prefs.update({ motion: e.target.checked })} />
+          </label>
+          <label className="settings-row settings-motion">
+            <span className="settings-row-text"><b>Пузыри в других темах</b><small>Вместо обычных частиц, в цветах темы</small></span>
+            <input type="checkbox" role="switch" checked={bubbleOverlay} onChange={e => setBubbleOverlay(e.target.checked)} disabled={!motionAllowed} />
+          </label>
+          <label className="settings-row settings-motion">
+            <span className="settings-row-text"><b>Новогодняя гирлянда</b><small>С 1 декабря по 31 января</small></span>
+            <input type="checkbox" role="switch" checked={holiday} onChange={e=>{setHoliday(e.target.checked);setHolidayGarlandEnabled(e.target.checked);}}/>
           </label>
         </div>
+        <EffectSpeedSlider style={prefs.style} active={prefs.motion && hasLive} />
+        <BubbleHint active={prefs.motion && motionAllowed && (bubbleOverlay || styleFx(prefs.style) === 'bubbles')} />
         <p className="settings-note">Эффекты учитывают настройку уменьшения анимации Android.</p>
       </section>
     </div>

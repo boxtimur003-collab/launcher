@@ -2,16 +2,18 @@
 import { useEffect, useRef } from 'react';
 import type { StyleFxKind } from '../../shared/styles';
 import {
-  bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle,
-  paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle,
+  bubblePop, hitBubble, isFreePointerTarget, makeThemeSprites, moveParticle, moveBubbles,
+  paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, normalizeFxSpeed,
   type Particle, type Pop,
 } from '../../../web/assets/live-fx.mjs';
 
 const FONT = 17;
 const GLYPHS = 'アイウエオカキクケコ0123456789ABCDEF';
 
-export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Element {
+export function StyleFx({ kind, speed = 1 }: { kind: Exclude<StyleFxKind, null>; speed?: number }): JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
+  const speedRef = useRef(1);
+  useEffect(() => { speedRef.current = normalizeFxSpeed(speed); }, [speed]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -20,18 +22,23 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
     const ctx: CanvasRenderingContext2D = context;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let w = 0, h = 0, raf = 0, last = 0, n = 0;
-    let light = document.documentElement.dataset.theme === 'light';
-    let sprites = kind === 'matrix' ? [] : makeThemeSprites(kind, light);
+    let pointerX = NaN, pointerY = NaN, pointerAt = -Infinity;
+    const root = document.documentElement;
+    const allowsMotion = (): boolean => !document.hidden && !motion.matches && root.dataset.motion !== 'off';
+    let light = root.dataset.theme === 'light';
+    let palette = resolveBubblePalette(root.dataset.style ?? 'classic', light, root.dataset.accent);
+    let sprites = kind === 'matrix' ? [] : makeThemeSprites(kind, light, palette);
     let parts: Particle[] = [];
     let pops: Pop[] = [];
     let cols: { row: number; speed: number; length: number; seed: number }[] = [];
     const halt = (): void => {
       cancelAnimationFrame(raf);
       raf = last = 0;
+      pointerX = pointerY = NaN; pointerAt = -Infinity;
       ctx.clearRect(0, 0, w, h);
     };
     const kick = (): void => {
-      if (!raf && !document.hidden && !motion.matches) raf = requestAnimationFrame(frame);
+      if (!raf && allowsMotion()) raf = requestAnimationFrame(frame);
     };
     const resize = (): void => {
       w = window.innerWidth;
@@ -54,10 +61,11 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
 
     function frame(t: number): void {
       raf = 0;
-      if (motion.matches || document.hidden) return;
+      if (!allowsMotion()) { halt(); return; }
       kick();
       if (last && t - last < 33) return;
       const dt = last ? Math.min(.09, (t - last) / 1000) : .033;
+      const motionDt = dt * speedRef.current;
       last = t;
       ctx.clearRect(0, 0, w, h);
       if (kind === 'matrix') {
@@ -65,7 +73,7 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
         ctx.font = `15px ui-monospace,Consolas,monospace`;
         const spacing = Math.max(FONT, w / cols.length);
         cols.forEach((column, i) => {
-          column.row += column.speed * dt;
+          column.row += column.speed * motionDt;
           const row = Math.floor(column.row);
           for (let j = 0; j < column.length; j++) {
             const r = row - j, y = r * FONT;
@@ -80,17 +88,28 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
         ctx.globalAlpha = 1;
         return;
       }
+      if (kind === 'bubbles') {
+        const approaching = t - pointerAt <= 700;
+        moveBubbles(parts, motionDt, dt, approaching ? pointerX : NaN, approaching ? pointerY : NaN);
+      }
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
-        moveParticle(p, dt);
+        if (kind !== 'bubbles') moveParticle(p, motionDt);
         if (particleOutside(p, w, h)) parts[i] = spawnParticle(kind, w, h);
         else paintParticle(ctx, p, sprites, kind);
       }
-      pops = pops.filter(p => paintPop(ctx, p, dt, light));
+      pops = pops.filter(p => paintPop(ctx, p, dt, light, palette));
     }
 
+    const clearPointer = (): void => { pointerX = pointerY = NaN; pointerAt = -Infinity; };
+    const point = (e: PointerEvent): void => {
+      if (kind !== 'bubbles' || e.pointerType === 'touch' || !allowsMotion() || !isFreePointerTarget(e.target)) {
+        clearPointer(); return;
+      }
+      pointerX = e.clientX; pointerY = e.clientY; pointerAt = performance.now();
+    };
     const click = (e: MouseEvent): void => {
-      if (kind !== 'bubbles' || e.button !== 0 || motion.matches || document.hidden || !isFreePointerTarget(e.target)) return;
+      if (kind !== 'bubbles' || e.button !== 0 || !allowsMotion() || !isFreePointerTarget(e.target)) return;
       const index = hitBubble(parts, e.clientX, e.clientY);
       if (index < 0) return;
       if (pops.length < 20) pops.push(bubblePop(parts[index]));
@@ -98,17 +117,26 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
       kick();
     };
     const visibility = (): void => {
-      if (motion.matches || document.hidden) halt(); else kick();
+      if (!allowsMotion()) halt(); else kick();
     };
     const appearance = new MutationObserver(() => {
-      const next = document.documentElement.dataset.theme === 'light';
-      if (next === light) return;
+      const next = root.dataset.theme === 'light';
+      const nextPalette = resolveBubblePalette(root.dataset.style ?? 'classic', next, root.dataset.accent);
+      const changed = next !== light || (kind === 'bubbles' && nextPalette !== palette);
       light = next;
-      sprites = kind === 'matrix' ? [] : makeThemeSprites(kind, light);
+      palette = nextPalette;
+      if (changed) sprites = kind === 'matrix' ? [] : makeThemeSprites(kind, light, palette);
+      // Do not start a paint loop behind the native reduced-motion toggle.
+      visibility();
     });
-    appearance.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    appearance.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-style', 'data-accent', 'data-motion'] });
     window.addEventListener('resize', resize);
     window.addEventListener('click', click, { passive: true });
+    if (kind === 'bubbles') {
+      window.addEventListener('pointermove', point, { passive: true });
+      window.addEventListener('pointercancel', clearPointer);
+      document.addEventListener('pointerleave', clearPointer);
+    }
     document.addEventListener('visibilitychange', visibility);
     motion.addEventListener('change', visibility);
     resize();
@@ -117,6 +145,9 @@ export function StyleFx({ kind }: { kind: Exclude<StyleFxKind, null> }): JSX.Ele
       appearance.disconnect();
       window.removeEventListener('resize', resize);
       window.removeEventListener('click', click);
+      window.removeEventListener('pointermove', point);
+      window.removeEventListener('pointercancel', clearPointer);
+      document.removeEventListener('pointerleave', clearPointer);
       document.removeEventListener('visibilitychange', visibility);
       motion.removeEventListener('change', visibility);
     };

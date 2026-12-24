@@ -1,15 +1,17 @@
 import { Minus, Square, X } from 'lucide-react';
-import { assets } from '../assets';
+import { BrandPickaxe } from './BrandPickaxe';
+import { useLauncher } from '../store';
 import { NickMenu } from './NickMenu';
 import { DownloadCenter } from './DownloadCenter';
 import { DISCORD_URL, NEWS_URL, SUPPORT_URL } from '../../shared/config';
 
 export function Titlebar(): JSX.Element {
+  const { settings } = useLauncher();
   const open = (url: string) => () => void window.timor.system.openExternal(url);
   return (
     <header className="titlebar">
       <div className="brand">
-        <img src={assets.iconApp} alt="" width={36} height={36} />
+        <BrandPickaxe style={settings?.style} />
         <span className="brand-name">
           Тимор <b>лаунчер</b>
         </span>

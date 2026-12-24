@@ -60,6 +60,25 @@ public class TimorPlugin extends Plugin {
     private Object communicationListener;
     private volatile boolean wantsSpeaker = true;
 
+    @PluginMethod
+    public void getLauncherIcon(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("id", LauncherIcons.current(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setLauncherIcon(PluginCall call) {
+        try {
+            String selected = LauncherIcons.select(getContext(), call.getString("id", ""));
+            JSObject result = new JSObject();
+            result.put("id", selected);
+            call.resolve(result);
+        } catch (RuntimeException error) {
+            call.reject("Не удалось изменить значок приложения. Попробуйте ещё раз в настройках.");
+        }
+    }
+
     /** Демонстрация экрана: системное окно разрешения, затем служба шлёт кадры событиями screenFrame. */
     @PluginMethod
     public void startScreen(PluginCall call) {
@@ -515,6 +534,19 @@ public class TimorPlugin extends Plugin {
             Signature[] old = signers(installed), incoming = signers(downloaded);
             if (old == null || incoming == null || old.length != 1 || incoming.length != 1
                 || !old[0].equals(incoming[0])) throw new SecurityException();
+        }
+    }
+
+    /** Opens the official account settings page; no tokens or account records leave the app. */
+    @PluginMethod
+    public void openAccountsWebsite(PluginCall call) {
+        try {
+            getContext().startActivity(new Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://timurcall.web.app/?settings=accounts"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Не удалось открыть браузер.");
         }
     }
 

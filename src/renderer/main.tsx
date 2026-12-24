@@ -10,6 +10,9 @@ import './styles/calls.css';
 import './styles/chat-composer.css';
 import './styles/theme-scenes.css';
 import { applyThemeScene, loadThemeScene } from './themeScene';
+import './styles/overlay-surfaces.css';
+import '../../web/assets/holiday-garland.css';
+import { mountHolidayGarland } from '../../web/assets/holiday-garland.mjs';
 import { App } from './App';
 import { LauncherProvider } from './store';
 import { SocialProvider } from './social/SocialProvider';
@@ -47,3 +50,5 @@ createRoot(document.getElementById('root') as HTMLElement).render(
 );
 
 document.documentElement.dataset.motion = localStorage.getItem('timor.motion') === 'off' ? 'off' : 'on';
+
+mountHolidayGarland('desktop');

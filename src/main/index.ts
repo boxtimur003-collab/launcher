@@ -33,11 +33,11 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => showMainWindow());
   app.on('before-quit', markQuitting);
 
-  // до создания окна, пока Chromium ещё не открыл базу
+  // Record the build only. Never clear Chromium/Firebase storage on update.
   if (app.isPackaged) {
     const result = freshStart(dataDir, `${app.getVersion()} ${BUILD_SHA}`);
-    if (result === 'cleared') log.info('Новая сборка: хранилище входа Firebase очищено');
-    if (result === 'failed') log.warn('Не удалось очистить хранилище Firebase, повторим позже');
+    if (result === 'recorded') log.info('Новая сборка: локальные данные и вход сохранены без изменений');
+    if (result === 'failed') log.warn('Не удалось записать метку сборки; запуск продолжен');
   }
 
   void app.whenReady().then(() => {

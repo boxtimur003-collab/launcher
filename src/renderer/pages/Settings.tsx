@@ -1,3 +1,4 @@
+import { holidayGarlandEnabled, setHolidayGarlandEnabled } from '../../../web/assets/holiday-garland.mjs';
 import { GatePin } from '../social/Gate';
 import { AccountManager } from '../components/AccountManager';
 import { autoMedia, clearChatCache } from '../components/media';
@@ -27,9 +28,12 @@ import { OwnerSection } from '../components/OwnerSection';
 import { NickStyleSection } from '../components/NickStyleSection';
 import { MinecraftNickPicker } from '../components/NickMenu';
 import { settingsGroups, type SettingsGroup } from './settingsGroups';
-import { STYLES } from '../../shared/styles';
+import { STYLES, styleFx } from '../../shared/styles';
 import { loadThemeScene, saveThemeScene } from '../themeScene';
-import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
+import { useBubbleOverride, useEffectsMotionAllowed } from '../bubblePreference';
+import { EffectSpeedSlider } from '../components/EffectSpeedSlider';
+import { BubbleHint } from '../components/BubbleHint';
+import type { AccentName, JavaInfo, ThemeName, StyleName } from '../../shared/types';
 
 const GROUP_ICONS: Record<SettingsGroup, SettingsArtName> = {
   account: 'account',
@@ -229,6 +233,7 @@ function ChatDataSection(): JSX.Element {
 function MotionSection(): JSX.Element {
   const [scene,setScene]=useState(loadThemeScene);
   const [motion,setMotion]=useState(localStorage.getItem('timor.motion')!=='off');
+  const [holiday,setHoliday]=useState(holidayGarlandEnabled);
   return (
     <>
       <label className="row">
@@ -247,8 +252,20 @@ function MotionSection(): JSX.Element {
         />
         <span>Плавные анимации</span>
       </label>
-    </>
-  );
+      <label className="row"><input type="checkbox" checked={holiday} onChange={e=>{setHoliday(e.target.checked);setHolidayGarlandEnabled(e.target.checked);}}/><span>Новогодняя гирлянда <small className="muted">· 1 дек. — 31 янв.</small></span></label>
+  </>);
+}
+function BubbleOverlayOption({style}: {style: StyleName}): JSX.Element {
+  const [enabled, setEnabled] = useBubbleOverride();
+  const motionAllowed = useEffectsMotionAllowed();
+  return <>
+    <label className="row">
+    <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+    <span>Пузыри в других темах <small className="muted">· вместо обычных частиц, в цветах темы</small></span>
+  </label>
+    <EffectSpeedSlider style={style} active={enabled || !!styleFx(style)} />
+    <BubbleHint active={motionAllowed && (enabled || styleFx(style) === 'bubbles')} />
+  </>;
 }
 function ProfileSection(): JSX.Element {
   const S = useSocial();
@@ -488,7 +505,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
               ))}
             </div>
           )}
-        <div className="settings-divider"/><MotionSection/></Fold><Fold title="Имя в чатах" defaultOpen>
+        <div className="settings-divider"/><MotionSection/><BubbleOverlayOption style={s.style}/></Fold><Fold title="Имя в чатах" defaultOpen>
           <NickStyleSection />
         </Fold></>}
         {activeGroup==='communication'&&<><Fold title="Микрофон, динамики и камера">

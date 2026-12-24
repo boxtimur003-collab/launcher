@@ -1,0 +1,65 @@
+/* Independent from chat themes and cinema authorization. The anchor stays in the chat header;
+   the actual popup escapes the clipped shell and remains below incoming-call overlays. */
+.chat-actions-backdrop {
+  --chat-actions-solid: #1c202b;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #0003;
+}
+:root[data-style='glass'] .chat-actions-backdrop { --chat-actions-solid: #25283e; }
+:root[data-theme='light'] .chat-actions-backdrop { --chat-actions-solid: #f5f6fb; }
+.chat-actions-panel {
+  position: fixed;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  padding: 5px;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong, var(--border-subtle));
+  color: var(--text-primary);
+  background-color: var(--chat-actions-solid);
+  background-image: linear-gradient(var(--bg-surface, transparent), var(--bg-surface, transparent));
+  box-shadow: 0 12px 32px #0005;
+  transform-origin: top right;
+}
+.chat-actions-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  gap: 12px;
+  text-align: left;
+  border-radius: 11px;
+  color: var(--text-primary);
+  background: transparent;
+  padding: 9px 11px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.chat-actions-item svg { flex: none; color: var(--accent); }
+.chat-actions-item span { min-width: 0; overflow-wrap: anywhere; }
+.chat-actions-item:active { background: var(--accent-soft); }
+.chat-actions-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-actions-panel { animation: chat-actions-in .16s ease-out; }
+  @keyframes chat-actions-in { from { transform: scale(.96) translateY(-4px); } to { transform: none; } }
+}
+
+/* A restrained glass surface, only if the WebView can blur the content behind it. */
+@supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+  :root[data-style='glass'] .chat-actions-backdrop { background: rgba(0, 0, 0, .32); }
+  :root[data-style='glass'] .chat-actions-panel {
+    background-color: rgba(55, 56, 74, .88);
+    background-image: none;
+    -webkit-backdrop-filter: blur(14px) saturate(.8);
+    backdrop-filter: blur(14px) saturate(.8);
+  }
+  :root[data-style='glass'][data-theme='light'] .chat-actions-panel {
+    background-color: rgba(248, 248, 253, .88);
+  }
+}

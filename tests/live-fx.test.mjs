@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bubblePop, hitBubble, isFreePointerTarget, moveParticle, particleCount,
-  particleDpr, particleOutside, spawnParticle,
+  bubblePop, hitBubble, isFreePointerTarget, moveParticle, moveBubbles, paintParticle, particleCount,
+  particleDpr, particleOutside, spawnParticle, makeThemeSprites, paintPop, resolveBubblePalette, normalizeFxSpeed, themeFxSpeed,
 } from '../web/assets/live-fx.mjs';
 const rnd = () => .5;
 
@@ -48,4 +48,98 @@ test('canvas is non-interactive over controls and backing store is bounded', () 
     assert.ok(dpr <= 1.5);
     assert.ok(w * h * dpr * dpr <= 2600000.001);
   }
+});
+
+
+test('bubble colors follow theme without altering geometry, count or Glass iridescence', () => {
+  const glass = resolveBubblePalette('glass', false);
+  assert.deepEqual(glass.shades, ['#a8bfff', '#e9a1dc', '#76dcca']);
+  assert.deepEqual(resolveBubblePalette('glass', true).shades, ['#6c8fe0', '#b466ae', '#4b9ca1']);
+  assert.equal(resolveBubblePalette('unknown'), glass);
+  assert.equal(resolveBubblePalette('bubbles'), glass);
+  const matrix = resolveBubblePalette('matrix'), autumn = resolveBubblePalette('autumn');
+  assert.equal(resolveBubblePalette('matrix'), matrix, 'cached constant palette');
+  assert.notDeepEqual(matrix.shades, glass.shades);
+  assert.notDeepEqual(autumn.shades, glass.shades);
+  const rgb = color => [1,3,5].map(i => parseInt(color.slice(i,i+2),16));
+  for (const color of matrix.shades) { const [r,g,b] = rgb(color); assert.ok(g > r && g > b, 'green'); }
+  for (const color of autumn.shades) { const [r,g,b] = rgb(color); assert.ok(r > g && g > b, 'warm copper'); }
+  assert.equal(resolveBubblePalette('classic', false, 'amber'), autumn);
+  assert.equal(resolveBubblePalette('classic', false, 'green'), matrix);
+  assert.equal(particleCount('bubbles', 3840, 2160), 35);
+  const logs = [];
+  const previous = globalThis.document;
+  try {
+    globalThis.document = { createElement: () => ({ getContext: () => ({
+      translate(){},scale(){},beginPath(){},arc(){},fill(){},stroke(){},save(){},restore(){},
+      createRadialGradient: () => ({addColorStop: (_,c) => logs.push(c)}),
+      createLinearGradient: () => ({addColorStop: (_,c) => logs.push(c)}),
+    }) }) };
+    assert.equal(makeThemeSprites('bubbles', false, matrix).length, 3);
+    assert.ok(logs.includes(matrix.edge) && logs.includes(matrix.shades[0]));
+    assert.equal(makeThemeSprites('bubbles', false, autumn).length, 3);
+    assert.ok(logs.includes(autumn.edge) && logs.includes(autumn.shades[0]));
+  } finally { if (previous === undefined) delete globalThis.document; else globalThis.document = previous; }
+  const ctx = {save(){},translate(){},beginPath(){},arc(){},stroke(){},fill(){},restore(){}};
+  const particle = spawnParticle('bubbles', 360, 800, true, rnd);
+  assert.equal(paintPop(ctx, bubblePop(particle, rnd), .1, false, autumn), true);
+  assert.equal(ctx.strokeStyle, autumn.popRing);
+  assert.equal(ctx.fillStyle, autumn.popFill);
+  assert.equal(paintPop(ctx, bubblePop(particle, rnd), .5, false, matrix), false, 'same .48s pop lifetime');
+});
+
+
+test('theme speeds are independent, finite, bounded and do not alter frame budget', () => {
+  for (const invalid of [undefined, null, NaN, Infinity, '0.5', {}]) assert.equal(normalizeFxSpeed(invalid), 1);
+  assert.equal(normalizeFxSpeed(-100), .5);
+  assert.equal(normalizeFxSpeed(100), 1.5);
+  assert.equal(normalizeFxSpeed(1.24), 1.2);
+  assert.equal(themeFxSpeed({matrix: .6, autumn: 1.4}, 'matrix'), .6);
+  assert.equal(themeFxSpeed({matrix: .6, autumn: 1.4}, 'autumn'), 1.4);
+  assert.equal(themeFxSpeed({matrix: .6}, 'glass'), 1);
+  assert.equal(themeFxSpeed(Object.create({matrix: .5}), 'matrix'), 1);
+  const a = spawnParticle('leaves', 360, 800, true, rnd), b = { ...a }, start = a.y;
+  moveParticle(a, .1 * normalizeFxSpeed(.5));
+  moveParticle(b, .1 * normalizeFxSpeed(1.5));
+  assert.ok(Math.abs((b.y - start)/(a.y - start)-3) < 1e-8);
+  assert.equal(particleCount('bubbles', 3840, 2160), 35);
+});
+
+
+test('bubble evasion is capped, throttled and leaves center hits and touch catchable', () => {
+  const b = { ...spawnParticle('bubbles', 360, 800, true, rnd), x: 100, y: 100, vx: 0, vy: 0 };
+  const direct = {...b};
+  moveBubbles([direct], 0, .033, 100, 100);
+  assert.equal(direct.evadeCooldown, 0);
+  assert.equal(hitBubble([direct], 100, 100), 0);
+  moveBubbles([b], 0, .033, 60, 100);
+  assert.ok(b.reactionX > 0);
+  assert.ok(b.evadeCooldown > 0);
+  assert.ok(Math.hypot(b.reactionX,b.reactionY) <= 58.0001);
+  const before = b.reactionX;
+  moveBubbles([b], 0, .033, 140, 100);
+  assert.ok(b.reactionX > 0 && b.reactionX < before);
+  const touch = {...direct};
+  moveBubbles([touch], 0, .033);
+  assert.equal(touch.evadeCooldown, 0);
+  assert.equal(hitBubble([touch], 100, 100), 0);
+});
+
+test('bubble collisions separate gently with bounded work and temporary squash', () => {
+  const a = {...spawnParticle('bubbles',360,800,true,rnd),x:100,y:100,size:20,vx:0,vy:0};
+  const b = {...a};
+  moveBubbles([a,b], 0,.033);
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>0);
+  assert.ok(a.squash>0 && a.squash<=.11);
+  assert.ok(Math.hypot(a.reactionX,a.reactionY)<=58.0001);
+  const transforms=[];
+  paintParticle({save(){},restore(){},translate(){},rotate(){},drawImage(){},scale(x,y){transforms.push(x,y);}},a,[{}],'bubbles');
+  assert.ok(transforms[0]<1 && transforms[1]>1);
+  for(let i=0;i<20;i++) moveBubbles([a,b],0,.033);
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>=(a.size+b.size)*.79-.001);
+  assert.equal(a.squash,0);
+  const many=Array.from({length:36},(_,index)=>({...a,x:index*100,y:100, reactionX:0,reactionY:0}));
+  const excess={...many[35]};
+  moveBubbles(many,.033,.033);
+  assert.deepEqual(many[35],excess,'hard cap on physics');
 });

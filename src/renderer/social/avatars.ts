@@ -1,11 +1,11 @@
 /**
- * Готовый набор аватаров: 10 категорий по 50 штук (500). Картинки не скачиваются из интернета,
- * а рисуются из кода (пиксель-арт 16×16 в SVG), поэтому лицензий нет, а внешних запросов тоже.
- * Идентификатор хранится в профиле как «pk:категория:номер». Своё фото хранится как data-URL.
+ * Curated original illustrated avatars. Legacy profile IDs pk:category:0…49 remain valid;
+ * their display maps deterministically to this category's artwork without rewriting profiles.
+ * Uploaded photos are preserved.
  */
-
 import { defaultGroupAvatarSrc, defaultUserAvatarSrc } from '../../../web/assets/default-avatar-art.mjs';
 export { defaultGroupAvatarSrc, defaultUserAvatarSrc };
+import { presetAvatarArt, PRESET_ART_COUNT } from '../../../web/assets/preset-avatar-art.mjs';
 
 export interface AvatarCategory {
   id: string;
@@ -25,7 +25,9 @@ export const AVATAR_CATEGORIES: AvatarCategory[] = [
   { id: 'block', label: 'Блоки' },
 ];
 
+/** Legacy ID limit (also enforced in Firebase rules). */
 export const AVATARS_PER_CATEGORY = 50;
+export const PRESET_AVATARS_PER_CATEGORY = PRESET_ART_COUNT;
 /** Самый большой допустимый размер своего фото в символах data-URL (то же число в правилах Firestore). */
 export const MAX_CUSTOM_AVATAR = 14000;
 export const MAX_ABOUT = 80;
@@ -511,6 +513,12 @@ export function defaultAvatar(seed: string): string {
   return avatarId(cat, (h >>> 8) % AVATARS_PER_CATEGORY);
 }
 
+/** Old IDs retain their selection in the curated gallery without a profile write. */
+export function presetAvatarMatches(value: string, cat: string, n: number): boolean {
+  const saved = parseAvatarId(value);
+  return !!saved && saved.cat === cat && saved.n % PRESET_ART_COUNT === n;
+}
+
 const srcCache = new Map<string, string>();
 
 /** Адрес картинки для <img>: готовый аватар превращается в data-URL (CSP его разрешает). */
@@ -519,7 +527,7 @@ export function avatarSrc(value: string): string {
   if (!pk) return isValidAvatar(value) && value ? value : '';
   const hit = srcCache.get(value);
   if (hit) return hit;
-  const src = `data:image/svg+xml;utf8,${encodeURIComponent(avatarSvg(pk.cat, pk.n))}`;
+  const src = presetAvatarArt(pk.cat, pk.n);
   srcCache.set(value, src);
   return src;
 }

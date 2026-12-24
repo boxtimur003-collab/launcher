@@ -51,7 +51,7 @@ async function remove(actor,data){
     tx.delete(userRef);tx.delete(fs.doc('gateOk/'+uid));
   });
   const invites=(await db.ref('watchInvites/'+uid).get()).val()||{};
-  const cleanup={[`watchInvites/${uid}`]:null,[`gate/ok/${uid}`]:null,[`status/${uid}`]:null,[`allow/${uid}`]:null,[`owner/titles/${uid}`]:null};
+  const cleanup={[`watchInvites/${uid}`]:null,[`gate/ok/${uid}`]:null,[`status/${uid}`]:null,[`lastActive/${uid}`]:null,[`diag/${uid}`]:null,[`diagAsk/${uid}`]:null,[`diagSessions/${uid}`]:null,[`diagAskSessions/${uid}`]:null,[`allow/${uid}`]:null,[`owner/titles/${uid}`]:null};
   const tickets=(await db.ref('watchTickets').get()).val()||{};
   for(const [room,entries] of Object.entries(tickets)){
     if(validUid(room)&&Object.hasOwn(entries,uid)){

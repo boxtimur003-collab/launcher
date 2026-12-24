@@ -15,10 +15,13 @@ export interface PermissionOverview {
   fullscreenRequired: boolean;
 }
 interface Timor {
+  getLauncherIcon(): Promise<{ id: string }>;
+  setLauncherIcon(o: { id: string }): Promise<{ id: string }>;
   permissionOverview(): Promise<PermissionOverview>;
   requestFeaturePermission(o: { feature: FeaturePermission }): Promise<PermissionOverview>;
   install(o: { url: string }): Promise<void>;
   cleanup(): Promise<{ freed: number }>;
+  openAccountsWebsite(): Promise<void>;
   google(o: { url: string }): Promise<{ idToken: string; accessToken?: string }>;
   setSession(o: {
     uid: string;
@@ -34,6 +37,8 @@ interface Timor {
 }
 
 const native = registerPlugin<Timor>('Timor');
+export const getLauncherIcon = (): Promise<{ id: string }> => native.getLauncherIcon();
+export const setLauncherIcon = (id: string): Promise<{ id: string }> => native.setLauncherIcon({ id });
 
 export const permissionOverview = (): Promise<PermissionOverview> => native.permissionOverview();
 export const requestFeaturePermission = (feature: FeaturePermission): Promise<PermissionOverview> => native.requestFeaturePermission({ feature });
@@ -64,6 +69,8 @@ export const canUseIncomingCallFullscreen = async (): Promise<boolean> => {
 /** Системные настройки — выбор пользователя; не запрашиваем разрешение из фонового сервиса. */
 export const showIncomingCallPermissionSettings = (): Promise<void> =>
   native.showIncomingCallPermissionSettings();
+
+export const openAccountsWebsite = (): Promise<void> => native.openAccountsWebsite();
 
 export const cleanupUpdates = (): Promise<{ freed: number }> => native.cleanup();
 

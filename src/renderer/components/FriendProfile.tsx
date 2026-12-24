@@ -4,6 +4,8 @@ import { Clock3, Earth, Gamepad2, Globe, Mountain, Users, X } from 'lucide-react
 import { Avatar } from './Avatar';
 import { OwnerName } from './OwnerName';
 import { useLauncher } from '../store';
+import { activityLabel, activityOnline, useActivityClock } from '../social/activityClock';
+import { useSocial } from '../social/SocialProvider';
 import { useProfile } from '../social/profiles';
 import { useWorldInvites } from '../social/TunnelProvider';
 import { assets, loaderIcon } from '../assets';
@@ -62,6 +64,7 @@ export function FriendProfile({ friend, presence, anchor, onClose, onJoin }: {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const p = friend.state === 'friend' ? presence : undefined;
+  const S=useSocial(),activeClock=useActivityClock(),activeAt=S.lastActive[friend.otherUid];
   const playing = p?.state === 'playing';
   const target = p?.where==='lan' && !grantFor(friend.otherUid) ? null : joinTarget(p);
   const sent = asked.has(friend.otherUid);
@@ -113,10 +116,10 @@ export function FriendProfile({ friend, presence, anchor, onClose, onJoin }: {
   return createPortal(
     <div className="friend-profile-popover" role="dialog" aria-label={`Профиль ${friend.name}`} ref={panel}>
       <div className="friend-profile-top">
-        <Avatar uid={friend.otherUid} name={friend.name} size={66} online={Boolean(p)}/>
+        <Avatar uid={friend.otherUid} name={friend.name} size={66} online={activityOnline(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled)}/>
         <div className="friend-profile-name">
           <OwnerName uid={friend.otherUid} name={friend.name}/>
-          <small className={p ? 'friend-profile-online' : 'muted'}>{playing ? 'Играет в Minecraft' : p ? 'В сети' : 'Не в сети'}</small>
+          <small className={activityOnline(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled) ? 'friend-profile-online' : 'muted'}>{playing ? 'Играет в Minecraft' : activityLabel(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled)}</small>
         </div>
         <button ref={closeButton} className="icon-btn friend-profile-close" aria-label="Закрыть профиль" onClick={()=>{onClose();anchor?.current?.focus()}}><X size={18}/></button>
       </div>

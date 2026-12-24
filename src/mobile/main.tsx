@@ -6,6 +6,7 @@ import { TurnProvider } from '../renderer/social/TurnProvider';
 import { GroupsProvider } from '../renderer/social/GroupsProvider';
 import { VoiceProvider } from '../renderer/social/VoiceProvider';
 import { Splash } from './Splash';
+import { syncLauncherIcon } from './launcherIcon';
 import { App } from './App';
 import { MobileAppearanceProvider } from './AppearancePanel';
 import '../renderer/styles/tokens.css';
@@ -14,8 +15,12 @@ import './mobile.css';
 import '../renderer/styles/chat-composer.css';
 import './chatMenu.css';
 import '../renderer/styles/theme-scenes.css';
+import '../renderer/styles/overlay-surfaces.css';
+import '../../web/assets/holiday-garland.css';
+import { mountHolidayGarland } from '../../web/assets/holiday-garland.mjs';
 import { applyMobileAppearance, loadMobileAppearance } from './appearance';
 applyMobileAppearance(loadMobileAppearance());
+void syncLauncherIcon();
 
 // общий код просит лаунчер показать окно; на телефоне такого окна нет
 const nothing = (): Promise<void> => Promise.resolve();
@@ -34,3 +39,5 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     </SocialProvider>
   </Gate>,
 );
+
+mountHolidayGarland('mobile');

@@ -658,6 +658,70 @@
         }
       }
     },
+    "diagRollout": {
+      ".read": "(auth != null && !root.child('deletedAccounts').child(auth.uid).exists() && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()))",
+      ".write": "(auth != null && !root.child('deletedAccounts').child(auth.uid).exists() && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val())) && (auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)",
+      ".validate": "newData.isBoolean()"
+    },
+    "diagSessions": {
+      ".read": "((auth != null && !root.child('deletedAccounts').child(auth.uid).exists() && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val())) && (auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true)) && root.child('diagRollout').val() === true",
+      "$uid": {
+        ".read": "((auth != null && !root.child('deletedAccounts').child(auth.uid).exists() && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val())) && auth.uid === $uid) && root.child('diagRollout').val() === true",
+        "$sid": {
+          ".write": "((auth != null && !root.child('deletedAccounts').child(auth.uid).exists() && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val())) && auth.uid === $uid && $sid.matches(/^[a-f0-9]{32}$/)) && (!newData.exists() || root.child('diagRollout').val() === true)",
+          ".validate": "newData.hasChildren(['name','at','foreground','platform','browser','surface','mic','cam'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 32"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "foreground": {
+            ".validate": "newData.isBoolean()"
+          },
+          "platform": {
+            ".validate": "newData.val() === 'Android' || newData.val() === 'iPhone' || newData.val() === 'iPad' || newData.val() === 'Windows' || newData.val() === 'Mac' || newData.val() === 'Linux' || newData.val() === 'Другое'"
+          },
+          "browser": {
+            ".validate": "newData.val() === 'Chrome' || newData.val() === 'Firefox' || newData.val() === 'Safari' || newData.val() === 'Edge' || newData.val() === 'Opera' || newData.val() === 'Другое' || newData.val() === '—'"
+          },
+          "surface": {
+            ".validate": "newData.val() === 'web' || newData.val() === 'app'"
+          },
+          "mic": {
+            ".validate": "newData.val() === 'granted' || newData.val() === 'denied' || newData.val() === 'prompt' || newData.val() === 'notGranted' || newData.val() === 'unknown'"
+          },
+          "cam": {
+            ".validate": "newData.val() === 'granted' || newData.val() === 'denied' || newData.val() === 'prompt' || newData.val() === 'notGranted' || newData.val() === 'unknown'"
+          },
+          "$other": {
+            ".validate": "false"
+          }
+        }
+      }
+    },
+    "diagAskSessions": {
+      "$uid": {
+        "$sid": {
+          ".read": "((auth != null && !root.child('deletedAccounts').child(auth.uid).exists() && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val())) && (auth.uid === $uid || (auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true))) && root.child('diagRollout').val() === true",
+          ".write": "((auth != null && !root.child('deletedAccounts').child(auth.uid).exists() && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val())) && $sid.matches(/^[a-f0-9]{32}$/) && ((auth.uid === $uid && !newData.exists()) || ((auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true) && (!newData.exists() || (root.child('diagSessions').child($uid).child($sid).child('foreground').val() === true && root.child('diagSessions').child($uid).child($sid).child('at').val() >= now - 120000 && !root.child('deletedAccounts').child($uid).exists()))))) && (!newData.exists() || root.child('diagRollout').val() === true)",
+          ".validate": "newData.hasChildren(['at'])",
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": "false"
+          }
+        }
+      }
+    },
+    "lastActive": {
+      "$uid": {
+        ".read": "((auth != null && !root.child('deletedAccounts').child(auth.uid).exists() && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val())) && (auth.uid === $uid || root.child('allow').child($uid).child(auth.uid).val() === true)) && root.child('diagRollout').val() === true",
+        ".write": "((auth != null && !root.child('deletedAccounts').child(auth.uid).exists() && (root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val())) && auth.uid === $uid) && (!newData.exists() || root.child('diagRollout').val() === true)",
+        ".validate": "newData.val() === now"
+      }
+    },
     "diag": {
       ".read": "(auth == null || !root.child('deletedAccounts').child(auth.uid).exists()) && ((auth == null || root.child('gate/on').val() !== true || (auth.token.email === 'boxtimur003@gmail.com' && auth.token.email_verified === true) || root.child('gate/ok').child(auth.uid).val() === root.child('gate/pin').val()) && (auth != null && auth.token.email != null && auth.token.email.toLowerCase() === 'boxtimur003@gmail.com' && auth.token.email_verified === true))",
       "$uid": {

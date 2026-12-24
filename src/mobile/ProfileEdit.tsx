@@ -1,20 +1,22 @@
 import { useRef, useState } from 'react';
-import { ChevronLeft, ImagePlus, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ImagePlus, RotateCcw, Smile } from 'lucide-react';
 import { useSocial } from '../renderer/social/SocialProvider';
 import { useProfile } from '../renderer/social/profiles';
 import { socialError } from '../renderer/social/errors';
 import { makeCustomAvatar } from '../renderer/social/imageUpload';
 import {
   AVATAR_CATEGORIES,
-  AVATARS_PER_CATEGORY,
+  PRESET_AVATARS_PER_CATEGORY,
   MAX_ABOUT,
   avatarId,
   avatarSrc,
   avatarViewSrc,
   cleanAbout,
+  parseAvatarId,
+  presetAvatarMatches,
 } from '../renderer/social/avatars';
 
-const range = Array.from({ length: AVATARS_PER_CATEGORY }, (_, i) => i);
+const range = Array.from({ length: PRESET_AVATARS_PER_CATEGORY }, (_, i) => i);
 
 /** Редактирование профиля на телефоне: своё фото из галереи или готовый аватар, плюс «о себе». */
 export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
@@ -22,7 +24,8 @@ export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
   const current = useProfile(S.uid);
   const [avatar, setAvatar] = useState(current.avatar);
   const [about, setAbout] = useState(current.about);
-  const [cat, setCat] = useState(AVATAR_CATEGORIES[0]!.id);
+  const [cat, setCat] = useState(() => parseAvatarId(current.avatar)?.cat ?? AVATAR_CATEGORIES[0]!.id);
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const file = useRef<HTMLInputElement>(null);
@@ -72,6 +75,9 @@ export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
             <button onClick={() => file.current?.click()}>
               <ImagePlus size={18} /> Своё фото
             </button>
+            <button onClick={() => setPicking((v) => !v)} aria-expanded={picking}>
+              <Smile size={18} /> {picking ? 'Скрыть аватары' : 'Выбрать другой аватар'}
+            </button>
             <button onClick={() => setAvatar('')} disabled={avatar === ''}>
               <RotateCcw size={18} /> По умолчанию
             </button>
@@ -99,24 +105,27 @@ export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
           />
         </label>
 
-        <h3 className="pe-h">Готовые аватары</h3>
-        <div className="chips" role="tablist" aria-label="Категории аватаров">
-          {AVATAR_CATEGORIES.map((c) => (
-            <button key={c.id} role="tab" aria-selected={cat === c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>
-              {c.label}
-            </button>
-          ))}
-        </div>
-        <div className="pe-grid">
-          {range.map((n) => {
-            const id = avatarId(cat, n);
-            return (
-              <button key={id} className={avatar === id ? 'on' : ''} aria-label={`Аватар ${n + 1}`} aria-pressed={avatar === id} onClick={() => setAvatar(id)}>
-                <img src={avatarSrc(id)} alt="" draggable={false} />
+        {picking && (<>
+          <h3 className="pe-h">Готовые аватары</h3>
+          <div className="chips" role="tablist" aria-label="Категории аватаров">
+            {AVATAR_CATEGORIES.map((c) => (
+              <button key={c.id} role="tab" aria-selected={cat === c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>
+                {c.label}
               </button>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+          <div className="pe-grid">
+            {range.map((n) => {
+              const id = avatarId(cat, n);
+                const selected = presetAvatarMatches(avatar, cat, n);
+              return (
+                <button key={id} className={selected ? 'on' : ''} aria-label={`Аватар ${n + 1}`} aria-pressed={selected} onClick={() => !selected && setAvatar(id)}>
+                  <img src={avatarSrc(id)} alt="" draggable={false} />
+                </button>
+              );
+            })}
+          </div>
+        </>)}
         <small className="sect-hint">Ник изменить нельзя. Фото и «о себе» видят друзья и участники ваших групп.</small>
       </div>
     </div>

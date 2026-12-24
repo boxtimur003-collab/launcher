@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MoreVertical, Phone, Trash2, Users, Package, UserRound, Copy, Globe } from 'lucide-react';
 import { useLauncher } from '../store';
+import { activityLabel, activityOnline, useActivityClock } from '../social/activityClock';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
 import { describePlaying, joinTarget } from '../../shared/activity';
@@ -49,6 +50,8 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
   }, [friend.id]);
   const visible = S.messages.slice(-shown);
   const p = S.presence[friend.otherUid];
+  const activeClock=useActivityClock();
+  const activeAt=S.lastActive[friend.otherUid];
   const about = useProfile(friend.otherUid).about;
 
   // новый чат — вниз; новое сообщение — вниз, только если читали самый низ
@@ -102,11 +105,11 @@ export function ChatPanel({ friend }: { friend: Friendship }): JSX.Element {
       <header className="chat-head tg-chat-head">
         <button type="button" className="grow" ref={profileAnchor} aria-label="Открыть профиль друга" aria-expanded={card} aria-haspopup="dialog" onClick={() => setCard(v => !v)}
           style={{ display: 'flex', alignItems: 'center', textAlign: 'left', gap: 10, padding: 0, border: 0, background: 'transparent', color: 'inherit', minWidth: 0 }}>
-          <Avatar uid={friend.otherUid} name={friend.name} size={42} online={Boolean(p)} />
+          <Avatar uid={friend.otherUid} name={friend.name} size={42} online={activityOnline(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled)} />
           <div className="grow chat-title">
             <OwnerName uid={friend.otherUid} name={friend.name} />
             <small className={S.peerTyping ? 'chat-typing-status' : p ? 'tg-status on' : 'muted'} aria-live="polite">
-              {S.peerTyping ? 'печатает…' : p ? (p.state === 'playing' ? describePlaying(p) : 'в сети') : 'не в сети'}
+              {S.peerTyping ? 'печатает…' : p?.state === 'playing' ? describePlaying(p) : activityLabel(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled)}
               {about && !S.peerTyping ? ` · ${about}` : ''}
             </small>
           </div>

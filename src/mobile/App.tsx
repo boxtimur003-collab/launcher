@@ -1,12 +1,15 @@
 import { Cinema, useCinemaAccess } from '../renderer/components/Cinema';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChatMessage } from '../renderer/social/model';
+import { DeviceDiagnostics } from '../renderer/components/DeviceDiagnostics';
+import { activityLabel, activityOnline, useActivityClock } from '../renderer/social/activityClock';
 import { useSocial } from '../renderer/social/SocialProvider';
 import { useGroups } from '../renderer/social/GroupsProvider';
 import { useVoice } from '../renderer/social/VoiceProvider';
 import { socialError } from '../renderer/social/errors';
 import { onToast } from './store';
 import { SettingsTab } from './SettingsTab';
+import { ChatActionsMenu, type ChatAction } from './ChatActionsMenu';
 import { Avatar, GroupTile } from '../renderer/components/Avatar';
 import { CallScreen, IncomingScreen } from './CallScreen';
 import { ChatScroll } from '../renderer/components/ChatScroll';
@@ -14,13 +17,12 @@ import { ChatInput, MessageRow, dayLabel, time } from '../renderer/components/ch
 import { previewText } from '../renderer/components/media';
 import { UpdateBar } from './update';
 import { PermissionOnboarding, rememberPermissionExplanation, shouldExplainPermissions } from './PermissionChecklist';
-import { Pickaxe, Splash } from './Splash';
+import { LoginProgress, Pickaxe, Splash } from './Splash';
 import { people } from './clock';
 import { googleLogin, useNative } from './native';
 import { useAnimatedMobileMessages } from './animatedMessages';
 import {
   ArrowLeft,
-  Clapperboard,
   Hash,
   MessageCircle,
   Phone,
@@ -41,10 +43,12 @@ function Line({
   hint,
   button,
   onSend,
+  autoFocus = false,
 }: {
   hint: string;
   button: string;
   onSend(text: string): Promise<unknown>;
+  autoFocus?: boolean;
 }): JSX.Element {
   const [text, setText] = useState('');
   const submit = (): void => {
@@ -60,6 +64,7 @@ function Line({
     <div className="line">
       <input
         value={text}
+        autoFocus={autoFocus}
         placeholder={hint}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && submit()}
@@ -73,18 +78,25 @@ function Login(): JSX.Element {
   const S = useSocial();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const signIn = async (action: () => Promise<unknown>): Promise<void> => {
+    if (pending) return;
+    setPending(true);
+    try { await action(); } catch (error) { showToast(socialError(error)); }
+    finally { setPending(false); }
+  };
   /** Проверяем поля до запроса, чтобы сказать, что именно не заполнено. */
   const withFields = (action: () => Promise<unknown>): void => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim()))
       showToast('Впишите почту целиком, например name@gmail.com.');
     else if (password.length < 6) showToast('Пароль должен быть не короче 6 символов.');
-    else run(action());
+    else void signIn(action);
   };
   // Splash handles the initial session restoration.
-  if (S.status === 'loading') return <div className="login login-loading" role="status">Подключаем аккаунт…</div>;
+  if (S.status === 'loading') return <div className="login login-loading"><LoginProgress /></div>;
   return (
     <div className="login">
-      <Pickaxe size={88} />
+      {pending ? <LoginProgress label="Входим в аккаунт…" /> : <Pickaxe size={88} />}
       <h1>Тимор лаунчер</h1>
       {S.status === 'profileError' && <>
         <p>Ваш вход сохранён. Не удалось получить профиль.</p>
@@ -97,7 +109,7 @@ function Login(): JSX.Element {
       )}
       {S.status === 'signedOut' && (
         <>
-          <button className="primary" onClick={() => run(googleLogin())}>
+          <button className="primary" disabled={pending} onClick={() => void signIn(googleLogin)}>
             Войти через Google
           </button>
           <input
@@ -112,10 +124,10 @@ function Login(): JSX.Element {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <button className="primary" onClick={() => withFields(() => S.login(email, password))}>
+          <button className="primary" disabled={pending} onClick={() => withFields(() => S.login(email, password))}>
             Войти
           </button>
-          <button onClick={() => withFields(() => S.register(email, password))}>
+          <button disabled={pending} onClick={() => withFields(() => S.register(email, password))}>
             Зарегистрироваться
           </button>
           <button
@@ -500,6 +512,7 @@ function GroupsTab({ gid, setGid }: { gid: string | null; setGid(id: string | nu
 }
 function FriendChat(): JSX.Element | null {
   const S = useSocial();
+  const activeClock = useActivityClock();
   const V = useVoice();
   const friend = S.friends.find((f) => f.id === S.activeChat);
   const [compose, setCompose] = useState<{ kind: 'reply' | 'edit'; msg: ChatMessage } | null>(null);
@@ -511,7 +524,7 @@ function FriendChat(): JSX.Element | null {
     return (
       <Screen
         title={friend.name}
-        sub={S.peerTyping ? <span className="chat-typing-status" aria-live="polite">печатает…</span> : S.presence[friend.otherUid] ? 'в сети' : 'не в сети'}
+        sub={S.peerTyping ? <span className="chat-typing-status" aria-live="polite">печатает…</span> : activityLabel(S.lastActive[friend.otherUid], activeClock, Boolean(S.presence[friend.otherUid]), S.diagnosticsEnabled)}
         lead={<Avatar uid={friend.otherUid} name={friend.name} size={40} />}
         back={() => S.setActiveChat(null)}
         action={
@@ -592,24 +605,46 @@ const FILTERS = { all: 'Все', friends: 'Личные', groups: 'Группы'
 /** Список чатов или контактов: заголовок, поиск, фильтры и строки. */
 function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string): void }): JSX.Element {
   const S = useSocial();
+  const activeClock = useActivityClock();
   const G = useGroups();
   const V = useVoice();
   const [filter, setFilter] = useState<keyof typeof FILTERS>('all');
   const [query, setQuery] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<'friend' | 'group' | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [cinema, setCinema] = useState(false);
   const canWatch = useCinemaAccess();
+  useEffect(() => { if (!canWatch) setCinema(false); }, [canWatch]);
+  useEffect(() => { if (S.activeChat || V.incoming.length) { setActionsOpen(false); setAdding(null); } }, [S.activeChat, V.incoming.length]);
+  useEffect(() => {
+    if (!adding || actionsOpen) return;
+    const back = (event: Event): void => {
+      if (event.defaultPrevented) return;
+      event.preventDefault(); setAdding(null);
+      addButton.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener('timor-back', back);
+    return () => window.removeEventListener('timor-back', back);
+  }, [adding, actionsOpen]);
+  const chooseAction = (action: ChatAction): void => {
+    setActionsOpen(false);
+    if (action === 'cinema') {
+      setAdding(null);
+      if (canWatch) setCinema(true);
+    } else setAdding(action);
+  };
 
   const friends = S.friends
     .filter((f) => f.state === 'friend')
     .map((f) => {
       const last = S.last[f.id];
-      const online = !!S.presence[f.otherUid];
+      const online = activityOnline(S.lastActive[f.otherUid], activeClock, Boolean(S.presence[f.otherUid]), S.diagnosticsEnabled);
       return {
         key: f.id,
         group: false,
         name: f.name,
-        sub: !contacts && last ? previewText(last.text) : online ? 'в сети' : 'не в сети',
+        sub: !contacts && last ? previewText(last.text) : activityLabel(S.lastActive[f.otherUid], activeClock, Boolean(S.presence[f.otherUid]), S.diagnosticsEnabled),
         at: last?.at ?? 0,
         unread: S.unread.has(f.id),
         icon: <Avatar uid={f.otherUid} name={f.name} size={54} online={online} />,
@@ -641,19 +676,24 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
     <>
       <header className="top">
         <h1>{contacts ? 'Контакты' : 'Чаты'}</h1>
-        <button className="icon add" aria-label="Добавить" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-          <Plus />
+        <button ref={addButton} className="icon add" aria-label="Добавить"
+          aria-haspopup={contacts ? undefined : 'menu'} aria-controls={actionsOpen ? 'chat-actions-menu' : undefined}
+          aria-expanded={contacts ? Boolean(adding) : actionsOpen}
+          onClick={() => {
+            if (contacts) setAdding(value => value ? null : 'friend');
+            else { setAdding(null); setActionsOpen(open => !open); }
+          }}>
+          <Plus aria-hidden="true" />
         </button>
       </header>
       <div className="scroll">
-        {cinema && <Cinema onClose={() => setCinema(false)} />}
-        {canWatch && (<button className="card cinema-entry-button" onClick={() => setCinema(true)}><Clapperboard size={20} aria-hidden="true" /> Войти в кинозал</button>)}
-        {adding && (
-          <>
-            <Line hint="Ник друга" button="Добавить" onSend={(n) => S.addFriend(n)} />
-            {!contacts && <Line hint="Новая группа" button="Создать" onSend={(n) => G.createGroup(n)} />}
-          </>
-        )}
+        {cinema && canWatch && <Cinema onClose={() => setCinema(false)} />}
+        {!contacts && actionsOpen && addButton.current &&
+          <ChatActionsMenu anchor={addButton.current} canWatch={canWatch} onAction={chooseAction} onClose={() => setActionsOpen(false)} />}
+        {adding === 'friend' &&
+          <Line key="add-friend" hint="Ник друга" button="Добавить" autoFocus onSend={async (n) => { await S.addFriend(n); setAdding(null); }} />}
+        {adding === 'group' && !contacts &&
+          <Line key="new-group" hint="Название группы" button="Создать" autoFocus onSend={async (n) => { await G.createGroup(n); setAdding(null); }} />}
         <label className="search">
           <Search size={20} />
           <input type="search" placeholder="Поиск" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -698,7 +738,7 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
             </div>
           ))}
         {rows.map((r) => (
-          <button key={r.key} className="item" onClick={r.open}>
+          <button key={r.key} className="item" onClick={() => { setAdding(null); setActionsOpen(false); r.open(); }}>
             {r.icon}
             <span className="who">
               <b>{r.name}</b>
@@ -798,6 +838,7 @@ export function App(): JSX.Element {
           </nav>
           <CallScreen run={run} />
           <IncomingScreen run={run} />
+          <DeviceDiagnostics blocked={showPermissions} />
           {showPermissions && !V.room && !V.incoming.length && <PermissionOnboarding onClose={closePermissions} />}
         </>
       )}
