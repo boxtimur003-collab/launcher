@@ -1,3 +1,4 @@
+import { FailureAssistantButton } from './FailureAssistantButton';
 import { useMemo, useState } from 'react';
 import { AlertCircle, Clipboard, FileText, FolderOpen, HelpCircle, RefreshCw, Settings2, Wrench } from 'lucide-react';
 import { Modal } from './ui';
@@ -31,7 +32,7 @@ function CrashDetails({L,crash}:{L:Launcher;crash:GameExitEvent}):JSX.Element{
  </div>}>
   <section className="crash-summary" data-confidence={diagnosis.confidence}><div className="crash-title"><span className="crash-badge">{diagnosis.confidence==='unknown'?<HelpCircle size={20}/>:<AlertCircle size={20}/>}</span><div><small>{mark}</small><h3>{diagnosis.title}</h3></div></div><p>{diagnosis.explanation}</p><small className="crash-exit">{crash.phase==='preflight'?'Minecraft ещё не был запущен':`Код выхода: ${crash.code??crash.signal??'не получен'}`}</small></section>
   <section className="crash-section"><h3>Что можно сделать</h3><ol>{diagnosis.steps.map(step=><li key={step}>{step}</li>)}</ol>
-    {instance&&<div className="crash-actions"><button className="btn" onClick={()=>{L.closeCrash();L.openDetails(instance.id)}}><Settings2 size={16}/> Настройки сборки</button>
+    {instance&&<div className="crash-actions"><FailureAssistantButton id={crash.assistantFailureId} onOpen={L.closeCrash}/><button className="btn" onClick={()=>{L.closeCrash();L.openDetails(instance.id)}}><Settings2 size={16}/> Настройки сборки</button>
     {global&&<button className="btn" onClick={()=>{L.closeCrash();L.setPage('settings')}}><Settings2 size={16}/> Общая Java</button>}
     {mod&&<button className="btn" onClick={()=>void action(()=>window.timor.instance.openSub(instance.id,'mods'))}><FolderOpen size={16}/> Папка модов</button>}</div>}
   </section>

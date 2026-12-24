@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { readdirSync, mkdirSync } from 'node:fs';
+import { windowsCleanupDefine } from './windows-cleanup-assembly.mjs';
 
 mkdirSync('dist/tests', { recursive: true });
 const entries = readdirSync('tests')
@@ -13,6 +14,7 @@ await build({
   outdir: 'dist/tests',
   entryNames: '[name]',
   bundle: true,
+  define: await windowsCleanupDefine(),
   platform: 'node',
   target: 'node20',
   format: 'cjs',

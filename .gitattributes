@@ -1,2 +1,5 @@
 # Скрипты сервера запускаются в Linux: переводы строк обязаны быть LF, иначе bash выдаст «\r: command not found».
 server/turn/*.sh text eol=lf
+
+# Native source is byte-pinned during Windows build; keep the reviewed LF bytes.
+native/windows-cleanup/TimorOwnedUpdateFile.cs text eol=lf

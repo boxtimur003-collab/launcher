@@ -119,10 +119,20 @@ test('Windows actual native handle final path rejects parent junction swapped af
  assert.deepEqual(await windowsCleanupOps.remove([preview.entries[0]!.native]),[false]);assert.equal(await fs.readFile(wrong,'utf8'),'private');
 }));
 test('native helper uses final path, reparse flag, 128-bit file ID and handle disposition, not path removal',async()=>{
+ const source=await fs.readFile('native/windows-cleanup/TimorOwnedUpdateFile.cs','utf8');
  const {WINDOWS_CLEANUP_SCRIPT}=await import('../src/main/windowsCleanupScript');
- assert.match(WINDOWS_CLEANUP_SCRIPT,/OPEN_REPARSE_POINT/);assert.match(WINDOWS_CLEANUP_SCRIPT,/ATTR_REPARSE/);
- assert.match(WINDOWS_CLEANUP_SCRIPT,/GetFinalPathNameByHandleW/);assert.match(WINDOWS_CLEANUP_SCRIPT,/GetFileInformationByHandleEx\(h,18/);
- assert.match(WINDOWS_CLEANUP_SCRIPT,/SetFileInformationByHandle\(h,4/);assert.doesNotMatch(WINDOWS_CLEANUP_SCRIPT,/Remove-Item|DeleteFileW|Directory\.Delete|File\.Delete/);
+ assert.match(source,/OPEN_REPARSE_POINT/);assert.match(source,/ATTR_REPARSE/);
+ assert.match(source,/GetFinalPathNameByHandleW/);assert.match(source,/GetFileInformationByHandleEx\(h,18/);
+ assert.match(source,/SetFileInformationByHandle\(h,4/);assert.doesNotMatch(source,/Remove-Item|DeleteFileW|Directory\.Delete|File\.Delete/);
+ assert.match(WINDOWS_CLEANUP_SCRIPT,/\[Reflection\.Assembly\]::Load\(\$assemblyBytes\)/);
+ assert.match(WINDOWS_CLEANUP_SCRIPT,/GetMethod\('Inspect'/);assert.match(WINDOWS_CLEANUP_SCRIPT,/GetMethod\('Remove'/);
+ assert.match(WINDOWS_CLEANUP_SCRIPT,/__TIMOR_EMBEDDED_CLEANUP_SHA256__/);
+ assert.doesNotMatch(WINDOWS_CLEANUP_SCRIPT,/Add-Type|LoadFrom|LoadFile|Invoke-Expression|Remove-Item|WriteAllBytes/);
+ const main=await fs.readFile('src/main/windowsCleanupNative.ts','utf8'),compiler=await fs.readFile('scripts/windows-cleanup-assembly.mjs','utf8');
+ assert.match(main,/createHash\('sha256'\)/);assert.match(main,/embeddedCleanup\(\)/);assert.match(main,/timeout:30_000/);
+ assert.match(compiler,/Framework64/);assert.match(compiler,/target:library/);assert.match(compiler,/process\.platform!=='win32'\)return encode\('',''\)/);
+ assert.match(compiler,/createHash\('sha256'\)/);assert.match(compiler,/reviewedSourceSha/);assert.match(compiler,/0x8664/);assert.match(compiler,/fs\.realpath\(compiler\)/);
+ assert.doesNotMatch(compiler,/shell:\s*true|recursive:\s*true/);
 });
 test('Windows native hardlinks and junctions are rejected; cancel leaves exact candidate intact',{skip:process.platform!=='win32'},()=>fixture(async dir=>{
  const o=await setup(dir),file=path.join(o.cache,'TimorLauncher-Setup-1.17.85.exe');
