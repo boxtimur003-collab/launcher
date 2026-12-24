@@ -90,6 +90,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: android-actions/setup-android@v4
       - uses: actions/download-artifact@v4
         with:
           name: TimorLauncher-AndroidNext-unsigned
