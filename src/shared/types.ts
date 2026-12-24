@@ -165,7 +165,7 @@ export interface CreateInstanceInput {
   loaderVersion: string | null;
 }
 
-export type ProgressScope = 'create' | 'import' | 'launch' | 'modrinth';
+export type ProgressScope = 'create' | 'import' | 'launch' | 'modrinth' | 'assistant';
 
 export interface ProgressEvent {
   assistantFailureId?: string;

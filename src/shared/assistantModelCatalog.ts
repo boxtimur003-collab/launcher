@@ -1,0 +1,31 @@
+/** Pinned official Qwen publisher metadata; no ambient catalogue/network discovery. */
+export const MODEL_REPO = 'Qwen/Qwen2.5-0.5B-Instruct-GGUF';
+export const MODEL_REVISION = '9217f5db79a29953eb74d5343926648285ec7e67';
+export const MODEL_LICENSE = 'Apache-2.0';
+export const MODEL_CAP = 700*1024*1024;
+export const MODEL_CATALOG = [
+ {id:'qwen-q3',label:'Qwen 2.5 0.5B · Q3_K_M',file:'qwen2.5-0.5b-instruct-q3_k_m.gguf',size:432041824,sha256:'590d2479d401db206fe12a4562294d2de6211e06338a6e34fbad64b32f1469d0',tier:'light'},
+ {id:'qwen-q4',label:'Qwen 2.5 0.5B · Q4_K_M',file:'qwen2.5-0.5b-instruct-q4_k_m.gguf',size:491400032,sha256:'74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db',tier:'balanced'},
+ {id:'qwen-q6',label:'Qwen 2.5 0.5B · Q6_K',file:'qwen2.5-0.5b-instruct-q6_k.gguf',size:650379104,sha256:'2f82233630c349ccf6b8daccf48f9a7865713d9f08a2eadfa456cebe9b97c7f5',tier:'larger'},
+] as const;
+export type CuratedModel=(typeof MODEL_CATALOG)[number];
+export type CuratedModelId=CuratedModel['id'];
+export type ModelTier=CuratedModel['tier']|'rules';
+export interface ModelBudget {totalBytes:number;freeBytes:number;freeDiskBytes:number;threads:number}
+export interface CalibrationResult {tier:ModelTier;recommended:CuratedModelId|null;eligible:CuratedModelId[];reason:string}
+const GiB=1024**3;
+export const modelUrl=(m:CuratedModel)=>`https://huggingface.co/${MODEL_REPO}/resolve/${MODEL_REVISION}/${m.file}`;
+export const findCuratedModel=(id:unknown):CuratedModel|undefined=>MODEL_CATALOG.find(x=>x.id===id);
+/** Includes the downloaded weights, temporary verified copy, and a 1 GiB disk reserve. */
+export function allowsModel(b:ModelBudget,m:{size:number}):boolean{
+ return [b.totalBytes,b.freeBytes,b.freeDiskBytes,b.threads,m.size].every(x=>Number.isFinite(x)&&x>0)&&m.size<=MODEL_CAP&&b.totalBytes>=4*GiB&&b.freeBytes>=Math.max(3*GiB,4*m.size)&&b.freeDiskBytes>=2*m.size+GiB&&b.threads>=2;
+}
+/** Synthetic timing is a coarse local resource hint, not a token/sec or quality benchmark. */
+export function selectModel(b:ModelBudget,elapsedMs:number):CalibrationResult{
+ const eligible=MODEL_CATALOG.filter(m=>allowsModel(b,m)).map(m=>m.id);
+ if(!Number.isFinite(elapsedMs)||elapsedMs<0||elapsedMs>250||!eligible.length)return {tier:'rules',recommended:null,eligible,reason:'Сейчас лучше использовать быстрые встроенные правила без модели.'};
+ const queue:CuratedModelId[]=b.freeBytes>=7*GiB&&b.threads>=6&&elapsedMs<=35?['qwen-q6','qwen-q4','qwen-q3']:b.freeBytes>=4.5*GiB&&b.threads>=4&&elapsedMs<=80?['qwen-q4','qwen-q3']:['qwen-q3'];
+ const id=queue.find(x=>eligible.includes(x));const selected=findCuratedModel(id);
+ return selected?{tier:selected.tier,recommended:selected.id,eligible,reason:'Подбор учитывает свободную память, диск и короткую синтетическую проверку CPU. Это не оценка качества ответов.'}:{tier:'rules',recommended:null,eligible,reason:'Недостаточно ресурсов для рекомендованного варианта.'};
+}
+export interface SetupProgress{phase:'calibrating'|'downloading'|'verifying';received?:number;total?:number}

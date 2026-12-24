@@ -73,8 +73,8 @@ try{
    child.once('error',e=>{clearTimeout(timer);reject(e)});child.once('exit',(code,signal)=>{clearTimeout(timer);resolve({code,signal})});
   });
   report=JSON.parse(await fs.readFile(reportPath,'utf8'));console.log(JSON.stringify(report,null,2));
-  assert.equal(result.code,0,'Windows packaged fixture exit');assert.equal(report.ok,true,'Windows packaged fixture report');assert.ok(report.checks.length>=26,'all intended checks ran');
-  for(const name of ['synthetic unknown crash and archive import are read-only and sanitized','actual local model failure analysis is sanitized read-only with safe fallback','disable/account boundary clears prior failure IDs and model'])assert.ok(report.checks.includes(name),name);
+  assert.equal(result.code,0,'Windows packaged fixture exit');assert.equal(report.ok,true,'Windows packaged fixture report');assert.ok(report.checks.length>=28,'all intended checks ran');
+  for(const name of ['synthetic unknown crash and archive import are read-only and sanitized','actual local model failure analysis is sanitized read-only with safe fallback','disable/account boundary clears prior failure IDs and model','native bounded calibration selects only catalog IDs without downloading or hardware fingerprint','unlisted model URL rejected before network'])assert.ok(report.checks.includes(name),name);
  }
 }finally{
  // New private staging only. No user appData or selected source model touched.

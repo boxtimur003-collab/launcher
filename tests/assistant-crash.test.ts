@@ -41,10 +41,10 @@ test('main diagnosis route is explicitly opt-in and read-only; runner has no ext
 
 test('account boundary clears model and volatile crash IDs, and a pending model picker cannot cross sessions',()=>{
  const host=readFileSync('src/main/localAssistant.ts','utf8'),ui=readFileSync('src/renderer/components/LocalAssistantDock.tsx','utf8');
- assert.match(host,/accountEpoch\+\+;this.stop\(\);this.model=null;assistantFailures.clear\(\)/);
+ assert.match(host,/accountEpoch\+\+;this.stop\(\);this.model=null;this.calibration=null;this.cachedModelId=null;assistantFailures.clear\(\)/);
  assert.match(host,/const epoch=this.accountEpoch/);assert.match(host,/epoch!==this.accountEpoch/);
  assert.match(ui,/document.removeEventListener\('visibilitychange',visibility\);void api.enable\(false\)/);
- assert.match(ui,/setSha\(''\);setQuestion/);
+ assert.match(ui,/setSha\(''\);setBasic\(''\)/);
 });
 
 test('strict local scheme and QA packager permit the generated adjacent failure schema chunk',()=>{

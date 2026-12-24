@@ -20,3 +20,5 @@
 .local-ai-progress{display:flex;align-items:center;gap:7px}
 .local-ai-progress .btn{margin-left:auto}
 @media(prefers-reduced-motion:no-preference){.local-ai-panel{animation:local-ai-open .16s ease-out}@keyframes local-ai-open{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}}
+
+.local-ai-model-row{align-items:center;gap:8px;min-width:0}.local-ai-model-row .grow{min-width:0;display:grid;gap:3px}.local-ai-model-row small{overflow-wrap:anywhere}.local-ai-facts form input{flex:1;min-width:0}

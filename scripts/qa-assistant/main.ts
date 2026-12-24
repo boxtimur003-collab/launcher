@@ -114,6 +114,10 @@ async function run(): Promise<void> {
   let s=await state();assert.ok(s.available&&!s.enabled&&!s.busy&&!s.model);assert.equal(host.rememberAssistantFailure('launch',instance.id,['NullPointerException: QA_ONLY_SECRET'],1),undefined);mark('assistant defaults off, no model, no failure recording');
   await rejected(suggest(),'disabled proposal refused');
   await call('enable',[true]);assert.ok((await state()).enabled);mark('explicit opt-in');
+  await rejected(call('downloadModel',['https://example.test/anything.gguf']),'unlisted model URL rejected before network');
+  await call('calibrate');const setup=(await state()).calibration;assert.ok(setup&&Array.isArray(setup.eligible));assert.deepEqual(Object.keys(setup).sort(),['eligible','reason','recommended','tier']);assert.equal((await state()).model,null);assert.deepEqual(outgoing,[]);assert.equal(canaryHits,0);mark('native bounded calibration selects only catalog IDs without downloading or hardware fingerprint');
+  await call('resetSetup');assert.equal((await state()).calibration,null);
+
   const f=await facts(); const limit=planner.assistantRamLimit(f.hardware);assert.ok(limit>=1280, 'enough RAM for distinct safe plan');
   const unknown=host.rememberAssistantFailure('launch',instance.id,['Unknown QA failure C:/QA_Secret/path?token=QA_ONLY_SECRET'],1);assert.ok(unknown);
   const archive=host.rememberAssistantFailure('import',null,['ZipException: C:/QA_Secret/archive.zip token=QA_ONLY_SECRET'],null,{fromMb:1024,toMb:1536});assert.ok(archive);

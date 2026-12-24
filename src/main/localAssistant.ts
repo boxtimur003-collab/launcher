@@ -1,4 +1,7 @@
 import {app,BrowserWindow,dialog,ipcMain,powerMonitor} from 'electron';
+import {calibrateModel,downloadCuratedModel,readModelPreference,saveModelPreference,removeOtherCurated} from './assistantModelSetup';
+import {findCuratedModel,allowsModel,MODEL_LICENSE,MODEL_REPO,type ModelBudget,type CalibrationResult,type CuratedModelId,type SetupProgress} from '../shared/assistantModelCatalog';
+import type {ProgressEvent} from '../shared/types';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -19,6 +22,33 @@ import {RamJournalStore,restoreRam,sameRamTarget,type RamJournal} from './assist
 const supported=()=>app.isPackaged&&process.platform==='win32';
 class LocalAssistantHost{
  private enabled=false;
+ private readonly modelCache=path.join(dataDir,'assistant-models');
+ private calibration:CalibrationResult|null=null;
+ private cachedModelId:CuratedModelId|null=null;
+ private setupProgress:SetupProgress|null=null;
+ private setupJob:{kind:'calibration'|'download';controller:AbortController}|null=null;
+ constructor(private readonly emit:(e:ProgressEvent)=>void){}
+ private budget():ModelBudget{const disk=fs.statfsSync(dataDir);return {totalBytes:os.totalmem(),freeBytes:os.freemem(),freeDiskBytes:disk.bavail*disk.bsize,threads:os.availableParallelism()};}
+ private busySetup():boolean{return !!this.setupJob;}
+ async calibrate():Promise<LocalAssistantState>{
+  this.assert();if(this.busy||this.setupJob)throw Error('Помощник занят.');const job={kind:'calibration' as const,controller:new AbortController()};this.setupJob=job;this.setupProgress={phase:'calibrating'};const epoch=this.accountEpoch;
+  try{const result=await calibrateModel(()=>this.budget(),job.controller.signal);this.assert();if(epoch!==this.accountEpoch||job.controller.signal.aborted)throw Error('Подбор остановлен.');const cached=await readModelPreference(this.modelCache);this.assert();if(epoch!==this.accountEpoch||job.controller.signal.aborted)throw Error('Подбор остановлен.');this.calibration=result;this.cachedModelId=cached;return this.state();}
+  finally{if(this.setupJob===job){this.setupJob=null;this.setupProgress=null;}}
+ }
+ async resetSetup():Promise<LocalAssistantState>{this.assert();if(this.busy||this.setupJob)throw Error('Помощник занят.');this.calibration=null;this.cachedModelId=null;await saveModelPreference(this.modelCache,null);return this.state();}
+ async download(win:BrowserWindow,id:unknown):Promise<LocalAssistantState>{
+  this.assert();if(this.busy||this.setupJob)throw Error('Помощник занят.');const m=findCuratedModel(id);if(!m||!this.calibration?.eligible.includes(m.id)||!allowsModel(this.budget(),m))throw Error('Сначала подберите модель и проверьте свободные ресурсы.');
+  const epoch=this.accountEpoch;
+  const choice=await dialog.showMessageBox(win,{type:'question',title:'Локальная модель',message:`${m.label} · ${(m.size/1024**2).toFixed(0)} МиБ`,detail:`Скачать или проверить локальную копию из официального ${MODEL_REPO}, лицензия ${MODEL_LICENSE}. При загрузке соединение только с Hugging Face и его CDN. Предыдущий файл из управляемого кеша заменяется после полной проверки. Свои GGUF-файлы не затрагиваются.`,buttons:['Отмена','Скачать / использовать'],cancelId:0,defaultId:0,noLink:true});
+  this.assert();if(epoch!==this.accountEpoch||choice.response!==1)return this.state();if(this.busy||this.setupJob||!allowsModel(this.budget(),m))throw Error('Ресурсы изменились.');
+  const job={kind:'download' as const,controller:new AbortController()};this.setupJob=job;let last=0;
+  const report=(p:SetupProgress)=>{this.setupProgress=p;const now=Date.now();if(p.phase==='downloading'&&now-last<300)return;last=now;this.emit({key:'assistant-model',scope:'assistant',title:m.label,message:p.phase==='verifying'?'Проверка SHA-256':`Загрузка · ${Math.round((p.received??0)/1024**2)} / ${Math.round(m.size/1024**2)} МиБ`,percent:p.phase==='downloading'?Math.min(99,Math.floor((p.received??0)*100/m.size)):null,status:'running'});};
+  const timer=setTimeout(()=>job.controller.abort(),20*60_000);timer.unref?.();
+  try{report({phase:'downloading',received:0,total:m.size});const picked=await downloadCuratedModel(this.modelCache,m,()=>this.budget(),job.controller.signal,report);if(epoch!==this.accountEpoch||job.controller.signal.aborted||!this.enabled)throw Error('Загрузка остановлена.');await removeOtherCurated(this.modelCache,m,job.controller.signal);if(epoch!==this.accountEpoch||job.controller.signal.aborted)throw Error('Сеанс изменился.');await saveModelPreference(this.modelCache,m.id);if(epoch!==this.accountEpoch||job.controller.signal.aborted)throw Error('Сеанс изменился.');this.cachedModelId=m.id;this.model=picked;this.emit({key:'assistant-model',scope:'assistant',title:m.label,message:'Размер и SHA-256 проверены · готово локально',percent:100,status:'done'});return this.state();}
+  catch{this.emit({key:'assistant-model',scope:'assistant',title:m.label,message:job.controller.signal.aborted?'Приостановлено · можно продолжить выбором той же модели.':'Загрузка не завершена. Можно продолжить или выбрать свой файл.',percent:null,status:'warning'});throw Error('Модель не выбрана. Можно продолжить позже.');}
+  finally{clearTimeout(timer);if(this.setupJob===job){this.setupJob=null;this.setupProgress=null;}}
+ }
+
  private accountEpoch=0;
  private visible=false;
  private busy=false;
@@ -34,10 +64,10 @@ class LocalAssistantHost{
  visibility(v:boolean):void{
   this.visible=v;
   this.planner.visibility(v&&this.enabled);
-  if(!v)this.stop();
+  if(!v)this.stop(false);
  }
  shutdown():void{this.stop();this.planner.shutdown();}
- stop():void{this.offer=null;this.reviewedFailure=null;this.offerFailure=null;this.planner.stop();const job=this.diagnosticJob;this.diagnosticJob=null;if(job){job.controller.abort();job.runner.stop();}}
+ stop(cancelDownload=true):void{const setup=this.setupJob;if(setup&&(cancelDownload||setup.kind==='calibration'))setup.controller.abort();this.offer=null;this.reviewedFailure=null;this.offerFailure=null;this.planner.stop();const job=this.diagnosticJob;this.diagnosticJob=null;if(job){job.controller.abort();job.runner.stop();}}
  canRecord():boolean{return supported()&&this.enabled;}
  private safeRepair(f:FailureRecord):number|null{
   if(!f.instanceId||!f.ramFix||f.context.operation!=='launch'||!f.context.markers.includes('heap-memory'))return null;
@@ -47,7 +77,7 @@ class LocalAssistantHost{
   }catch{return null;}
  }
  async diagnose(id:string,useModel:boolean):Promise<FailureReport>{
-  this.assert();if(this.busy||typeof useModel!=='boolean')throw new Error('ИИ уже занят.');const f=assistantFailures.get(id);if(!f)throw new Error('Отчёт устарел. Повторите сбой для нового анализа.');
+  this.assert();if(this.busy||this.busySetup()||typeof useModel!=='boolean')throw new Error('ИИ уже занят.');const f=assistantFailures.get(id);if(!f)throw new Error('Отчёт устарел. Повторите сбой для нового анализа.');
   this.stop();this.busy=true;let report=failureBaseline(f.context);
   try{
    if(useModel){if(!this.model||os.freemem()<Math.max(3*1024**3,this.model.size*4))throw new Error('Выберите локальную модель и освободите ОЗУ.');
@@ -64,22 +94,22 @@ class LocalAssistantHost{
   }finally{this.busy=false;}
  }
  repairFailure(id:string):LocalAssistantOffer|null{
-  this.assert();if(this.busy||id!==this.reviewedFailure)throw new Error('Сначала разберите этот отчёт.');const f=assistantFailures.get(id);if(!f?.instanceId)return null;
+  this.assert();if(this.busy||this.busySetup()||id!==this.reviewedFailure)throw new Error('Сначала разберите этот отчёт.');const f=assistantFailures.get(id);if(!f?.instanceId)return null;
   const mb=this.safeRepair(f);if(mb===null)return null;const c=this.context(f.instanceId),i=getInstance(f.instanceId);const preview=this.planner.ramRepair(c,mb);if(!preview)return null;
   this.offer={token:preview.token,instanceId:i.id,instanceName:i.name,oldMb:c.build.ramMb,newMb:mb,usesDefault:i.ramMb===null,expiresAt:preview.expiresAt,source:'baseline'};this.offerFailure=id;return this.offer;
  }
  state():LocalAssistantState{
   let canUndo=false;try{canUndo=this.journal.get()?.status==='committed'}catch{this.recovery='Журнал восстановления недоступен.'}
-  return {available:supported(),enabled:this.enabled,busy:this.busy,model:this.model?{name:this.model.name,size:this.model.size}:null,canUndo,recovery:this.recovery};
+  return {available:supported(),enabled:this.enabled,busy:this.busy||this.busySetup(),model:this.model?{name:this.model.name,size:this.model.size}:null,canUndo,recovery:this.recovery,calibration:this.calibration,setup:this.setupProgress,cachedModelId:this.cachedModelId};
  }
  enable(value:boolean):LocalAssistantState{
   if(!supported()||typeof value!=='boolean')throw new Error('Только в Windows EXE.');
-  if(!value){this.accountEpoch++;this.stop();this.model=null;assistantFailures.clear();}
+  if(!value){this.accountEpoch++;this.stop();this.model=null;this.calibration=null;this.cachedModelId=null;assistantFailures.clear();}
   this.enabled=value;this.planner.visibility(this.visible&&value);
   return this.state();
  }
  async pick(win:BrowserWindow,digest:string):Promise<LocalAssistantState>{
-  this.assert();if(this.busy)throw new Error('Сначала остановите текущую операцию.');
+  this.assert();if(this.busy||this.busySetup())throw new Error('Сначала остановите текущую операцию.');
   if(typeof digest!=='string'||!/^([a-f0-9]{64}|[a-f0-9]{128})$/i.test(digest.trim()))throw new Error('Укажите SHA-256 или SHA-512 из доверенного источника модели.');
   const epoch=this.accountEpoch;
   const result=await dialog.showOpenDialog(win,{title:'Выберите локальный GGUF (до 700 МБ)',properties:['openFile'],filters:[{name:'GGUF',extensions:['gguf']}]});
@@ -109,7 +139,7 @@ class LocalAssistantHost{
   return {name:i.name,mcVersion:i.mcVersion,loader:i.loader,ramMb:c.build.ramMb,hardware:c.hardware,running:c.build.running};
  }
  async propose(id:string,text:string,useModel:boolean):Promise<LocalAssistantOffer|null>{
-  this.assert();if(this.busy)throw new Error('ИИ уже занят.');
+  this.assert();if(this.busy||this.busySetup())throw new Error('ИИ уже занят.');
   const ctx=this.context(id),i=getInstance(id);if(ctx.build.running)throw new Error('Закройте Minecraft перед изменениями.');
   if(typeof text!=='string'||text.length>1800||typeof useModel!=='boolean')throw new Error('Слишком длинный запрос.');
   if(useModel&&(!this.model||os.freemem()<Math.max(3*1024**3,this.model.size*4)))throw new Error('Выберите модель и освободите ОЗУ.');
@@ -125,7 +155,7 @@ class LocalAssistantHost{
   }finally{this.busy=false;}
  }
  async apply(id:string,token:string):Promise<void>{
-  this.assert();if(this.busy||!this.offer||id!==this.offer.instanceId||token!==this.offer.token)throw new Error('Подтверждение устарело.');
+  this.assert();if(this.busy||this.busySetup()||!this.offer||id!==this.offer.instanceId||token!==this.offer.token)throw new Error('Подтверждение устарело.');
   const offer=this.offer,linked=this.offerFailure;this.offer=null;this.offerFailure=null;if(linked){const f=assistantFailures.get(linked);if(!f||f.instanceId!==id||this.safeRepair(f)!==offer.newMb){this.stop();throw new Error('Причина или условия исправления изменились; повторите анализ.');}}const old=getInstance(id);
   if((old.ramMb??getSettings().ramMb)!==offer.oldMb||(old.ramMb===null)!==offer.usesDefault)throw new Error('Настройки изменились; повторите анализ.');
   if(this.journal.get()?.status==='prepared')throw new Error('Сначала завершите восстановление предыдущей операции.');
@@ -149,7 +179,7 @@ class LocalAssistantHost{
   if(result==='restore')updateInstance(cur.id,{ramMb:j.before});
   this.journal.clear();
  }
- undo():void{this.assert();if(this.busy)throw new Error('Операция выполняется.');
+ undo():void{this.assert();if(this.busy||this.busySetup())throw new Error('Операция выполняется.');
   const j=this.journal.get();if(!j||j.status!=='committed')throw new Error('Нет изменений для отмены.');
   this.restore(j);
  }
@@ -170,7 +200,7 @@ export function rememberAssistantFailure(operation:FailureOperation,instanceId:s
 export function clearAssistantInstanceFailures(id:string):void{assistantFailures.clearInstance(id);}
 
 export function registerLocalAssistant(getWin:()=>BrowserWindow|null):void{
- host=new LocalAssistantHost();host.recover();
+ host=new LocalAssistantHost(e=>{const w=getWin();if(w&&!w.isDestroyed())w.webContents.send('progress',e);});host.recover();
  const h=host;
  const register=<A extends unknown[],R>(channel:string,fn:(...args:A)=>R|Promise<R>)=>ipcMain.handle('assistant:'+channel,async(e,...args)=>{
   try{
@@ -181,6 +211,7 @@ export function registerLocalAssistant(getWin:()=>BrowserWindow|null):void{
  });
  register('state',()=>h.state());register('enable',(v:boolean)=>h.enable(v));
  register('pickModel',(hash:string)=>{const w=getWin();if(!w)throw new Error('Окно закрыто.');return h.pick(w,hash);});
+ register('calibrate',()=>h.calibrate());register('downloadModel',(id:unknown)=>{const w=getWin();if(!w)throw Error('Окно закрыто.');return h.download(w,id);});register('resetSetup',()=>h.resetSetup());register('suspend',()=>h.stop(false));
  register('clearModel',()=>h.clearModel());register('facts',(id:string)=>h.facts(id));
  register('propose',(id:string,q:string,m:boolean)=>h.propose(id,q,m));register('diagnose',(id:string,m:boolean)=>h.diagnose(id,m));register('repairFailure',(id:string)=>h.repairFailure(id));register('apply',(id:string,t:string)=>h.apply(id,t));
  register('undo',()=>h.undo());register('stop',()=>h.stop());register('draft',(id:string,k:AssistantBugKind)=>h.draft(id,k));

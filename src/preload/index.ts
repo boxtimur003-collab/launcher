@@ -19,6 +19,10 @@ const api: TimorApi = {
   assistant: {
     state: () => call('assistant:state'),
     enable: v => call('assistant:enable',v),
+    calibrate: () => call('assistant:calibrate'),
+    downloadModel: id => call('assistant:downloadModel',id),
+    resetSetup: () => call('assistant:resetSetup'),
+    suspend: () => call('assistant:suspend'),
     pickModel: hash => call('assistant:pickModel',hash),
     clearModel: () => call('assistant:clearModel'),
     facts: id => call('assistant:facts',id),

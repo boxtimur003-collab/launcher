@@ -1,3 +1,5 @@
+import {MODEL_CATALOG,MODEL_LICENSE,MODEL_REPO} from '../../shared/assistantModelCatalog';
+import {basicAssistantReply} from '../../shared/assistantBasic';
 import { FAILURE_ASSISTANT_OPEN } from './FailureAssistantButton';
 import { MARKER_LABEL,MARKER_ADVICE,type FailureReport } from '../../shared/assistantCrash';
 import { useCallback,useEffect,useRef,useState } from 'react';
@@ -12,6 +14,7 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
  const [state,setState]=useState<LocalAssistantState|null>(null),[open,setOpen]=useState(false),[busy,setBusy]=useState(false);
  const [facts,setFacts]=useState<LocalAssistantFacts|null>(null),[offer,setOffer]=useState<LocalAssistantOffer|null>(null);
  const [notice,setNotice]=useState(''),[question,setQuestion]=useState('Как подобрать объём ОЗУ для этой сборки?'),[sha,setSha]=useState('');
+ const [basic,setBasic]=useState(''),[basicReply,setBasicReply]=useState('Привет! Я встроенный помощник без нейросети.');
  const [failureId,setFailureId]=useState<string|null>(null),[failureReport,setFailureReport]=useState<FailureReport|null>(null);
  const [draft,setDraft]=useState(''),[bugKind,setBugKind]=useState<AssistantBugKind>('performance'),[undoConfirm,setUndoConfirm]=useState(false);
  const previousAccount=useRef(accountKey);const generation=useRef(0);const button=useRef<HTMLButtonElement>(null);
@@ -19,18 +22,18 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
  useEffect(()=>{
   if(!api)return;
   let live=true;void api.state().then(s=>{if(live)setState(s)}).catch(()=>undefined);
-  const visibility=()=>{if(document.hidden){generation.current++;setOffer(null);setBusy(false);void api.stop().catch(()=>undefined)}else void api.state().then(setState).catch(()=>undefined)};
+  const visibility=()=>{if(document.hidden){generation.current++;setOffer(null);setBusy(false);void api.suspend().catch(()=>undefined)}else void api.state().then(setState).catch(()=>undefined)};
   document.addEventListener('visibilitychange',visibility);
   return()=>{live=false;invalidate();document.removeEventListener('visibilitychange',visibility);void api.enable(false).catch(()=>undefined)};
  },[api,invalidate]);
  useEffect(()=>{
   if(previousAccount.current===accountKey)return;
-  previousAccount.current=accountKey;generation.current++;setState(null);setOffer(null);setFailureId(null);setFailureReport(null);setOpen(false);setNotice('');setSha('');setQuestion('Как подобрать объём ОЗУ для этой сборки?');setDraft('');setFacts(null);setBusy(false);setUndoConfirm(false);
+  previousAccount.current=accountKey;generation.current++;setState(null);setOffer(null);setFailureId(null);setFailureReport(null);setOpen(false);setNotice('');setSha('');setBasic('');setBasicReply('Привет! Я встроенный помощник без нейросети.');setQuestion('Как подобрать объём ОЗУ для этой сборки?');setDraft('');setFacts(null);setBusy(false);setUndoConfirm(false);
   if(api)void api.enable(false).then(setState).catch(()=>undefined);
  },[accountKey,api]);
  useEffect(()=>{
   generation.current++;setOffer(null);setFailureId(null);setFailureReport(null);setFacts(null);setDraft('');setBusy(false);setUndoConfirm(false);
-  if(api)void api.stop().catch(()=>undefined);
+  if(api)void api.suspend().catch(()=>undefined);
  },[id,accountKey,api]);
  useEffect(()=>{
   if(!api||!open||!state?.enabled||!id)return;
@@ -49,6 +52,7 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
   };
   window.addEventListener(FAILURE_ASSISTANT_OPEN,openFailure);return()=>window.removeEventListener(FAILURE_ASSISTANT_OPEN,openFailure);
  },[api]);
+ useEffect(()=>{if(!api||!open)return;let active=true;const timer=window.setInterval(()=>{if(!document.hidden)void api.state().then(x=>{if(active)setState(x)}).catch(()=>undefined)},750);return()=>{active=false;window.clearInterval(timer)};},[api,open]);
  if(!api||!state?.available)return null;
  const run=async(fn:()=>Promise<void>)=>{
   const seq=++generation.current;setBusy(true);setNotice('');
@@ -56,7 +60,7 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
   finally{if(seq===generation.current){setBusy(false);void api.state().then(setState).catch(()=>undefined);}}
  };
  const stop=()=>{generation.current++;setOffer(null);setBusy(false);setNotice('Остановлено.');setFailureReport(null);void api.stop().then(()=>api.state()).then(setState).catch(()=>undefined);};
- const close=()=>{stop();setFailureId(null);setFailureReport(null);setOpen(false);button.current?.focus();};
+ const close=()=>{generation.current++;setOffer(null);setBusy(false);setFailureId(null);setFailureReport(null);setOpen(false);void api.suspend().catch(()=>undefined);button.current?.focus();};
  const ask=(useModel:boolean)=>{
   if(!id)return;setOffer(null);
   void run(async()=>{const seq=generation.current,result=await api.propose(id,question,useModel);if(seq!==generation.current)return;setOffer(result);setNotice(result?'Проверьте предложенное изменение.':'Безопасное изменение ОЗУ не предложено.');});
@@ -70,8 +74,14 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
     <button className="icon-btn" aria-label="Свернуть панель помощника" onClick={close}><ChevronDown size={20}/></button></header>
    <div className="local-ai-content">
    {!state.enabled?<><p>Помощник анализирует параметры памяти выбранной сборки и ограниченные признаки сбоя при ручном запросе. Он не читает чаты, аккаунты, миры и не отправляет запросы в облако.</p>
-    <button className="btn primary" onClick={()=>void run(async()=>setState(await api.enable(true)))}>Включить локальный помощник</button></>:<>
+    <button className="btn primary" onClick={()=>void run(async()=>{setState(await api.enable(true));setState(await api.calibrate());})}>Включить и проверить устройство</button><small>Проверка короткая и локальная; модель не скачивается без подтверждения.</small></>:<>
     {state.recovery&&<p className="muted small">{state.recovery}</p>}
+    <div className="local-ai-facts"><b>Базовый помощник</b><small>Встроенные ответы по правилам · без нейросети и интернета</small><p role="status">{basicReply}</p><form className="row" onSubmit={e=>{e.preventDefault();setBasicReply(basicAssistantReply(basic));setBasic('')}}><input aria-label="Простой вопрос помощнику" value={basic} maxLength={200} onChange={e=>setBasic(e.target.value)} placeholder="Привет, как выбрать модель?"/><button type="submit" className="btn">Ответить</button></form></div>
+    {!failureId&&<div className="local-ai-facts"><b>Подбор модели для устройства</b><small>Qwen 2.5 0.5B · три степени сжатия, не три разные по числу параметров модели. Скорость синтетической проверки не оценивает качество ответов.</small>
+      {state.calibration?<><p>{state.calibration.reason}</p>{MODEL_CATALOG.map(m=><div key={m.id} className="row local-ai-model-row"><span className="grow"><b>{m.label}</b><small className="muted">{(m.size/1024**2).toFixed(0)} МиБ · {MODEL_LICENSE}{state.calibration?.recommended===m.id?' · Рекомендуется':''}{state.cachedModelId===m.id?' · Последний выбор':''}</small></span><button className="btn" disabled={busy||state.busy||!state.calibration?.eligible.includes(m.id)} onClick={()=>void run(async()=>{setState(await api.downloadModel(m.id));setNotice('Модель проверена и готова.');})}>{state.cachedModelId===m.id?'Использовать':'Выбрать'}</button></div>)}<small>Источник: {MODEL_REPO}. Выбирайте одну модель; при смене управляемый кеш заменяется после проверки.</small><button className="btn" disabled={busy||state.busy} onClick={()=>void run(async()=>setState(await api.resetSetup()))}>Сбросить выбор (файл остаётся)</button></>:<button className="btn" disabled={busy||state.busy} onClick={()=>void run(async()=>setState(await api.calibrate()))}>Проверить устройство</button>}
+      {state.setup?.phase==='downloading'&&<small>Загрузка в фоне: {Math.floor((state.setup.received??0)/1024**2)} / {Math.floor((state.setup.total??0)/1024**2)} МиБ. Ход загрузки есть в центре «Загрузки».</small>}{state.setup?.phase==='verifying'&&<small>Проверяю размер и SHA-256…</small>}{state.setup?.phase==='calibrating'&&<small>Проверяю ресурсы…</small>}
+    </div>}
+
     {failureId?<div className="local-ai-facts"><b>Локальный разбор ошибки</b><small>Только фиксированные признаки исключений; полный журнал, ник, имена файлов и пути не передаются модели.</small>{failureReport&&<><small>{failureReport.source==='model'?'Возможная причина по локальной модели':'Разбор по проверенным правилам (без модели)'}</small><strong>{MARKER_LABEL[failureReport.cause]}</strong><ul>{failureReport.evidence.map(m=><li key={m}>{MARKER_LABEL[m]}</li>)}</ul><p>{MARKER_ADVICE[failureReport.cause]}</p><small>Это предположение, а не гарантия исправления.</small>{failureReport.repairAvailable&&!offer&&<button className="btn primary" disabled={busy} onClick={()=>void run(async()=>{const r=await api.repairFailure(failureId);setOffer(r);setNotice(r?'Проверьте предлагаемое изменение памяти.':'Безопасное восстановление недоступно.');})}>Исправить</button>}{!failureReport.repairAvailable&&<small>Только рекомендации: нет подтверждённого безопасного изменения.</small>}</>}<button className="btn" disabled={busy} onClick={()=>{stop();setFailureId(null);setFailureReport(null);}}>Вернуться к помощнику</button></div>:facts?<div className="local-ai-facts"><b>{facts.name}</b><small>{facts.loader} · Minecraft {facts.mcVersion}</small><small>ОЗУ игры: {facts.ramMb} МБ · свободно {facts.hardware.freeRamMb} МБ · {facts.hardware.cpuThreads} потоков CPU</small></div>:<p className="muted">Выберите сборку.</p>}
     {!failureId&&<button className="btn" disabled={!id||busy||facts?.running} onClick={()=>ask(false)}><Sparkles size={16}/> Быстрый анализ ОЗУ без модели</button>}
     {!failureId&&facts?.running&&<p className="muted small">Закройте Minecraft для изменения параметров.</p>}
@@ -79,12 +89,12 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
       <p className="muted small">До 700 МБ, файл выбираете сами. Укажите контрольную сумму SHA-256 или SHA-512 из доверенного источника. Модель не скачивается автоматически.</p>
       {state.model?<><p><b>{state.model.name}</b><small className="muted"> · {Math.round(state.model.size/1048576)} МБ</small></p><button className="btn" disabled={busy} onClick={()=>void run(async()=>setState(await api.clearModel()))}><X size={15}/> Отключить модель</button></>:<>
       <label className="field">SHA-256 / SHA-512 модели<input value={sha} maxLength={128} onChange={e=>setSha(e.target.value)} placeholder="64 или 128 шестнадцатеричных символов"/></label>
-      <button className="btn" disabled={busy||!/^([a-f0-9]{64}|[a-f0-9]{128})$/i.test(sha)} onClick={()=>void run(async()=>setState(await api.pickModel(sha)))}><FolderOpen size={16}/> Выбрать GGUF</button></>}
+      <button className="btn" disabled={busy||state.busy||!/^([a-f0-9]{64}|[a-f0-9]{128})$/i.test(sha)} onClick={()=>void run(async()=>setState(await api.pickModel(sha)))}><FolderOpen size={16}/> Выбрать GGUF</button></>}
       {!failureId&&<><label className="field">Запрос о памяти<textarea rows={2} maxLength={1800} value={question} onChange={e=>setQuestion(e.target.value)}/></label>
       <button className="btn" disabled={busy||!state.model||!id||facts?.running} onClick={()=>ask(true)}><Bot size={16}/> Спросить локальную модель</button></>}
       {failureId&&<button className="btn" disabled={busy||!state.model} onClick={()=>void run(async()=>{setOffer(null);setFailureReport(await api.diagnose(failureId,true));})}>Повторить анализ моделью</button>}
     </details>
-    {busy&&<div role="status" className="local-ai-progress"><Loader2 size={16} className="spin"/> Работаю локально… <button className="btn" onClick={stop}>Стоп</button></div>}
+    {(busy||state.busy)&&<div role="status" className="local-ai-progress"><Loader2 size={16} className="spin"/> Работаю локально… <button className="btn" onClick={stop}>Стоп</button></div>}
     {offer&&<div className="local-ai-offer"><b>Предлагаемое изменение</b><span>{offer.instanceName}</span><strong>{offer.oldMb} → {offer.newMb} МБ</strong><small className="muted">Источник: {offer.source==='model'?'локальная модель':'правила подбора'}. {offer.usesDefault?'Будет задан лимит для этой сборки.':''} Результат производительности не гарантирован.</small>
       <div className="row"><button className="btn" onClick={stop}>Отмена</button><button className="btn primary" disabled={busy||(!failureId&&facts?.running)} onClick={apply}>Применить</button></div></div>}
     {state.canUndo&&(undoConfirm?<div className="local-ai-offer"><p>Отменить последнее изменение памяти, если оно не было изменено вручную?</p><div className="row"><button className="btn" onClick={()=>setUndoConfirm(false)}>Отмена</button><button className="btn primary" onClick={()=>{setUndoConfirm(false);void run(async()=>{await api.undo();await L.refresh();setNotice('Предыдущее значение возвращено.');})}}>Вернуть</button></div></div>:<button className="btn" disabled={busy} onClick={()=>setUndoConfirm(true)}><Undo2 size={16}/> Отменить последнее изменение</button>)}
