@@ -172,6 +172,8 @@ export function TunnelProvider({ children }: { children: React.ReactNode }): JSX
         if(!disposed&&serial===token&&localSession&&share&&permissions.desktop)setGrantReady(true);
       }).catch(()=>undefined);
     });
+    // Invalidate all in-flight requests, including those started after this effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     return()=>{disposed=true;serial++;generation.current++;off();grantMap.current={};void remove(node).catch(()=>undefined);};
   },[uid,localSession,share,permissions.desktop]);
 
