@@ -3179,3 +3179,7 @@ img.instance-art-icon.preset {object-fit:cover!important}
 @keyframes downloads-indeterminate{from{transform:translateX(-110%)}to{transform:translateX(300%)}}
 .download-row-action{display:flex;gap:5px;align-items:center;width:max-content;max-width:100%;padding:3px 0;border:0;background:none;color:var(--accent);font-size:11px;text-align:left}.download-row-action:hover{text-decoration:underline}.download-row-main>.btn{align-self:start;justify-self:start;padding:5px 8px;min-height:28px;font-size:11px}.downloads-recent-head{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 3px;color:var(--text-secondary);gap:8px}.downloads-recent-head button{font-size:11px}.downloads-empty{display:grid;gap:9px;justify-items:center;text-align:center;color:var(--text-secondary);padding:22px 14px}
 @media(prefers-reduced-motion:reduce){.downloads-popover,.downloads-progress.indeterminate span{animation:none!important}.downloads-progress span{transition:none}}
+
+/* Discoverable build share action; no nested button or crowded icon toolbar. */
+.inst-share-action {width:100%;margin-top:4px;justify-content:center;min-height:32px;font-size:12px;}
+.inst-share-action svg {flex:none;}

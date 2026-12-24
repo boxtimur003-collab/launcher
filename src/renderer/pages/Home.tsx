@@ -1,4 +1,7 @@
-import { ArrowRight, ChevronDown, Download, Plus, Boxes } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, ChevronDown, Download, Plus, Boxes, Share2, Users } from 'lucide-react';
+import { BuildShareDialog } from '../components/BuildShareDialog';
+import type { Instance } from '../../shared/types';
 import { Dropdown } from '../components/Dropdown';
 import { InstanceMenu } from '../components/InstanceMenu';
 import { PlayButton } from '../components/PlayButton';
@@ -12,6 +15,7 @@ import { MODRINTH_URL, NEWS_URL } from '../../shared/config';
 export function Home(): JSX.Element {
   const L = useLauncher();
   const sel = L.selected;
+  const [sharing, setSharing] = useState<Instance | null>(null);
   const showBanner = L.prism && L.prism.instances.length > 0 && !L.settings?.prismBannerDismissed;
 
   return (
@@ -57,6 +61,7 @@ export function Home(): JSX.Element {
         </div>
       </section>
 
+      {sharing && <BuildShareDialog inst={sharing} close={() => setSharing(null)} />}
       <section className="card news">
         <div className="card-head">
           <h2>Новости</h2>
@@ -120,6 +125,8 @@ export function Home(): JSX.Element {
           <h2>Быстрые действия</h2>
         </div>
         <div className="quick-grid">
+          {sel && <button onClick={() => setSharing(sel)}><span className="qi"><Share2 size={26} color="var(--accent)" /></span>Поделиться сборкой</button>}
+          <button onClick={() => L.setPage('friends')}><span className="qi"><Users size={26} color="var(--accent)" /></span>Играть с другом</button>
           <button onClick={() => L.setModal('prism')}>
             <span className="qi">
               <img src={assets.iconImport} alt="" width={34} height={34} />
