@@ -1,5 +1,6 @@
 import type { Activity } from './activity';
 import type { BuildArtworkId } from './buildArtwork';
+import type { CrashDiagnosis } from './crashDiagnosis';
 
 export type Loader = 'vanilla' | 'fabric' | 'forge' | 'quilt' | 'neoforge';
 export const LOADERS: Loader[] = ['vanilla', 'fabric', 'forge', 'quilt', 'neoforge'];
@@ -187,6 +188,7 @@ export interface GameExitEvent {
   code: number | null;
   signal: string | null;
   tail: string[];
+  diagnosis?: CrashDiagnosis;
 }
 
 export interface McVersionInfo {

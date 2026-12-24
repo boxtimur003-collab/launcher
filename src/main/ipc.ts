@@ -532,7 +532,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
 
   handle('instance:openSub', async (id: string, sub: string) => {
-    const allowed = ['mods', 'saves', 'screenshots', 'resourcepacks', 'shaderpacks', 'logs'];
+    const allowed = ['mods', 'saves', 'screenshots', 'resourcepacks', 'shaderpacks', 'logs', 'crash-reports'];
     if (!allowed.includes(sub)) throw new Error('Недопустимая папка.');
     const dir = path.join(instanceDir(id), sub);
     fs.mkdirSync(dir, { recursive: true });
