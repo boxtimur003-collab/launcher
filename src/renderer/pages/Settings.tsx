@@ -3,6 +3,7 @@ import { AccountManager } from '../components/AccountManager';
 import { autoMedia, clearChatCache } from '../components/media';
 import { ConnectionSection } from '../components/ConnectionSection';
 import { Fold } from '../components/Fold';
+import { SettingsArtwork, type SettingsArtName } from '../components/SettingsArtwork';
 import { PartChecks, SourceSelect } from '../components/TransferPicker';
 import { useTurn } from '../social/TurnProvider';
 import { useSocial } from '../social/SocialProvider';
@@ -10,7 +11,11 @@ import { useProfile } from '../social/profiles';
 import { Avatar } from '../components/Avatar';
 import { ProfileModal } from '../components/ProfileModal';
 import { useEffect, useState } from 'react';
-import { FolderOpen, ImagePlus, RefreshCw, UserRound, Gamepad2, Palette, MessageCircle, Settings2, ShieldCheck } from 'lucide-react';
+import {
+  FolderOpen,
+  ImagePlus,
+  RefreshCw,
+} from 'lucide-react';
 import { useLauncher } from '../store';
 import { listAudioDevices, loadAudioPrefs, saveAudioPrefs } from '../social/audioDevices';
 import { resolveDevice, type DeviceInfo } from '../social/model';
@@ -25,7 +30,14 @@ import { settingsGroups, type SettingsGroup } from './settingsGroups';
 import { STYLES } from '../../shared/styles';
 import type { AccentName, JavaInfo, ThemeName } from '../../shared/types';
 
-const GROUP_ICONS={account:UserRound,game:Gamepad2,appearance:Palette,communication:MessageCircle,system:Settings2,admin:ShieldCheck};
+const GROUP_ICONS: Record<SettingsGroup, SettingsArtName> = {
+  account: 'account',
+  game: 'game',
+  appearance: 'appearance',
+  communication: 'calls',
+  system: 'system',
+  admin: 'admin',
+};
 function AudioSection(): JSX.Element {
   const [prefs, setPrefs] = useState(loadAudioPrefs);
   const [mics, setMics] = useState<DeviceInfo[]>([]);
@@ -299,7 +311,8 @@ export function SettingsPage(): JSX.Element | null {
         <h1>Настройки</h1>
       </div>
       <div className="settings">
-        <nav className="settings-nav" aria-label="Разделы настроек">{groups.map(item=>{const Icon=GROUP_ICONS[item.id];return <button key={item.id} type="button" className={`settings-nav-item${activeGroup===item.id?' active':''}`} aria-pressed={activeGroup===item.id} onClick={e=>{setGroup(item.id);e.currentTarget.closest('.main')?.scrollTo({top:0});}}><Icon size={19}/><span>{item.label}</span></button>;})}</nav>
+        <nav className="settings-nav" aria-label="Разделы настроек">{groups.map(item=>{
+return <button key={item.id} type="button" className={`settings-nav-item${activeGroup===item.id?' active':''}`} aria-pressed={activeGroup===item.id} onClick={e=>{setGroup(item.id);e.currentTarget.closest('.main')?.scrollTo({top:0});}}><SettingsArtwork name={GROUP_ICONS[item.id]} size={30} /><span>{item.label}</span></button>;})}</nav>
         <div className="settings-group" key={activeGroup}><div className="settings-group-heading"><h2>{currentGroup.label}</h2><p className="muted small">{currentGroup.description}</p></div>
         {activeGroup==='account'&&<><Fold title="Аккаунт лаунчера" hint="Фото и «о себе»" defaultOpen>
           <ProfileSection />
