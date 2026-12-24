@@ -7,6 +7,7 @@ import { useVoice } from '../renderer/social/VoiceProvider';
 import { socialError } from '../renderer/social/errors';
 import { onToast } from './store';
 import { SettingsTab } from './SettingsTab';
+import { ChatActionsMenu, type ChatAction } from './ChatActionsMenu';
 import { Avatar, GroupTile } from '../renderer/components/Avatar';
 import { CallScreen, IncomingScreen } from './CallScreen';
 import { ChatScroll } from '../renderer/components/ChatScroll';
@@ -20,7 +21,6 @@ import { googleLogin, useNative } from './native';
 import { useAnimatedMobileMessages } from './animatedMessages';
 import {
   ArrowLeft,
-  Clapperboard,
   Hash,
   MessageCircle,
   Phone,
@@ -41,10 +41,12 @@ function Line({
   hint,
   button,
   onSend,
+  autoFocus = false,
 }: {
   hint: string;
   button: string;
   onSend(text: string): Promise<unknown>;
+  autoFocus?: boolean;
 }): JSX.Element {
   const [text, setText] = useState('');
   const submit = (): void => {
@@ -60,6 +62,7 @@ function Line({
     <div className="line">
       <input
         value={text}
+        autoFocus={autoFocus}
         placeholder={hint}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && submit()}
@@ -596,9 +599,30 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
   const V = useVoice();
   const [filter, setFilter] = useState<keyof typeof FILTERS>('all');
   const [query, setQuery] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<'friend' | 'group' | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [cinema, setCinema] = useState(false);
   const canWatch = useCinemaAccess();
+  useEffect(() => { if (!canWatch) setCinema(false); }, [canWatch]);
+  useEffect(() => { if (S.activeChat || V.incoming.length) { setActionsOpen(false); setAdding(null); } }, [S.activeChat, V.incoming.length]);
+  useEffect(() => {
+    if (!adding || actionsOpen) return;
+    const back = (event: Event): void => {
+      if (event.defaultPrevented) return;
+      event.preventDefault(); setAdding(null);
+      addButton.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener('timor-back', back);
+    return () => window.removeEventListener('timor-back', back);
+  }, [adding, actionsOpen]);
+  const chooseAction = (action: ChatAction): void => {
+    setActionsOpen(false);
+    if (action === 'cinema') {
+      setAdding(null);
+      if (canWatch) setCinema(true);
+    } else setAdding(action);
+  };
 
   const friends = S.friends
     .filter((f) => f.state === 'friend')
@@ -641,19 +665,24 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
     <>
       <header className="top">
         <h1>{contacts ? 'Контакты' : 'Чаты'}</h1>
-        <button className="icon add" aria-label="Добавить" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-          <Plus />
+        <button ref={addButton} className="icon add" aria-label="Добавить"
+          aria-haspopup={contacts ? undefined : 'menu'} aria-controls={actionsOpen ? 'chat-actions-menu' : undefined}
+          aria-expanded={contacts ? Boolean(adding) : actionsOpen}
+          onClick={() => {
+            if (contacts) setAdding(value => value ? null : 'friend');
+            else { setAdding(null); setActionsOpen(open => !open); }
+          }}>
+          <Plus aria-hidden="true" />
         </button>
       </header>
       <div className="scroll">
-        {cinema && <Cinema onClose={() => setCinema(false)} />}
-        {canWatch && (<button className="card cinema-entry-button" onClick={() => setCinema(true)}><Clapperboard size={20} aria-hidden="true" /> Войти в кинозал</button>)}
-        {adding && (
-          <>
-            <Line hint="Ник друга" button="Добавить" onSend={(n) => S.addFriend(n)} />
-            {!contacts && <Line hint="Новая группа" button="Создать" onSend={(n) => G.createGroup(n)} />}
-          </>
-        )}
+        {cinema && canWatch && <Cinema onClose={() => setCinema(false)} />}
+        {!contacts && actionsOpen && addButton.current &&
+          <ChatActionsMenu anchor={addButton.current} canWatch={canWatch} onAction={chooseAction} onClose={() => setActionsOpen(false)} />}
+        {adding === 'friend' &&
+          <Line key="add-friend" hint="Ник друга" button="Добавить" autoFocus onSend={async (n) => { await S.addFriend(n); setAdding(null); }} />}
+        {adding === 'group' && !contacts &&
+          <Line key="new-group" hint="Название группы" button="Создать" autoFocus onSend={async (n) => { await G.createGroup(n); setAdding(null); }} />}
         <label className="search">
           <Search size={20} />
           <input type="search" placeholder="Поиск" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -698,7 +727,7 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
             </div>
           ))}
         {rows.map((r) => (
-          <button key={r.key} className="item" onClick={r.open}>
+          <button key={r.key} className="item" onClick={() => { setAdding(null); setActionsOpen(false); r.open(); }}>
             {r.icon}
             <span className="who">
               <b>{r.name}</b>

@@ -1,18 +1,164 @@
-.permission-checklist { display:grid; gap:0; min-width:0; }
-.permission-row { padding:11px 12px; min-height:58px; display:grid; grid-template-columns:20px minmax(0,1fr) auto; align-items:center; gap:9px; }
-.permission-row + .permission-row { border-top:1px solid var(--border-subtle); }
-.permission-row > svg { color:var(--text-secondary); }
-.permission-row > div { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
-.permission-row b { font-size:14px; font-weight:600; }
-.permission-row small, .permission-checklist > small { font-size:12px; color:var(--text-secondary); line-height:1.4; }
-.permission-row button { min-height:40px; padding:6px 9px; font-size:12px; border-radius:10px; white-space:nowrap; }
-.permission-granted { color:#53c69a!important; justify-self:center; }
-.permissions-overlay { position:fixed; z-index:49; inset:0; background:#0009; display:flex; align-items:flex-end; justify-content:center; padding:12px 12px max(12px,env(safe-area-inset-bottom)); }
-.permissions-sheet { width:min(440px,100%); max-height:100%; overflow:auto; background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:24px; padding:17px 14px; display:grid; gap:12px; }
-.permissions-sheet h2,.permissions-sheet p { margin:0; text-align:center; }
-.permissions-sheet p { color:var(--text-secondary); font-size:13px; line-height:1.45; }
-.permissions-symbol { color:var(--accent); margin:0 auto; }
-.permissions-sheet .permission-checklist { border:1px solid var(--border-subtle); border-radius:14px; }
-.permissions-sheet > button { min-height:44px; }
-@media(prefers-reduced-motion:no-preference) { .permissions-sheet { animation:permission-enter .2s ease-out; } }
-@keyframes permission-enter { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:none} }
+.permission-checklist {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+.permission-row {
+  padding: 9px 11px;
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: 21px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+}
+.permission-row + .permission-row { border-top: 1px solid var(--border-subtle); }
+.permission-row > svg { color: var(--text-secondary); flex: none; }
+.permission-row > div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.permission-row b { color: var(--text-primary); font-size: 14px; font-weight: 600; line-height: 1.3; }
+.permission-row small, .permission-checklist > small {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+.permission-checklist > small { padding: 7px 10px; }
+.permission-row button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 9px;
+  font-size: 12px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.permission-granted { color: #53c69a !important; justify-self: center; }
+:root[data-theme='light'] .permission-granted { color: #24744f !important; }
+
+/* These are intentionally solid bases. Glass/custom themes expose translucent
+   --bg-surface values; applying that alone would show private chats through the
+   consent dialog. Tint the solid base with the active surface, never the chat. */
+.permissions-overlay {
+  --permissions-solid: #1c202b;
+  --permissions-button-solid: #292e3a;
+  position: fixed;
+  z-index: 49;
+  inset: 0;
+  background: rgba(0, 0, 0, .66);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  overscroll-behavior: contain;
+}
+:root[data-style='glass'] .permissions-overlay {
+  --permissions-solid: #25283e;
+  --permissions-button-solid: #32364c;
+}
+:root[data-theme='light'] .permissions-overlay {
+  --permissions-solid: #f5f6fb;
+  --permissions-button-solid: #e7e9f1;
+}
+.permissions-sheet {
+  width: min(440px, 100%);
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  color: var(--text-primary);
+  background-color: var(--permissions-solid);
+  background-image: linear-gradient(var(--bg-surface, transparent), var(--bg-surface, transparent));
+  border: 1px solid var(--border-strong, var(--border-subtle));
+  border-radius: 20px;
+  padding: 14px;
+  gap: 10px;
+  box-shadow: 0 18px 56px #0006;
+}
+.permissions-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.permissions-symbol { flex: none; color: var(--accent); }
+.permissions-header h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+.permissions-header h2:focus { outline: none; }
+.permissions-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scroll-padding: 8px;
+}
+.permissions-body p {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.permissions-sheet .permission-checklist {
+  border: 1px solid var(--border-subtle);
+  border-radius: 13px;
+}
+.permissions-sheet .permission-row {
+  padding: 8px 9px;
+  gap: 8px;
+}
+.permissions-sheet .permission-row button,
+.permissions-footer .permissions-skip {
+  color: var(--text-primary);
+  background-color: var(--permissions-button-solid);
+  background-image: linear-gradient(var(--bg-surface-raised, transparent), var(--bg-surface-raised, transparent));
+  border: 1px solid var(--border-subtle);
+}
+.permissions-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  flex: none;
+  gap: 9px;
+}
+.permissions-footer button {
+  min-height: 46px;
+  min-width: 0;
+  padding: 9px 8px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.permissions-footer .permissions-done { color: var(--accent-contrast); background: var(--accent); }
+.permissions-sheet button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 355px) {
+  .permissions-sheet { padding: 12px; }
+  .permissions-sheet .permission-row { padding-inline: 8px; gap: 6px; }
+}
+@media (max-height: 520px) {
+  .permissions-sheet { gap: 8px; padding-block: 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .permissions-sheet { animation: permission-enter .18s ease-out; }
+  @keyframes permission-enter { from { transform: translateY(10px); } to { transform: none; } }
+}
+
+/* Glass only: let a very small amount of the blurred backdrop show through.
+   The dim scrim stays in place. Unsupported WebViews keep the solid fallback. */
+@supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+  :root[data-style='glass'] .permissions-sheet {
+    background-color: rgba(55, 56, 74, .88);
+    background-image: none;
+    -webkit-backdrop-filter: blur(14px) saturate(.8);
+    backdrop-filter: blur(14px) saturate(.8);
+  }
+  :root[data-style='glass'][data-theme='light'] .permissions-sheet {
+    background-color: rgba(248, 248, 253, .88);
+  }
+}
