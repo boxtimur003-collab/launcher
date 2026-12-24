@@ -59,7 +59,9 @@
     <script type="module">
       import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
       import {
-        getAuth,
+        initializeAuth,
+        inMemoryPersistence,
+        browserPopupRedirectResolver,
         GoogleAuthProvider,
         signInWithPopup,
         signOut,
@@ -71,8 +73,9 @@
         authDomain: 'launcher-timor.firebaseapp.com',
         projectId: 'launcher-timor',
         appId: '1:660323428101:web:abca786794bf8dfb68f96c',
-      });
-      const auth = getAuth(app);
+      }, 'timor-launcher-bridge');
+      // A transient, named Auth instance cannot sign the normal website user out.
+      const auth = initializeAuth(app, { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
 
       const ERRORS = {
         'auth/popup-closed-by-user': 'Окно входа закрыто. Нажмите кнопку ещё раз.',
