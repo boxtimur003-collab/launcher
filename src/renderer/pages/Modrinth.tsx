@@ -35,7 +35,7 @@ export function Modrinth(): JSX.Element {
     try{await fn();}catch(e){L.toast('error',(e as Error).message);}
     finally{busyRef.current=false;setOperation(null);setRevision(n=>n+1);}
   };
-  return <div className="page">
+  return <div className="page modrinth-page">
     <div className="page-head">
       <h1><img src={assets.iconModrinth} alt="" width={30} height={30}/> Modrinth</h1>
       <select value={L.selectedId??''} disabled={operation!==null} onChange={e=>L.select(e.target.value)} aria-label="Инстанс для установки">

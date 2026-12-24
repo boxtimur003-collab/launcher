@@ -13,3 +13,8 @@ export function resolveDecoration(choice:unknown,nativeKind:unknown,web:true):Ex
 export function nativeLegacyDecoration(value:unknown):NativeDecorChoice;
 export function webLegacyDecoration(value:unknown):WebDecorChoice;
 export function staticWebWall(value:unknown):'theme'|'image'|'none'|'dots'|'grid'|'aurora';
+export type ChatBackground='bubbles'|'aurora'|'grid'|'none'|'dots';
+export const CHAT_BACKGROUND_CHOICES:readonly ChatBackground[];
+export function chatBackground(value:unknown,legacyDecoration?:unknown):ChatBackground|'image';
+export function liveWallpaperEnabled(map:unknown,theme:unknown,legacyDecoration?:unknown):boolean;
+export function writeLiveWallpaper(map:unknown,theme:unknown,enabled:unknown):Partial<Record<string,boolean>>;

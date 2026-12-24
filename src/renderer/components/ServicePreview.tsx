@@ -1,16 +1,11 @@
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { SettingSwitch } from './SettingSwitch';
 import {
-  SERVICE_PREVIEW_ICONS, SERVICE_PREVIEW_LABEL, SERVICE_PREVIEW_HINT, bindServicePreviewWheel,
-  setServicePreviewEnabled, subscribeServicePreview, servicePreviewEnabled, unavailableServiceLabel,
+  SERVICE_PREVIEW_ICONS, bindServicePreviewWheel,
+  subscribeServicePreview, servicePreviewEnabled, unavailableServiceLabel,
 } from '../../../web/assets/service-preview.mjs';
 import '../../../web/assets/service-preview.css';
 
-const useServicePreview = (): boolean => useSyncExternalStore(subscribeServicePreview,servicePreviewEnabled,()=>false);
-export function ServicePreviewSetting(): JSX.Element {
-  const enabled=useServicePreview();
-  return <SettingSwitch label={SERVICE_PREVIEW_LABEL} hint={SERVICE_PREVIEW_HINT} checked={enabled} onChange={setServicePreviewEnabled}/>;
-}
+const useServicePreview = (): boolean => useSyncExternalStore(subscribeServicePreview,servicePreviewEnabled,()=>true);
 export function ServicePreview({nativeIcon}:{nativeIcon:ReactNode}):JSX.Element|null {
   const enabled=useServicePreview();
   const track=useRef<HTMLDivElement>(null);

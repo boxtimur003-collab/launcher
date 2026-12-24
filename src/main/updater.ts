@@ -2,16 +2,16 @@
  * Обновления из GitHub Releases и история коммитов репозитория.
  * Проверка идёт при каждом запуске, скачивание — по кнопке.
  */
-import { app, net } from 'electron';
-import { readdir, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { app, net, dialog, BrowserWindow } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { log } from './logger';
 import { runningIds } from './launch';
 import { fetchJson } from './download';
-import { isNewerVersion, markCommits, type GithubCommit } from './commits';
+import { markCommits, type GithubCommit } from './commits';
 import { BUILD_REPO, BUILD_SHA } from '../shared/config';
-import type { CommitPage, UpdateState } from '../shared/types';
+import type { CleanupResult, CommitPage, UpdateState } from '../shared/types';
+import { previewCleanup,commitCleanup,canceledCleanup } from './updateCleanup';
+import { windowsCleanupOps } from './windowsCleanupNative';
 import { boundedUpdateCheck, fetchUpdateJson, installedWindowsVersion, portableWindowsVersion, singleFlight, updateCheckMessage } from '../shared/updateCheck';
 
 let state: UpdateState = {
@@ -21,6 +21,7 @@ let state: UpdateState = {
   message: null,
   manual: false,
 };
+let cleanupBusy=false;
 let notify: (s: UpdateState) => void = () => undefined;
 
 function set(patch: Partial<UpdateState>): void {
@@ -37,6 +38,7 @@ export function updateState(): UpdateState {
 
 /** The IPC result is authoritative even when a renderer missed an event. */
 const runCheck = singleFlight(async (): Promise<UpdateState> => {
+  if(cleanupBusy)throw Error('Сначала завершите очистку обновлений.');
   if (!app.isPackaged || !BUILD_REPO) {
     set({ status: 'unsupported', version: null, percent: null, manual: false,
       message: 'Обновления работают в сборке из GitHub Actions.' });
@@ -60,12 +62,14 @@ const runCheck = singleFlight(async (): Promise<UpdateState> => {
 export function checkForUpdate(): Promise<UpdateState> { return runCheck(); }
 
 export async function downloadUpdate(): Promise<void> {
+  if(cleanupBusy)throw Error('Сначала завершите очистку обновлений.');
   if (state.status !== 'available' || state.manual) return;
   set({ status: 'downloading', percent: 0, transferred: undefined, total: undefined, bytesPerSecond: undefined });
   try{await autoUpdater.downloadUpdate();}catch(e){if(updateState().status==='downloading')set({status:'error',message:'Не удалось скачать обновление. Подробности в логе.'});throw e;}
 }
 
 export function installUpdate(): void {
+  if(cleanupBusy)throw Error('Сначала завершите очистку обновлений.');
   if (state.status !== 'ready') throw new Error('Обновление ещё не скачано.');
   if (runningIds().length > 0) throw new Error('Сначала закройте игру.');
   // тихая установка и повторный запуск
@@ -104,35 +108,29 @@ export function initUpdater(onChange: (s: UpdateState) => void): void {
   void checkForUpdate();
 }
 
-/** Удаляет только остатки обновлений: скачанные установщики и старые portable-версии. */
-export async function cleanupUpdates(): Promise<number> {
-  if (['downloading', 'ready'].includes(state.status))
-    throw new Error('Сначала установите обновление.');
-  let freed = 0;
-  const drop = async (path: string): Promise<void> => {
-    const s = await stat(path).catch(() => null);
-    if (!s) return;
-    if (s.isDirectory()) {
-      for (const n of await readdir(path)) await drop(join(path, n));
-      return;
-    }
-    await rm(path).then(
-      () => (freed += s.size),
-      () => undefined,
-    );
-  };
-  const local = process.env.LOCALAPPDATA;
-  // кэш обновлений называется по имени пакета: старый (timorlauncher) и новый (timurcalls)
-  if (local) {
-    await drop(join(local, 'timorlauncher-updater'));
-    await drop(join(local, 'timurcalls-updater'));
-  }
-  const dir = process.env.PORTABLE_EXECUTABLE_DIR;
-  if (dir) {
-    for (const n of await readdir(dir)) {
-      const old = /^(?:TimorLauncher|TimurCalls)\D*(\d+\.\d+\.\d+)[^\\/]*\.exe$/i.exec(n)?.[1];
-      if (old && isNewerVersion(app.getVersion(), old)) await drop(join(dir, n));
-    }
-  }
-  return freed;
+/** Preview/confirm only allowlisted updater files, then use an exact native
+ * handle-bound delete. Renderer never provides filesystem paths. */
+export async function cleanupUpdates(): Promise<CleanupResult> {
+  if(process.platform!=='win32')throw Error('Очистка обновлений доступна только в Windows.');
+  if(cleanupBusy)throw Error('Проверка очистки уже выполняется.');
+  if(['checking','downloading','ready'].includes(state.status))throw Error('Сначала завершите проверку или установите обновление.');
+  cleanupBusy=true;
+  try {
+    const preview=await previewCleanup({home:app.getPath('home'),localAppData:process.env.LOCALAPPDATA,
+      portableDir:process.env.PORTABLE_EXECUTABLE_DIR,portableFile:process.env.PORTABLE_EXECUTABLE_FILE,version:app.getVersion()},windowsCleanupOps);
+    if(!preview.entries.length)return {freed:0,removed:0,skipped:preview.skipped,cancelled:false,limited:preview.limited};
+    const mb=(n:number)=>(n/1048576).toFixed(1)+' МБ';
+    const list=preview.entries.map(x=>'• '+x.label+' ('+mb(x.size)+')').join('\n');
+    const total=preview.entries.reduce((n,x)=>n+x.size,0);
+    const opts:Electron.MessageBoxOptions={type:'warning',title:'Очистка обновлений',message:'Удалить только перечисленные файлы? ('+mb(total)+')',
+      detail:list+'\n\nНастройки, вход, миры, моды и другие файлы не затрагиваются. Неизвестные/изменившиеся файлы и ссылки пропускаются.',
+      buttons:['Отмена','Удалить перечисленные'],defaultId:0,cancelId:0,noLink:true};
+    const win=BrowserWindow.getFocusedWindow();
+    const result=win?await dialog.showMessageBox(win,opts):await dialog.showMessageBox(opts);
+    if(result.response!==1)return canceledCleanup(preview);
+    // Verify again after the user has seen the concrete list; a late updater
+    // notification cannot make a current installation eligible for deletion.
+    if(['checking','downloading','ready'].includes(state.status))throw Error('Появилось обновление. Очистка отменена.');
+    return await commitCleanup(preview,windowsCleanupOps);
+  } finally {cleanupBusy=false;}
 }

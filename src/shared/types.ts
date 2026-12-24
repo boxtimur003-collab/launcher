@@ -284,6 +284,9 @@ export interface MrpackPreview {
   overridesCount: number;
 }
 
+/** Result of explicit, handle-confined Windows updater cleanup. */
+export interface CleanupResult {freed:number;removed:number;skipped:number;cancelled:boolean;limited:boolean}
+
 export interface UpdateState {
   status:
     | 'idle'

@@ -3,7 +3,8 @@
 <style>html,body{margin:0;width:100%;height:100%;background:#151517;color:white;overflow:hidden;}html[data-theme=light] body{background:#fff;color:#161616}#touch{position:fixed;left:8px;top:3px;width:90px;height:32px;background:#888;border:0;z-index:2;}#results{position:absolute;top:65px;font-size:12px;white-space:pre-wrap;}</style>
 </head><body><button id="touch">Кнопка</button><pre id="results"></pre>
 <script type="module">
-import {mountHolidayGarland,setHolidayGarlandEnabled} from '../../web/assets/holiday-garland.mjs';
+import {mountHolidayGarland} from '../../web/assets/holiday-garland.mjs';
+import {acceptVisualFeatures} from '../../web/assets/global-visual-features.mjs';
 let time=new Date(2026,11,30,12).getTime();const RealDate=Date;window.Date=class extends RealDate{constructor(...a){super(...(a.length?a:[time]));}static now(){return time;}};
 const platform=new URLSearchParams(location.search).get('platform')||'web',el=()=>document.querySelector('.holiday-garland'),bulb=()=>el()?.querySelector('.holiday-garland__bulb');
 const refresh=()=>window.dispatchEvent(new Event('focus')),assert=(pass,label)=>{if(!pass)throw Error(label);return label;},results=[];
@@ -11,7 +12,7 @@ const colorNums=s=>s.match(/[\d.]+/g).slice(0,3).map(Number);
 const luminance=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
 const ratio=(a,b)=>{const [x,y]=[luminance(a),luminance(b)].sort((a,b)=>b-a);return (x+.05)/(y+.05);};
 try{
-setHolidayGarlandEnabled(true);const dispose=mountHolidayGarland(platform);
+acceptVisualFeatures({holidayGarland:true});const dispose=mountHolidayGarland(platform);
 const r=el().getBoundingClientRect();
 results.push(assert(r.height<=13&&r.top>=0&&r.left>=0&&r.right<=innerWidth,'safe strip'));
 results.push(assert(getComputedStyle(el()).pointerEvents==='none'&&el().getAttribute('aria-hidden')==='true'&&el().hasAttribute('inert'),'not interactive'));
@@ -36,7 +37,7 @@ delete document.documentElement.dataset.holidayMotion;
 time=new RealDate(2027,0,1).getTime();refresh();results.push(assert(el().dataset.variant==='classic','Jan still classic'));
 time=new RealDate(2027,1,1).getTime();document.dispatchEvent(new Event('visibilitychange'));results.push(assert(!el(),'Feb removed'));
 time=new RealDate(2027,11,1).getTime();refresh();results.push(assert(el().dataset.variant==='warm','next Dec reappears'));
-setHolidayGarlandEnabled(false);results.push(assert(!el(),'opt-out removes'));setHolidayGarlandEnabled(true);results.push(assert(!!el(),'opt-in restores'));
+acceptVisualFeatures({holidayGarland:false});results.push(assert(!!el(),'unverified global disable ignored'));acceptVisualFeatures({holidayGarland:true});results.push(assert(!!el(),'default seasonal garland remains'));
 dispose();results.push(assert(!el(),'cleanup'));
 document.getElementById('results').textContent=JSON.stringify({pass:true,width:innerWidth,platform,count,variants,results});
 }catch(e){document.getElementById('results').textContent=JSON.stringify({pass:false,width:innerWidth,platform,error:e.message,results});}

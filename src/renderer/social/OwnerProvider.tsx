@@ -11,7 +11,7 @@ import { useTurn } from './TurnProvider';
 import { rtdb } from './firebase';
 import { OwnerFx } from '../components/OwnerFx';
 import { StyleFx } from '../components/StyleFx';
-import { useFxSpeed } from '../bubblePreference';
+import { useFxSpeed, useHasChatFxSurface, useInitializeChatPreferences } from '../bubblePreference';
 import { useDecorationKind } from '../components/DecorationSettings';
 import {
   emptyOwner,
@@ -207,11 +207,13 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
 
   // «тема для всех» отключена: оформление каждый выбирает себе сам
   const style = L.settings?.style ?? 'classic';
+  useInitializeChatPreferences(L.settings?.style);
   useEffect(() => {
     document.documentElement.dataset.style = style;
   }, [style]);
   const fxKind = useDecorationKind(style);
   const [effectSpeed] = useFxSpeed(style);
+  const chatFx=useHasChatFxSurface();
 
   const a = on ? data.announce : null;
   const showAnnounce = a && a.at !== dismissed && isAnnounceFresh(a, Date.now(), offset.current);
@@ -238,7 +240,7 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
           </button>
         </div>
       )}
-      {fxKind && <StyleFx kind={fxKind} speed={effectSpeed} />}
+      {fxKind && !chatFx && <StyleFx kind={fxKind} speed={effectSpeed} />}
       {fx && <OwnerFx key={fx.id} kind={fx.kind} onDone={() => setFx(null)} />}
       {props.children}
     </Ctx.Provider>

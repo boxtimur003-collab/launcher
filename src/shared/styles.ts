@@ -65,7 +65,7 @@ export const STYLES: StyleInfo[] = [
     id: 'bubbles',
     label: 'Пузыри',
     swatch: 'linear-gradient(135deg,#10263a,#4c87a9 55%,#c9b3ff)',
-    fx: 'bubbles',
+    fx: null,
   },
   {
     id: 'gradient',
