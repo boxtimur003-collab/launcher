@@ -33,7 +33,20 @@ try{
  const js=s=>w.webContents.executeJavaScript(s);
  const snapshot=()=>js('window.qa.snapshot()');
  let initial;
+ for(let i=0;i<10;i++){await wait(100);initial=await snapshot();if(initial.focus&&initial.active==='on'&&initial.canvasPresent)break;}
+ report.metrics.startup=initial;checkpoint('native startup snapshot');
+ if(initial.reducedMotion){
+   // CI's OS accessibility preference may disable production decoration. Prove
+   // it is honored first, then emulate only this test WebContents (never OS/user settings).
+   assert.equal(initial.centers.length,0,'native reduced-motion preference honored');
+   w.webContents.debugger.attach('1.3');
+   await w.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+   await wait(120);
+   assert.equal((await snapshot()).reducedMotion,false,'fixture media emulation only');
+   report.metrics.reducedMotionEmulated=true;
+ }
  for(let i=0;i<30;i++){await wait(100);initial=await snapshot();if(initial.focus&&initial.active==='on'&&initial.centers.length)break;}
+ report.metrics.afterStartup=initial;checkpoint('native first-paint snapshot');
  assert.equal(initial.active,'on','native active/focus flag must enable drawing');
  assert.equal(initial.focus,true,'native window must be focused');
  assert.ok(initial.centers.length>0);

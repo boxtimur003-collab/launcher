@@ -5,6 +5,9 @@ import {mountAmbientActivity} from '../../src/renderer/ambientPerformance';
 import '../../src/renderer/styles/styles.css';
 
 const win = window as Window & {qa?: unknown};
+const errors:string[]=[];
+window.addEventListener('error',event=>errors.push(String(event.message)));
+window.addEventListener('unhandledrejection',event=>errors.push(String(event.reason)));
 const originalClear = CanvasRenderingContext2D.prototype.clearRect;
 const originalDraw = CanvasRenderingContext2D.prototype.drawImage;
 let centers: {x:number;y:number}[] = [], frames=0, moves=0, clicks=0, popPaints=0;
@@ -37,5 +40,5 @@ Math.random=rnd;
 function render(fast:boolean){
  root.render(<><div className="qa-surface"><button id="qa-button" onClick={()=>clicks++}>Control</button></div><StyleFx key={String(fast)} kind="bubbles" speed={.5} fast={fast}/></>);
 }
-win.qa={render,resetSeed(){seed=123456;},snapshot:()=>({centers:[...centers],frames,moves,clicks,popPaints,active:document.documentElement.dataset.ambientActive,focus:document.hasFocus(),hidden:document.hidden})};
+win.qa={render,resetSeed(){seed=123456;},snapshot:()=>({centers:[...centers],frames,moves,clicks,popPaints,active:document.documentElement.dataset.ambientActive,focus:document.hasFocus(),hidden:document.hidden,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,canvasPresent:!!document.querySelector('.style-fx'),canvasVisibility:document.querySelector('.style-fx')?getComputedStyle(document.querySelector('.style-fx')!).visibility:null,errors:[...errors]})};
 render(false);
