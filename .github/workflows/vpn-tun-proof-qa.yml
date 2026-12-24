@@ -24,9 +24,12 @@ jobs:
         shell: pwsh
         run: |
           $csc=Join-Path $env:SystemRoot 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-          & $csc /nologo /target:exe /platform:x64 /out:$env:RUNNER_TEMP/TunQaJobSupervisor.exe scripts/vpn-tun-qa/JobSupervisor.cs
+          $source=Join-Path $PWD 'scripts\vpn-tun-qa\JobSupervisor.cs'
+          $out=Join-Path $env:RUNNER_TEMP 'TunQaJobSupervisor.exe'
+          if(-not (Test-Path -LiteralPath $source)){throw 'QA supervisor source missing'}
+          & $csc '/nologo' '/target:exe' '/platform:x64' "/out:$out" $source
           if ($LASTEXITCODE -ne 0) { throw 'QA supervisor source did not compile' }
-          Remove-Item -LiteralPath "$env:RUNNER_TEMP/TunQaJobSupervisor.exe" -Force
+          Remove-Item -LiteralPath $out -Force
       - name: Parse PowerShell QA source without running
         shell: pwsh
         run: |
@@ -85,7 +88,10 @@ jobs:
         run: |
           $dir=Join-Path ([System.IO.Path]::GetTempPath()) 'timor-sing-box-1.14.11-windows-x64-qa'
           $csc=Join-Path $env:SystemRoot 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-          & $csc /nologo /target:exe /platform:x64 "/out:$dir/TunQaJobSupervisor.exe" scripts/vpn-tun-qa/JobSupervisor.cs
+          $source=Join-Path $PWD 'scripts\vpn-tun-qa\JobSupervisor.cs'
+          $out=Join-Path $dir 'TunQaJobSupervisor.exe'
+          if(-not (Test-Path -LiteralPath $source)){throw 'QA supervisor source missing'}
+          & $csc '/nologo' '/target:exe' '/platform:x64' "/out:$out" $source
           if ($LASTEXITCODE -ne 0) { throw 'QA supervisor compile failed' }
           node --input-type=module -e "import {build} from 'esbuild';import path from 'node:path';import os from 'node:os';await build({entryPoints:['scripts/vpn-tun-qa/policy-cli.ts'],outfile:path.join(os.tmpdir(),'timor-sing-box-1.14.11-windows-x64-qa','tun-policy.cjs'),bundle:true,platform:'node',format:'cjs',target:'node20'})"
       - name: Explicit owner-approved disposable TUN lab with exact rollback
