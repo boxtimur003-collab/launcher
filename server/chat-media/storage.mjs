@@ -15,7 +15,8 @@ const fail=(code,msg)=>new MediaError(code,msg);
 export function safeName(value){
  if(typeof value!=='string')return 'file';
  // Filenames are metadata only; never used for filesystem paths.
- return value.normalize('NFKC').replace(/[<>:"/\\|?*\[\]\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'_').replace(/^[.\s]+|[.\s]+$/g,'').slice(0,100)||'file';
+ // eslint-disable-next-line no-control-regex -- reject control characters in Content-Disposition metadata.
+ return value.normalize('NFKC').replace(/[<>:"/\\|?*[\]\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'_').replace(/^[.\s]+|[.\s]+$/g,'').slice(0,100)||'file';
 }
 export function disposition(name,inline=false){
  const ascii=safeName(name).replace(/[^\x20-\x7e]/g,'_').replace(/["\\]/g,'_');
@@ -52,7 +53,7 @@ export function validatedType(kind,declared,head,name){
 export function parseUpload(req,maxBytes=MAX_BYTES){
  const h=req.headers;
  if(typeof h['x-timor-scope']!=='string'||h['x-timor-scope'].length>1024)throw fail(400,'Не указан чат.');
- let scope;try{scope=normalizeScope(JSON.parse(h['x-timor-scope']))}catch{}
+ let scope;try{scope=normalizeScope(JSON.parse(h['x-timor-scope']))}catch{throw fail(400,'Некорректный чат.')}
  if(!scope)throw fail(400,'Некорректный чат.');
  const kind=h['x-timor-kind'];
  if(!KINDS.has(kind)||typeof h['x-timor-name']!=='string'||h['x-timor-name'].length>1200)throw fail(400,'Некорректный тип или имя файла.');
