@@ -1,12 +1,12 @@
-name: Pion owned loopback RTP proof (synthetic only)
+name: Pion owned loopback relay proof (synthetic only)
 on:
   push:
-    branches: [qa/pion-owned-loopback-rtp-dec26]
+    branches: [qa/pion-owned-loopback-relay-dec26]
 permissions:
   contents: read
 jobs:
   verify:
-    if: github.ref == 'refs/heads/qa/pion-owned-loopback-rtp-dec26' && github.run_attempt == 1
+    if: github.ref == 'refs/heads/qa/pion-owned-loopback-relay-dec26' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -53,11 +53,11 @@ jobs:
           sha256sum -c qa/pins.sha256
           GOPROXY=off "$GO" test -mod=readonly -c -o "$RUNNER_TEMP/pion-rtp.test"
           sha256sum -c qa/pins.sha256
-      - name: Actual synthetic loopback ICE DTLS SRTP RTP send and revoke
+      - name: Actual synthetic loopback ICE DTLS SRTP relay plus send-revoke
         shell: bash
         run: |
           set -euo pipefail
-          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/pion-gopath" GOPROXY=off GOTOOLCHAIN=local "$RUNNER_TEMP/pion-rtp.test" -test.v -test.run '^TestOwnedLoopbackRTP$' -test.count=3 -test.timeout=30s
-      # Runtime only two pre-bound UDP loopback sockets, destination guards,
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/pion-gopath" GOPROXY=off GOTOOLCHAIN=local "$RUNNER_TEMP/pion-rtp.test" -test.v -test.run '^TestOwnedLoopback(Relay|RTP)$' -test.count=3 -test.timeout=45s
+      # Runtime only pre-bound UDP loopback pairs, destination guards,
       # sealed library Net (no DNS/other opens). No external ICE, user media,
       # production host, elevated privilege, namespace/firewall, secrets or artifacts.
