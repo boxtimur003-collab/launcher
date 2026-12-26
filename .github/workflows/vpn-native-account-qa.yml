@@ -1,0 +1,56 @@
+name: Windows packaged VPN account-lock IPC fixture
+on:
+  push:
+    branches: [qa/vpn-native-account-lock-dec26]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  locked-ipc:
+    if: github.ref == 'refs/heads/qa/vpn-native-account-lock-dec26'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Confirm exact source and install lock without lifecycle scripts
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA) { throw 'Unexpected checkout' }
+          if (@(git ls-files).Count -ne 22) { throw 'Unexpected tree path count' }
+          if (@(git ls-files '.github/workflows/*').Count -ne 1) { throw 'Unexpected workflow' }
+          if (git ls-files | Where-Object { $_ -match '(?i)\.(pem|key|p12|pfx|pkcs12|jks|keystore)$' }) { throw 'Signing inputs forbidden' }
+          $pins=Get-Content -Raw -LiteralPath 'qa/source-pins.json' | ConvertFrom-Json
+          foreach($p in $pins) { if ((Get-FileHash -LiteralPath $p.path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $p.sha256) { throw 'Exact source pin mismatch' } }
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Signed synthetic lease and cancellation proof using exact production source
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'vpn-lease-fixture'
+          New-Item -ItemType Directory -Path $out -ErrorAction Stop | Out-Null
+          & '.\node_modules\.bin\esbuild.cmd' tests/vpn-account-authorization-draft.test.ts tests/vpn-preview-epoch.test.ts --bundle --platform=node --format=cjs --target=node24 "--outdir=$out" --log-level=error
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test (Join-Path $out 'vpn-account-authorization-draft.test.js') (Join-Path $out 'vpn-preview-epoch.test.js')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Download exact official Electron runtime and validate archive
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'vpn-electron-44.12.2.zip'
+          $runtime = Join-Path $env:RUNNER_TEMP 'vpn-electron-44.12.2'
+          if ((Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath $runtime)) { throw 'Unexpected existing fixture' }
+          curl.exe --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 'https://github.com/electron/electron/releases/download/v44.12.2/electron-v44.12.2-win32-x64.zip' --output $zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Item -LiteralPath $zip).Length -ne 158717608) { throw 'Electron runtime size mismatch' }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '32068f41ef9675b08358d9a0e90566eea3fdd5046ce259db0d7cce22fe83c821') { throw 'Electron runtime hash mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $runtime -ErrorAction Stop
+          node qa/prepare.mjs --runtime $runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # No VPN core, real auth, signing, deployment or artifacts. No privilege or system network change.

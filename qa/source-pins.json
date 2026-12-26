@@ -1,0 +1,82 @@
+[
+  {
+    "path": ".gitattributes",
+    "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+  },
+  {
+    "path": "functions/vpn-account-authority-draft.cjs",
+    "sha256": "00690bb5a00aafb6c7969ec6fb2b684f0ad3f84ff80254d42c9050b22ea8abf2"
+  },
+  {
+    "path": "functions/vpn-account-sync-draft.cjs",
+    "sha256": "83240f787d4dc73ba595c5c2dc756976adc801822f671fc4f8c24405483e9c6d"
+  },
+  {
+    "path": "package-lock.json",
+    "sha256": "22e1304b9531e3fbb213733b213c1d3f3a599a35a731ae2526c8176699c97db4"
+  },
+  {
+    "path": "package.json",
+    "sha256": "a13ff130e2a6f54afed6a90749d600c380379f264decd3f53242bfd84d35a28a"
+  },
+  {
+    "path": "qa/host-main.ts",
+    "sha256": "3e345b4b2906fd8ee04ca9e32488a21e94f7258b3f960409c7f00f26e342d24e"
+  },
+  {
+    "path": "qa/prepare.mjs",
+    "sha256": "9bd5ad96f5ce284051bb29f7c24e050987a801e30dcd5c23028df5069e3f5346"
+  },
+  {
+    "path": "src/main/vpn/accountAttestationDraft.ts",
+    "sha256": "1a2a16adc387ec812a306afc58c6b101a2c21e5d4cb94f0268c054953e35ddf8"
+  },
+  {
+    "path": "src/main/vpn/accountAuthorizationDraft.ts",
+    "sha256": "581a7d4929302829d707e7a225e84e00188003be67c8605d950dd73dab9eddd7"
+  },
+  {
+    "path": "src/main/vpn/accountLock.ts",
+    "sha256": "f5ff7430a3ad274fcf6fadebedab37a0f559f608ea3057eba61aebbdf83fd115"
+  },
+  {
+    "path": "src/main/vpn/localGuard.ts",
+    "sha256": "231a10c31904099b2ad5b5a2d97bf0725e94b27ce9d2d834826c9d42449cfa8d"
+  },
+  {
+    "path": "src/main/vpn/localIpc.ts",
+    "sha256": "b0b95afac1598909c8955b3cb2b0cd2a6e32b452ad0be8447d63ab8f471b5417"
+  },
+  {
+    "path": "src/preload/index.ts",
+    "sha256": "fa4efb186fd785b60c7f1264b3c4d8b5ed6a4c1ac4e132af4316e706af257de9"
+  },
+  {
+    "path": "src/shared/vpnJsonProfile.ts",
+    "sha256": "fff9b819fa546bcfa1a93d9e53b352bef0cd6118522fbd4c134bdc7f3f1deef0"
+  },
+  {
+    "path": "src/shared/vpnLocalApi.ts",
+    "sha256": "e8bb096a47d11a492afcc17b2daa33568422471f0c4e7c97f0b4598f8943ad1d"
+  },
+  {
+    "path": "src/shared/vpnPlan.ts",
+    "sha256": "4009b47dd6e0a4947b0d832b27be4c83db60ce910b8e6f266a09ff86c1454e97"
+  },
+  {
+    "path": "src/shared/vpnPreview.ts",
+    "sha256": "1a479efeae785c26817d107c37604b2eabd6f421c1c239bb582ed94d54257c82"
+  },
+  {
+    "path": "src/shared/vpnPreviewEpoch.ts",
+    "sha256": "3e61930ba2a707f9c0e01c08efe4d292a67d54328b818c858654f87e84203eab"
+  },
+  {
+    "path": "tests/vpn-account-authorization-draft.test.ts",
+    "sha256": "cbd25a14b6370f65bbf5fc4f693338a45af50e7b400477be4b8935893a852f33"
+  },
+  {
+    "path": "tests/vpn-preview-epoch.test.ts",
+    "sha256": "0e68260287326e12ab1b20680e7a2cf25acb2f9cb12fe81082c0091b838edf4a"
+  }
+]
