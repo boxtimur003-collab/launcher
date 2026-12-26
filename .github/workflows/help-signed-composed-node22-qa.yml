@@ -1,0 +1,53 @@
+name: Isolated Node 22 signed own-guidance composition QA
+on:
+  push:
+    branches:
+      - qa/help-signed-composed-node22-dec26
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    if: github.ref == 'refs/heads/qa/help-signed-composed-node22-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.1'
+      - name: Exact runtime and source bytes, pinned esbuild only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v22.22.1
+          sha256sum --check <<'HASHES'
+          a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9  .gitattributes
+          429e34a9d0147798d0db208d1ed20e736a776930ae403d3d2461ead66f3c6f36  package.json
+          c31fac92e4b5434d354536f27598a6667f81295aae55a7b511be975e2f735f1f  package-lock.json
+          2648056365edc4523808a8f9f16ac6e492b39553efa1b57c7c22d6d30595d33d  functions/help-broker.cjs
+          a0980cdae3583bb6d7bbe100b78f6520ff7fa069a41c35021acc03ed91834f9a  functions/help-dual-self-rendezvous-draft.cjs
+          38f8fa720535a0fcdacafaa480199f1c48e518b063322a4020918fb65be0e3e2  functions/help-firebase-public-self-draft.cjs
+          6fca55a1f4df22d0afbc7d44c1baae2f99a0ff6f97210921eaf874eeb5556bbe  functions/help-private-ledger-draft.cjs
+          9eaee07e3750cbc490a23a4197d17c701a2162616463058aca059b173b4c70fa  functions/help-private-pair-service-draft.cjs
+          958098da10f145f858ad296ccfe6083a5adb19215c7a1657542ac260fe25ffe8  functions/help-private-wire-draft.cjs
+          54ab0a266fedf2bfff48e8449096c96ec2421611e6040a369229c36811a1ca56  src/renderer/social/helpConsent.ts
+          1f93500e30708dcf1e6fff4815c70f886a3a433b69dbe899634ac8f8d94bd776  src/renderer/social/helpGuidance.ts
+          dfef485d3ad91f3106ea2f796afca6d06444346f31ac6ac3c81bb156d8201011  scripts/qa/help-signed-composed-service.test.ts
+          HASHES
+          npm ci --ignore-scripts --no-audit --no-fund
+          test "$(node -p "require('./node_modules/esbuild/package.json').version")" = 0.28.2
+          openssl version
+      - name: Synthetic local composition, no live service
+        shell: bash
+        run: |
+          set -euo pipefail
+          q="$(mktemp -d "$RUNNER_TEMP/signed-composed-node22-qa.XXXXXX")"
+          env -i PATH="$PATH" HOME="$q" TMPDIR="$q" CI=true node node_modules/esbuild/bin/esbuild scripts/qa/help-signed-composed-service.test.ts --bundle --platform=node --format=cjs --packages=external --outfile="$q/composed-test.cjs"
+          env -i PATH="$PATH" HOME="$q" TMPDIR="$q" CI=true node --test --test-reporter=tap "$q/composed-test.cjs" | tee "$q/proof.tap"
+          grep -Fx "# tests 5" "$q/proof.tap"
+          grep -Fx "# pass 5" "$q/proof.tap"
+          grep -Fx "# fail 0" "$q/proof.tap"
+          grep -Fx "# skipped 0" "$q/proof.tap"
