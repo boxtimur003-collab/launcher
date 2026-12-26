@@ -38,7 +38,7 @@ function createProviderApprovalWriterFixture({auth,store,acceptedVpnAuthority,pi
   // deleted markers, selected profile metadata, current singleton approval and one-use
   // review from one serializable transaction; write approval plus consume review atomically.
   // Never read ciphertext or secrets into this writer; metadata is server-derived.
-  return store.transact(x.subjectUid,x.profileId,async s=>{
+  return store.transact(x.subjectUid,x.profileId,s=>{
    const now=clock();if(!n(now)||now<started||now-started>5000||p.exp*1000<=now||!s||s.ownerDeleted!==false)fail();
    const f=exact(s.ownerFence,ownerFenceKeys);
    if(!f||f.v!==1||f.uid!==p.uid||f.authTime!==p.authTime||f.generation!==x.ownerFenceGeneration||f.enabled!==true||!n(f.expiresAt)||f.expiresAt<=now||f.expiresAt>now+30000)fail();
