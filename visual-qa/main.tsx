@@ -1,0 +1,13 @@
+import {createRoot} from 'react-dom/client';
+import '@fontsource-variable/inter';
+import '../src/renderer/styles/tokens.css';
+import '../src/renderer/styles/app.css';
+import '../src/renderer/styles/styles.css';
+import '../web/assets/setting-switch.css';
+import '../web/assets/setting-row-icons.css';
+import {Modrinth} from '../src/renderer/pages/Modrinth';
+import {FALLBACK_CATALOG_CATEGORIES} from '../src/shared/catalogFilters';
+const calls:unknown[]=[];const fail=(name:string)=>{calls.push(['FORBIDDEN',name]);throw Error('Forbidden QA action');};
+const synthetic=[{projectId:'QA000001',versionId:'QA000011',title:'Z 10',mcVersion:'1.20.1',loader:'fabric',size:10,description:'Synthetic QA',evidence:'better-worlds-marker'}, {projectId:'QA000002',versionId:'QA000012',title:'A',mcVersion:'1.21.1',loader:'neoforge',size:2,description:'Synthetic QA',evidence:'better-worlds-marker'}, {projectId:'QA000003',versionId:'QA000013',title:'Z 2',mcVersion:'1.20.1',loader:'fabric',size:7,description:'Synthetic QA',evidence:'author-map',fullPackOnly:true},{projectId:'QA000004',versionId:'QA000014',title:'B',mcVersion:'1.20.1',loader:'forge',size:7,description:'Synthetic QA',evidence:'better-worlds-marker'}];
+Object.assign(window,{__qaCalls:calls,timor:{instance:{worlds:async()=>[],searchMaps:async(id:string,q:string)=>{calls.push([id,q]);return {items:synthetic,online:true};},importWorld:()=>fail('importWorld'),installMap:()=>fail('installMap'),openSub:()=>fail('openSub')},modrinth:{listMods:async()=>[],catalogInstalled:async(instanceId:string,kind:string)=>({instanceId,kind,ids:[],unresolved:0}),search:async()=>({hits:[],total:0}),categories:async()=>FALLBACK_CATALOG_CATEGORIES},system:{openExternal:()=>fail('openExternal')}}});
+createRoot(document.getElementById('root')!).render(<div className="app"><main className="main"><Modrinth/></main></div>);
