@@ -2,6 +2,10 @@
 export const MODEL_REPO = 'Qwen/Qwen2.5-0.5B-Instruct-GGUF';
 export const MODEL_REVISION = '9217f5db79a29953eb74d5343926648285ec7e67';
 export const MODEL_LICENSE = 'Apache-2.0';
+/** Production stays off until exact hosted quality and native packaged Windows proof. */
+export const LOCAL_MODEL_RUNTIME_RELEASE_READY:boolean=false;
+export const LOCAL_ASSISTANT_NATIVE_CLEANUP_READY:boolean=false;
+export const LOCAL_RAM_MUTATION_RELEASE_READY:boolean=false;
 export const MODEL_CAP = 700*1024*1024;
 export const MODEL_CATALOG = [
  {id:'qwen-q3',label:'Qwen 2.5 0.5B · Q3_K_M',file:'qwen2.5-0.5b-instruct-q3_k_m.gguf',size:432041824,sha256:'590d2479d401db206fe12a4562294d2de6211e06338a6e34fbad64b32f1469d0',tier:'light'},
@@ -16,7 +20,7 @@ export interface CalibrationResult {tier:ModelTier;recommended:CuratedModelId|nu
 const GiB=1024**3;
 export const modelUrl=(m:CuratedModel)=>`https://huggingface.co/${MODEL_REPO}/resolve/${MODEL_REVISION}/${m.file}`;
 export const findCuratedModel=(id:unknown):CuratedModel|undefined=>MODEL_CATALOG.find(x=>x.id===id);
-/** Only Q3 has completed actual Windows managed download + offline inference QA. */
+/** Only the official Q3 variant is catalog-eligible. Product model readiness is a separate hard-off gate. */
 export const isManagedModelReady=(id:unknown):boolean=>id==='qwen-q3';
 /** Includes the downloaded weights, temporary verified copy, and a 1 GiB disk reserve. */
 export function allowsModel(b:ModelBudget,m:{size:number}):boolean{
@@ -26,7 +30,7 @@ export function allowsModel(b:ModelBudget,m:{size:number}):boolean{
 export function selectModel(b:ModelBudget,elapsedMs:number):CalibrationResult{
  const eligible=MODEL_CATALOG.filter(m=>isManagedModelReady(m.id)&&allowsModel(b,m)).map(m=>m.id);
  if(!Number.isFinite(elapsedMs)||elapsedMs<0||elapsedMs>250||!eligible.length)return {tier:'rules',recommended:null,eligible,reason:'Сейчас лучше использовать быстрые встроенные правила без модели.'};
- // Keep recommendations within independently verified native model variants.
+ // Keep hardware recommendations within the exact approved catalog candidate.
  const queue:CuratedModelId[]=['qwen-q3'];
  const id=queue.find(x=>eligible.includes(x));const selected=findCuratedModel(id);
  return selected?{tier:selected.tier,recommended:selected.id,eligible,reason:'Подбор учитывает свободную память, диск и короткую синтетическую проверку CPU. Это не оценка качества ответов.'}:{tier:'rules',recommended:null,eligible,reason:'Недостаточно ресурсов для рекомендованного варианта.'};
