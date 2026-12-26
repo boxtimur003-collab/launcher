@@ -16,7 +16,7 @@ export function LocalWorldImport({busy,importing,running,onImport,onOpenFolder}:
    </button>
    <button type="button" className="btn" onClick={onOpenFolder}><FolderOpen size={16}/> Папка миров</button>
   </div>
-  <p className="muted small">Выберите отдельный ZIP мира Java Edition. После проверки потребуется подтверждение; существующие миры не заменяются. Используйте карты от проверенных авторов: датапаки могут содержать игровые команды. Уточните совместимость с вашей версией Minecraft.</p>
+  <p className="muted small">Выберите отдельный ZIP мира Java Edition. После проверки потребуется подтверждение с названием, версией и сводкой по файлам регионов; существующие миры не заменяются. Используйте карты от проверенных авторов: датапаки могут содержать игровые команды. Уточните совместимость с вашей версией Minecraft.</p>
   {running&&<p className="muted small" role="status">Закройте игру перед импортом.</p>}
  </section>;
 }
