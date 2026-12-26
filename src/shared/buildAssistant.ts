@@ -99,6 +99,45 @@ export function assistantPrompt(userText:string,context:AssistantContext,allowed
  return JSON.stringify({instruction:'Верни только JSON {"version":1,"actions":[...]} с предложениями, не командами. Разрешено только '+allowed+'. Не выдумывай файлы и не исполняй команды. Если нет безопасного предложения, верни пустой список.',request:userText,
   facts:{mcVersion:build.mcVersion,loader:build.loader,loaderVersion:build.loaderVersion,ramMb:build.ramMb,hardware,...(!allowedKinds||allowedKinds.has('option')?{options:build.options}:{}),...(!allowedKinds||allowedKinds.has('add')?{installedCount:build.installedSha1.length,candidates:candidates.map(({id,folder,filename,size})=>({id,folder,filename,size}))}:{})}});
 }
+/** Small local models receive only a canonical, explicitly requested RAM target.
+ * Match the whole request: no extra actions, relative deltas, negation, guesses or commands. */
+export const RAM_MODEL_SYSTEM_PROMPT='Ты предлагаешь, но ничего не меняешь. Если запрос не про RAM, верни пустой actions. Только JSON.';
+const RAM_WORD=String.raw`(?:озу|ram|оперативную память|оперативной памяти|оперативная память)`;
+const RAM_AMOUNT=String.raw`([1-9][0-9]{0,5}) *(мб|mb|гб|gb)`;
+const RAM_INTENTS:readonly {pattern:RegExp;direction:0|1|-1}[]=[
+ {pattern:new RegExp(String.raw`^(?:пожалуйста,? )?(?:предложи )?(?:установи(?:ть)?|выдели(?:ть)?|поставь|поставить|задай|задать|измени(?:ть)?) (?:объ[её]м )?${RAM_WORD}(?: сборки)? (?:до |в размере |на )?${RAM_AMOUNT}[.!]?$`,'iu'),direction:0},
+ {pattern:new RegExp(String.raw`^(?:пожалуйста,? )?(?:предложи )?(?:выдели(?:ть)?|установи(?:ть)?|поставь) ${RAM_AMOUNT} ${RAM_WORD}(?: сборки)?[.!]?$`,'iu'),direction:0},
+ {pattern:new RegExp(String.raw`^(?:пожалуйста,? )?(?:предложи )?(?:увеличь|увеличить|подними|поднять) (?:объ[её]м )?${RAM_WORD}(?: сборки)? до ${RAM_AMOUNT}[.!]?$`,'iu'),direction:1},
+ {pattern:new RegExp(String.raw`^(?:пожалуйста,? )?(?:предложи )?(?:уменьши(?:ть)?|снизь|снизить) (?:объ[её]м )?${RAM_WORD}(?: сборки)? до ${RAM_AMOUNT}[.!]?$`,'iu'),direction:-1},
+ {pattern:new RegExp(String.raw`^(?:please,? )?(?:set|allocate|change) ram (?:to )?${RAM_AMOUNT}[.!]?$`,'iu'),direction:0},
+ {pattern:new RegExp(String.raw`^(?:please,? )?allocate ${RAM_AMOUNT} ram[.!]?$`,'iu'),direction:0},
+ {pattern:new RegExp(String.raw`^(?:please,? )?increase ram to ${RAM_AMOUNT}[.!]?$`,'iu'),direction:1},
+ {pattern:new RegExp(String.raw`^(?:please,? )?(?:decrease|reduce) ram to ${RAM_AMOUNT}[.!]?$`,'iu'),direction:-1},
+];
+export function explicitRamTarget(userText:string,context:AssistantContext):number|null{
+ const c=safeAssistantContext(context);
+ if(!c||c.build.running||typeof userText!=='string'||userText.length>AI_MAX_PROMPT||Array.from(userText).some(ch=>{const n=ch.codePointAt(0)!;return n<32||(n>=127&&n<=159)||(n>=0x200b&&n<=0x200f)||(n>=0x202a&&n<=0x202e)||(n>=0x2060&&n<=0x206f);}))return null;
+ const text=userText.trim().replace(/ +/g,' ');
+ for(const {pattern,direction} of RAM_INTENTS){
+  const m=text.match(pattern);if(!m)continue;
+  const mb=Number(m[1])*(/^(?:гб|gb)$/i.test(m[2])?1024:1);
+  if(!int(mb,1024,assistantRamLimit(c.hardware))||mb%256||mb===c.build.ramMb)return null;
+  if((direction===1&&mb<c.build.ramMb)||(direction===-1&&mb>c.build.ramMb))return null;
+  return mb;
+ }
+ return null;
+}
+export function compactRamPrompt(userText:string,context:AssistantContext):{targetMb:number;prompt:string}|null{
+ const c=safeAssistantContext(context);if(!c)return null;
+ const targetMb=explicitRamTarget(userText,c);if(targetMb===null)return null;
+ return {targetMb,prompt:`RAM сборки ${c.build.ramMb} МБ, максимум ${assistantRamLimit(c.hardware)} МБ. Пользователь: выдели ${targetMb} МБ.`};
+}
+/** A model answer is evidence, not authority. The pre-existing strict parser still
+ * validates the schema and hardware limits; only an exact requested RAM action passes. */
+export function parseRequestedRamProposal(raw:string,context:AssistantContext,targetMb:number):AssistantProposal|null{
+ const p=parseAssistantProposal(raw,context);
+ return p?.actions.length===1&&p.actions[0].kind==='ram'&&p.actions[0].mb===targetMb?p:null;
+}
 /** A deterministic baseline works without a model; it does not guess mod compatibility. */
 export function suggestPerformance(context:AssistantContext):AssistantProposal|null{
  const c=safeAssistantContext(context);if(!c||c.build.running)return null;

@@ -23,13 +23,16 @@ assert.equal(JSON.parse(read(w+'/package.json')).version,'4.1.0');
 const wasmHash='4479bbad00e1d88b434c846313ceac3e47b4fb96107e691546e78ea3d99f62f5';
 assert.equal(hash(read(w+'/esm/wasm/wllama.wasm')),wasmHash);
 if(process.argv.includes('--built')){
- const files=readdirSync(path.join(root,'dist/renderer/assets'));
+ for(const variant of ['raw','compact']){
+ const dir='dist/renderer/'+variant;
+ const files=readdirSync(path.join(root,dir,'assets'));
  assert.equal(files.length,2,'Only inference JS and local WASM expected');
  const wasm=files.find(x=>/^wllama-[A-Za-z0-9_-]+\.wasm$/.test(x)),js=files.find(x=>/^assistant-[A-Za-z0-9_-]+\.js$/.test(x));
  assert(wasm&&js);
- assert.equal(hash(read('dist/renderer/assets/'+wasm)),wasmHash);
- const html=read('dist/renderer/assistant-inference.html').toString('utf8');
+ assert.equal(hash(read(dir+'/assets/'+wasm)),wasmHash);
+ const html=read(dir+'/assistant-qa-'+variant+'.html').toString('utf8');
  assert(html.includes('./assets/'+js));
- console.log('Isolated product inference bundle SHA256',hash(read('dist/renderer/assets/'+js)),'WASM',wasmHash);
+ console.log(variant+' isolated seeded inference bundle SHA256',hash(read(dir+'/assets/'+js)),'WASM',wasmHash);
+ }
 }
 console.log('Exact source pins, npm lock graph registry/SRI metadata and installed Wllama WASM verified');

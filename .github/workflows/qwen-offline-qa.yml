@@ -10,7 +10,7 @@ jobs:
   inference-fixture:
     if: github.ref == 'refs/heads/qa/qwen-offline-dec26'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       CI: 'true'
@@ -32,7 +32,9 @@ jobs:
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
           node qwen-qa/check-product-pin.mjs
-          node node_modules/vite/bin/vite.js build --config qwen-qa/vite.config.mts
+          node qwen-qa/prepare-seeded.mjs
+          QWEN_QA_VARIANT=raw node node_modules/vite/bin/vite.js build --config qwen-qa/vite.config.mts
+          QWEN_QA_VARIANT=compact node node_modules/vite/bin/vite.js build --config qwen-qa/vite.config.mts
           node qwen-qa/check-product-pin.mjs --built
       - name: Provision hash-locked official Chromium tooling
         shell: bash
