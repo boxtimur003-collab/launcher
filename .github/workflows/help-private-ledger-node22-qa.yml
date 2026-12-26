@@ -1,0 +1,30 @@
+name: Isolated Node 22 private help ledger QA
+on:
+  push:
+    branches:
+      - qa/help-private-ledger-node22-dec26
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    if: github.ref == 'refs/heads/qa/help-private-ledger-node22-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.1'
+      - name: Exact runtime and source bytes, synthetic local tests only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v22.22.1
+          printf '%s\n' '2648056365edc4523808a8f9f16ac6e492b39553efa1b57c7c22d6d30595d33d  functions/help-broker.cjs' 'acb53974c12d7916ae388083b45632dc53df43fc78fdea624f3b1474f113a16a  functions/help-private-ledger-draft.cjs' 'be4a6c12c2c342a073d64428dd8daa2777ace726cac52a9e510ee4efc079693e  scripts/qa/help-private-ledger.test.cjs' | sha256sum --check
+          node --check functions/help-private-ledger-draft.cjs
+          node --check scripts/qa/help-private-ledger.test.cjs
+          q="$(mktemp -d "$RUNNER_TEMP/ledger-node22-qa.XXXXXX")"
+          env -i PATH="$PATH" HOME="$q" TMPDIR="$q" CI=true node --test scripts/qa/help-private-ledger.test.cjs
