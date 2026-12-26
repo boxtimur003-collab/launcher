@@ -1,0 +1,36 @@
+name: Isolated semantic help DataChannel QA
+on:
+  push:
+    branches:
+      - qa/help-datachannel-dec26
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  datachannel:
+    if: github.ref == 'refs/heads/qa/help-datachannel-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install minimal source-only esbuild dependency
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Provision pinned official Chromium tooling
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: -r help-qa/requirements.txt
+          python help-qa/check-browser-pin.py
+          python -m playwright install --with-deps chromium
+      - name: Bundle exact product semantic consent helpers
+        run: node node_modules/esbuild/bin/esbuild help-qa/browser-fixture.ts --bundle --platform=browser --format=esm --outfile=help-qa/browser-fixture.js
+      - name: Actual two browser contexts and local host-only DataChannel
+        run: python help-qa/browser-datachannel-proof.py
