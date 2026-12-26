@@ -39,7 +39,9 @@ export class RestrictedHelpWindow {
    const granted=snapshot(await this.client.scoped('consent',this.scope));if(!this.ready()||!this.valid(granted)||granted.phase!=='active'||this.phase==='ended'){this.stop('consent rejected');return false;}
    this.state=granted;this.phase='active';const epoch=++this.generation;const shown=await this.banner('Активная помощь');
    if(!shown||epoch!==this.generation||!this.ready()||!this.valid(this.state)){this.stop('stale visible grant');return false;}
-   this.timer=setInterval(()=>void this.tick(),1000);return true;
+   // The broker issues one-shot hints with a 1000ms TTL. Poll well within that
+   // bound; do not extend the action or heartbeat lease on delayed delivery.
+   this.timer=setInterval(()=>void this.tick(),250);return true;
   }catch{this.stop('startup failed');return false;}
  }
  private parentClosed=()=>this.stop('parent closed');
