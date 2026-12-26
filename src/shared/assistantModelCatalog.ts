@@ -6,6 +6,9 @@ export const MODEL_LICENSE = 'Apache-2.0';
 export const LOCAL_MODEL_RUNTIME_RELEASE_READY:boolean=false;
 export const LOCAL_ASSISTANT_NATIVE_CLEANUP_READY:boolean=false;
 export const LOCAL_RAM_MUTATION_RELEASE_READY:boolean=false;
+/** Managed downloads have a separate ownership/cleanup boundary. Manual pinned
+ * Q3 selection does not authorize downloading, resuming or deleting cache files. */
+export const LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY:boolean=false;
 export const MODEL_CAP = 700*1024*1024;
 export const MODEL_CATALOG = [
  {id:'qwen-q3',label:'Qwen 2.5 0.5B · Q3_K_M',file:'qwen2.5-0.5b-instruct-q3_k_m.gguf',size:432041824,sha256:'590d2479d401db206fe12a4562294d2de6211e06338a6e34fbad64b32f1469d0',tier:'light'},

@@ -1,4 +1,4 @@
-name: Isolated Qwen packaged-like Windows native QA
+name: Isolated Qwen V6 packaged-like Windows real native cleanup QA
 on:
   push:
     branches:
@@ -25,6 +25,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Canonical disposable hosted temp scope
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-v6-synthetic'
+          if (Test-Path -LiteralPath $qaTemp) { throw 'Unexpected pre-existing synthetic temp' }
+          New-Item -ItemType Directory -Path $qaTemp | Out-Null
+          "TEMP=$qaTemp" >> $env:GITHUB_ENV
+          "TMP=$qaTemp" >> $env:GITHUB_ENV
       - name: Build exact isolated product renderer and QA runner
         shell: pwsh
         run: |
@@ -61,7 +70,7 @@ jobs:
           python scripts/qwen-qa-fetch.py $target
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "QWEN_QA_MODEL=$(Join-Path $target 'qwen2.5-0.5b-instruct-q3_k_m.gguf')" >> $env:GITHUB_ENV
-      - name: Actual packaged-like Electron QA with isolated synthetic profile
+      - name: Actual packaged-like Electron QA with isolated profile and build-pinned native disposal
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

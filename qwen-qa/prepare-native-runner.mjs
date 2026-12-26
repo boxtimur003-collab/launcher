@@ -1,6 +1,7 @@
 /** QA-only generated runner: exact product source retained, one hard-off runtime
  * check replaced with an isolated packaged fixture assertion, synthetic stage/outcome
- * observer. Never suppress the product cleanup failure or return a raw result to app. */
+ * observer and explicit native cleanup injection into the owned staging call.
+ * Never suppress product failures; the unmodified runner remains dormant. */
 import {readFileSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
@@ -8,8 +9,10 @@ import path from 'node:path';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const base=path.join(root,'src/main');
 const original=readFileSync(path.join(base,'localAssistantRunner.ts'),'utf8');
-const header="import {assertQaInvocation,markQaRunnerStage,recordQaRunnerOutcome} from './qaGuard';\n";
+const header="import {assertQaInvocation,markQaRunnerStage,recordQaRunnerOutcome,recordQaStagedPath} from './qaGuard';\nimport {nativeAssistantCleanupFixture} from './assistantCleanupOps';\n";
 const replacements=[
+ ["const temp=await createAssistantTemp(dataDir,this.model.size);","const temp=await createAssistantTemp(dataDir,this.model.size,nativeAssistantCleanupFixture);"],
+ ["  try{\n   if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');","  try{\n   recordQaStagedPath(temp.path);if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');"],
  ["  if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_NATIVE_CLEANUP_READY)throw new Error('Локальная модель пока проходит проверку Windows.');","  assertQaInvocation();markQaRunnerStage('qa-gate');"],
  ["   await awaitAssistantOwnedOperation(signal,boundary,()=>win.loadURL", "   markQaRunnerStage('window-load-start');await awaitAssistantOwnedOperation(signal,boundary,()=>win.loadURL"],
  ["   const result:unknown=await awaitAssistantOwnedOperation(signal,boundary,()=>contents.executeJavaScript", "   markQaRunnerStage('renderer-ipc-start');const result:unknown=await awaitAssistantOwnedOperation(signal,boundary,()=>contents.executeJavaScript"],
@@ -29,4 +32,4 @@ let reverse=generated;
 for(const [a,b] of [...replacements].reverse()){assert.equal(reverse.split(b).length,2,b);reverse=reverse.replace(b,a);}
 assert.equal(reverse,original);
 writeFileSync(path.join(base,'localAssistantRunner-qa.ts'),header+generated,{flag:'wx'});
-console.log('QA-only runner generated: reversible packaged synthetic-root gate and stage/outcome observation; original classified cleanup failure retained.');
+console.log('QA-only runner generated: reversible synthetic-root gate, owned native cleanup injection and stage/outcome observations; product gate/failure behavior retained.');

@@ -16,7 +16,9 @@ assert.equal(JSON.parse(read(e+'/checksums.json'))['electron-v44.12.2-win32-x64.
 const wasmHash='4479bbad00e1d88b434c846313ceac3e47b4fb96107e691546e78ea3d99f62f5';
 assert.equal(hash(read(w+'/esm/wasm/wllama.wasm')),wasmHash);
 const gates=read('src/shared/assistantModelCatalog.ts').toString('utf8');
-for(const name of ['LOCAL_MODEL_RUNTIME_RELEASE_READY','LOCAL_ASSISTANT_NATIVE_CLEANUP_READY','LOCAL_RAM_MUTATION_RELEASE_READY'])assert(gates.includes(name+':boolean=false'));
+for(const name of ['LOCAL_MODEL_RUNTIME_RELEASE_READY','LOCAL_ASSISTANT_NATIVE_CLEANUP_READY','LOCAL_RAM_MUTATION_RELEASE_READY','LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY'])assert(gates.includes(name+':boolean=false'));
+assert.equal(hash(read('native/windows-assistant-cleanup/TimorOwnedAssistantFile.cs')),'637fd7fc0dfc35f883eb9d24f706499fc7296f4930d173c48e03cbef244dc24c');
+assert.match(read('scripts/assistant-cleanup-assembly.mjs').toString('utf8'),/637fd7fc0dfc35f883eb9d24f706499fc7296f4930d173c48e03cbef244dc24c/);
 if(process.argv.includes('--built')){
  const files=readdirSync(path.join(root,'dist/renderer/assets'));assert.equal(files.length,2);
  const wasm=files.find(x=>/^wllama-[A-Za-z0-9_-]+\.wasm$/.test(x)),js=files.find(x=>/^assistant-[A-Za-z0-9_-]+\.js$/.test(x));assert(wasm&&js);
