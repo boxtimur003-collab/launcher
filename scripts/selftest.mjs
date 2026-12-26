@@ -22,5 +22,5 @@ await build({
   loader: { '.css': 'empty' },
 });
 const files = entries.map((f) => 'dist/tests/' + f.split('/').pop().replace(/\.tsx?$/, '.js'));
-const r = spawnSync(process.execPath, ['--test', ...files, 'tests/gate-web.test.mjs', 'tests/cinema-final.test.mjs', 'tests/live-fx.test.mjs', 'tests/admin-accounts.test.mjs', 'tests/diagnostics-retention.test.mjs', 'tests/holiday-garland.test.mjs', 'tests/decor-preferences.test.mjs', 'tests/chat-preference-sync.test.mjs', 'tests/web-release-cache.test.mjs', 'tests/catalog-transport-ui.test.mjs', 'tests/login-ui-subset.test.mjs','scripts/assistant-dock-entry-fixture.mjs'], { stdio: 'inherit' });
+const r = spawnSync(process.execPath, ['--test', ...files, 'tests/gate-web.test.mjs', 'tests/cinema-final.test.mjs', 'tests/live-fx.test.mjs', 'tests/admin-accounts.test.mjs', 'tests/diagnostics-retention.test.mjs', 'tests/holiday-garland.test.mjs', 'tests/decor-preferences.test.mjs', 'tests/chat-preference-sync.test.mjs', 'tests/web-release-cache.test.mjs', 'tests/catalog-transport-ui.test.mjs', 'tests/login-ui-subset.test.mjs', 'tests/turn-relay-ui.test.mjs','scripts/assistant-dock-entry-fixture.mjs'], { stdio: 'inherit' });
 process.exit(r.status ?? 1);

@@ -1,5 +1,6 @@
 import {MODEL_CATALOG,MODEL_LICENSE,MODEL_REPO,isManagedModelReady} from '../../shared/assistantModelCatalog';
 import {basicAssistantReply} from '../../shared/assistantBasic';
+import {ASSISTANT_GUIDE_TOPICS,assistantGuideTopic,assistantGuideCard,type AssistantGuideTopicId,type AssistantGuideCardId} from '../../shared/assistantTopicGuide';
 import { FAILURE_ASSISTANT_OPEN } from './FailureAssistantButton';
 import { MARKER_LABEL,MARKER_ADVICE,type FailureReport } from '../../shared/assistantCrash';
 import { useCallback,useEffect,useRef,useState } from 'react';
@@ -15,6 +16,8 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
  const [facts,setFacts]=useState<LocalAssistantFacts|null>(null),[offer,setOffer]=useState<LocalAssistantOffer|null>(null);
  const [notice,setNotice]=useState(''),[question,setQuestion]=useState('');
  const [basic,setBasic]=useState(''),[basicReply,setBasicReply]=useState('Привет! Я встроенный помощник без нейросети.');
+ const [guideTopic,setGuideTopic]=useState<AssistantGuideTopicId|null>(null),[guideCard,setGuideCard]=useState<AssistantGuideCardId|null>(null);
+ const selectedGuideTopic=assistantGuideTopic(guideTopic),selectedGuideCard=assistantGuideCard(guideTopic,guideCard);
  const [failureId,setFailureId]=useState<string|null>(null),[failureReport,setFailureReport]=useState<FailureReport|null>(null);
  const [draft,setDraft]=useState(''),[bugKind,setBugKind]=useState<AssistantBugKind>('performance'),[undoConfirm,setUndoConfirm]=useState(false);
  const previousAccount=useRef(accountKey);const generation=useRef(0);const button=useRef<HTMLButtonElement>(null);
@@ -28,7 +31,7 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
  },[api,invalidate]);
  useEffect(()=>{
   if(previousAccount.current===accountKey)return;
-  previousAccount.current=accountKey;generation.current++;setState(null);setOffer(null);setFailureId(null);setFailureReport(null);setOpen(false);setNotice('');setBasic('');setBasicReply('Привет! Я встроенный помощник без нейросети.');setQuestion('');setDraft('');setFacts(null);setBusy(false);setUndoConfirm(false);
+  previousAccount.current=accountKey;generation.current++;setState(null);setOffer(null);setFailureId(null);setFailureReport(null);setOpen(false);setNotice('');setBasic('');setBasicReply('Привет! Я встроенный помощник без нейросети.');setGuideTopic(null);setGuideCard(null);setQuestion('');setDraft('');setFacts(null);setBusy(false);setUndoConfirm(false);
   if(api)void api.enable(false).then(setState).catch(()=>undefined);
  },[accountKey,api]);
  useEffect(()=>{
@@ -60,7 +63,7 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
   finally{if(seq===generation.current){setBusy(false);void api.state().then(setState).catch(()=>undefined);}}
  };
  const stop=()=>{const seq=++generation.current;setOffer(null);setBusy(false);setNotice('Остановка запрошена.');setFailureReport(null);void api.stop().then(()=>api.state()).then(next=>{if(seq!==generation.current)return;setState(next);setNotice(next.settling||next.busy?'Остановка запрошена; ждём завершения локальной работы.':next.recovery??'Остановлено.');}).catch(()=>{if(seq===generation.current)setNotice('Не удалось подтвердить остановку.');});};
- const close=()=>{generation.current++;setOffer(null);setBusy(false);setFailureId(null);setFailureReport(null);setOpen(false);void api.suspend().catch(()=>undefined);button.current?.focus();};
+ const close=()=>{generation.current++;setGuideTopic(null);setGuideCard(null);setOffer(null);setBusy(false);setFailureId(null);setFailureReport(null);setOpen(false);void api.suspend().catch(()=>undefined);button.current?.focus();};
  const ask=(useModel:boolean)=>{
   if(!id)return;setOffer(null);
   void run(async()=>{const seq=generation.current,result=await api.propose(id,question,useModel);if(seq!==generation.current)return;setOffer(result);setNotice(result?'Проверьте предложенное изменение.':useModel?'Безопасное предложение по точному запросу не получено. Например: «Установи ОЗУ до 4096 МБ». Для автоматического подбора используйте анализ без модели.':'Безопасное изменение ОЗУ не предложено.');});
@@ -77,6 +80,12 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
     <button className="btn primary" onClick={()=>void run(async()=>{setState(await api.enable(true));setState(await api.calibrate());})}>Включить и проверить устройство</button><small>Проверка короткая и локальная; выбор локальной модели выполняется отдельно, автоматическая загрузка пока недоступна.</small></>:<>
     {state.recovery&&<p className="muted small">{state.recovery}</p>}
     <div className="local-ai-facts"><b>Базовый помощник</b><small>Встроенные ответы по правилам · без нейросети и интернета</small><p role="status">{basicReply}</p><form className="row" onSubmit={e=>{e.preventDefault();setBasicReply(basicAssistantReply(basic));setBasic('')}}><input aria-label="Простой вопрос помощнику" value={basic} maxLength={200} onChange={e=>setBasic(e.target.value)} placeholder="Привет, как выбрать модель?"/><button type="submit" className="btn">Ответить</button></form></div>
+    {!failureId&&<details className="local-ai-optional"><summary>Справка по темам (без модели)</summary>
+      <small className="muted">Выберите тему, затем конкретный вопрос. Это проверенные локальные подсказки, без запуска Qwen и изменения настроек.</small>
+      <label className="field">Тема справки<select aria-label="Тема справки" value={guideTopic??''} onChange={e=>{setGuideTopic(assistantGuideTopic(e.target.value)?.id??null);setGuideCard(null);}}><option value="">Выберите тему</option>{ASSISTANT_GUIDE_TOPICS.map(topic=><option key={topic.id} value={topic.id}>{topic.label}</option>)}</select></label>
+      {selectedGuideTopic&&<div className="local-ai-facts" aria-label="Вопросы выбранной темы">{selectedGuideTopic.cards.map(card=><button key={card.id} type="button" className="btn" aria-pressed={guideCard===card.id} onClick={()=>setGuideCard(card.id)}>{card.label}</button>)}</div>}
+      {selectedGuideCard&&<div className="local-ai-facts" role="status"><b>{selectedGuideCard.label}</b><p>{selectedGuideCard.answer}</p><small className="muted">Локальная справка · без модели</small></div>}
+    </details>}
     {!failureId&&<div className="local-ai-facts"><b>Подбор модели для устройства</b><small>Qwen 2.5 0.5B · три степени сжатия, не три разные по числу параметров модели. Скорость синтетической проверки не оценивает качество ответов.</small>
       {state.calibration?<><p>{state.calibration.reason}</p>{MODEL_CATALOG.map(m=><div key={m.id} className="row local-ai-model-row"><span className="grow"><b>{m.label}</b><small className="muted">{(m.size/1024**2).toFixed(0)} МиБ · {MODEL_LICENSE}{!isManagedModelReady(m.id)?' · Проверяется':state.calibration?.recommended===m.id?' · Рекомендуется':''}{state.cachedModelId===m.id?' · Последний выбор':''}</small></span><button className="btn" disabled={!state.managedDownloadReady||busy||state.busy||!isManagedModelReady(m.id)||!state.calibration?.eligible.includes(m.id)} onClick={()=>void run(async()=>{const next=await api.downloadModel(m.id);setState(next);setNotice(next.model?.name===m.file&&next.cachedModelId===m.id?'Файл проверен. Модель запустится только по вашему запросу.':'Выбор отменён.');})}>{!isManagedModelReady(m.id)?'Проверяется':!state.managedDownloadReady?'Ручной выбор':state.cachedModelId===m.id?'Использовать':'Выбрать'}</button></div>)}{!state.modelRuntimeReady&&<small>Реальная модель пока отключена: проверяется Windows EXE.</small>}<small>Источник: {MODEL_REPO}. {state.managedDownloadReady?'При смене управляемая копия проверяется отдельно.':state.modelRuntimeReady?'Автоматическая загрузка отключена. Выберите уже скачанный официальный Q3 в обычной папке системного диска Windows. Файл модели не изменяется.':'Автоматическая загрузка отключена; ручной выбор Q3 пока проходит проверку Windows.'}</small><button className="btn" disabled={busy||state.busy} onClick={()=>void run(async()=>setState(await api.resetSetup()))}>Сбросить выбор (файл остаётся)</button></>:<button className="btn" disabled={busy||state.busy} onClick={()=>void run(async()=>setState(await api.calibrate()))}>Проверить устройство</button>}
       {state.setup?.phase==='downloading'&&<small>Загрузка в фоне: {Math.floor((state.setup.received??0)/1024**2)} / {Math.floor((state.setup.total??0)/1024**2)} МиБ. Ход загрузки есть в центре «Загрузки».</small>}{state.setup?.phase==='verifying'&&<small>Проверяю размер и контрольную сумму…</small>}{state.setup?.phase==='calibrating'&&<small>Проверяю ресурсы…</small>}
@@ -103,7 +112,7 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
       <button className="btn" disabled={!id||busy} onClick={()=>{if(id)void run(async()=>setDraft(await api.draft(id,bugKind)))}}><FileText size={16}/> Создать черновик</button>
       {draft&&<><textarea aria-label="Черновик" rows={6} value={draft} onChange={e=>setDraft(e.target.value)}/><button className="btn" onClick={()=>void navigator.clipboard.writeText(draft).then(()=>setNotice('Черновик скопирован.')).catch(()=>setNotice('Не удалось скопировать.'))}><Copy size={15}/> Копировать вручную</button></>}
     </details>
-    <button className="btn" disabled={busy} onClick={()=>void run(async()=>{setOffer(null);setFailureId(null);setFailureReport(null);setState(await api.enable(false));})}>Отключить помощника</button>
+    <button className="btn" disabled={busy} onClick={()=>void run(async()=>{setOffer(null);setFailureId(null);setFailureReport(null);setGuideTopic(null);setGuideCard(null);setState(await api.enable(false));})}>Отключить помощника</button>
    </>}
    {notice&&<p role="status" className="muted small">{notice}</p>}
    </div>

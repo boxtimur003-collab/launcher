@@ -11,7 +11,18 @@ export interface MapPackCandidate {
   iconUrl?:string;
   gallery?:string[];
 }
-export interface MapPackSearch {items:MapPackCandidate[];online:boolean;}
+export type MapSearchNotice='invalid-release-link'|'release-not-eligible'|'release-metadata-unavailable'|'release-reviewed';
+export interface MapPackSearch {items:MapPackCandidate[];online:boolean;notice?:MapSearchNotice;}
+export const MAP_QUERY_LIMIT=180;
+export type MapReleaseLookup={kind:'query'}|{kind:'invalid'}|{kind:'release';projectRef:string;versionId:string};
+/** Treat URL-like input separately; never turn a pasted URL into a fetch target.
+ * Only canonical HTTPS release links with the exact base62 version ID qualify. */
+export function parseMapReleaseLookup(input:string):MapReleaseLookup{
+ const raw=input.trim();
+ if(!/^(?:[a-z][a-z0-9+.-]*:|\/\/|(?:www\.)?modrinth\.com(?:[/:]|$))/i.test(raw))return {kind:'query'};
+ const match=/^https:\/\/modrinth\.com\/modpack\/([A-Za-z0-9_-]{1,64})\/version\/([A-Za-z0-9]{8})\/?$/.exec(raw);
+ return raw.length<=MAP_QUERY_LIMIT&&match?{kind:'release',projectRef:match[1],versionId:match[2]}:{kind:'invalid'};
+}
 export const BETTER_WORLDS_PROJECT_ID='RTVJw4FT';
 export const MAP_ARCHIVE_LIMIT=384*1024*1024;
 const ID=/^[A-Za-z0-9]{8}$/;

@@ -8,8 +8,8 @@ import { createHash } from 'node:crypto';
 import AdmZip from 'adm-zip';
 import { writeNbt,type Tag } from '../src/main/nbt';
 import { importWorldMrpack as reviewedWorldMrpack } from '../src/main/worldImport';
-import { mapVersionFromApi,mapVersionsFromApi } from '../src/main/worldCatalogCore';
-import { AUTHOR_MAP_PACKS,localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,mapPackPage,safeMapImage,sortMaps } from '../src/shared/worldCatalog';
+import { mapVersionFromApi,mapVersionsFromApi,lookupMapRelease } from '../src/main/worldCatalogCore';
+import { AUTHOR_MAP_PACKS,localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,mapPackPage,safeMapImage,sortMaps,parseMapReleaseLookup } from '../src/shared/worldCatalog';
 const target={mcVersion:'1.20.1',loader:'fabric' as const,loaderVersion:'0.16.0'};
 async function importWorldMrpack(game:string,archive:string,targetInput:typeof target){
  const data=fs.readFileSync(archive),proof={size:data.length,sha1:createHash('sha1').update(data).digest('hex'),sha512:createHash('sha512').update(data).digest('hex')};
@@ -170,4 +170,21 @@ test('map sort uses actual bounded results without changing identity, input orde
  assert.deepEqual(sortMaps(maps,target,'compatible'),[d,a,b,c]);
  assert.deepEqual(sortMaps(maps,{...target,loaderVersion:null},'compatible'),[a,b,d,c]);
  assert.deepEqual(maps,[a,b,c,d]);assert.equal(mapInstallStatus(a,target),'full-pack');
+});
+
+test('exact release links are bounded and never treated as generic remote URLs',()=>{
+ assert.deepEqual(parseMapReleaseLookup(' паркур '),{kind:'query'});
+ assert.deepEqual(parseMapReleaseLookup('https://modrinth.com/modpack/qa-map/version/QAVER001'),{kind:'release',projectRef:'qa-map',versionId:'QAVER001'});
+ assert.deepEqual(parseMapReleaseLookup(mapPackPage('QAmap001','QAVER001')),{kind:'release',projectRef:'QAmap001',versionId:'QAVER001'});
+ for(const invalid of ['http://modrinth.com/modpack/qa-map/version/QAVER001','https://modrinth.com.evil.example/modpack/qa-map/version/QAVER001','https://modrinth.com@evil.example/modpack/qa-map/version/QAVER001','https://modrinth.com:443/modpack/qa-map/version/QAVER001','https://modrinth.com/modpack/qa-map/version/QAVER001?secret=x','https://modrinth.com/modpack/qa-map/version/QAVER001#x','https://modrinth.com/modpack/../version/QAVER001','https://modrinth.com/modpack/qa-map/version/%51AVER001','https://modrinth.com/modpack/qa-map/version/1.2.3','https://cdn.modrinth.com/data/file.mrpack','modrinth.com/modpack/qa-map','//modrinth.com/modpack/qa-map/version/QAVER001'])assert.deepEqual(parseMapReleaseLookup(invalid),{kind:'invalid'},invalid);
+});
+test('exact link metadata lookup binds project slug/ID and version, preserves all map eligibility requirements',async()=>{
+ const p={...project,id:'QAmap001',slug:'qa-map'},r={...v,id:'QAVER001',project_id:p.id,dependencies:[{project_id:'RTVJw4FT',dependency_type:'required'}],files:[{...v.files[0],url:'https://cdn.modrinth.com/data/QAmap001/versions/QAVER001/map.mrpack'}]};
+ const link={kind:'release' as const,projectRef:p.slug,versionId:r.id};const calls:string[]=[];
+ const fake=(proj:unknown=p,version:unknown=r)=>async(url:string)=>{calls.push(url);assert.ok(['/project/qa-map','/project/QAmap001','/version/QAVER001'].includes(url));return url.startsWith('/project/')?proj:version;};
+ const exact=await lookupMapRelease(link,target,fake());assert.ok(exact);assert.equal(exact.projectId,p.id);assert.equal(exact.versionId,r.id);assert.deepEqual(calls,['/project/qa-map','/version/QAVER001']);
+ assert.ok(await lookupMapRelease({...link,projectRef:p.id},target,fake()));
+ for(const [proj,version] of [[{...p,slug:'wrong'},r],[p,{...r,id:'QAVER002'}],[p,{...r,project_id:'WRONG001'}],[p,{...r,dependencies:[]}],[p,{...r,game_versions:['1.21.1']}],[p,{...r,loaders:['forge']}],[{...p,status:'draft'},r],[p,{...r,status:'draft'}],[p,{...r,files:[{...r.files[0],url:'https://example.invalid/map.mrpack'}]}]])assert.equal(await lookupMapRelease(link,target,fake(proj,version)),null);
+ const count=calls.length;assert.equal(await lookupMapRelease({...link,projectRef:'../evil'},target,fake()),null);assert.equal(calls.length,count);
+ const author=await lookupMapRelease({kind:'release',projectRef:project.id,versionId:v.id},target,async u=>u.startsWith('/project/')?project:v);assert.equal(author?.fullPackOnly,true);
 });

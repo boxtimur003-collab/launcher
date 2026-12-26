@@ -2,11 +2,11 @@ import { net } from 'electron';
 import { USER_AGENT,pool } from './download';
 import { installSelectedWorldMap,type WorldMapInstallHooks,type WorldMapTarget } from './worldMapInstall';
 import type {ImportedWorld} from './worldImport';
-import { BETTER_WORLDS_PROJECT_ID,isMapId,localMapSearch,
+import { BETTER_WORLDS_PROJECT_ID,isMapId,localMapSearch,MAP_QUERY_LIMIT,parseMapReleaseLookup,
   type MapPackCandidate,type MapPackSearch } from '../shared/worldCatalog';
 import { LOADERS,type Loader } from '../shared/types';
 const API='https://api.modrinth.com/v2';
-import { mapVersionFromApi,mapVersionsFromApi,isRecord,type ExactMap } from './worldCatalogCore';
+import { mapVersionFromApi,mapVersionsFromApi,lookupMapRelease,isRecord,type ExactMap } from './worldCatalogCore';
 async function fetchMapJson(url:string):Promise<unknown>{
  const response=await net.fetch(url,{headers:{'User-Agent':USER_AGENT,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8_000)});
  if(!response.ok||response.redirected||response.url!==url||!response.body)throw new Error('Modrinth недоступен.');
@@ -19,7 +19,14 @@ async function fetchMapJson(url:string):Promise<unknown>{
 function publicMap({url:_url,sha1:_sha1,sha512:_sha512,...map}:ExactMap):MapPackCandidate{return map;}
 function validTarget(target:{mcVersion:string;loader:Loader}):boolean{return typeof target.mcVersion==='string'&&/^[A-Za-z0-9_.-]{1,60}$/.test(target.mcVersion)&&LOADERS.includes(target.loader);}
 export async function searchMapPacks(query:string,target:{mcVersion:string;loader:Loader}):Promise<MapPackSearch>{
- if(typeof query!=='string'||query.length>100||!validTarget(target))throw new Error('Некорректный поиск карты.');
+ if(typeof query!=='string'||query.length>MAP_QUERY_LIMIT||!validTarget(target))throw new Error('Некорректный поиск карты.');
+ const link=parseMapReleaseLookup(query);
+ if(link.kind==='invalid')return {items:[],online:false,notice:'invalid-release-link'};
+ if(link.kind==='release'){
+  try{const exact=await lookupMapRelease(link,target,path=>fetchMapJson(API+path));
+   return {items:exact?[publicMap(exact)]:[],online:true,notice:exact?'release-reviewed':'release-not-eligible'};
+  }catch{return {items:[],online:false,notice:'release-metadata-unavailable'};}
+ }
  const local=localMapSearch(query),found=new Map(local.map(m=>[m.projectId+':'+m.versionId,m]));
  // Curated browse works offline. A user-entered query additionally searches official
  // modpack projects and retains ONLY exact versions bearing Better Worlds marker.

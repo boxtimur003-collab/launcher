@@ -1,15 +1,15 @@
 import {createCallFullscreen as tcCreateCallFullscreen} from './call-fullscreen.mjs?v=1';
-import {canRunTurnSelfTest as tcRelayOwner,selfTestServers as tcRelayServers,testTurnRelay as tcRelayTest,turnTestLabel as tcRelayLabel} from './turn-selftest.mjs?v=2';
+import {canRunTurnSelfTest as tcRelayOwner,selfTestServers as tcRelayServers,testTurnRelay as tcRelayTest,turnTestLabel as tcRelayLabel} from './turn-selftest.mjs?v=3';
 import {SERVICE_PREVIEW_ICONS,servicePreviewEnabled,subscribeServicePreview,unavailableServiceLabel,bindServicePreviewWheel} from './service-preview.mjs?v=2';
-import {CHAT_BACKGROUND_CHOICES,chatBackground,liveWallpaperEnabled,writeLiveWallpaper,readDecorChoice,createWebPreferenceStore,webAppearanceReset} from './decor-preferences.mjs?v=65';
-import {mountChatEffects} from './chat-fx.mjs?v=65';
+import {CHAT_BACKGROUND_CHOICES,chatBackground,liveWallpaperEnabled,writeLiveWallpaper,readDecorChoice,createWebPreferenceStore,webAppearanceReset} from './decor-preferences.mjs?v=66';
+import {mountChatEffects} from './chat-fx.mjs?v=66';
 import {presetAvatarArt as tcPresetAvatarArt,PRESET_ART_COUNT as tcPresetArtCount} from "./preset-avatar-art.mjs";
 import {mountHolidayGarland} from './holiday-garland.mjs?v=2';
 import {VISUAL_FEATURE_ROLLOUT_READY,visualFeatures,subscribeVisualFeatures,watchVisualFeatureLeaves,visualFeatureOwner,writeVisualFeature} from './global-visual-features.mjs';
 import {MEDIA_ADMIN_LABELS,MEDIA_ADMIN_WAITING,ordinaryMediaAdminOwner,ordinaryMediaTargetEligible} from './ordinary-media-admin.mjs';
 import {coarseDevice as tcCoarseDevice,startDeviceSession as tcStartDeviceSession,cleanSession as tcCleanSession,canPromptSession as tcCanPromptSession,sessionActivityLabel as tcSessionActivityLabel,permissionLabel as tcPermissionLabel,watchDiagnosticLease as tcWatchDiagnosticLease,activityLabel as tcActivityLabel,activityOnline as tcActivityOnline} from "./device-sessions.mjs?v=2";
 import {defaultUserAvatarSrc as tcUserArt,defaultGroupAvatarSrc as tcGroupArt} from "./default-avatar-art.mjs";
-import {themeFxSpeed,normalizeFxSpeed} from './live-fx.mjs?v=65';
+import {themeFxSpeed,normalizeFxSpeed} from './live-fx.mjs?v=66';
 import {parseInvite as tcCinemaInvite} from './invites.js';
 (function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))r(s);new MutationObserver(s=>{for(const o of s)if(o.type==="childList")for(const l of o.addedNodes)l.tagName==="LINK"&&l.rel==="modulepreload"&&r(l)}).observe(document,{childList:!0,subtree:!0});function t(s){const o={};return s.integrity&&(o.integrity=s.integrity),s.referrerPolicy&&(o.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?o.credentials="include":s.crossOrigin==="anonymous"?o.credentials="omit":o.credentials="same-origin",o}function r(s){if(s.ep)return;s.ep=!0;const o=t(s);fetch(s.href,o)}})();var bm={exports:{}},zc={},Lm={exports:{}},ot={};/**
  * @license React
@@ -5366,12 +5366,13 @@ function TcAccounts() {
     target&&tcH('div',{className:'account-confirm',role:'dialog','aria-label':'Подтверждение удаления'},tcH('b',null,'Удалить '+(target.name||target.email||target.uid)+' навсегда?'),tcH('p',null,'Это действие нельзя отменить. Введите УДАЛИТЬ для подтверждения.'),tcH('input',{value:confirmation,disabled:!!busy,'aria-label':'Подтверждение',onChange:e=>setConfirmation(e.target.value)}),tcH('div',{className:'account-head'},tcH('button',{type:'button',disabled:!!busy,onClick:()=>setTarget(null)},'Отмена'),tcH('button',{type:'button',className:'account-delete',disabled:!!busy||confirmation!=='УДАЛИТЬ',onClick:remove},busy==='delete'?'Удаляем…':'Удалить навсегда'))));
 }
 function TcTurnRelayCheck(){
-  const T=k9(),active=te.useRef(null),[busy,setBusy]=te.useState(false),[note,setNote]=te.useState('');
-  te.useEffect(()=>{active.current?.abort();active.current=null;setBusy(false);setNote('');return()=>{active.current?.abort();active.current=null;}},[T.isAdmin,T.account?.uid,T.cloud]);
-  if(!T.isAdmin || !tcIsAdmin() || !tcRelayOwner(T.account,Yr.currentUser))return null;
-  const available=!!tcRelayServers(T.cloud).length;
-  const run=async()=>{if(active.current||!T.isAdmin||!tcIsAdmin()||!tcRelayOwner(T.account,Yr.currentUser)||!available)return;const controller=new AbortController();active.current=controller;setBusy(true);setNote('Проверка…');const result=await tcRelayTest(T.cloud,{signal:controller.signal});if(active.current!==controller)return;active.current=null;setBusy(false);setNote(tcRelayLabel(result));};
-  return tcH('section',{'aria-label':'Проверка передачи TURN'},tcH('h4',null,'TURN'),tcH('p',{className:'muted'},'Два тестовых соединения без звонков и микрофона, до 12 секунд.'),tcH('button',{type:'button',className:'btn',disabled:!available||busy,onClick:run},'Проверить передачу TURN'),busy&&tcH('button',{type:'button',className:'btn',onClick:()=>active.current?.abort()},'Отменить'),tcH('p',{role:'status','aria-live':'polite'},note||(!available?'Действующий TURN этого сервера не настроен.':'')));
+  const T=k9(),latest=te.useRef(T),active=te.useRef(null),[busy,setBusy]=te.useState(false),[notes,setNotes]=te.useState({});
+  latest.current=T;const isOwner=()=>latest.current.isAdmin&&tcIsAdmin()&&tcRelayOwner(latest.current.account,Yr.currentUser),authorized=isOwner();
+  te.useEffect(()=>{active.current?.abort();active.current=null;setBusy(false);setNotes({});return()=>{active.current?.abort();active.current=null;}},[authorized,T.account?.uid,T.cloud]);
+  if(!authorized)return null;
+  const available=transport=>tcRelayServers(T.cloud,transport).length>0;
+  const run=async(transport,trusted)=>{const authorize=()=>isOwner()&&latest.current.account?.uid===T.account?.uid&&latest.current.cloud===T.cloud;if(!trusted||active.current||!authorize()||!available(transport))return;const controller=new AbortController();active.current=controller;setBusy(true);setNotes(prev=>({...prev,[transport]:transport==='all'?'Все настроенные пути: проверка…':'Проверка пути клиент → TURN: '+transport.toUpperCase()+'…'}));let message;try{message=tcRelayLabel(await tcRelayTest(T.cloud,{signal:controller.signal,transport,authorize}));}catch{message=(transport==='all'?'':'Клиент → TURN: '+transport.toUpperCase()+'. ')+'Проверка не завершилась.';}if(active.current!==controller)return;active.current=null;setBusy(false);setNotes(prev=>authorize()?({...prev,[transport]:(transport==='all'?'Все настроенные пути. ':'')+message}):({}));};
+  return tcH('section',{'aria-label':'Проверка передачи TURN'},tcH('h4',null,'TURN'),tcH('p',{className:'muted'},'Два тестовых соединения без звонков и микрофона, до 12 секунд. UDP и TCP — отдельные пути от клиента до TURN; проверяются только настроенные пути, без автоматического повтора.'),tcH('div',{style:{display:'flex',flexWrap:'wrap',gap:8}},tcH('button',{type:'button',className:'btn',disabled:!available('all')||busy,onClick:e=>run('all',e.nativeEvent.isTrusted)},'Проверить передачу TURN'),tcH('button',{type:'button',className:'btn',disabled:!available('udp')||busy,onClick:e=>run('udp',e.nativeEvent.isTrusted)},'Проверить UDP'),tcH('button',{type:'button',className:'btn',disabled:!available('tcp')||busy,onClick:e=>run('tcp',e.nativeEvent.isTrusted)},'Проверить TCP'),busy&&tcH('button',{type:'button',className:'btn',onClick:()=>active.current?.abort()},'Отменить')),tcH('div',{role:'status','aria-live':'polite'},['all','udp','tcp'].map(transport=>notes[transport]&&tcH('p',{key:transport},notes[transport])),!available('all')&&tcH('p',null,'Действующий TURN этого сервера не настроен.')));
 }
 function useTcServicePreview(){return te.useSyncExternalStore(subscribeServicePreview,servicePreviewEnabled,()=>true);}
 function TcServicePreview(){

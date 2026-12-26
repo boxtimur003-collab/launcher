@@ -23,6 +23,16 @@ const get=(label)=>{const b=flat(render()).find(e=>e.type==='button'&&(txt(e.pro
 const click=(label)=>{const b=get(label);assert.equal(Boolean(b.props.disabled),false,label);b.props.onClick();};
 assert.equal(LOCAL_MODEL_RUNTIME_RELEASE_READY,true);assert.equal(LOCAL_ASSISTANT_MANUAL_READONLY_READY,true);assert.equal(LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,false);assert.equal(LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,false);assert.equal(LOCAL_RAM_MUTATION_RELEASE_READY,false);
 render();await wait();click('Открыть локального помощника');await wait();assert.ok(get('Выбрать готовый официальный Q3').props.disabled);assert.ok(get('Ручной выбор').props.disabled);assert.deepEqual(calls,[]);
+// Actual stock Dock: explicit topic then card, no model/preload calls.
+const guideSelect=()=>flat(render()).find(e=>e.type==='select'&&e.props['aria-label']==='Тема справки');
+assert.ok(guideSelect());assert.ok(!txt(render()).includes('Локальная справка · без модели'));
+guideSelect().props.onChange({target:{value:'calls'}});await wait();
+assert.ok(!txt(render()).includes('Проверка передаёт тестовые данные'));click('Проверить соединение TURN');await wait();
+assert.ok(txt(render()).includes('Проверка передаёт тестовые данные'));assert.ok(txt(render()).includes('Локальная справка · без модели'));assert.deepEqual(calls,[]);
+guideSelect().props.onChange({target:{value:'model'}});await wait();assert.ok(!txt(render()).includes('Проверка передаёт тестовые данные'));click('Выбрать модель Q3');await wait();assert.ok(txt(render()).includes('Файл модели не изменяется')||txt(render()).includes('файл не изменяется'));assert.deepEqual(calls,[]);
+guideSelect().props.onChange({target:{value:'__proto__'}});await wait();assert.ok(!txt(render()).includes('Локальная справка · без модели'));assert.deepEqual(calls,[]);
+guideSelect().props.onChange({target:{value:'calls'}});await wait();click('Проверить соединение TURN');
+
 // Explicitly inject a *synthetic* future native readiness receipt into the UI,
 // never change compiled platform/feature gates or run a real model.
 state={...state,modelRuntimeReady:true};globalThis.poll();await wait();assert.ok(get('Ручной выбор').props.disabled);click('Выбрать готовый официальный Q3');await wait();assert.deepEqual(calls,[['pick',MODEL_CATALOG[0].sha256]]);
@@ -36,7 +46,7 @@ const nextField=flat(render()).find(e=>e.type==='textarea'&&e.props.placeholder=
 click('Проверить точный запрос Qwen');await wait();assert.ok(resolveLate);
 currentAccount='synthetic-next-account';render();await wait();
 resolveLate({token:'stale-token',instanceId:'fixture-instance',instanceName:'STALE_OLD_ACCOUNT_OFFER',oldMb:2048,newMb:4096,usesDefault:false,source:'model',expiresAt:Date.now()+10000});await wait();
-assert.ok(!txt(render()).includes('STALE_OLD_ACCOUNT_OFFER'));assert.ok(!txt(render()).includes('Предлагаемое изменение'));
+assert.ok(!txt(render()).includes('STALE_OLD_ACCOUNT_OFFER'));assert.ok(!txt(render()).includes('Предлагаемое изменение'));assert.ok(!txt(render()).includes('Проверка передаёт тестовые данные'));
 assert.equal(calls.some(x=>x[0]==='download'),false);console.log('ACTUAL AssistantDock UI: unsupported readiness fixture, manual explicit exact Q3, no automatic inference/download, managed-download disabled, drain blocks UI: PASS (synthetic state only)');
 `;
 try{const file=path.join(stage,'entry.mjs');await build({stdin:{contents:entry,resolveDir:process.cwd(),sourcefile:'assistant-dock-fixture.tsx'},bundle:true,format:'esm',platform:'node',outfile:file,logLevel:'error',loader:{'.css':'empty'},plugins:[{name:'synthetic-renderer-boundary',setup(b){b.onResolve({filter:/^react(?:\/jsx-runtime)?$|^lucide-react$|^\.\.\/store$/},a=>({path:a.path,namespace:'synthetic'}));b.onLoad({filter:/.*/,namespace:'synthetic'},a=>({loader:'js',contents:a.path==='react'?hooks:a.path==='react/jsx-runtime'?jsx:a.path==='../store'?`const L={selectedId:'fixture-instance',instances:[]};export const useLauncher=()=>L;`:`export const Bot=()=>null,ChevronDown=()=>null,Copy=()=>null,FileText=()=>null,FolderOpen=()=>null,Loader2=()=>null,Sparkles=()=>null,Square=()=>null,Undo2=()=>null,X=()=>null;`}));}}]});await import(pathToFileURL(file));}finally{await fs.rm(stage,{recursive:true,force:true});}
