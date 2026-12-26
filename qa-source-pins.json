@@ -5,7 +5,7 @@
   },
   {
     "path": ".github/workflows/assistant-cleanup-native-qa.yml",
-    "sha256": "fb3f1e59c490628624c9d5f4891107637c0a89c8f26697eb6abbec3c1de06838"
+    "sha256": "9d59cab65884ff8516901493757c9c4b1b04df9d30d13448083c9453f0f8b568"
   },
   {
     "path": "docs/assistant-native-cleanup.md",
@@ -13,7 +13,7 @@
   },
   {
     "path": "native/windows-assistant-cleanup/TimorOwnedAssistantFile.cs",
-    "sha256": "c79c2d7ef314e72a6cb08aba12a7d85c95d07444bd923af267a40e05f547f925"
+    "sha256": "637fd7fc0dfc35f883eb9d24f706499fc7296f4930d173c48e03cbef244dc24c"
   },
   {
     "path": "package-lock.json",
@@ -24,12 +24,20 @@
     "sha256": "4f8297ae3b5415ab338cfff7f57c415289afdb011849e8abc1e542e0da4eb6da"
   },
   {
+    "path": "qa-original/TimorOwnedAssistantFile.cs",
+    "sha256": "c79c2d7ef314e72a6cb08aba12a7d85c95d07444bd923af267a40e05f547f925"
+  },
+  {
     "path": "scripts/assistant-cleanup-assembly.mjs",
-    "sha256": "ed190787d7d3f075bff8180337be3152530e53f3a17e4cdad052b505d742b26d"
+    "sha256": "215a71dab66cec569a75bc799b87ff7fec41c9552f789c01bb70886c10fbae9f"
   },
   {
     "path": "scripts/assistant-cleanup-native-qa.mjs",
     "sha256": "3ebf3d68f63f650a2a12f1f8e4c90bc4fe922e168536c451f98371de0c4cb388"
+  },
+  {
+    "path": "scripts/assistant-cleanup-original-compile-diagnostic.mjs",
+    "sha256": "a88bb88d3a302d0b968f019b4e81d93d36e781b64d3589034b8826a9753357c3"
   },
   {
     "path": "src/main/assistantCleanupNative.ts",

@@ -30,6 +30,12 @@ jobs:
           New-Item -ItemType Directory -Path $qaTemp | Out-Null
           "TEMP=$qaTemp" >> $env:GITHUB_ENV
           "TMP=$qaTemp" >> $env:GITHUB_ENV
+      - name: Diagnose exact previous compilation (no assembly execution)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node scripts/assistant-cleanup-original-compile-diagnostic.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install only lock-pinned esbuild and run exact native fixture
         shell: pwsh
         run: |

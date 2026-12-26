@@ -8,7 +8,6 @@ using System.IO;
 using System.Text;
 using System.Globalization;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -59,7 +58,19 @@ public static class TimorOwnedAssistantFile {
     string dir=Path.GetFileName(root),name=Path.GetFileName(file);
     // Only a unique inference staging filename. Download parts/final models
     // can predate this transaction, so none may be removed by this adapter.
-    return dir=="assistant-temp"&&Regex.IsMatch(name,@"\Ainference-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.gguf\z",RegexOptions.CultureInvariant);
+    return dir=="assistant-temp"&&InferenceName(name);
+  }
+  // Fixed grammar, no System.dll Regex dependency: /noconfig deliberately
+  // suppresses framework response-file references. Exact same lowercase UUID.
+  static bool InferenceName(string name){
+    const string prefix="inference-",suffix=".gguf";
+    if(name==null||name.Length!=prefix.Length+36+suffix.Length||!name.StartsWith(prefix,StringComparison.Ordinal)||!name.EndsWith(suffix,StringComparison.Ordinal))return false;
+    for(int n=0;n<36;n++){
+      char c=name[prefix.Length+n];
+      if(n==8||n==13||n==18||n==23){if(c!='-')return false;}
+      else if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;
+    }
+    return true;
   }
   static bool Number(string s,out ulong n){return UInt64.TryParse(s,NumberStyles.None,CultureInfo.InvariantCulture,out n)&&n.ToString(CultureInfo.InvariantCulture)==s;}
   static bool ExactDir(SafeFileHandle h,string path,out Info i){

@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 
 const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
 const source=fileURLToPath(new URL('../native/windows-assistant-cleanup/TimorOwnedAssistantFile.cs',import.meta.url));
-const reviewedSourceSha='c79c2d7ef314e72a6cb08aba12a7d85c95d07444bd923af267a40e05f547f925';
+const reviewedSourceSha='637fd7fc0dfc35f883eb9d24f706499fc7296f4930d173c48e03cbef244dc24c';
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const sameId=(a,b)=>a.dev===b.dev&&a.ino===b.ino;
 const encode=(data,sha)=>({
@@ -40,7 +40,14 @@ export async function assistantCleanupDefine(){
     await checkStage();
     // No shell and no response files from cwd. All compilation occurs on the
     // build machine, not in the distributed application.
-    await promisify(execFile)(compiler,['/nologo','/noconfig','/target:library','/platform:x64','/optimize+','/debug-','/out:'+dll,source],{cwd:stage,windowsHide:true,timeout:120_000,maxBuffer:128*1024}).catch(()=>{throw Error('Windows assistant cleanup build-time compilation failed');});
+    await promisify(execFile)(compiler,['/nologo','/noconfig','/target:library','/platform:x64','/optimize+','/debug-','/out:'+dll,source],{cwd:stage,windowsHide:true,timeout:120_000,maxBuffer:128*1024}).catch(error=>{
+      // Compiler receives only the checked-in source and disposable output.
+      // Keep diagnostic codes/messages, not paths, arguments or environment.
+      const lines=(String(error?.stdout??'')+'\n'+String(error?.stderr??'')).split(/\r?\n/);
+      const diagnostics=lines.map(line=>line.match(/\berror CS\d{4}\b/)?.[0]).filter(Boolean).slice(0,8);
+      if(diagnostics.length)console.error('Assistant compiler diagnostics:',diagnostics.join(' | '));
+      throw Error('Windows assistant cleanup build-time compilation failed');
+    });
     await checkStage();
     assert.equal(hash(await fs.readFile(source)),reviewedSourceSha,'Native source changed during compilation');
     const output=await fs.lstat(dll,{bigint:true});
