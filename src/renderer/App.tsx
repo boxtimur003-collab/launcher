@@ -1,3 +1,4 @@
+import { OwnGuidanceProvider } from './components/OwnGuidance';
 import {useAssistantAccountBoundaryReady} from './social/localAssistantAccountBoundary';
 import {LocalAssistantDock} from './components/LocalAssistantDock';
 import {useSocial} from './social/SocialProvider';
@@ -26,14 +27,19 @@ import { DeviceDiagnostics } from './components/DeviceDiagnostics';
 import { VoiceDock } from './components/VoiceDock';
 import { useVoice } from './social/VoiceProvider';
 import { useLauncher } from './store';
+import {VpnReadiness} from './pages/VpnReadiness';
+import {useVpnGatePreviewOpen} from './social/localVpnAccountBoundary';
+import {canShowVpnReadiness} from '../shared/vpnReadiness';
 
 export function App(): JSX.Element {
   const L = useLauncher();
   const V = useVoice();
   const S=useSocial();
   const assistantBoundaryReady=useAssistantAccountBoundaryReady();
+  const vpnGateOpen=useVpnGatePreviewOpen();
+  const vpnVisible=canShowVpnReadiness(navigator.platform,vpnGateOpen,S.status==='ready'&&!!S.uid);
   return (
-    <div className={`app${V.room ? ' has-dock' : ''}`}>
+    <OwnGuidanceProvider><div className={`app${V.room ? ' has-dock' : ''}`}>
       <Titlebar />
       <UpdateBanner />
       <div className="body">
@@ -46,7 +52,8 @@ export function App(): JSX.Element {
           {(L.page === 'friends' || L.page === 'groups') && <Friends />}
           
           {L.page === 'settings' && <SettingsPage />}
-          {L.page === 'about' && <About />}
+          {(L.page === 'about'||L.page==='vpn'&&!vpnVisible) && <About />}
+          {L.page==='vpn'&&vpnVisible&&<VpnReadiness />}
           {L.page === 'skin' && <SkinEditor />}
         </main>
       </div>
@@ -62,6 +69,6 @@ export function App(): JSX.Element {
       {L.modal === 'launchers' && <LauncherImportModal />}
       {L.detailsId && <InstanceModal key={L.detailsId} />}
       <CrashModal />
-    </div>
+    </div></OwnGuidanceProvider>
   );
 }

@@ -1,3 +1,4 @@
+import {stopOwnGuidanceBeforeAuthChange} from './helpGuidanceBoundary';
 import {resetLocalAssistantAccount} from './localAssistantAccountBoundary';
 import { watchDiagnosticLease } from '../../../web/assets/device-sessions.mjs';
 import { conversationVisible } from '../../shared/contextMenu';
@@ -41,6 +42,7 @@ import {
 } from 'firebase/firestore';
 import { onDisconnect, onValue, ref, remove, set, serverTimestamp as realtimeTimestamp } from 'firebase/database';
 import { auth, db, rtdb } from './firebase';
+import {resetLocalVpnAccountAccess} from './localVpnAccountBoundary';
 import {
   cleanMessage,
   friendshipId,
@@ -653,6 +655,8 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         );
       },
       async logout() {
+        resetLocalVpnAccountAccess();
+        stopOwnGuidanceBeforeAuthChange();
         leaving.current = true;
         await resetLocalAssistantAccount();
         if (uid) await withTimeout(remove(ref(rtdb, `status/${uid}`))).catch(() => undefined);

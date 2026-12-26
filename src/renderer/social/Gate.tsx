@@ -5,6 +5,7 @@ import { get, onValue, ref, set, update } from 'firebase/database';
 import { doc, getDocFromServer, setDoc } from 'firebase/firestore';
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { auth, db, rtdb } from './firebase';
+import {resetLocalVpnAccountAccess,beginLocalVpnGateVerification,completeLocalVpnGateVerification} from './localVpnAccountBoundary';
 import { withTimeout } from './connection';
 import './gate.css';
 
@@ -108,7 +109,9 @@ export function Gate({ children, initialLoading }: { children: ReactNode; initia
   const generation = useRef(0);
 
   const verify = async (u: User, current: number): Promise<void> => {
+    const vpnEpoch=beginLocalVpnGateVerification(u);
     const result = await checkAccess(u);
+    if(current===generation.current&&auth.currentUser===u&&result==='open'&&vpnEpoch!==null)completeLocalVpnGateVerification(u,vpnEpoch);
     if (current === generation.current) setAccess(old=>old==='deleted'?'deleted':result);
   };
   useEffect(() => {
@@ -116,6 +119,8 @@ export function Gate({ children, initialLoading }: { children: ReactNode; initia
     const epoch = generation;
     const off = onAuthStateChanged(auth, (u) => {
       const current = ++epoch.current;
+      resetLocalVpnAccountAccess();
+      if(u&&isOwner(u)){const vpnEpoch=beginLocalVpnGateVerification(u);if(vpnEpoch!==null)completeLocalVpnGateVerification(u,vpnEpoch);}
       setUser(u);
       setPin('');
       setNote('');
@@ -128,7 +133,7 @@ export function Gate({ children, initialLoading }: { children: ReactNode; initia
   useEffect(()=>{
     if(!user||isOwner(user))return;
     return onValue(ref(rtdb,`deletedAccounts/${user.uid}`),s=>{
-      if(s.val()===true){void resetLocalAssistantAccount();++generation.current;setAccess('deleted');setPin('');setBusy(false)}
+      if(s.val()===true){resetLocalVpnAccountAccess();void resetLocalAssistantAccount();++generation.current;setAccess('deleted');setPin('');setBusy(false)}
     },()=>undefined);
   },[user]);
 
@@ -143,6 +148,7 @@ export function Gate({ children, initialLoading }: { children: ReactNode; initia
       await withTimeout(set(ref(rtdb, `gate/ok/${user.uid}`), pin));
       await withTimeout(setDoc(doc(db, 'gateOk', user.uid), { pin }));
       if (current === generation.current) {
+        if(auth.currentUser===user){const vpnEpoch=beginLocalVpnGateVerification(user);if(vpnEpoch!==null)completeLocalVpnGateVerification(user,vpnEpoch);}
         setPin('');
         setAccess('open');
       }
@@ -169,7 +175,7 @@ export function Gate({ children, initialLoading }: { children: ReactNode; initia
           if (user) { setAccess('checking'); void verify(user, generation.current); }
         }}>Повторить</button>}
         {note && <p className="pin-error" role="alert">{note}</p>}
-        {user && <button className="pin-secondary" type="button" onClick={() => void resetLocalAssistantAccount().then(()=>signOut(auth)).catch(() => setNote('Не удалось выйти.'))}>Выйти из аккаунта</button>}
+        {user && <button className="pin-secondary" type="button" onClick={() => {resetLocalVpnAccountAccess();void resetLocalAssistantAccount().then(()=>signOut(auth)).catch(() => setNote('Не удалось выйти.'));}}>Выйти из аккаунта</button>}
       </form>
     </div>
   );
