@@ -173,7 +173,7 @@ def prove_gate(gate,exec_probe,dir):
 
 def validate_fixtures(dir):
     # Exact expected synthetic names; no arbitrary JSON supplied to the engine.
-    names={f"{m}.json" for m in MODES}|{"negative.json"}
+    names={f"{m}.json" for m in MODES}|{f"tls-{m}.json" for m in MODES}|{"negative.json","tls-negative.json"}
     need({p.name for p in dir.iterdir()}==names,"Unexpected synthetic fixture files")
     for name in sorted(names):
         p=dir/name;st=p.lstat()
@@ -189,13 +189,20 @@ def validate_fixtures(dir):
         stream=out["streamSettings"]
         need(set(settings)=={"address","port","id","encryption"} and settings["address"]=="endpoint.example.com"
              and settings["port"]==443 and settings["encryption"]=="none"
-             and stream["network"]=="xhttp"
-             and stream["security"]=="reality" and set(stream)=={"network","security","xhttpSettings","realitySettings"},
-             "Unexpected synthetic endpoint")
-        expected="not-a-mode" if name=="negative.json" else name[:-5]
-        need(stream["xhttpSettings"]=={"host":"host.example.org","path":"/fixture/","mode":expected}
-             and stream["realitySettings"]["serverName"]=="identity.example.net"
-             and stream["realitySettings"]["fingerprint"]=="chrome","Unexpected synthetic profile")
+             and stream["network"]=="xhttp","Unexpected synthetic endpoint")
+        if name.startswith("tls-"):
+            expected="auto" if name=="tls-negative.json" else name[4:-5]
+            need(stream["security"]=="tls" and set(stream)=={"network","security","xhttpSettings","tlsSettings"}
+                 and stream["xhttpSettings"]=={"host":"host.example.org","path":"/fixture/","mode":expected}
+                 and stream["tlsSettings"]=={"serverName":"identity.example.net","allowInsecure":name=="tls-negative.json",
+                                            "fingerprint":"chrome","alpn":["h2","http/1.1"]},
+                 "Unexpected synthetic TLS profile")
+        else:
+            expected="not-a-mode" if name=="negative.json" else name[:-5]
+            need(stream["security"]=="reality" and set(stream)=={"network","security","xhttpSettings","realitySettings"}
+                 and stream["xhttpSettings"]=={"host":"host.example.org","path":"/fixture/","mode":expected}
+                 and stream["realitySettings"]["serverName"]=="identity.example.net"
+                 and stream["realitySettings"]["fingerprint"]=="chrome","Unexpected synthetic REALITY profile")
 
 def schema_reason(stdout, stderr):
     # Fixed allowlist of upstream schema error categories; never emit the
@@ -206,6 +213,8 @@ def schema_reason(stdout, stderr):
         (b"failed to build xhttp config","XHTTP_CONFIG"),
         (b"unsupported mode:","XHTTP_MODE"),
         (b"failed to build reality config","REALITY_CONFIG"),
+        (b"allowinsecure","TLS_INSECURE_REMOVED"),
+        (b"failed to build tls config","TLS_CONFIG"),
         (b"failed to build outbound","OUTBOUND_CONFIG"),
         (b"invalid \"password\"","REALITY_PASSWORD_FORMAT"),
         (b"invalid \"shortid\"","REALITY_SHORTID_FORMAT"),
@@ -235,7 +244,7 @@ def run():
         rc,_,_=invoke([str(Path(node).resolve()),str(ROOT/"qa/fixture.cjs"),str(fixture_dir)],dir)
         need(rc==0,"Synthetic fixture generation failed")
         validate_fixtures(fixture_dir)
-        print("SYNTHETIC_FIXTURES_VALID",len(MODES)+1,flush=True)
+        print("SYNTHETIC_FIXTURES_VALID",2*(len(MODES)+1),flush=True)
         if args.self_test:
             print("SELF_TEST_ONLY_NO_DOWNLOAD_NO_XRAY",flush=True);return
         checksum=dir/(ASSET+".dgst")
@@ -246,7 +255,7 @@ def run():
         binary=dir/"xray";binary_hash,binary_bytes=extract_verified_binary(archive,binary)
         print("XRAY_ARCHIVE_SHA256",ARCHIVE_SHA256,"bytes",archive_bytes,flush=True)
         print("XRAY_BINARY_SHA256",binary_hash,"bytes",binary_bytes,"ELF64/x64",flush=True)
-        for name in (*MODES,"negative"):
+        for name in (*MODES,"negative",*("tls-"+m for m in MODES),"tls-negative"):
             status,stdout,stderr=invoke([str(gate),"--check",str(binary),str(fixture_dir/(name+".json"))],dir)
             print("XRAY_SCHEMA_RESULT",name,"exit",status,
                   "reason",schema_reason(stdout,stderr) if status!=0 else "NONE",flush=True)
@@ -255,12 +264,12 @@ def run():
             if status==-signal.SIGSYS:
                 raise RuntimeError("Core attempted a forbidden syscall during schema check")
             need(b"Xray "+VERSION.encode() in stdout,"Unexpected executable version")
-            if name=="negative":
-                need(status==23 and b"Configuration OK." not in stdout,"Invalid XHTTP mode not rejected as expected")
+            if name in ("negative","tls-negative"):
+                need(status==23 and b"Configuration OK." not in stdout,"Invalid synthetic profile not rejected as expected: "+name)
             else:
                 need(status==0 and b"Configuration OK." in stdout,"Official core schema check failed: "+name)
             print("XRAY_SCHEMA",name,"exit",status,flush=True)
-        print("XRAY_SCHEMA_ONLY_PASS modes=4 negative=1 network_syscalls_denied=32",flush=True)
+        print("XRAY_SCHEMA_ONLY_PASS reality_modes=4 tls_modes=4 negative=2 network_syscalls_denied=32",flush=True)
 
 if __name__=="__main__":
     try:

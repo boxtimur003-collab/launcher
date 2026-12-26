@@ -113,7 +113,7 @@ var XRAY_XHTTP_DRAFT_GATE = Object.freeze({
   trustedAccountLeaseAvailable: false
 });
 var fail = () => {
-  throw Error("\u041D\u0435\u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u043C\u044B\u0439 XHTTP/REALITY \u043F\u0440\u043E\u0444\u0438\u043B\u044C. \u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E.");
+  throw Error("\u041D\u0435\u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u043C\u044B\u0439 XHTTP \u043F\u0440\u043E\u0444\u0438\u043B\u044C. \u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E.");
 };
 var modes = /* @__PURE__ */ new Set(["auto", "packet-up", "stream-up", "stream-one"]);
 var uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -152,26 +152,49 @@ function mode(v) {
 function one(v) {
   return Array.isArray(v) && v.length === 1 ? v[0] : fail();
 }
+function alpn(v) {
+  if (!Array.isArray(v) || v.length < 1 || v.length > 2) return fail();
+  const values = [];
+  for (const entry of v) {
+    if (entry !== "h2" && entry !== "http/1.1" || values.includes(entry)) return fail();
+    values.push(entry);
+  }
+  return Object.freeze(values);
+}
 function build(p) {
-  if (typeof p.id !== "string" || !uuid.test(p.id) || p.encryption !== "none" || p.flow !== void 0 && p.flow !== "" || p.fingerprint !== "chrome") return fail();
+  if (typeof p.id !== "string" || !uuid.test(p.id) || p.encryption !== "none" || p.flow !== void 0 && p.flow !== "") return fail();
   const address = dns(p.address), serverName = dns(p.serverName);
   const xhttpSettings = Object.freeze({
     ...p.host === void 0 ? {} : { host: p.host === "" ? "" : dns(p.host) },
     path: path(p.path),
     mode: mode(p.mode)
   });
-  const realitySettings = Object.freeze({
-    serverName,
-    fingerprint: "chrome",
-    password: key(p.password),
-    shortId: shortId(p.shortId),
-    ...p.spiderX === void 0 ? {} : { spiderX: path(p.spiderX) }
-  });
   const settings = Object.freeze({ address, port: port(p.port), id: p.id, encryption: "none" });
+  let streamSettings;
+  if (p.security === "reality") {
+    if (p.fingerprint !== "chrome") return fail();
+    const realitySettings = Object.freeze({
+      serverName,
+      fingerprint: "chrome",
+      password: key(p.password),
+      shortId: shortId(p.shortId),
+      ...p.spiderX === void 0 ? {} : { spiderX: path(p.spiderX) }
+    });
+    streamSettings = Object.freeze({ network: "xhttp", security: "reality", xhttpSettings, realitySettings });
+  } else {
+    if (p.allowInsecure !== void 0 && p.allowInsecure !== false || p.fingerprint !== void 0 && p.fingerprint !== "chrome") return fail();
+    const tlsSettings = Object.freeze({
+      serverName,
+      allowInsecure: false,
+      ...p.fingerprint === void 0 ? {} : { fingerprint: "chrome" },
+      ...p.alpn === void 0 ? {} : { alpn: alpn(p.alpn) }
+    });
+    streamSettings = Object.freeze({ network: "xhttp", security: "tls", xhttpSettings, tlsSettings });
+  }
   return Object.freeze({ backend: "xray", status: "offline-only-disabled", outbound: Object.freeze({
     protocol: "vless",
     settings,
-    streamSettings: Object.freeze({ network: "xhttp", security: "reality", xhttpSettings, realitySettings })
+    streamSettings
   }) });
 }
 function fromJson(raw) {
@@ -189,26 +212,35 @@ function fromJson(raw) {
     ({ address, port: portValue, id: id2, encryption, flow } = settings);
   }
   if (typeof portValue !== "number") return fail();
-  const stream = jsonRecord(p.streamSettings, ["network", "security", "realitySettings"], ["xhttpSettings", "splithttpSettings"]);
-  if (stream.network !== "xhttp" && stream.network !== "splithttp" || stream.security !== "reality" || stream.xhttpSettings === void 0 === (stream.splithttpSettings === void 0)) return fail();
+  const stream = jsonRecord(p.streamSettings, ["network", "security"], ["xhttpSettings", "splithttpSettings", "realitySettings", "tlsSettings"]);
+  if (stream.network !== "xhttp" && stream.network !== "splithttp" || stream.xhttpSettings === void 0 === (stream.splithttpSettings === void 0)) return fail();
   const x = jsonRecord(stream.xhttpSettings ?? stream.splithttpSettings, ["path", "mode"], ["host"]);
-  const r = jsonRecord(stream.realitySettings, ["serverName", "fingerprint", "shortId"], ["password", "publicKey", "spiderX"]);
-  if (r.password === void 0 === (r.publicKey === void 0)) return fail();
-  return build({
-    address,
-    port: portValue,
-    id: id2,
-    encryption,
-    flow,
-    serverName: r.serverName,
-    fingerprint: r.fingerprint,
-    password: r.password ?? r.publicKey,
-    shortId: r.shortId,
-    spiderX: r.spiderX,
-    host: x.host,
-    path: x.path,
-    mode: x.mode
-  });
+  const common = { address, port: portValue, id: id2, encryption, flow, host: x.host, path: x.path, mode: x.mode };
+  if (stream.security === "reality" && stream.tlsSettings === void 0) {
+    const r = jsonRecord(stream.realitySettings, ["serverName", "fingerprint", "shortId"], ["password", "publicKey", "spiderX"]);
+    if (r.password === void 0 === (r.publicKey === void 0)) return fail();
+    return build({
+      ...common,
+      security: "reality",
+      serverName: r.serverName,
+      fingerprint: r.fingerprint,
+      password: r.password ?? r.publicKey,
+      shortId: r.shortId,
+      spiderX: r.spiderX
+    });
+  }
+  if (stream.security === "tls" && stream.realitySettings === void 0) {
+    const t = jsonRecord(stream.tlsSettings, ["serverName"], ["allowInsecure", "fingerprint", "alpn"]);
+    return build({
+      ...common,
+      security: "tls",
+      serverName: t.serverName,
+      fingerprint: t.fingerprint,
+      allowInsecure: t.allowInsecure,
+      alpn: t.alpn
+    });
+  }
+  return fail();
 }
 function fromUri(raw) {
   if (!clean(raw) || /%(?![\da-f]{2})/i.test(raw)) return fail();
@@ -221,7 +253,7 @@ function fromUri(raw) {
       return n < 32 || n >= 127 && n <= 159 || n >= 8234 && n <= 8238 || n >= 8294 && n <= 8297;
     })) return fail();
   }
-  const allowed = /* @__PURE__ */ new Set(["type", "security", "encryption", "flow", "sni", "fp", "pbk", "sid", "spx", "host", "path", "mode"]);
+  const allowed = /* @__PURE__ */ new Set(["type", "security", "encryption", "flow", "sni", "fp", "pbk", "sid", "spx", "host", "path", "mode", "alpn"]);
   const q = /* @__PURE__ */ new Map();
   for (const segment of m[4].split("&")) {
     const match = /^([A-Za-z]+)=([^=]*)$/.exec(segment);
@@ -230,22 +262,37 @@ function fromUri(raw) {
     if (value !== "" && !clean(value)) return fail();
     q.set(match[1], value);
   }
-  if (q.get("type") !== "xhttp" && q.get("type") !== "splithttp" || q.get("security") !== "reality") return fail();
-  return build({
+  if (q.get("type") !== "xhttp" && q.get("type") !== "splithttp") return fail();
+  const common = {
     address: m[2],
     port: m[3],
     id: m[1],
     encryption: q.get("encryption"),
     flow: q.get("flow"),
     serverName: q.get("sni"),
-    fingerprint: q.get("fp"),
-    password: q.get("pbk"),
-    shortId: q.get("sid"),
-    spiderX: q.get("spx"),
     host: q.get("host"),
     path: q.get("path"),
     mode: q.get("mode")
-  });
+  };
+  if (q.get("security") === "reality" && !q.has("alpn")) {
+    return build({
+      ...common,
+      security: "reality",
+      fingerprint: q.get("fp"),
+      password: q.get("pbk"),
+      shortId: q.get("sid"),
+      spiderX: q.get("spx")
+    });
+  }
+  if (q.get("security") === "tls" && !q.has("pbk") && !q.has("sid") && !q.has("spx")) {
+    return build({
+      ...common,
+      security: "tls",
+      fingerprint: q.get("fp"),
+      alpn: q.has("alpn") ? q.get("alpn").split(",") : void 0
+    });
+  }
+  return fail();
 }
 function generateXrayXhttpOutboundDraft(raw) {
   try {
@@ -278,5 +325,25 @@ for (const mode2 of modes2) {
   if (mode2 === "auto") {
     const bad2 = { ...fixture, outbounds: [{ ...result.outbound, streamSettings: { ...result.outbound.streamSettings, xhttpSettings: { ...result.outbound.streamSettings.xhttpSettings, mode: "not-a-mode" } } }] };
     (0, import_node_fs.writeFileSync)((0, import_node_path.join)(dir, "negative.json"), JSON.stringify(bad2), { flag: "wx", mode: 384 });
+  }
+}
+for (const mode2 of modes2) {
+  const supplied = JSON.stringify({
+    protocol: "vless",
+    settings: { address: "endpoint.example.com", port: 443, id, encryption: "none" },
+    streamSettings: {
+      network: "xhttp",
+      security: "tls",
+      xhttpSettings: { host: "host.example.org", path: "/fixture/", mode: mode2 },
+      tlsSettings: { serverName: "identity.example.net", allowInsecure: false, fingerprint: "chrome", alpn: ["h2", "http/1.1"] }
+    }
+  });
+  const result = generateXrayXhttpOutboundDraft(supplied);
+  if (result.status !== "offline-only-disabled" || result.outbound.streamSettings.security !== "tls") throw Error("wrong disabled draft");
+  const fixture = { log: { loglevel: "none" }, inbounds: [], outbounds: [result.outbound] };
+  (0, import_node_fs.writeFileSync)((0, import_node_path.join)(dir, "tls-" + mode2 + ".json"), JSON.stringify(fixture), { flag: "wx", mode: 384 });
+  if (mode2 === "auto") {
+    const bad2 = { ...fixture, outbounds: [{ ...result.outbound, streamSettings: { ...result.outbound.streamSettings, tlsSettings: { ...result.outbound.streamSettings.tlsSettings, allowInsecure: true } } }] };
+    (0, import_node_fs.writeFileSync)((0, import_node_path.join)(dir, "tls-negative.json"), JSON.stringify(bad2), { flag: "wx", mode: 384 });
   }
 }
