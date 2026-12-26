@@ -1,8 +1,8 @@
 /** One bounded, chat-local decoration surface. Never animates behind login or settings. */
-import {bubblePop,hitBubble,bindBubblePointer,makeThemeSprites,moveParticle,moveBubbles,reactBubblesToPointer,paintParticle,paintPop,particleCount,particleOutside,spawnParticle,resolveBubblePalette,normalizeFxSpeed} from './live-fx.mjs?v=59';
+import {bubblePop,hitBubble,bindBubblePointer,makeThemeSprites,moveParticle,moveBubbles,reactBubblesToPointer,paintParticle,paintPop,particleCount,particleOutside,spawnParticle,scaleParticle,resetBubbleMotion,resolveBubblePalette,normalizeFxSpeed} from './live-fx.mjs?v=61';
 
-export function chatFxBudget(width,height,dpr,cores,memory,combined=false){
-  const low=(Number.isFinite(cores)&&cores>0&&cores<=4)||(Number.isFinite(memory)&&memory>0&&memory<=4);
+export function chatFxBudget(width,height,dpr,cores,memory,combined=false,economy=false){
+  const low=economy===true||(Number.isFinite(cores)&&cores>0&&cores<=4)||(Number.isFinite(memory)&&memory>0&&memory<=4);
   const limit=low?500_000:900_000;
   return {dpr:Math.min(low?1:1.15,Math.max(.35,dpr||1),Math.sqrt(limit/Math.max(1,width*height))),density:(low?.65:1)*(combined?.65:1),interval:low?42:34};
 }
@@ -20,7 +20,7 @@ export function mountChatEffects(getPrefs){
   const isActive=()=>!!rect&&!!prefs&&(!!prefs.base||prefs.bubbles)&&!media.matches&&!document.hidden;
   const halt=()=>{
     cancelAnimationFrame(raf);clearTimeout(timer);raf=timer=last=0;
-    clearPointer();pops=[];
+    clearPointer();pops=[];resetBubbleMotion(bubbles);
     if(painting){ctx.clearRect(0,0,W,H);painting=false;}
     canvas.hidden=true;
   };
@@ -30,7 +30,7 @@ export function mountChatEffects(getPrefs){
   };
   const particle=(kind,anywhere=false)=>{
     const p=spawnParticle(kind,W,H,anywhere);
-    p.size*=kind==='bubbles'?.72:kind==='snow'?.8:.75;
+    scaleParticle(p,kind==='bubbles'?.72:kind==='snow'?.8:.75,H,anywhere);
     p.alpha*=.78;
     return p;
   };
@@ -60,14 +60,14 @@ export function mountChatEffects(getPrefs){
       halt();resizeObserver.disconnect();parent=chat;viewport=msg;parent.prepend(canvas);
       resizeObserver.observe(parent);resizeObserver.observe(viewport);
     }else if(canvas.parentElement!==parent)parent.prepend(canvas);
-    const changed=!sameParent||!prefs||prefs.base!==next.base||prefs.bubbles!==next.bubbles||prefs.theme!==next.theme||prefs.accent!==next.accent||prefs.light!==next.light;
+    const changed=!sameParent||!prefs||prefs.base!==next.base||prefs.bubbles!==next.bubbles||prefs.theme!==next.theme||prefs.accent!==next.accent||prefs.light!==next.light||prefs.economy!==next.economy;
     prefs=next;rect=bounds;
     canvas.style.left=(bounds.left-outer.left-chat.clientLeft)+'px';canvas.style.top=(bounds.top-outer.top-chat.clientTop)+'px';
     canvas.style.width=bounds.width+'px';canvas.style.height=bounds.height+'px';canvas.hidden=false;
     const resized=W!==bounds.width||H!==bounds.height||changed;
     if(resized){
-      W=bounds.width;H=bounds.height;budget=chatFxBudget(W,H,devicePixelRatio,navigator.hardwareConcurrency,navigator.deviceMemory,!!prefs.base&&prefs.bubbles);
-      canvas.width=Math.max(1,Math.round(W*budget.dpr));canvas.height=Math.max(1,Math.round(H*budget.dpr));ctx.setTransform(budget.dpr,0,0,budget.dpr,0,0);seed();last=0;
+      W=bounds.width;H=bounds.height;budget=chatFxBudget(W,H,devicePixelRatio,navigator.hardwareConcurrency,navigator.deviceMemory,!!prefs.base&&prefs.bubbles,prefs.economy);
+      canvas.width=Math.max(1,Math.floor(W*budget.dpr));canvas.height=Math.max(1,Math.floor(H*budget.dpr));ctx.setTransform(budget.dpr,0,0,budget.dpr,0,0);seed();last=0;
     }
     kick();
   };
@@ -99,7 +99,7 @@ export function mountChatEffects(getPrefs){
     }
     ctx.globalAlpha=1;
     if(prefs.bubbles){
-      const recent=now-pointerAt<700;moveBubbles(bubbles,motionDt,dt,recent?px:NaN,recent?py:NaN,prefs.fast);
+      const recent=now-pointerAt<700;moveBubbles(bubbles,motionDt,dt,recent?px:NaN,recent?py:NaN,prefs.fast,performance.now());
       for(let i=0;i<bubbles.length;i++){const p=bubbles[i];if(particleOutside(p,W,H))bubbles[i]=particle('bubbles');else paintParticle(ctx,p,bubbleSprites,'bubbles');}
       pops=pops.filter(p=>paintPop(ctx,p,dt,prefs.light,palette));
     }
@@ -111,7 +111,7 @@ export function mountChatEffects(getPrefs){
     point:(x,y,oldX,oldY)=>{
       if(!inRect(x,y)){clearPointer();return;}
       px=x-rect.left;py=y-rect.top;pointerAt=performance.now();
-      reactBubblesToPointer(bubbles,px,py,oldX-rect.left,oldY-rect.top,prefs.fast);
+      reactBubblesToPointer(bubbles,px,py,oldX-rect.left,oldY-rect.top,prefs.fast,pointerAt);
     },
     clear:clearPointer,
     hit:(x,y)=>inRect(x,y)?bubbles[hitBubble(bubbles,x-rect.left,y-rect.top)]:undefined,

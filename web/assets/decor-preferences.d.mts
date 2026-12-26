@@ -18,3 +18,6 @@ export const CHAT_BACKGROUND_CHOICES:readonly ChatBackground[];
 export function chatBackground(value:unknown,legacyDecoration?:unknown):ChatBackground|'image';
 export function liveWallpaperEnabled(map:unknown,theme:unknown,legacyDecoration?:unknown):boolean;
 export function writeLiveWallpaper(map:unknown,theme:unknown,enabled:unknown):Partial<Record<string,boolean>>;
+
+export function createLocalDecorValue<T>(storage:()=>Pick<Storage,'getItem'|'setItem'>,key:string,decode:(raw:string|null)=>T|undefined,encode:(value:T)=>string):{get(fallback:T):T;set(value:T):void;ensure(fallback:T):boolean};
+export function restoreWebChatPreferences(saved:unknown,defaults:Record<string,unknown>,themes:Record<string,unknown>):Record<string,unknown>;

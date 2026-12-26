@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { isStyleName } from '../shared/styles';
 import type { StyleName } from '../shared/types';
-import {nativeLegacyDecoration,readDecorChoice,validDecorChoice,writeDecorChoice,chatBackground,liveWallpaperEnabled,writeLiveWallpaper,type ChatBackground,type NativeDecorChoice} from '../../web/assets/decor-preferences.mjs';
+import {nativeLegacyDecoration,readDecorChoice,validDecorChoice,writeDecorChoice,CHAT_BACKGROUND_CHOICES,chatBackground,liveWallpaperEnabled,writeLiveWallpaper,createLocalDecorValue,type ChatBackground,type NativeDecorChoice} from '../../web/assets/decor-preferences.mjs';
 import { normalizeFxSpeed, themeFxSpeed } from '../../web/assets/live-fx.mjs';
 
 /** Local, per-theme decoration choice. The old global bubble setting is a migration default only. */
@@ -108,38 +108,55 @@ export function useFastBubbles(style: StyleName): readonly [boolean,(value:boole
 
 // Chat background is one global choice; the native live wallpaper remains per theme.
 const CHAT_KEY='timor.fx.chatBackground', LIVE_KEY='timor.fx.liveByStyle', CHAT_FAST_KEY='timor.fx.chatFast';
-let chatMemory:ChatBackground|undefined, fastMemory:boolean|undefined, liveMemory:unknown={};
-function safeRead(key:string):string|null{try{return localStorage.getItem(key);}catch{return null;}}
-function safeWrite(key:string,value:string):void{try{localStorage.setItem(key,value);}catch{/* session fallback */}window.dispatchEvent(new Event(EVENT));}
-function storedChat(style:StyleName):ChatBackground{
-  if(chatMemory)return chatMemory;
-  const raw=safeRead(CHAT_KEY);
-  const choice=chatBackground(raw,getDecorationChoice(style));return choice==='image'?'none':choice;
+const chatValue=createLocalDecorValue<ChatBackground>(()=>localStorage,CHAT_KEY,raw=>
+  CHAT_BACKGROUND_CHOICES.includes(raw as ChatBackground)?raw as ChatBackground:undefined,value=>value);
+const chatFastValue=createLocalDecorValue<boolean>(()=>localStorage,CHAT_FAST_KEY,raw=>
+  raw==='true'?true:raw==='false'?false:undefined,String);
+const liveValue=createLocalDecorValue<Partial<Record<string,boolean>>>(()=>localStorage,LIVE_KEY,raw=>{
+  if(raw===null)return undefined;
+  try{
+    const parsed:unknown=JSON.parse(raw);
+    return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?writeLiveWallpaper(parsed,null,null):undefined;
+  }catch{return undefined;}
+},value=>JSON.stringify(value));
+function notifyPreference():void{window.dispatchEvent(new Event(EVENT));}
+// The economy preference only adjusts decoration rendering; calls and game activity are independent.
+const economyValue=createLocalDecorValue<boolean>(()=>localStorage,'timor.fx.economy',raw=>
+  raw==='true'?true:raw==='false'?false:undefined,String);
+export function useFxEconomy():readonly[boolean,(value:boolean)=>void]{
+  const value=useSyncExternalStore(subscribe,()=>economyValue.get(false),()=>false);
+  return [value,enabled=>{economyValue.set(enabled===true);notifyPreference();}] as const;
 }
-function storeChat(choice:ChatBackground):void{chatMemory=choice;safeWrite(CHAT_KEY,choice);}
+function legacyChat(style:StyleName):ChatBackground{
+  const choice=chatBackground(undefined,getDecorationChoice(style));return choice==='image'?'none':choice;
+}
+function storedChat(style:StyleName):ChatBackground{return chatValue.get(legacyChat(style));}
+function storeChat(choice:ChatBackground):void{
+  if(!CHAT_BACKGROUND_CHOICES.includes(choice))return;
+  chatValue.set(choice);notifyPreference();
+}
 export function useChatBackground(style:StyleName):readonly[ChatBackground,(value:ChatBackground)=>void]{
   const value=useSyncExternalStore(subscribe,()=>storedChat(style),()=> 'none' as ChatBackground);
   return [value,storeChat] as const;
 }
-function chatFast(style:StyleName):boolean{
-  const raw=safeRead(CHAT_FAST_KEY);return fastMemory??(raw===null?getFastBubbles(style):raw==='true');
-}
+function chatFast(style:StyleName):boolean{return chatFastValue.get(getFastBubbles(style));}
 export function useChatFast(style:StyleName):readonly[boolean,(value:boolean)=>void]{
   const value=useSyncExternalStore(subscribe,()=>chatFast(style),()=>false);
-  return [value,enabled=>{fastMemory=enabled;safeWrite(CHAT_FAST_KEY,String(enabled));}] as const;
+  return [value,enabled=>{chatFastValue.set(enabled===true);notifyPreference();}] as const;
 }
-let liveSessionOnly=false;
-function liveMap():unknown{if(liveSessionOnly)return liveMemory;try{return JSON.parse(safeRead(LIVE_KEY)??'null')??liveMemory;}catch{return liveMemory;}}
+function liveMap():unknown{return liveValue.get({});}
 export function useLiveWallpaper(style:StyleName):readonly[boolean,(value:boolean)=>void]{
   const value=useSyncExternalStore(subscribe,()=>liveWallpaperEnabled(liveMap(),style,getDecorationChoice(style)),()=>false);
-  return [value,enabled=>{liveMemory=writeLiveWallpaper(liveMap(),style,enabled);try{localStorage.setItem(LIVE_KEY,JSON.stringify(liveMemory));liveSessionOnly=false;}catch{liveSessionOnly=true;}window.dispatchEvent(new Event(EVENT));}] as const;
+  return [value,enabled=>{liveValue.set(writeLiveWallpaper(liveMap(),style,enabled));notifyPreference();}] as const;
 }
 // Migration uses the actual loaded provider preference, never a transient initial DOM style.
+// Malformed legacy values migrate once as well; future theme switches cannot reselect chat background.
 export function useInitializeChatPreferences(style:StyleName|undefined):void{
   useEffect(()=>{
     if(!style)return;
-    if(!safeRead(CHAT_KEY)&&!chatMemory)storeChat(storedChat(style));
-    if(safeRead(CHAT_FAST_KEY)===null&&fastMemory===undefined){fastMemory=chatFast(style);safeWrite(CHAT_FAST_KEY,String(fastMemory));}
+    const chatChanged=chatValue.ensure(legacyChat(style));
+    const fastChanged=chatFastValue.ensure(getFastBubbles(style));
+    if(chatChanged||fastChanged)notifyPreference();
   },[style]);
 }
 // A mounted ChatScroll owns the single effect canvas while a conversation is visible.

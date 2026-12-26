@@ -80,6 +80,8 @@ function Login(): JSX.Element {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const validEmail = (): boolean => /^\S+@\S+\.\S+$/.test(email.trim());
   const signIn = async (action: () => Promise<unknown>): Promise<void> => {
     if (pending) return;
     setPending(true);
@@ -88,7 +90,7 @@ function Login(): JSX.Element {
   };
   /** Проверяем поля до запроса, чтобы сказать, что именно не заполнено. */
   const withFields = (action: () => Promise<unknown>): void => {
-    if (!/^\S+@\S+\.\S+$/.test(email.trim()))
+    if (!validEmail())
       showToast('Впишите почту целиком, например name@gmail.com.');
     else if (password.length < 6) showToast('Пароль должен быть не короче 6 символов.');
     else void signIn(action);
@@ -97,8 +99,9 @@ function Login(): JSX.Element {
   if (S.status === 'loading') return <div className="login login-loading"><LoginProgress /></div>;
   return (
     <div className="login">
-      {pending ? <LoginProgress label="Входим в аккаунт…" /> : <Pickaxe size={88} />}
-      <h1>Тимор лаунчер</h1>
+      <section className="mobile-login-card" aria-labelledby="mobile-login-title" aria-busy={pending}>
+      {pending ? <LoginProgress label="Входим в аккаунт…" /> : <Pickaxe size={72} />}
+      <h1 id="mobile-login-title">Тимор лаунчер</h1>
       {S.status === 'profileError' && <>
         <p>Ваш вход сохранён. Не удалось получить профиль.</p>
         {S.error && <small role="alert">{S.error}</small>}
@@ -110,36 +113,39 @@ function Login(): JSX.Element {
       )}
       {S.status === 'signedOut' && (
         <>
-          <button className="primary" disabled={pending} onClick={() => void signIn(googleLogin)}>
+          <p className="mobile-login-note">Чаты, звонки и друзья в одном аккаунте.</p>
+          <button type="button" className="primary mobile-login-google" disabled={pending} onClick={() => void signIn(googleLogin)}>
             Войти через Google
           </button>
-          <input
-            type="email"
-            placeholder="Почта"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <input
-            type="password"
-            placeholder="Пароль"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button className="primary" disabled={pending} onClick={() => withFields(() => S.login(email, password))}>
-            Войти
-          </button>
-          <button disabled={pending} onClick={() => withFields(() => S.register(email, password))}>
-            Зарегистрироваться
-          </button>
-          <button
-            onClick={() =>
-              run(S.resetPassword(email).then(() => showToast('Письмо отправлено на почту.')))
-            }
-          >
-            Забыли пароль?
-          </button>
+          <div className="mobile-login-divider" aria-hidden="true">или по почте</div>
+          <form className="mobile-login-form" noValidate onSubmit={event => {
+            event.preventDefault();
+            withFields(() => creating ? S.register(email.trim(), password) : S.login(email.trim(), password));
+          }}>
+            <label className="mobile-login-field">
+              <span>Почта</span>
+              <input type="email" name="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
+                placeholder="name@example.com" value={email} disabled={pending} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label className="mobile-login-field">
+              <span>Пароль</span>
+              <input type="password" name="password" autoComplete={creating ? 'new-password' : 'current-password'}
+                placeholder="Введите пароль" value={password} disabled={pending} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            <button type="submit" className="primary" disabled={pending}>{creating ? 'Зарегистрироваться' : 'Войти'}</button>
+          </form>
+          <div className="mobile-login-actions">
+            <button type="button" disabled={pending} onClick={() => setCreating(value => !value)}>
+              {creating ? 'Уже есть аккаунт' : 'Создать аккаунт'}
+            </button>
+            {!creating && <button type="button" disabled={pending} onClick={() => {
+              if (!validEmail()) { showToast('Сначала введите почту.'); return; }
+              void signIn(async () => { await S.resetPassword(email.trim()); showToast('Письмо отправлено на почту.'); });
+            }}>Забыли пароль?</button>}
+          </div>
         </>
       )}
+      </section>
     </div>
   );
 }

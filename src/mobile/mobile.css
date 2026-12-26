@@ -585,3 +585,24 @@ small, p, h3 { color: var(--muted); }
 .chat-wrap[data-chat-wall="grid"] {background-image:linear-gradient(color-mix(in srgb,var(--mut) 12%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--mut) 12%,transparent) 1px,transparent 1px);background-size:32px 32px;}
 .chat-wrap[data-chat-wall="aurora"] {background-image:radial-gradient(60% 50% at 12% 8%,color-mix(in srgb,var(--accent) 15%,transparent),transparent 70%),radial-gradient(50% 45% at 92% 92%,color-mix(in srgb,var(--accent) 11%,transparent),transparent 70%);}
 .chat-wrap>.chat-down {z-index:2;}
+
+/* Auth uses a compact, scroll-safe card; generic chat inputs must not vertically grow here. */
+.login:not(.login-loading){overflow:auto;align-items:center;justify-content:flex-start;padding:clamp(12px,4vw,24px);gap:0;overscroll-behavior:contain}
+.mobile-login-card{width:min(100%,390px);flex:none;margin:auto 0;display:grid;gap:12px;padding:clamp(16px,5vw,25px);border:1px solid var(--border-subtle,#3c4148);border-radius:24px;color:var(--text-primary,#eef0f4);background:var(--bg-surface-raised,var(--bar));box-shadow:0 20px 58px #0005;text-align:center}
+.mobile-login-card .pickaxe{justify-self:center;margin:0}
+.mobile-login-card h1{font-size:clamp(22px,6.7vw,28px);line-height:1.15;letter-spacing:-.025em;margin:0}
+.mobile-login-card .mobile-login-note{color:var(--text-secondary,#a9adb9);line-height:1.45;font-size:13px;margin:0 0 2px}
+.mobile-login-card button{min-height:44px;min-width:0;font-size:15px;line-height:1.25;font-weight:600;flex:none}
+.mobile-login-card button:focus-visible,.mobile-login-card input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mobile-login-card button:disabled,.mobile-login-card input:disabled{opacity:.64}
+.mobile-login-form{display:grid;gap:10px;width:100%;margin:0;min-width:0}
+.mobile-login-field{min-width:0;display:grid;gap:6px;color:var(--text-primary,#eef0f4);text-align:left;font-size:13px;font-weight:600}
+.mobile-login-field input{width:100%;height:46px;min-height:46px;min-width:0;flex:none;padding:10px 12px;border:1px solid var(--border-subtle,#424651);background:var(--bg-input,var(--field));color:var(--text-primary,#eceef2);font-size:16px;font-weight:400}
+.mobile-login-field input::placeholder{color:var(--text-secondary,#a9adb9);opacity:.85}
+.mobile-login-divider{display:flex;align-items:center;gap:8px;color:var(--text-secondary,#a9adb9);font-size:12px;line-height:1;white-space:nowrap}
+.mobile-login-divider::before,.mobile-login-divider::after{content:'';flex:1;height:1px;background:var(--border-subtle,#424651)}
+.mobile-login-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:5px}
+.mobile-login-actions button{background:transparent;color:var(--text-secondary,#a9adb9);font-size:13px;padding:6px;min-height:44px}
+.mobile-login-card .line{padding:0;min-width:0}
+.mobile-login-card .line input{height:46px;min-width:0}
+@media(max-height:520px){.mobile-login-card{margin:0;gap:9px}.mobile-login-card .pickaxe{width:52px;height:52px}}

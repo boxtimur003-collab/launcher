@@ -303,7 +303,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
 
       {(kind === 'modpack' || (inst && !(kind === 'mod' && inst.loader === 'vanilla'))) && (
         <div className={kind === 'mod' ? 'mr-layout' : ''}>
-          <section>
+          <section className="catalog-results-column">
             <form
               className="searchbar"
               onSubmit={(e) => {

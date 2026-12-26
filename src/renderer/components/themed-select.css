@@ -14,7 +14,8 @@
 .themed-select-list {
  position:fixed;z-index:1100;visibility:hidden;overflow:auto;overscroll-behavior:contain;
  border:1px solid var(--border-strong,var(--line,#626b7a));border-radius:12px;padding:4px;
- box-sizing:border-box;background:color-mix(in srgb,light-dark(#f7f8fb,#202227) 83%,var(--bg-surface-raised,#30343c));
+ box-sizing:border-box;background:var(--bg-surface-raised,var(--card2,#30343c));
+ background:color-mix(in srgb,light-dark(#f7f8fb,#202227) 83%,var(--bg-surface-raised,#30343c));
  color:var(--text-primary,var(--txt,#f5f5f7));box-shadow:0 12px 30px rgb(0 0 0 / 30%);
  animation:themed-select-in 140ms ease-out both;transform-origin:top;
 }
@@ -29,3 +30,8 @@ html[data-motion=off] .themed-select-list,html[data-motion=off] .themed-select-t
 @media(prefers-reduced-motion:reduce){.themed-select-list,.themed-select-trigger>svg{animation:none;transition:none}}
 .setting-decoration-picker.themed-decoration-picker{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,200px);align-items:center;gap:12px;min-height:44px;padding:7px 10px;min-width:0}
 @media(max-width:380px){.setting-decoration-picker.themed-decoration-picker{grid-template-columns:minmax(0,1fr);gap:6px}}
+
+@media (forced-colors:active){
+ .themed-select-list{background:Canvas;color:CanvasText;border-color:CanvasText}
+ .themed-select-option.active{outline:2px solid Highlight;outline-offset:-2px}
+}

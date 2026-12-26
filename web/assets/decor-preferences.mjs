@@ -43,3 +43,58 @@ export function writeLiveWallpaper(map,theme,enabled){
   if(themeKey(theme))out[theme]=enabled===true;
   return out;
 }
+
+/** A local value is authoritative in memory only when its write failed.
+ * Successful writes always read current storage, including other windows.
+ * Read errors retain a last known value, not an unrelated theme default. */
+export function createLocalDecorValue(storage,key,decode,encode){
+  let last,sessionOnly=false;
+  const get=fallback=>{
+    if(sessionOnly)return last??fallback;
+    try{
+      const value=decode(storage().getItem(key));
+      if(value!==undefined){last=value;return value;}
+      return fallback;
+    }catch{return last??fallback;}
+  };
+  const set=value=>{
+    last=value;
+    try{storage().setItem(key,encode(value));sessionOnly=false;}
+    catch{sessionOnly=true;}
+  };
+  const ensure=fallback=>{
+    if(sessionOnly)return false;
+    try{
+      const value=decode(storage().getItem(key));
+      if(value!==undefined){last=value;return false;}
+    }catch{
+      // Do not write over unknown storage if the read failed. Keep the
+      // migration default in memory until storage becomes readable again.
+      if(last===undefined){last=fallback;return true;}
+      return false;
+    }
+    set(fallback);
+    return true;
+  };
+  return {get,set,ensure};
+}
+
+// Migrate only appearance fields that need normalization. Preserve a valid
+// palette, text shape, local accent and unrelated preferences on old versions.
+export function restoreWebChatPreferences(saved,defaults,themes){
+  const old=saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};
+  const out={...defaults,...old,v:defaults.v};
+  if(typeof out.theme!=='string'||!Object.hasOwn(themes,out.theme))out.theme=defaults.theme;
+  if(!['s','m','l'].includes(out.font))out.font=defaults.font;
+  if(!['sharp','soft','pill'].includes(out.round))out.round=defaults.round;
+  if(typeof out.accent!=='string'||out.accent!==''&&!/^#[0-9a-f]{6}$/i.test(out.accent))out.accent=defaults.accent;
+  out.decorationDefault=validDecorChoice(old.decorationDefault,true)?old.decorationDefault:webLegacyDecoration(old.wall);
+  out.decorationByTheme=writeDecorChoice(old.decorationByTheme,null,null,true);
+  const legacy=readDecorChoice(out.decorationByTheme,out.theme,out.decorationDefault,true);
+  out.wall=chatBackground(old.wall,legacy);
+  out.fxEconomy=old.fxEconomy===true;
+  out.liveByTheme=writeLiveWallpaper(old.liveByTheme,null,null);
+  if(!Object.hasOwn(out.liveByTheme,out.theme))
+    out.liveByTheme=writeLiveWallpaper(out.liveByTheme,out.theme,liveWallpaperEnabled(out.liveByTheme,out.theme,legacy));
+  return out;
+}
