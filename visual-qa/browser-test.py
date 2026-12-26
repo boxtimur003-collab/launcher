@@ -207,7 +207,7 @@ def pointer_smoke(page,platform):
     selector=canvas_selector(platform);canvas=page.locator(selector)
     cb=canvas.bounding_box();assert cb
     page.evaluate('window.__qaFrames.length=0')
-    page.wait_for_function('window.__qaFrames.length>=2')
+    page.wait_for_function('()=>window.__qaFrames.length>=2')
     frames=page.evaluate('window.__qaFrames.slice(-1)')
     points=frames[-1]['positions']
     candidates=[]
