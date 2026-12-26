@@ -1,0 +1,20 @@
+/* Only fixture chrome. The actual controls use the source app's CSS. */
+#qa-probe{position:fixed;left:8px;right:8px;bottom:3px;z-index:2000;padding:5px 8px;background:#111b2b;color:#f0f7ff;border:1px solid #53667c;border-radius:6px;pointer-events:none;font:11px/1.35 ui-monospace,Consolas,monospace;text-align:left;overflow-wrap:anywhere;opacity:.94}
+.qa-note{font-size:12px;line-height:1.35;color:inherit;opacity:.7}
+.qa-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.qa-top button{min-height:40px}
+.qa-chat-area{display:flex;flex-direction:column;min-height:0;height:min(560px,calc(100vh - 120px));padding:0;overflow:hidden}
+.qa-chat-area .chat-wrap{flex:1}
+.qa-chat-area>.chat{flex:1;min-height:0}
+.qa-state{font-size:12px;padding:8px;overflow-wrap:anywhere}
+.qa-mobile-shell{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.qa-mobile-shell header{flex:none}
+.qa-mobile-shell main{min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden}
+.qa-mobile-shell .qa-chat-area{height:100%;flex:1}
+.qa-web-shell{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.qa-web-shell .qa-top{flex:none;padding:8px}
+.qa-web-shell .chat{width:100%;flex:1;min-height:0}
+.qa-web-settings{max-width:760px;margin:0 auto;width:100%;min-height:0;flex:1;display:flex;flex-direction:column}
+.qa-web-settings .tc-settings{width:100%;height:100%;max-width:100%;flex:1;overflow:hidden}
+.qa-web-settings .tc-sbody{width:100%;min-width:0}
+.qa-web-settings .tc-scroll{overflow:auto;min-height:0}
