@@ -48,8 +48,8 @@ test('AI mutation lease mutually excludes ordinary modifying IPC; opaque owner o
  let done!:()=>void;const pending=withOrdinaryAssistantGuard(()=>new Promise<void>(r=>{done=r;}));
  assert(ordinaryAssistantWorkBusy());assert.throws(()=>beginAssistantMutation('fixture'));done();await pending;assert(!ordinaryAssistantWorkBusy());
 });
-test('all native model/cleanup/mutation gates hard off and no arbitrary GGUF default cleanup',async()=>{
- assert.equal(LOCAL_MODEL_RUNTIME_RELEASE_READY,false);assert.equal(LOCAL_ASSISTANT_MANUAL_READONLY_READY,false);assert.equal(LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,false);assert.equal(LOCAL_RAM_MUTATION_RELEASE_READY,false);
+test('manual read-only flags on; native cleanup/mutation gates hard off and no arbitrary GGUF cleanup',async()=>{
+ assert.equal(LOCAL_MODEL_RUNTIME_RELEASE_READY,true);assert.equal(LOCAL_ASSISTANT_MANUAL_READONLY_READY,true);assert.equal(LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,false);assert.equal(LOCAL_RAM_MUTATION_RELEASE_READY,false);
  assert.deepEqual(await assistantCleanupOps.inspect(['/synthetic/no-access']),[null]);assert.deepEqual(await assistantCleanupOps.remove([{path:'/synthetic/no-access',size:1,fingerprint:'fixture'}]),[false]);
  const host=readFileSync('src/main/localAssistant.ts','utf8'),runner=readFileSync('src/main/localAssistantRunner.ts','utf8'),temp=readFileSync('src/main/assistantTemp.ts','utf8'),setup=readFileSync('src/main/assistantModelSetup.ts','utf8');
  assert.match(host,/assertModelReady\(\)/);assert.match(host,/assertMutationReady\(\)/);assert.match(host,/pinned\.sha256/);assert.match(host,/stat\.size!==pinned\.size/);

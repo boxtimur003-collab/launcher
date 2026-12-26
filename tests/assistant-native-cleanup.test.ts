@@ -8,7 +8,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {assistantCleanupOps,nativeAssistantCleanupFixture} from '../src/main/assistantCleanupOps';
 import {capturedAssistantRequest,nativeRemoveCapturedAssistant} from '../src/main/assistantCleanupNative';
 import {createAssistantTemp,verifyAssistantTemp,openVerifiedAssistantTemp,removeCapturedAssistantFile} from '../src/main/assistantTemp';
-import {LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_RAM_MUTATION_RELEASE_READY} from '../src/shared/assistantModelCatalog';
+import {LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,LOCAL_RAM_MUTATION_RELEASE_READY} from '../src/shared/assistantModelCatalog';
 const bytes=Buffer.from('GGUF synthetic staged bytes');const sha=createHash('sha256').update(bytes).digest('hex');
 async function sandbox(fn:(root:string)=>Promise<void>){const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'assistant-native-fixture-')));try{await fn(root);}finally{await fs.rm(root,{recursive:true,force:true});}}
 const native={skip:process.platform!=='win32'||process.arch!=='x64'?'requires actual Windows x64 NTFS native helper':false};
@@ -17,7 +17,7 @@ const absent=async(p:string)=>assert.rejects(fs.lstat(p),{code:'ENOENT'});
 const fixtureFile=async(root:string,dir='assistant-temp',name='inference-'+randomUUID()+'.gguf')=>{const folder=path.join(root,dir),file=path.join(folder,name);await fs.mkdir(folder,{recursive:true});await fs.writeFile(file,bytes);return{folder,file,rootId:await stamp(folder),fileId:await stamp(file)};};
 
 test('AI cleanup and model gates remain closed; production adapter retains files',()=>sandbox(async root=>{
- assert.equal(LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,false);assert.equal(LOCAL_MODEL_RUNTIME_RELEASE_READY,false);assert.equal(LOCAL_RAM_MUTATION_RELEASE_READY,false);
+ assert.equal(LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,false);assert.equal(LOCAL_MODEL_RUNTIME_RELEASE_READY,true);assert.equal(LOCAL_ASSISTANT_MANUAL_READONLY_READY,true);assert.equal(LOCAL_RAM_MUTATION_RELEASE_READY,false);
  assert.equal(assistantCleanupOps.removeCaptured,undefined);const f=await fixtureFile(root);
  assert.equal(await removeCapturedAssistantFile(f.folder,f.rootId,f.file,f.fileId),false);assert.deepEqual(await fs.readFile(f.file),bytes);
  // A claimed native success is insufficient unless the exact staged path is absent.

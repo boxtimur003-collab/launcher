@@ -33,8 +33,9 @@ test('synchronous native stop failure also latches before late runner settlement
  const independent=new AssistantInferenceDrain();const broken=independent.wrap({generate:async()=>{throw Error('model rejected');},stop:()=>undefined});await assert.rejects(broken.generate('fixture',new AbortController().signal),/model rejected/);assert.equal(independent.pending,false);assert.equal(independent.failed,false);
  assert.equal(await independent.wrap({generate:async()=>answer,stop:()=>undefined}).generate('fixture',new AbortController().signal),answer);
 });
-test('all production gates remain false; native managed download is separately blocked before dialog/network, manual exact Q3 remains separate',()=>{
- for(const gate of [LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY])assert.equal(gate,false);
+test('only manual runtime flags on; native managed download remains blocked before dialog/network, exact Q3 separate',()=>{
+ for(const gate of [LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY])assert.equal(gate,true);
+ for(const gate of [LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY])assert.equal(gate,false);
  assert.equal(MODEL_CATALOG[0].size,432041824);assert.equal(MODEL_CATALOG[0].sha256,'590d2479d401db206fe12a4562294d2de6211e06338a6e34fbad64b32f1469d0');
  const host=readFileSync('src/main/localAssistant.ts','utf8'),ui=readFileSync('src/renderer/components/LocalAssistantDock.tsx','utf8'),runner=readFileSync('src/main/localAssistantRunner.ts','utf8');
  const download=host.slice(host.indexOf('async download('),host.indexOf('private accountEpoch='));assert.ok(download.indexOf('!LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY')>=0&&download.indexOf('!LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY')<download.indexOf('dialog.showMessageBox'));assert.ok(download.indexOf('dialog.showMessageBox')<download.indexOf('downloadCuratedModel('));

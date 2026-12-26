@@ -2,13 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {AssistantAccountBoundary} from '../src/shared/assistantAccountBoundary';
-import {supportsLocalAssistant,LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,LOCAL_RAM_MUTATION_RELEASE_READY} from '../src/shared/assistantModelCatalog';
+import {supportsLocalAssistant,LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,LOCAL_RAM_MUTATION_RELEASE_READY} from '../src/shared/assistantModelCatalog';
 const tick=()=>new Promise<void>(r=>setImmediate(r));
-test('only packaged Windows x64 is eligible; dormant gates remain hard off',()=>{
+test('only packaged Windows x64 is eligible; only manual read-only runtime flags on',()=>{
  assert(supportsLocalAssistant('win32','x64',true));
  for(const [platform,arch,packaged] of [['win32','arm64',true],['win32','ia32',true],['win32','x64',false],['linux','x64',true],['darwin','x64',true],['android','arm64',true]] as const)assert.equal(supportsLocalAssistant(platform,arch,packaged),false);
- for(const gate of [LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,LOCAL_RAM_MUTATION_RELEASE_READY])assert.equal(gate,false);
- const host=readFileSync('src/main/localAssistant.ts','utf8');assert.match(host,/supportsLocalAssistant\(process.platform,process.arch,app.isPackaged\)/);assert.match(host,/modelRuntimeReady=supported\(\)&&/);
+ assert.equal(LOCAL_MODEL_RUNTIME_RELEASE_READY,true);assert.equal(LOCAL_ASSISTANT_MANUAL_READONLY_READY,true);
+ for(const gate of [LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,LOCAL_RAM_MUTATION_RELEASE_READY])assert.equal(gate,false);
+ const host=readFileSync('src/main/localAssistant.ts','utf8');assert.match(host,/supportsLocalAssistant\(process.platform,process.arch,app.isPackaged\)/);assert.match(host,/modelRuntimeReady=supported\(\)&&/);assert.match(readFileSync('src/main/localAssistantRunner.ts','utf8'),/!supportsLocalAssistant\(process.platform,process.arch,app.isPackaged\)/);
 });
 test('pending account reset hides assistant immediately and succeeding reset restores only when every reset settled',async()=>{
  const b=new AssistantAccountBoundary(500),states:boolean[]=[];const remove=b.subscribe(()=>states.push(b.ready()));
