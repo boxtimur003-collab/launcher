@@ -122,9 +122,22 @@ test('previous schema is not silently reset or migrated',t=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'timor-help-ledger-demo-'));fs.chmodSync(directory,0o700);t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
  const clock=()=>Math.floor(Date.now()/1000)*1000,store=createDemoPrivateLedger({directory,initialize:true,clock});store.start();store.close();
  const file=path.join(directory,'ledger.sqlite'),raw=new DatabaseSync(file),old=JSON.parse(raw.prepare('SELECT body FROM ledger WHERE id=1').get().body);
- old.v=1;delete old.challenges;const body=canonical(old),digest=createHash('sha256').update(body).digest('hex');
+ old.v=2;const body=canonical(old),digest=createHash('sha256').update(body).digest('hex');
  raw.prepare('UPDATE ledger SET body=?,digest=? WHERE id=1').run(body,digest);raw.close();
  assert.throws(()=>createDemoPrivateLedger({directory,clock}),denied);
  assert.throws(()=>createDemoPrivateLedger({directory,initialize:true,clock}));
  const verify=new DatabaseSync(file);assert.equal(verify.prepare('SELECT body FROM ledger WHERE id=1').get().body,body);verify.close();
+});
+test('durable pair CAS rolls back first signed seq if second device proof fails; one receipt and restart denial',t=>{
+ const f=fixture(t);f.send(f.o,'accept',f.p);f.send(f.h,'consent',f.p);
+ const o=f.signed(f.o,'action',{...f.p,tile:'java',operation:'highlight'}),h=f.signed(f.h,'heartbeat',f.p);
+ const before=f.store.snapshot().result,revision=f.rev();
+ assert.throws(()=>f.store.pairHint(revision,f.scope,f.o.a,o,f.h.a,{...h,signature:'A'.repeat(86)}),denied);
+ assert.deepEqual(f.store.snapshot().result,before);
+ const receipt=f.store.pairHint(f.rev(),f.scope,f.o.a,o,f.h.a,h).result;
+ assert.equal(receipt.host.action.sequence,1);assert.equal(receipt.host.action.expiresAt-receipt.host.action.at,1000);assert.equal(Object.hasOwn(receipt.owner,'action'),false);
+ assert.throws(()=>f.store.pairHint(revision,f.scope,f.o.a,o,f.h.a,h),denied);
+ f.advance(250);assert.throws(()=>f.store.pairHint(f.rev(),f.scope,f.o.a,o,f.h.a,h),denied);
+ assert.equal(JSON.stringify(f.store.snapshot().result).includes('highlight'),false);
+ const reboot=f.open();reboot.start();assert.throws(()=>reboot.pairHint(reboot.snapshot().revision,f.scope,f.o.a,o,f.h.a,h),denied);assert.equal(reboot.readCurrent(f.scope),null);
 });
