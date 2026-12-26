@@ -1,43 +1,35 @@
 import {randomUUID} from 'node:crypto';
-import {supportQuestion,projectSupportFacts,parseSupportTopic,curatedSupportAnswer,type ConfirmableSupportTopic,type SupportFacts} from '../shared/assistantSupportPolicy';
-interface Active {id:string;epoch:number;topic:ConfirmableSupportTopic;facts:SupportFacts|null}
-interface Ticket {token:string;epoch:number;topic:ConfirmableSupportTopic;facts:SupportFacts|null;expiresAt:number}
-export interface SupportRequest{id:string;prompt:string}
-export interface SupportOffer{token:string;topic:ConfirmableSupportTopic;expiresAt:number}
+import {assistantGuideCard,type AssistantGuideTopicId,type AssistantGuideCardId} from '../shared/assistantTopicGuide';
+import {selectedSupportQuestion,parseSupportCard,supportCardSchema,supportCardSystemPrompt,type SupportContextId, SUPPORT_PLATFORM} from '../shared/assistantSelectedTopicGrounding';
+interface Active {id:string;epoch:number;platform:typeof SUPPORT_PLATFORM;context:SupportContextId;topic:AssistantGuideTopicId;card:AssistantGuideCardId}
+interface Ticket {token:string;epoch:number;platform:typeof SUPPORT_PLATFORM;context:SupportContextId;topic:AssistantGuideTopicId;card:AssistantGuideCardId;expiresAt:number}
+export interface SupportRequest{id:string;platform:typeof SUPPORT_PLATFORM;context:SupportContextId;topic:AssistantGuideTopicId;prompt:string;system:string;schema:NonNullable<ReturnType<typeof supportCardSchema>>}
+export interface SupportOffer{token:string;platform:typeof SUPPORT_PLATFORM;context:SupportContextId;topic:AssistantGuideTopicId;card:AssistantGuideCardId;expiresAt:number}
 const TTL=60_000;
-/** Dormant pure native confirmation policy only; not registered with IPC.
- * Future host must independently enforce hard-false activation/device gate,
- * shared inference drain and visibility/account reset. No text history/logs,
- * model or account access, no actions. Only an opaque local offer. */
+/** Dormant pure native selected-topic card policy; no IPC registered. Future
+ * host must independently enforce hard-false activation/device gate, shared
+ * inference drain, explicit topic selection and visibility/account reset.
+ * No raw text retained; no logs, model/account access or actions. */
 export class SupportTopicSession{
  private active:Active|null=null;
  private ticket:Ticket|null=null;
  constructor(private readonly now=Date.now){}
  cancel():void{this.active=null;this.ticket=null;}
- begin(question:unknown,epoch:number,facts?:unknown):SupportRequest|null{
-  this.cancel();
-  if(!Number.isSafeInteger(epoch)||epoch<0)return null;
-  const input=supportQuestion(question);if(!input)return null;
-  const safe=facts===undefined?null:projectSupportFacts(facts);if(facts!==undefined&&!safe)return null;
-  const id=randomUUID();this.active={id,epoch,topic:input.topic,facts:safe};
-  // Plain short user question only; no facts, account ID, raw logs or paths.
-  // Caller must not retain this transient prompt after local inference.
-  return {id,prompt:input.text};
+ begin(platform:unknown,context:unknown,selectedTopic:unknown,question:unknown,epoch:number):SupportRequest|null{
+  this.cancel();if(!Number.isSafeInteger(epoch)||epoch<0)return null;
+  const input=selectedSupportQuestion(platform,context,selectedTopic,question);if(!input)return null;
+  const schema=supportCardSchema(input.platform,input.context,input.topic),system=supportCardSystemPrompt(input.platform,input.context,input.topic);if(!schema||!system)return null;
+  const id=randomUUID();this.active={id,epoch,platform:input.platform,context:input.context,topic:input.topic,card:input.card};
+  return {id,platform:input.platform,context:input.context,topic:input.topic,prompt:input.text,system,schema};
  }
- accept(id:string,epoch:number,raw:unknown):SupportOffer|null{
-  const a=this.active;
-  // Stale output cannot clear or publish a newer request.
-  if(!a||id!==a.id||epoch!==a.epoch)return null;
-  this.active=null;
-  const topic=parseSupportTopic(raw);
-  if(topic!==a.topic)return null;
-  const ticket={token:randomUUID(),epoch:a.epoch,topic:a.topic,facts:a.facts,expiresAt:this.now()+TTL};
-  this.ticket=ticket;
-  return {token:ticket.token,topic:ticket.topic,expiresAt:ticket.expiresAt};
+ accept(id:string,epoch:number,platform:unknown,context:unknown,topic:unknown,raw:unknown):SupportOffer|null{
+  const a=this.active;if(!a||id!==a.id)return null;
+  this.active=null;if(epoch!==a.epoch||platform!==a.platform||context!==a.context||topic!==a.topic)return null;const card=parseSupportCard(a.platform,a.context,a.topic,raw);if(card!==a.card)return null;
+  const ticket={token:randomUUID(),epoch:a.epoch,platform:a.platform,context:a.context,topic:a.topic,card:a.card,expiresAt:this.now()+TTL};
+  this.ticket=ticket;return {token:ticket.token,platform:ticket.platform,context:ticket.context,topic:ticket.topic,card:ticket.card,expiresAt:ticket.expiresAt};
  }
- confirm(token:string,epoch:number):string|null{
-  const t=this.ticket;this.ticket=null; // consume even invalid/expired confirmation
-  if(!t||t.token!==token||t.epoch!==epoch||this.now()>=t.expiresAt)return null;
-  return curatedSupportAnswer(t.topic,t.facts);
+ confirm(token:string,epoch:number,platform:unknown,context:unknown,topic:unknown):string|null{
+  const t=this.ticket;this.ticket=null;if(!t||t.token!==token||t.epoch!==epoch||t.platform!==platform||t.context!==context||t.topic!==topic||this.now()>=t.expiresAt)return null;
+  return assistantGuideCard(t.topic,t.card)?.answer??null;
  }
 }
