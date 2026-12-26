@@ -1,0 +1,24 @@
+name: One-shot external STUN and HTTPS reachability
+on:
+  push:
+    branches: [qa/turn-external-connectivity-dec26]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/qa/turn-external-connectivity-dec26'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify fixed source and synthetic parser (no network)
+        run: |
+          sha256sum --check qa/probe.sha256
+          python3 qa/probe.py --selftest
+      - name: One UDP STUN binding, one TCP STUN binding, one verified HTTPS GET
+        run: python3 qa/probe.py --external
+      # Exact user-authorized endpoints only; no secrets, allocation, relay,
+      # credentials, scanner, retry, artifact upload or production deployment.
