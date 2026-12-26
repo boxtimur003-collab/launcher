@@ -24,9 +24,20 @@ const model=MODEL_CATALOG[0];
 assert(model.id==='qwen-q3'&&model.size===432041824&&model.sha256==='590d2479d401db206fe12a4562294d2de6211e06338a6e34fbad64b32f1469d0');
 const pinned={path:modelPath,name:model.file,size:model.size,digest:model.sha256};
 const hashFile=async(p:string)=>{const h=createHash('sha256');for await(const chunk of fs.createReadStream(p))h.update(chunk);return h.digest('hex');};
-const checks:string[]=[],results:unknown[]=[];let canaryHits=0,outgoing=0,server:http.Server|null=null,reportWritten=false;
-const mark=(s:string)=>{checks.push(s);console.log('PASS',s);};
-const write=(ok:boolean,error?:unknown)=>{if(reportWritten)return;reportWritten=true;const data={ok,checks,results,canaryHits,outgoing,electron:process.versions.electron,...(ok?{}:{error:error instanceof Error?error.message.slice(0,200):'QA failure'})};fs.writeFileSync(reportPath,JSON.stringify(data,null,2),{flag:'wx'});console.log(JSON.stringify(data));};
+const checks:string[]=[],results:unknown[]=[];let canaryHits=0,outgoing=0,server:http.Server|null=null,reportWritten=false,phase='fixture-initialized';
+const progressPath=path.join(stage,'progress.json');
+const safeError=(error:unknown):string=>(error instanceof Error?error.message:'QA failure').replaceAll(stage,'[synthetic-stage]').replaceAll(modelPath,'[pinned-model]').slice(0,220);
+const checkpoint=(next:string)=>{phase=next;fs.writeFileSync(progressPath,JSON.stringify({phase,checks,results,canaryHits,outgoing}));console.log('STAGE',phase);};
+const mark=(s:string)=>{checks.push(s);checkpoint(s);console.log('PASS',s);};
+const write=(ok:boolean,error?:unknown)=>{if(reportWritten)return;reportWritten=true;const data={ok,phase,checks,results,canaryHits,outgoing,electron:process.versions.electron,...(ok?{}:{error:safeError(error)})};fs.writeFileSync(reportPath,JSON.stringify(data,null,2),{flag:'wx'});console.log(JSON.stringify(data));};
+// QA app has exclusively short-lived inference windows. Electron's default last-window
+// lifecycle would quit after the first runner destroys its window, before the next case/report.
+// Stay alive only in this isolated fixture; explicit app.exit() is the sole normal exit.
+app.on('window-all-closed',()=>{checkpoint('all-sandbox-windows-closed (fixture alive)');});
+app.on('before-quit',()=>{if(!reportWritten)write(false,new Error('Unexpected Electron quit before fixture completion'));});
+process.on('uncaughtException',error=>{try{write(false,error);}finally{app.exit(1);}});
+process.on('unhandledRejection',error=>{try{write(false,error);}finally{app.exit(1);}});
+checkpoint('fixture-initialized');
 const windows=new Set<BrowserWindow>();
 const tempRoot=path.join(userData,'assistant-temp');
 const names=()=>fs.existsSync(tempRoot)?fs.readdirSync(tempRoot):[];
@@ -39,6 +50,7 @@ const qa=require('../src/main/localAssistantRunner-qa') as typeof import('../src
 const tempOps=require('../src/main/assistantTemp') as typeof import('../src/main/assistantTemp');
 assert(!app.isReady());qa.registerLocalAiScheme();
 async function run():Promise<void>{
+ checkpoint('verify-official-model');
  const st=fs.lstatSync(modelPath);assert(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&st.size===model.size);assert.equal(await hashFile(modelPath),model.sha256);
  mark('official Q3 exact hash, isolated packaged Windows paths, product gates false');
  // Exact unmodified production runner must refuse before staging.
@@ -71,14 +83,15 @@ async function run():Promise<void>{
  mark('wrong digest refused before any window; captured bad temp retained, no unsafe deletion');
  const ctx:AssistantContext={build:{instanceId:'fixture',mcVersion:'1.20.1',loader:'vanilla',loaderVersion:null,ramMb:2048,nickname:'fixture',options:{},installedSha1:[],occupiedFiles:[],running:false},hardware:{totalRamMb:16384,freeRamMb:12288,cpuThreads:8,gpuTier:'integrated',freeDiskMb:50000},candidates:[]};
  for(const asked of [4096,3072]){
+  checkpoint('start-ram-'+asked);
   const request=compactRamPrompt('Установи ОЗУ до '+asked+' МБ',ctx);assert(request);
   let observations:Promise<unknown>|null=null;
   const observe=(_e:Electron.Event,w:BrowserWindow)=>{
    const prefs=w.webContents.getLastWebPreferences();assert(prefs?.sandbox===true&&prefs.contextIsolation===true&&prefs.nodeIntegration===false&&!prefs.preload);
-   w.webContents.once('did-finish-load',()=>{observations=w.webContents.executeJavaScript(`Promise.all([fetch(${JSON.stringify(canary)}).then(()=>false,()=>true),fetch('/package.json').then(r=>r.status===404,()=>false),Promise.resolve(typeof require==='undefined'&&typeof window.timor==='undefined'&&crossOriginIsolated)])`);});
+   w.webContents.once('did-finish-load',()=>{checkpoint('sandbox-loaded-'+asked);observations=w.webContents.executeJavaScript(`Promise.all([fetch(${JSON.stringify(canary)}).then(()=>false,()=>true),fetch('/package.json').then(r=>r.status===404,()=>false),Promise.resolve(typeof require==='undefined'&&typeof window.timor==='undefined'&&crossOriginIsolated)])`);});
   };
   app.on('browser-window-created',observe);const before=names(),runner=new qa.SandboxAssistantRunner(pinned),start=Date.now();
-  let raw:string;try{raw=await runner.generate(request.prompt,new AbortController().signal);}finally{app.off('browser-window-created',observe);}
+  let raw:string;try{raw=await runner.generate(request.prompt,new AbortController().signal);checkpoint('model-returned-'+asked);}finally{app.off('browser-window-created',observe);}
   const parsed=parseRequestedRamProposal(raw,ctx,asked),json=JSON.parse(raw);
   assert(observations);assert.deepEqual(await observations,[true,true,true]);assert.equal(windows.size,0);
   const retained=addedFile(before);assert.equal(retained.st.size,model.size);assert.equal(await hashFile(retained.p),model.sha256);
@@ -86,6 +99,7 @@ async function run():Promise<void>{
   assert(parsed?.actions[0]?.kind==='ram'&&parsed.actions[0].mb===asked,'real compact model output must match exact requested RAM');
   mark('real Windows packaged-like Electron compact Qwen '+asked+' MB, sandbox and forbidden fetches denied, owned temp retained');
  }
+ checkpoint('start-diagnosis');
  const failure:FailureContext={operation:'launch',exitCode:1,markers:['java-version']};
  const before=names(),diagnosis=new qa.SandboxAssistantRunner(pinned,'diagnosis'),start=Date.now();
  const raw=await diagnosis.generate(failurePrompt(failure),new AbortController().signal),parsed=parseFailureModel(raw,failure);
@@ -93,6 +107,7 @@ async function run():Promise<void>{
  assert(parsed?.cause==='java-version');assert.equal(windows.size,0);assert.equal(addedFile(before).st.size,model.size);
  mark('real fixed-marker diagnosis, no config writes, no fallback masquerading as model');
  // Abort only this fixture's window; no taskkill/firewall/elevation.
+ checkpoint('start-cancel');
  const cancel=new qa.SandboxAssistantRunner(pinned),ctrl=new AbortController(),cancelBefore=names();let cancelAt=0,observed=false;
  const onCancel=(_e:Electron.Event,w:BrowserWindow)=>{w.webContents.once('did-finish-load',()=>{observed=true;setTimeout(()=>{cancelAt=Date.now();ctrl.abort();cancel.stop();},50);});};
  app.on('browser-window-created',onCancel);try{await reject(cancel.generate(compactRamPrompt('Установи ОЗУ до 4096 МБ',ctx)!.prompt,ctrl.signal));}finally{app.off('browser-window-created',onCancel);cancel.stop();}
@@ -102,4 +117,4 @@ async function run():Promise<void>{
  assert(!fs.existsSync(path.join(userData,'config.json'))&&!fs.existsSync(path.join(userData,'instances')));
  mark('cancelled real sandbox terminated; all owned copies retained fail-closed; no HTTP(S) sends, no real config/auth');
 }
-void run().then(()=>{server?.close();write(true);app.exit(0);},err=>{server?.close();for(const w of windows)if(!w.isDestroyed())w.destroy();write(false,err);app.exit(1);});
+void run().then(()=>{server?.close();checkpoint('fixture-complete');write(true);app.exit(0);},err=>{server?.close();for(const w of windows)if(!w.isDestroyed())w.destroy();write(false,err);app.exit(1);});

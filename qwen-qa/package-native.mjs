@@ -59,7 +59,12 @@ if(!prepare){
    const timer=setTimeout(()=>{child.kill();fail(Error('QA child timeout'));},360000);
    child.once('error',e=>{clearTimeout(timer);fail(e);});child.once('exit',(code,signal)=>{clearTimeout(timer);ok({code,signal});});
  });
- const j=JSON.parse(await fs.readFile(report,'utf8'));console.log(JSON.stringify(j,null,2));assert.equal(result.code,0);assert.equal(j.ok,true);assert.equal(j.electron,'44.12.2');assert.equal(j.canaryHits,0);assert.equal(j.outgoing,0);
+ let j;try{j=JSON.parse(await fs.readFile(report,'utf8'));}catch{
+   let progress=null;try{progress=JSON.parse(await fs.readFile(path.join(stage,'progress.json'),'utf8'));}catch{}
+   console.error(JSON.stringify({childExit:result,progress,missingFinalReport:true}));
+   throw Error('Electron child exited before final native QA report');
+ }
+ console.log(JSON.stringify({childExit:result,report:j},null,2));assert.equal(result.code,0);assert.equal(j.ok,true);assert.equal(j.electron,'44.12.2');assert.equal(j.canaryHits,0);assert.equal(j.outgoing,0);
  assert(j.results.filter(x=>x.mode==='ram'&&x.exact).length===2);assert(j.results.some(x=>x.mode==='diagnosis'&&x.exact));assert(j.results.some(x=>x.mode==='cancel'&&x.ownedTempRetained));
  // Leave all QA profile/retained model copies inert in the ephemeral hosted runner; no artifact upload or path sweeping.
 }else console.log('Prepare-only completed; no Windows app execution or model loading.');
