@@ -18,7 +18,13 @@ const proofPath=path.join(root,'native-help-proof.json');assert.equal(fs.existsS
 for(const key of ['userData','sessionData'] as const){const dir=path.join(root,key);fs.mkdirSync(dir,{recursive:true});app.setPath(key,dir);}
 const logs=path.join(root,'logs');fs.mkdirSync(logs,{recursive:true});app.setAppLogsPath(logs);
 const blocked:string[]=[];function restrict(s:Electron.Session){s.webRequest.onBeforeRequest({urls:['<all_urls>']},(details,cb)=>{const allowed=details.url.startsWith('data:')||details.url==='about:blank';if(!allowed)blocked.push(details.url.split(':')[0]!);cb({cancel:!allowed});});s.setPermissionRequestHandler((_w,_permission,cb)=>cb(false));s.setPermissionCheckHandler(()=>false);}
-app.on('session-created',restrict);app.on('web-contents-created',(_e,w)=>w.setWindowOpenHandler(()=>({action:'deny'})));
+const nativeActivity:Array<Record<string,unknown>>=[];let nativeActivityCount=0;
+app.on('session-created',restrict);app.on('web-contents-created',(_e,w)=>{
+ w.setWindowOpenHandler(()=>({action:'deny'}));
+ // Diagnostic metadata only: no key, coordinates, button, text or input payload.
+ const note=(kind:string,type:string)=>{if(w.isDestroyed()||!w.getURL().startsWith('data:text/html;charset=utf-8,'))return;const host=BrowserWindow.fromWebContents(w);if(!host||host.isDestroyed()||host.getTitle()!=='Видимая помощь Timor Launcher')return;nativeActivityCount++;nativeActivity.push({kind,type,visible:host.isVisible(),focused:host.isFocused()});if(nativeActivity.length>40)nativeActivity.shift();};
+ w.on('before-mouse-event',(_event,input)=>note('mouse',input.type));w.on('before-input-event',(_event,input)=>note('keyboard',input.type));
+});
 const results:Array<Record<string,unknown>>=[];
 const transportDiagnostics:Array<Record<string,unknown>>=[];
 const delay=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
@@ -51,7 +57,24 @@ async function run(){
  p=await pair();try{armFixtureGesture(parent,0,'initial');const no=await RestrictedHelpWindow.open(parent,p.host,p.accepted,{isCurrent:()=>true,onCreated:()=>undefined});assert.equal(no,null);assert.equal(BrowserWindow.getAllWindows().filter(w=>w.getParentWindow()===parent).length,0);await ended(p);results.push({scenario:'fixture cancel',pass:true});}finally{p.close();}
  // Real dedicated native window, exact action, pause/resume and held reply
  // after synchronous local stop. No mouse/key/system input is injected.
- p=await pair();try{const {win,child}=await openActive(p);results.push({scenario:'native visible focused child + fixture grant',pass:true,attested:!!win.readyAttestation()});await p.helper.command('action',{request:p.scope.request,generation:p.scope.generation,tile:'java',operation:'highlight'});await until('semantic marker not shown',()=>child.webContents.executeJavaScript("document.getElementById('java').classList.contains('marked')",false));assert.ok(nativeReady(child));results.push({scenario:'real isolated DOM semantic hint',pass:true});
+ p=await pair();try{const {win,child}=await openActive(p);results.push({scenario:'native visible focused child + fixture grant',pass:true,attested:!!win.readyAttestation()});// An incidental real desktop input may pause the visible window. Verify
+  // pause and permit ONE separate fixture gesture, never bypass or auto-focus.
+  let recovered=false;
+  async function recoverRealPause(){
+   assert.equal(recovered,false,'NATIVE_ACTIVITY_UNSUITABLE: repeated local input');
+   assert.ok(nativeReady(child),'NATIVE_ACTIVITY_UNSUITABLE: focus not retained');
+   assert.equal(win.currentSnapshot()?.phase,'paused');assert.ok(nativeActivity.length>0,'Expected diagnostic native input event');
+   await until('actual pause banner',async()=>await child.webContents.executeJavaScript("document.getElementById('state').textContent",false)==='Помощь на паузе');
+   await until('actual local input broker pause',()=>p.rows.get('helpBrokerSessions/'+p.scope.request)?.phase==='paused');
+   assert.equal(await child.webContents.executeJavaScript("document.getElementById('java').classList.contains('marked')",false),false);
+   results.push({scenario:'actual native input pauses visible help and clears hint',pass:true});
+   const count=nativeActivityCount;await delay(400);assert.equal(nativeActivityCount,count,'NATIVE_ACTIVITY_UNSUITABLE: continuing native input');
+   assert.ok(nativeReady(child));recovered=true;armFixtureGesture(child,1,'resume');const resumed=await win.resumeVisible();assert.ok(resumed&&resumed.phase==='active','NATIVE_ACTIVITY_UNSUITABLE: explicit fixture resume failed');assert.ok(win.readyAttestation());results.push({scenario:'one separate explicit fixture resume after actual pause',pass:true});
+  }
+  await delay(350);if(win.currentSnapshot()?.phase==='paused')await recoverRealPause();
+  async function hintOnce(){await p.helper.command('action',{request:p.scope.request,generation:p.scope.generation,tile:'java',operation:'highlight'});await until('semantic marker not shown',async()=>win.currentSnapshot()?.phase==='paused'||await child.webContents.executeJavaScript("document.getElementById('java').classList.contains('marked')",false));}
+  await hintOnce();if(win.currentSnapshot()?.phase==='paused'){await recoverRealPause();await delay(270);await hintOnce();}
+  assert.equal(win.currentSnapshot()?.phase,'active','NATIVE_ACTIVITY_UNSUITABLE: local pause after fixture recovery');assert.equal(await child.webContents.executeJavaScript("document.getElementById('java').classList.contains('marked')",false),true);assert.ok(nativeReady(child));results.push({scenario:'real isolated DOM semantic hint',pass:true});
   // A separately signed hint obtained by the real broker is deliberately held
   // past its original TTL; release must not apply it, even while focus/lease persist.
   await delay(270);const stale=p.holdNextAction();await p.helper.command('action',{request:p.scope.request,generation:p.scope.generation,tile:'minecraft',operation:'choose'});await until('stale fixture reply reached',()=>Promise.race([stale.entered.promise.then(()=>true),delay(60).then(()=>false)]));await delay(1100);stale.release.resolve();await delay(350);assert.ok(nativeReady(child));assert.equal(await child.webContents.executeJavaScript("document.getElementById('minecraft').classList.contains('chosen')",false),false);assert.equal(await child.webContents.executeJavaScript("document.getElementById('java').classList.contains('marked')",false),true);results.push({scenario:'expired held hint rejected without extending TTL',pass:true});
@@ -65,6 +88,6 @@ async function run(){
  // Main-owned fixture auth invalidation synchronously ends native child.
  p=await pair();try{const {win,child}=await openActive(p);p.hostLease.revoke();assert.ok(child.isDestroyed());assert.equal(win.readyAttestation(),null);results.push({scenario:'local auth invalidation stops child',pass:true});}finally{p.close();}
  assert.deepEqual(blocked,[]);results.push({scenario:'all fixture windows local only, no network',pass:true});
- fs.writeFileSync(proofPath,JSON.stringify({status:'PASS',electron:process.versions.electron,platform:process.platform,packagedLike:app.isPackaged,appPathIsFixture:path.basename(app.getAppPath())==='app',realNativeFocus:true,fixtureGestureOnly:true,prompts:promptRecords(),results},null,2),{flag:'wx'});
+ fs.writeFileSync(proofPath,JSON.stringify({status:'PASS',electron:process.versions.electron,platform:process.platform,packagedLike:app.isPackaged,appPathIsFixture:path.basename(app.getAppPath())==='app',realNativeFocus:true,fixtureGestureOnly:true,nativeActivity,prompts:promptRecords(),results},null,2),{flag:'wx'});
 }
-void run().then(()=>{for(const w of BrowserWindow.getAllWindows())if(!w.isDestroyed())w.destroy();app.exit(0);},error=>{try{fs.writeFileSync(proofPath,JSON.stringify({status:'FAIL',electron:process.versions.electron,platform:process.platform,error:error instanceof Error?error.message:String(error),results,transportDiagnostics,prompts:promptRecords()},null,2),{flag:'wx'});}catch{}for(const w of BrowserWindow.getAllWindows())if(!w.isDestroyed())w.destroy();app.exit(1);});
+void run().then(()=>{for(const w of BrowserWindow.getAllWindows())if(!w.isDestroyed())w.destroy();app.exit(0);},error=>{try{fs.writeFileSync(proofPath,JSON.stringify({status:'FAIL',electron:process.versions.electron,platform:process.platform,error:error instanceof Error?error.message:String(error),results,transportDiagnostics,nativeActivity,prompts:promptRecords()},null,2),{flag:'wx'});}catch{}for(const w of BrowserWindow.getAllWindows())if(!w.isDestroyed())w.destroy();app.exit(1);});
