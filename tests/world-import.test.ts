@@ -6,12 +6,15 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import AdmZip from 'adm-zip';
 import { writeNbt, type Tag } from '../src/main/nbt';
-import { importWorldZip } from '../src/main/worldImport';
+import { importWorldZip as reviewedWorldZip } from '../src/main/worldImport';
+async function importWorldZip(game:string,archive:string){
+  const result=await reviewedWorldZip(game,archive,{assertCurrent(){},confirm:async()=>true});assert.ok(result);return result;
+}
 function level(name='Мой мир'):Buffer{
   return zlib.gzipSync(writeNbt(new Map<string,Tag>([['Data',{type:10,value:new Map<string,Tag>([['LevelName',{type:8,value:name}],['DataVersion',{type:3,value:3955}]])}]])));
 }
 function fixture(){
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'timor-world-import-'));
+  const base=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'timor-world-import-'));
   const game=path.join(base,'instance'),saves=path.join(game,'saves');fs.mkdirSync(game);let n=0;
   const make=(files:Record<string,Buffer|string>)=>{
     const zip=new AdmZip();for(const [k,v] of Object.entries(files))zip.addFile(k,Buffer.from(v));
@@ -76,4 +79,25 @@ test('world ZIP: rejects inflated size before decompression',async t=>{
   let off=data.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));
   while(off>=0){const nameLen=data.readUInt16LE(off+28);if(data.subarray(off+46,off+46+nameLen).toString()==='large.dat'){data.writeUInt32LE(128*1024*1024,off+24);break;}off=data.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]),off+4);}
   assert.ok(off>=0);fs.writeFileSync(p,data);await assert.rejects(importWorldZip(f.game,p),/Слишком большой/);
+});
+test('world ZIP rejects distinct Unicode normalization forms in one directory and DEL paths',async t=>{
+  const f=fixture();t.after(()=>fs.rmSync(f.base,{recursive:true,force:true}));
+  // A conservative cross-platform guard: the raw ancestor spellings collide
+  // after NFC even when their descendants differ.
+  await assert.rejects(importWorldZip(f.game,f.make({'level.dat':level(),'data/café/first.dat':'x','data/cafe\u0301/second.dat':'y'})),/конфликтующие пути/);
+  await assert.rejects(importWorldZip(f.game,f.make({'level.dat':level(),'data/control\x7f.dat':'bad'})),/Небезопасный путь/);
+  assert.equal(fs.existsSync(f.saves),false);
+});
+
+// os.tmpdir() can be a short-name or redirected platform alias. Fixtures use
+// its real directory before allocating their own private roots, but production
+// still refuses an instance reached via a symlink/junctioned ancestor.
+test('world ZIP: rejects an instance reached through an aliased parent directory',async t=>{
+  const f=fixture();t.after(()=>fs.rmSync(f.base,{recursive:true,force:true}));
+  const physical=path.join(f.base,'physical'),game=path.join(physical,'game'),alias=path.join(f.base,'alias');
+  fs.mkdirSync(game,{recursive:true});
+  try{fs.symlinkSync(physical,alias,process.platform==='win32'?'junction':'dir');}catch{t.skip('filesystem does not permit symlinks');return;}
+  const archive=f.make({'level.dat':level()});
+  await assert.rejects(importWorldZip(path.join(alias,'game'),archive),/Папка инстанса или мира/);
+  assert.deepEqual(fs.readdirSync(game),[]);
 });

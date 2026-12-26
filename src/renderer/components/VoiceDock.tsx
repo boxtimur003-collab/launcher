@@ -23,6 +23,7 @@ import { useGroups } from '../social/GroupsProvider';
 import { useSocial } from '../social/SocialProvider';
 import { Avatar, GroupTile } from './Avatar';
 import { clockText, people } from '../../mobile/clock';
+import { MOD_CALL_OPEN_EVENT } from './modCameraAction';
 
 interface Tile {
   id: string;
@@ -77,6 +78,16 @@ export function VoiceDock(): JSX.Element | null {
     setMenu(false);
     setSince(null);
   }, [roomKey, isDm]);
+
+  useEffect(()=>{
+    const room=V.room;if(!room)return;
+    const reveal=(event:Event)=>{
+      if((event as CustomEvent<unknown>).detail!==room)return;
+      setOpen(true);setPanel(false);setMenu(false);
+    };
+    window.addEventListener(MOD_CALL_OPEN_EVENT,reveal);
+    return()=>window.removeEventListener(MOD_CALL_OPEN_EVENT,reveal);
+  },[V.room]);
 
   // время разговора идёт с того момента, когда кто-то действительно на связи
   useEffect(() => {

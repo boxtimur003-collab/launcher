@@ -25,7 +25,7 @@ test('refresh is bounded, scheduled just after the next local midnight',()=>{
   assert.equal(holidayRefreshDelay(new Date(2026,10,30,23,59,59,990)),30);
   assert.equal(holidayRefreshDelay(new Date(2027,0,31,23,59,59,990)),30);
 });
-test('global flag ignores legacy local overrides and unverified snapshots before rollout',()=>{
+test('global flag ignores legacy local overrides and fixture-only batch snapshots during rollout',()=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
   try{
     Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=> 'off',setItem:()=>{throw Error('must not write');}}});

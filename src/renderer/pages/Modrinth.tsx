@@ -4,12 +4,12 @@ import { Download, FolderOpen, Globe2, Loader2, RefreshCw, Search, Trash2, Uploa
 import { MapArtwork,MapPreview } from '../components/MapPreview';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { CatalogFilters } from '../components/CatalogFilters';
-import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
+import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,reconcileCatalogRequest,reconcileCatalogSelection,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
 import { assets } from '../assets';
 import { ModrinthHitCard } from '../components/ModrinthHitCard';
 import { useLauncher } from '../store';
 import { Modal, formatBytes } from '../components/ui';
-import { localMapSearch,mapMatchesTarget,type MapPackCandidate } from '../../shared/worldCatalog';
+import { localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,type MapPackCandidate } from '../../shared/worldCatalog';
 import { LOADER_LABEL, type ContentKind, type Instance, type ModFile, type ModUpdate, type ModrinthHit, type WorldInfo } from '../../shared/types';
 
 type CatalogKind = ContentKind | 'world';
@@ -71,7 +71,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
   const [preview,setPreview]=useState<MapPackCandidate|null>(null);
   const seq=useRef(0);
   const search=async()=>{
-    if(!inst)return;const request=++seq.current;
+    if(!inst||busy||searching)return;const request=++seq.current;
     setSearching(true);setSearchNote('');
     try{
       const data=await window.timor.instance.searchMaps(inst.id,query);
@@ -81,6 +81,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
     finally{if(request===seq.current)setSearching(false);}
   };
   const maps=inst?results.filter(m=>!compatibleOnly||mapMatchesTarget(m,inst)):[];
+  useEffect(()=>{const sequence=seq;return()=>{sequence.current++;};},[]);
   const [worlds,setWorlds]=useState<WorldInfo[]|null>(null);
   const [error,setError]=useState('');
   useEffect(()=>{
@@ -92,35 +93,37 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
     <h2><Globe2 size={20}/> Миры и карты Java Edition</h2>
     <p className="muted">Modrinth публикует карты как модпаки. Здесь собраны заявленные авторами карты; поиск дополнительно проверяет специальную метку Better Worlds. Содержимое архива проверяется перед установкой.</p>
     {!inst?<p className="empty">Сначала создайте инстанс.</p>:<>
-      <p>Инстанс: <b>{inst.name}</b> · {inst.mcVersion}</p>
+      <p>Инстанс: <b>{inst.name}</b> · Minecraft {inst.mcVersion} · {LOADER_LABEL[inst.loader]}{inst.loaderVersion?' '+inst.loaderVersion:''}</p>
       <div className="map-search-controls">
-        <input aria-label="Поиск карт" placeholder="Например, паркур, Skyblock…" maxLength={100} value={query} onChange={e=>{seq.current++;setSearching(false);setSearchNote('');setQuery(e.target.value);setResults(localMapSearch(e.target.value));}} onKeyDown={e=>{if(e.key==='Enter'&&!searching)void search();}}/>
+        <input aria-label="Поиск карт" placeholder="Например, паркур, Skyblock…" maxLength={100} disabled={busy} value={query} onChange={e=>{seq.current++;setSearching(false);setSearchNote('');setQuery(e.target.value);setResults(localMapSearch(e.target.value));}} onKeyDown={e=>{if(e.key==='Enter'&&!searching&&!busy){e.preventDefault();void search();}}}/>
         <button className="btn" disabled={searching||busy} onClick={()=>void search()}><Search size={16}/> {searching?'Ищу…':'Найти на Modrinth'}</button>
         <div className="map-compatible"><SettingSwitch label="Только эта версия и загрузчик" checked={compatibleOnly} onChange={setCompatibleOnly}/></div>
       </div>
       {searchNote&&<p className="muted small" role="status">{searchNote}</p>}
       {maps.length===0&&<p className="muted">Подтверждённых заявленных карт не найдено. Попробуйте другой запрос, версию или локальный ZIP.</p>}
       {searching&&<p role="status" className="row muted"><Loader2 size={16} className="spin"/> Проверяем список Modrinth…</p>}
-      <p className="muted small" aria-live="polite">Показано {maps.length} из {results.length} карт · нажмите карточку для просмотра</p>
+      <p className="muted small" aria-live="polite">Показано {maps.length} из {results.length} выпусков · {maps.filter(m=>m.fullPackOnly).length} требуют полной сборки · нажмите карточку для просмотра</p>
       <div className="map-catalog-results">
         {maps.map(map=>{
-          const compatible=mapMatchesTarget(map,inst),key=map.projectId+':'+map.versionId;
-          return <button type="button" className="map-catalog-item" key={key} onClick={()=>setPreview(map)} aria-label={'Подробнее: '+map.title}>
+          const status=mapInstallStatus(map,inst),key=map.projectId+':'+map.versionId;
+          return <button type="button" className="map-catalog-item" key={key} onClick={()=>setPreview(map)} aria-label={'Подробнее: '+map.title+' · '+mapReleaseLabel(map)}>
             <MapArtwork map={map}/>
             <div className="map-catalog-copy">
               <strong>{map.title}</strong>
               <p className="muted small">{map.description}</p>
               <small>{LOADER_LABEL[map.loader]} · Minecraft {map.mcVersion} · {formatBytes(map.size)}</small>
-              <span className="map-catalog-status">{map.fullPackOnly?'Полный модпак':compatible?'Подходит к этой сборке':'Другая версия'}</span>
+              <small>Выпуск {mapReleaseLabel(map)}</small>
+              <span className="map-catalog-status" data-map-status={status}>{status==='full-pack'?'Нужна полная сборка':status==='check-required'?'Версия подходит · проверка нужна':status==='loader-version-required'?'Нужна точная версия загрузчика':'Другая версия или загрузчик'}</span>
             </div>
             <span className="map-details">Подробнее →</span>
           </button>;
         })}
       </div>
-      {preview&&<MapPreview key={preview.projectId+':'+preview.versionId} map={preview} compatible={mapMatchesTarget(preview,inst)}
+      {preview&&<MapPreview key={preview.projectId+':'+preview.versionId} map={preview} target={inst}
         busy={busy||searching||L.running.has(inst.id)} installing={installing===preview.projectId+':'+preview.versionId}
-        onClose={()=>setPreview(null)} onOpenAuthor={url=>void window.timor.system.openExternal(url)}
-        onInstall={()=>{if(preview.fullPackOnly||!mapMatchesTarget(preview,inst)||busy||searching||L.running.has(inst.id))return;
+        blockedReason={L.running.has(inst.id)?'Закройте Minecraft перед импортом.':installing?'Идёт проверка и импорт карты.':busy?'Дождитесь окончания операции.':searching?'Дождитесь окончания поиска.':null}
+        onClose={()=>setPreview(null)} onOpenAuthor={url=>void window.timor.system.openExternal(url).catch((e:Error)=>L.toast('error',e.message))}
+        onInstall={()=>{if(mapInstallStatus(preview,inst)!=='check-required'||busy||searching||L.running.has(inst.id))return;
           const map=preview,key=map.projectId+':'+map.versionId;
           void runOperation(scope+':'+key,async()=>{
             setInstalling(key);
@@ -130,7 +133,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
         }}/>}
       <p className="muted small">Если карте нужна полная сборка с модами, проверка остановится. Откройте страницу автора или установите модпак отдельно.</p>
       <h3>Локальные карты</h3>
-      <p className="muted small">Импортируется один мир в отдельную папку saves, существующие миры не заменяются. Используйте карты от проверенных авторов: датапаки могут содержать игровые команды. Уточните совместимость карты с вашей версией Minecraft.</p>
+      <p className="muted small">После проверки архива подтвердите добавление одного мира в отдельную папку saves. Существующие миры не заменяются. Используйте карты от проверенных авторов: датапаки могут содержать игровые команды. Уточните совместимость карты с вашей версией Minecraft.</p>
       <div className="map-local-actions">
         <button className="btn primary" disabled={busy||L.running.has(inst.id)} onClick={onImport}>
           {importing?<Loader2 className="spin" size={16}/>:<Upload size={16}/>}{importing?'Импортирую…':'Импортировать мир (.zip)'}
@@ -159,6 +162,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
   const hitRef=useRef<ModrinthHit[]>([]);
   const activeSearch=useRef({query,options});
   const [categories,setCategories]=useState<CatalogCategory[]>(FALLBACK_CATALOG_CATEGORIES);
+  const categoriesRef=useRef(categories);
   const [installedStatus,setInstalledStatus]=useState<CatalogInstalledStatus|null>(null);
   const [scanLoading,setScanLoading]=useState(false);
   const [scanFailed,setScanFailed]=useState(false);
@@ -191,30 +195,28 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
   },[inst,kind,L.instances]);
   const search=useCallback(async(offset:number,append:boolean,criteria=activeSearch.current)=>{
     if(!inst&&kind!=='modpack'||kind==='mod'&&inst?.loader==='vanilla')return;
+    const request=reconcileCatalogRequest(kind,categoriesRef.current,criteria,offset,append);
     const seq=++searchSeq.current;setLoading(true);setError('');
-    if(!append){activeSearch.current=criteria;hitRef.current=[];setHits([]);setTotal(0);setNextOffset(0);setHasMore(false);}
+    if(!request.append){activeSearch.current=request.criteria;hitRef.current=[];setHits([]);setTotal(0);setNextOffset(0);setHasMore(false);}
     try{
-      const r=await window.timor.modrinth.search({query:criteria.query,mcVersion:inst?.mcVersion??'',loader:inst?.loader??'vanilla',offset,kind,categories:criteria.options.categories,sort:criteria.options.sort});
+      const r=await window.timor.modrinth.search({query:request.criteria.query,mcVersion:inst?.mcVersion??'',loader:inst?.loader??'vanilla',offset:request.offset,kind,categories:request.criteria.options.categories,sort:request.criteria.options.sort});
       if(seq!==searchSeq.current)return;
-      const next=appendCatalogPage(append?hitRef.current:[],r.hits,offset,r.total);
+      const next=appendCatalogPage(request.append?hitRef.current:[],r.hits,request.offset,r.total);
       hitRef.current=next.hits;setHits(next.hits);setNextOffset(next.nextOffset);setHasMore(next.hasMore);setTotal(r.total);
     }catch(e){if(seq===searchSeq.current)setError((e as Error).message);}
     finally{if(seq===searchSeq.current)setLoading(false);}
   },[inst,kind]);
-  const applyFilters=(next:CatalogSearchOptions)=>{setOptions(next);void search(0,false,{query,options:next});};
+  const applyFilters=(next:CatalogSearchOptions)=>{const checked={...next,categories:reconcileCatalogSelection(kind,categoriesRef.current,next.categories)};setOptions(checked);void search(0,false,{query,options:checked});};
   // This keyed view follows the selected instance/loader/version. Never carry
   // a previous instance's installed snapshot or pagination into it.
   useEffect(()=>{
     let active=true;
     void search(0,false,{query,options});
     void window.timor.modrinth.categories().then(result=>{
-      if(!active)return;setCategories(result);
+      if(!active)return;categoriesRef.current=result;setCategories(result);
       const current=activeSearch.current;
-      const allowed=new Set(result.filter(c=>c.kind===kind).map(c=>c.name));
-      const kept=current.options.categories.filter(c=>allowed.has(c));
-      if(kept.length!==current.options.categories.length){
-        const next={...current.options,categories:kept};setOptions(next);void search(0,false,{query:current.query,options:next});
-      }
+      const checked=reconcileCatalogRequest(kind,result,current,0,false).criteria;
+      if(checked!==current){setOptions(checked.options);void search(0,false,checked);}
     },()=>undefined);
     // Invalidate all in-flight requests from this keyed view on unmount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -303,7 +305,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
 
       {(kind === 'modpack' || (inst && !(kind === 'mod' && inst.loader === 'vanilla'))) && (
         <div className={kind === 'mod' ? 'mr-layout' : ''}>
-          <section>
+          <section className="catalog-results-column">
             <form
               className="searchbar"
               onSubmit={(e) => {

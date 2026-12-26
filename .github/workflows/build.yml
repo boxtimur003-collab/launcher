@@ -52,7 +52,41 @@ jobs:
           git log -1 --pretty=%B > release-notes.md
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - run: npm run lint
-      - run: npm test
+      - name: Unit and native Windows synthetic-file tests with runner default temp
+        shell: pwsh
+        run: |
+          # Report only path identity booleans, never the default or resolved path.
+          node -e "const fs=require('node:fs'),os=require('node:os'),path=require('node:path');const info={resolved:false,sameCanonicalIdentity:false,symbolicLink:false};try{const p=path.resolve(os.tmpdir());info.symbolicLink=fs.lstatSync(p).isSymbolicLink();const r=fs.realpathSync.native(p);info.resolved=true;info.sameCanonicalIdentity=path.resolve(r).toLowerCase()===p.toLowerCase();}catch{}console.log(JSON.stringify(info));"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Do not override TEMP or TMP: fixtures must handle the real runner path alias.
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Do not include generated unit-test bundles in the actual app package.
+          if (Test-Path -LiteralPath 'dist/tests') {
+            $root = Get-Item -LiteralPath $env:RUNNER_TEMP -Force
+            if (-not $root.PSIsContainer -or ($root.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+              throw 'Runner temp root is not a regular directory'
+            }
+            $canonicalRoot = (node -e "process.stdout.write(require('node:fs').realpathSync.native(process.argv[1]))" -- $root.FullName)
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($canonicalRoot)) { throw 'Cannot resolve runner temp root' }
+            $canonicalRootItem = Get-Item -LiteralPath $canonicalRoot -Force
+            if (-not $canonicalRootItem.PSIsContainer -or ($canonicalRootItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+              throw 'Canonical runner temp root is not a regular directory'
+            }
+            $bundleRoot = Join-Path $canonicalRoot "timor-ui-unit-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+            if (Test-Path -LiteralPath $bundleRoot) { throw 'Unexpected existing QA test bundle directory' }
+            New-Item -ItemType Directory -Path $bundleRoot -ErrorAction Stop | Out-Null
+            $bundleItem = Get-Item -LiteralPath $bundleRoot -Force
+            if (-not $bundleItem.PSIsContainer -or ($bundleItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+              throw 'QA test bundle directory is not a regular directory'
+            }
+            $bundleCanonical = (node -e "process.stdout.write(require('node:fs').realpathSync.native(process.argv[1]))" -- $bundleItem.FullName)
+            if ($LASTEXITCODE -ne 0 -or -not [string]::Equals($bundleCanonical, $bundleItem.FullName, [System.StringComparison]::OrdinalIgnoreCase)) {
+              throw 'QA test bundle directory canonical path mismatch'
+            }
+            Move-Item -LiteralPath 'dist/tests' -Destination (Join-Path $bundleCanonical 'bundled-tests') -ErrorAction Stop
+            if (Test-Path -LiteralPath 'dist/tests') { throw 'Generated test bundles remain in distributable directory' }
+          }
       - name: Build Windows installer and portable EXE
         run: npm run dist
       - name: Validate updater package

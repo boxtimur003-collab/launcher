@@ -1,10 +1,11 @@
 /** Shared lightweight art for seasonal effects. Pointer events reach the actual app, never the canvas. */
 import { useEffect, useRef } from 'react';
-import { ambientBudget } from '../ambientPerformance';
+import { ambientCanvasBudget } from '../ambientPerformance';
+import { useFxEconomy } from '../bubblePreference';
 import type { StyleFxKind } from '../../shared/styles';
 import {
   bubblePop, hitBubble, bindBubblePointer, makeThemeSprites, moveParticle, moveBubbles, reactBubblesToPointer,
-  paintParticle, paintPop, particleCount, particleDpr, particleOutside, spawnParticle, resolveBubblePalette, normalizeFxSpeed,
+  paintParticle, paintPop, particleCount, particleOutside, spawnParticle, scaleParticle, resetBubbleMotion, resolveBubblePalette, normalizeFxSpeed,
   type Particle, type Pop,
 } from '../../../web/assets/live-fx.mjs';
 
@@ -13,6 +14,7 @@ const GLYPHS = 'アイウエオカキクケコ0123456789ABCDEF';
 
 export function StyleFx({ kind, speed = 1, fast = false, bubbles = false, scoped = false }: { kind: StyleFxKind; speed?: number; fast?: boolean; bubbles?: boolean; scoped?: boolean }): JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [economy] = useFxEconomy();
   const speedRef = useRef(1);
   const fastRef = useRef(fast);
   useEffect(() => { fastRef.current = fast; }, [fast]);
@@ -44,6 +46,7 @@ export function StyleFx({ kind, speed = 1, fast = false, bubbles = false, scoped
       window.clearTimeout(timer);
       timer = raf = last = 0;
       pops = [];
+      resetBubbleMotion(bubbleParts);
       pointerX = pointerY = NaN; pointerAt = -Infinity;
       ctx.clearRect(0, 0, w, h);
     };
@@ -57,21 +60,19 @@ export function StyleFx({ kind, speed = 1, fast = false, bubbles = false, scoped
     };
     const spawn=(effect:Exclude<StyleFxKind,'matrix'|null>,anywhere=false):Particle=>{
       const p=spawnParticle(effect,w,h,anywhere);
-      if(scoped){p.size*=effect==='bubbles'?.72:.78;p.alpha*=.78;}
+      if(scoped){scaleParticle(p,effect==='bubbles'?.72:.78,h,anywhere);p.alpha*=.78;}
       return p;
     };
     const resize = (): void => {
       w = scoped ? canvas.clientWidth : window.innerWidth;
       h = scoped ? canvas.clientHeight : window.innerHeight;
-      const desktop = scoped || root.dataset.ambientActive !== undefined;
-      const budget = ambientBudget(navigator.hardwareConcurrency, (navigator as Navigator & {deviceMemory?: number}).deviceMemory,
-        window.devicePixelRatio || 1, w, h);
-      const dpr = scoped ? Math.min(budget.dpr,Math.sqrt((budget.constrained?500_000:900_000)/Math.max(1,w*h))) : desktop ? budget.dpr : particleDpr(w, h, window.devicePixelRatio || 1);
-      const density = (desktop ? budget.density : 1) * (baseKind&&bubbleEnabled ? .65 : 1);
-      interval = desktop && budget.constrained ? 42 : 34;
-      canvas.width = Math.max(1, Math.round(w * dpr));
-      canvas.height = Math.max(1, Math.round(h * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const budget = ambientCanvasBudget(navigator.hardwareConcurrency, (navigator as Navigator & {deviceMemory?: number}).deviceMemory,
+        window.devicePixelRatio || 1, w, h, scoped, !!baseKind&&bubbleEnabled, economy);
+      const density = budget.density;
+      interval = budget.interval;
+      canvas.width = budget.width;
+      canvas.height = budget.height;
+      ctx.setTransform(budget.dpr, 0, 0, budget.dpr, 0, 0);
       if (baseKind === 'matrix') {
         cols = Array.from({ length: Math.min(scoped?60:140, Math.max(1, Math.ceil(w / FONT * density))) }, () => ({
           row: Math.random() * (h / FONT), speed: 3 + Math.random() * 6,
@@ -80,7 +81,7 @@ export function StyleFx({ kind, speed = 1, fast = false, bubbles = false, scoped
       } else if(baseKind){
         parts = Array.from({ length: Math.max(1, Math.round(particleCount(baseKind, w, h) * density)) }, () => spawn(baseKind, true));
       }
-      if(bubbleEnabled)bubbleParts=Array.from({length:Math.max(1,Math.round(particleCount('bubbles',w,h)*density))},()=>spawnParticle('bubbles',w,h,true));
+      if(bubbleEnabled)bubbleParts=Array.from({length:Math.max(1,Math.round(particleCount('bubbles',w,h)*density))},()=>spawn('bubbles',true));
       pops = [];
       kick();
     };
@@ -115,7 +116,7 @@ export function StyleFx({ kind, speed = 1, fast = false, bubbles = false, scoped
       }
       if (bubbleEnabled) {
         const approaching = t - pointerAt <= 700;
-        moveBubbles(bubbleParts, motionDt, dt, approaching ? pointerX : NaN, approaching ? pointerY : NaN, fastRef.current);
+        moveBubbles(bubbleParts, motionDt, dt, approaching ? pointerX : NaN, approaching ? pointerY : NaN, fastRef.current, performance.now());
       }
       if(baseKind&&baseKind!=='matrix') for (let i = 0; i < parts.length; i++) {
         const p = parts[i]; moveParticle(p,motionDt);
@@ -139,11 +140,13 @@ export function StyleFx({ kind, speed = 1, fast = false, bubbles = false, scoped
     const stopBubblePointer = bubbleEnabled ? bindBubblePointer(window, document, {
       active: () => allowsMotion(),
       point: (x, y, previousX, previousY) => {
-        [pointerX,pointerY]=local(x,y);
+        // One layout read for the whole pointer segment, not one per endpoint.
+        const rect=scoped?canvas.getBoundingClientRect():null;
+        const left=rect?.left??0,top=rect?.top??0;
+        pointerX=x-left;pointerY=y-top;
         if(pointerX<0||pointerX>w||pointerY<0||pointerY>h){clearPointer();return;}
         pointerAt=performance.now();
-        const [oldX,oldY]=local(previousX,previousY);
-        reactBubblesToPointer(bubbleParts,pointerX,pointerY,oldX,oldY,fastRef.current);
+        reactBubblesToPointer(bubbleParts,pointerX,pointerY,previousX-left,previousY-top,fastRef.current,pointerAt);
       },
       clear: clearPointer,
       hit: (x, y) => {
@@ -191,7 +194,7 @@ export function StyleFx({ kind, speed = 1, fast = false, bubbles = false, scoped
       document.removeEventListener('visibilitychange', visibility);
       motion.removeEventListener('change', visibility);
     };
-  }, [kind,bubbles,scoped]);
+  }, [kind,bubbles,scoped,economy]);
 
   return <canvas ref={ref} className={scoped?'style-fx style-fx-chat':'style-fx'} aria-hidden="true" />;
 }

@@ -5,6 +5,7 @@
  * запасной вариант: src/shared/turn.ts). Причину неудачи показываем в note.
  */
 import { needsNativeScreen, nativeScreenTrack } from './screenNative';
+import { VideoRequestOrder } from '../../shared/videoRequestOrder';
 import {
   get,
   onChildAdded,
@@ -145,6 +146,13 @@ export class VoiceSession {
     stream: null,
   };
   private videoTrack: MediaStreamTrack | null = null;
+  private readonly videoRequests=new VideoRequestOrder();
+  private screenOpening=false;
+  private pendingVideo:MediaStreamTrack|null=null;
+  private readonly pendingMics=new Set<MediaStream>();
+  private micRevision=0;
+  private micTail:Promise<void>=Promise.resolve();
+  private cancelMicCommit:(()=>void)|null=null;
 
   constructor(
     gid: string,
@@ -240,65 +248,149 @@ export class VoiceSession {
     this.prefs = { ...this.prefs, mic: id };
     // если микрофона не было при входе, соединения созданы только на приём: нужен перезаход
     if (!this.local || this.closed) return false;
-    const next = await this.openMic(id);
-    const track = next.getAudioTracks()[0];
-    if (!track || this.closed) {
-      next.getTracks().forEach((t) => t.stop());
-      return false;
-    }
-    track.enabled = !this.state.muted && !this.state.deafened;
-    for (const p of this.peers.values()) {
-      const sender = p.pc.getSenders().find((x) => x.track?.kind === 'audio');
-      await sender?.replaceTrack(track).catch(() => undefined);
-    }
-    this.stopSelfLevel?.();
-    this.local.getTracks().forEach((t) => t.stop());
-    this.local = next;
-    if (this.ctx) {
-      this.stopSelfLevel = watchLevel(this.ctx, next, (on) => {
-        this.state.selfSpeaking = on;
+    const revision=++this.micRevision;
+    const next=await this.openMic(id);
+    const track=next.getAudioTracks()[0];
+    const closeNext=()=>next.getTracks().forEach(t=>{t.enabled=false;if(t.readyState!=='ended')t.stop();});
+    if(!track||this.closed||revision!==this.micRevision){closeNext();return false;}
+    this.pendingMics.add(next);this.applyMic();
+    // Do not keep an extra capture live indefinitely behind a blocked sender.
+    const queuedTimer=setTimeout(()=>{if(this.pendingMics.delete(next))closeNext();},5000);
+    // Serialize sender commits, with one bounded deadline for the entire swap
+    // (including rollback). A late ACK cannot resurrect expired capture.
+    const commit=this.micTail.then(async()=>{
+      clearTimeout(queuedTimer);
+      if(this.closed||revision!==this.micRevision||!this.local||track.readyState!=='live')return false;
+      const old=this.local,oldTrack=old.getAudioTracks()[0];
+      if(!oldTrack||oldTrack.readyState!=='live')return false;
+      const attempted:{peer:Peer;sender:RTCRtpSender}[]=[];
+      type Result='ok'|'failed'|'aborted';
+      let abort!:()=>void,abortedNow=false;
+      const aborted=new Promise<Result>(resolve=>{abort=()=>{abortedNow=true;resolve('aborted');};});
+      this.cancelMicCommit=abort;
+      const deadline=setTimeout(abort,5000);
+      const replace=async(sender:RTCRtpSender,value:MediaStreamTrack):Promise<Result>=>{
+        if(this.closed||abortedNow)return 'aborted';
+        try{return await Promise.race([sender.replaceTrack(value).then(()=>'ok' as const,()=>'failed' as const),aborted]);}
+        catch{return 'failed';}
+      };
+      const failClosed=()=>{
+        if(this.closed)return;
+        // Cannot establish which track a timed-out sender owns: both captures
+        // must stop, including queued selections. Rejoining is required.
+        this.micRevision++;
+        this.local?.getTracks().forEach(t=>{t.enabled=false;t.stop();});this.local=null;
+        for(const stream of this.pendingMics)stream.getTracks().forEach(t=>{t.enabled=false;t.stop();});
+        this.pendingMics.clear();
+        this.stopSelfLevel?.();this.stopSelfLevel=null;this.state.selfSpeaking=false;
+        this.state.micError='Не удалось подтвердить смену микрофона. Он отключён. Войдите в канал заново.';
         this.emit();
-      });
-    }
-    return true;
+      };
+      try{
+        let failed=false;
+        for(const peer of this.peers.values()){
+          if(this.closed)return false;
+          if(revision!==this.micRevision){failed=true;break;}
+          const sender=peer.pc.getSenders().find(x=>x.track?.kind==='audio');
+          if(!sender)continue;
+          attempted.push({peer,sender});const result=await replace(sender,track);
+          if(result==='aborted'){failClosed();return false;}
+          if(result!=='ok'){failed=true;break;}
+        }
+        if(this.closed)return false;
+        if(failed||revision!==this.micRevision){
+          // A superseded or failed swap may never publish the obsolete mic.
+          closeNext();
+          for(const {peer,sender} of attempted){
+            if(this.closed)return false;
+            if(this.peers.get(peer.uid)!==peer)continue;
+            if(await replace(sender,oldTrack)!=='ok'){failClosed();return false;}
+          }
+          return false;
+        }
+        this.stopSelfLevel?.();old.getTracks().forEach(t=>t.stop());this.local=next;
+        this.pendingMics.delete(next);this.applyMic();
+        if(this.ctx)this.stopSelfLevel=watchLevel(this.ctx,next,on=>{this.state.selfSpeaking=on;this.emit();});
+        return true;
+      }finally{clearTimeout(deadline);if(this.cancelMicCommit===abort)this.cancelMicCommit=null;}
+    });
+    this.micTail=commit.then(()=>undefined,()=>undefined);
+    try{return await commit;}
+    finally{clearTimeout(queuedTimer);this.pendingMics.delete(next);if(this.local!==next)closeNext();}
   }
 
-  /** Включает камеру или демонстрацию экрана; null — выключает. Соединение не пересоздаётся. */
-  async setVideo(kind: VideoKind | null, facing?: CameraFacing): Promise<void> {
-    let track: MediaStreamTrack | null = null;
-    if (kind === 'screen' && needsNativeScreen()) {
-      track = await nativeScreenTrack();
-    } else if (kind) {
-      const media =
-        kind === 'camera'
-          ? await navigator.mediaDevices.getUserMedia({
-              video: {
-                width: { ideal: 640 },
-                height: { ideal: 480 },
-                // ideal: если выбранную камеру отключили, возьмётся камера по умолчанию
-                ...(facing
-                  ? { facingMode: { ideal: facing } }
-                  : this.prefs.camera
-                    ? { deviceId: { ideal: this.prefs.camera } }
-                    : {}),
-              },
-            })
-          : await navigator.mediaDevices.getDisplayMedia({
-              video: { frameRate: { max: 30 } },
-              audio: false,
-            });
-      track = media.getVideoTracks()[0] ?? null;
+  /** Включает одну камеру ИЛИ демонстрацию. Новая команда/выход отменяют ожидающий старый выбор. */
+  async setVideo(kind: VideoKind | null, facing?: CameraFacing,stillEligible?:()=>boolean): Promise<void> {
+    if(this.closed||(kind==='screen'&&this.screenOpening))return;
+    if(stillEligible&&!stillEligible())return;
+    const latest=this.videoRequests.begin();
+    if(this.pendingVideo){this.pendingVideo.stop();this.pendingVideo=null;}
+    const eligible=()=>!this.closed&&latest()&&(!stillEligible||stillEligible());
+    // STOP remains immediate even if a previous WebRTC/RTDB update is waiting.
+    // Once accepted, closing our capture never depends on a server acknowledgement.
+    if(kind===null){
+      this.setLocalVideo(null,null);
+      await this.videoRequests.serialize(async()=>{if(!this.closed&&latest()&&this.videoTrack===null)await this.publishVideo(null,null);});
+      return;
     }
-    if (this.closed) return track?.stop();
-    this.videoTrack?.stop();
-    this.videoTrack = track;
-    if (track) track.onended = () => void this.setVideo(null);
-    for (const p of this.peers.values()) await this.sendVideo(p.pc);
-    this.state.video = track ? kind : null;
-    this.state.stream = track ? new MediaStream([track]) : null;
+    let track:MediaStreamTrack|null=null;
+    if(kind==='screen')this.screenOpening=true;
+    try{
+      if(kind==='screen'&&needsNativeScreen()){
+        track=await nativeScreenTrack();
+      }else if(kind){
+        const media=kind==='camera'
+          ? await navigator.mediaDevices.getUserMedia({
+              video:{width:{ideal:640},height:{ideal:480},...(facing?{facingMode:{ideal:facing}}:this.prefs.camera?{deviceId:{ideal:this.prefs.camera}}:{})},
+              audio:false,
+            })
+          : await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{max:30}},audio:false});
+        track=media.getVideoTracks()[0]??null;
+        for(const extra of media.getTracks())if(extra!==track)extra.stop();
+      }
+    }catch(error){if(!eligible())return;throw error;}
+    finally{if(kind==='screen')this.screenOpening=false;}
+    if(!eligible()){track?.stop();return;}
+    if(kind&&(!track||track.readyState!=='live')){track?.stop();throw new Error('Видеодорожка недоступна.');}
+    const selected=track!;
+    // A verified capture may briefly wait for previous transport updates, but must
+    // not keep a camera/screen running indefinitely while waiting for the queue.
+    this.pendingVideo=selected;
+    const timer=setTimeout(()=>{if(this.pendingVideo===selected){this.pendingVideo=null;selected.stop();}},5000);
+    try{
+      await this.videoRequests.serialize(async()=>{
+        if(this.pendingVideo!==selected||!eligible()||selected.readyState!=='live'){selected.stop();return;}
+        this.pendingVideo=null;clearTimeout(timer);
+        this.setLocalVideo(kind,selected);
+        await this.publishVideo(kind,selected);
+      });
+    }finally{clearTimeout(timer);if(this.pendingVideo===selected){this.pendingVideo=null;selected.stop();}}
+  }
+
+  private setLocalVideo(kind:VideoKind|null,track:MediaStreamTrack|null):void{
+    const old=this.videoTrack;
+    if(old&&old!==track){old.onended=null;old.stop();}
+    this.videoTrack=track;
+    if(track)track.onended=()=>{
+      // A late 'ended' from the old camera cannot turn off the new screen.
+      // Clear only the owned current track; don't cancel a newer pending chooser.
+      if(this.closed||this.videoTrack!==track)return;
+      this.setLocalVideo(null,null);
+      void this.videoRequests.serialize(async()=>{if(!this.closed&&this.videoTrack===null)await this.publishVideo(null,null);}).catch(()=>undefined);
+    };
+    this.state.video=track?kind:null;
+    this.state.stream=track?new MediaStream([track]):null;
     this.emit();
-    const flag = ref(rtdb, `${this.roomPath}/${this.uid}/video`);
-    await (track ? set(flag, kind) : remove(flag));
+  }
+
+  private async publishVideo(kind:VideoKind|null,track:MediaStreamTrack|null):Promise<void>{
+    for(const p of this.peers.values()){
+      if(this.closed||this.videoTrack!==track)return;
+      await this.sendVideo(p.pc);
+    }
+    if(this.closed||this.videoTrack!==track)return;
+    const flag=ref(rtdb,`${this.roomPath}/${this.uid}/video`);
+    await (track?set(flag,kind):remove(flag));
   }
 
   private async sendVideo(pc: RTCPeerConnection): Promise<void> {
@@ -336,13 +428,16 @@ export class VoiceSession {
 
   async stop(): Promise<void> {
     if (this.closed) return;
-    this.closed = true;
+    this.closed = true;this.videoRequests.invalidate();this.micRevision++;
+    this.cancelMicCommit?.();this.cancelMicCommit=null;
+    for(const stream of this.pendingMics)stream.getTracks().forEach(t=>{t.enabled=false;t.stop();});this.pendingMics.clear();
+    this.local?.getTracks().forEach(t=>{t.enabled=false;t.stop();});this.local=null;
+    if(this.pendingVideo){this.pendingVideo.stop();this.pendingVideo=null;}
     this.offs.forEach((off) => off());
     this.offs = [];
     [...this.peers.keys()].forEach((id) => this.dropPeer(id, false));
     this.stopSelfLevel?.();
-    this.videoTrack?.stop();
-    this.local?.getTracks().forEach((t) => t.stop());
+    if(this.videoTrack){this.videoTrack.onended=null;this.videoTrack.stop();this.videoTrack=null;}
     void this.ctx?.close().catch(() => undefined);
     await onDisconnect(this.mine)
       .cancel()
@@ -390,6 +485,7 @@ export class VoiceSession {
   private applyMic(): void {
     const on = !this.state.muted && !this.state.deafened;
     this.local?.getAudioTracks().forEach((t) => (t.enabled = on));
+    for(const stream of this.pendingMics)stream.getAudioTracks().forEach(t=>{t.enabled=on;});
   }
 
   private emit(): void {

@@ -2,7 +2,7 @@ import type { Loader } from './types';
 import { WORLD_CATALOG_ARTWORK } from './worldCatalogArtwork';
 /** Modrinth does not have a native world project type. These are author-declared map-bearing modpacks. */
 export interface MapPackCandidate {
-  projectId:string; versionId:string; title:string; mcVersion:string; loader:Loader;
+  projectId:string; versionId:string; title:string; mcVersion:string; loader:Loader; versionLabel?:string;
   size:number; evidence:'author-map'|'better-worlds-marker'; description:string;
   /** Public ZIP central directory contains level.dat (not a full content/hash validation). */
   archiveListed?:true;
@@ -38,8 +38,19 @@ export const AUTHOR_MAP_PACKS:readonly MapPackCandidate[]=[
  {fullPackOnly:true,projectId:'YVJZPixy',versionId:'5YZykiHN',title:'PROTOCOL 8-0-8 — Sci-Fi Map',mcVersion:'1.20.1',loader:'forge',size:341383982,description:'Сюжетная научно-фантастическая карта с механическими головоломками Create. Автор прямо указывает, что игровой мир входит в модпак; перечень архива не проверен.',evidence:'author-map'},
  {archiveListed:true,fullPackOnly:true,projectId:'stcQDOlm',versionId:'KY9AMmAa',title:'Next-generation Skyblock',mcVersion:'1.20.1',loader:'fabric',size:4070291,description:'Приключение Skyblock с изменённой картой, заявленное автором.',evidence:'author-map'},
 ];
+export function mapReleaseLabel(map:MapPackCandidate):string{
+ return map.versionLabel?map.versionLabel+' · '+map.versionId:map.versionId;
+}
 export function mapMatchesTarget(map:MapPackCandidate,target:{mcVersion:string;loader:Loader}):boolean{
  return map.mcVersion===target.mcVersion&&map.loader===target.loader;
+}
+/** UI classification is deliberately distinct from a successful archive check.
+ * A version match alone never means the map is safe or ready to install. */
+export type MapInstallStatus='full-pack'|'different-target'|'loader-version-required'|'check-required';
+export function mapInstallStatus(map:MapPackCandidate,target:{mcVersion:string;loader:Loader;loaderVersion:string|null}):MapInstallStatus{
+ if(map.fullPackOnly)return 'full-pack';
+ if(!mapMatchesTarget(map,target))return 'different-target';
+ return target.loader!=='vanilla'&&!target.loaderVersion?.trim()?'loader-version-required':'check-required';
 }
 export function localMapSearch(query:string):MapPackCandidate[]{
  const q=query.trim().toLocaleLowerCase('ru');

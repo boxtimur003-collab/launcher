@@ -1,12 +1,12 @@
 import {styleFx,type StyleFxKind} from '../../shared/styles';
 import type {StyleName} from '../../shared/types';
 import {CHAT_BACKGROUND_CHOICES,type ChatBackground} from '../../../web/assets/decor-preferences.mjs';
-import {useEffectsMotionAllowed,useChatBackground,useChatFast,useLiveWallpaper} from '../bubblePreference';
+import {useEffectsMotionAllowed,useChatBackground,useChatFast,useLiveWallpaper,useFxEconomy} from '../bubblePreference';
 import {EffectSpeedSlider} from './EffectSpeedSlider';
 import {BubbleHint} from './BubbleHint';
 import {ThemedSelect} from './ThemedSelect';
 import {SettingSwitch} from './SettingSwitch';
-import {Zap,Sparkles} from 'lucide-react';
+import {Zap,Sparkles,BatteryLow} from 'lucide-react';
 
 const LABELS:Record<ChatBackground,string>={bubbles:'Пузыри',aurora:'Сияние',grid:'Сетка',none:'Без фона',dots:'Точки'};
 export function useDecorationKind(style:StyleName):StyleFxKind{
@@ -16,6 +16,7 @@ export function DecorationSettings({style,motion=true,nativeSelect=false}:{style
   const [live,setLive]=useLiveWallpaper(style);
   const [wall,setWall]=useChatBackground(style);
   const [fast,setFast]=useChatFast(style);
+  const [economy,setEconomy]=useFxEconomy();
   const native=styleFx(style),motionAllowed=useEffectsMotionAllowed()&&motion;
   return <div className="setting-decoration">
     {native&&<SettingSwitch icon={Sparkles} label="Живые обои темы" hint="Родная анимация выбранной темы. Не меняет фон чата." checked={live} onChange={setLive}/>}
@@ -30,6 +31,7 @@ export function DecorationSettings({style,motion=true,nativeSelect=false}:{style
     <EffectSpeedSlider style={style} active={motionAllowed&&!!(native&&live||wall==='bubbles')}/>
     {wall==='bubbles'&&<SettingSwitch icon={Zap} label="Быстрые пузыри"
       hint="Более резкая реакция на курсор и короткая пауза." checked={fast} onChange={setFast}/>}
+    <SettingSwitch icon={BatteryLow} label="Экономия эффектов" hint="Меньше частиц и кадров. На слабых устройствах экономия включается автоматически. Звонки и игра не замедляются." checked={economy} onChange={setEconomy}/>
     <BubbleHint active={motionAllowed&&wall==='bubbles'}/>
   </div>;
 }

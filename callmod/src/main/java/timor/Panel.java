@@ -23,7 +23,7 @@ class Panel {
     static class WorldRequest { String id, friendId, name, world, session; long at; boolean open; }
     static class HostState { String world, session; boolean ready; String[] selectedIds; }
     static class HostFeedback { String session, friendId, message; long at; }
-    static class Call { WorldRequest worldRequest; HostState worldHost; HostFeedback worldHostFeedback; long at; String size, incoming, incomingKey, outgoing, label; double x, y; boolean muted, deafened, camera, video, ringing, connected; Person[] people; Friend[] friends; Room[] rooms; }
+    static class Call { WorldRequest worldRequest; HostState worldHost; HostFeedback worldHostFeedback; long at; String size, incoming, incomingKey, outgoing, label, videoGeneration; double x, y; boolean muted, deafened, camera, video, videoRemote, ringing, connected; Person[] people; Friend[] friends; Room[] rooms; }
 
     private static Panel singleton;
     Panel() { singleton = this; }
@@ -131,6 +131,17 @@ class Panel {
         }
     }
 
+    private void toggleCamera() {
+        read();
+        if (call != null && call.people != null) send("camera", call.at + ":" + (call.camera ? "off" : "on"));
+    }
+
+    private void openLauncher() {
+        read();
+        // An explicit button, never hovering, dragging, joining or remote media arrival.
+        if (call != null && call.people != null) send("open-call", Long.toString(call.at));
+    }
+
     String lanWorld(Minecraft mc) { return world.worldName(mc); }
     String lanSession(Minecraft mc) { return world.session(mc); }
     boolean openLan(Minecraft mc, String name, String session) { return world.openLocal(mc, name, session); }
@@ -183,6 +194,7 @@ class Panel {
         if (call == null || call.incoming == null || !incomingIdentity().equals(answeredCall)) {
             answeredCall = ""; answeredAt = 0;
         }
+        if (call == null || !call.video) frame = null;
         if (call == null || call.people == null) since = 0;
         else if (since == 0) since = System.currentTimeMillis();
     }
@@ -223,7 +235,7 @@ class Panel {
         while (camKey.consumeClick()) cam = true;
         while (key.consumeClick()) pressed = true;
         if (mic && cfg.on) send("mute", "");
-        if (cam && cfg.on) send("camera", "");
+        if (cam && cfg.on) toggleCamera();
         if (pressed && screen instanceof PhoneScreen) screen.onClose();
         else if (pressed && (screen == null || menu)) {
             ask = null;
@@ -392,26 +404,38 @@ class Panel {
     private int fw, fh;
     private int[] frame;
     private long frameMod, frameAt;
+    private String frameGeneration = "";
 
     /** Кадр видео из лаунчера (frame.bin): 4 бита на цвет, чтобы одинаковые подряд пиксели склеивались. */
     private void readFrame() {
+        String generation = call == null ? null : call.videoGeneration;
+        if(generation==null || !generation.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")){frame=null;return;}
+        if(!generation.equals(frameGeneration)){frame=null;frameMod=0;}
         if (System.currentTimeMillis() - frameAt < 100) return;
         frameAt = System.currentTimeMillis();
         try {
-            Path p = DIR.resolve("frame.bin");
+            Path p = DIR.resolve("frame-v2.bin");
             long m = Files.getLastModifiedTime(p).toMillis();
+            long age = System.currentTimeMillis() - m;
+            if (age < -1000 || age > 1200) { frame = null; return; }
             if (m == frameMod && frame != null) return;
-            byte[] b = Files.readAllBytes(p);
-            int w = b[0] & 255, h = b[1] & 255;
-            if (w == 0 || h == 0 || b.length != 2 + w * h * 3) return;
+            final int max = 38 + 160 * 90 * 3;
+            if(Files.size(p)>max){frame=null;return;}
+            byte[] b;
+            try(var in=Files.newInputStream(p,java.nio.file.LinkOption.NOFOLLOW_LINKS)){b=in.readNBytes(max+1);}
+            if (b.length < 38 || b.length>max || !generation.equals(new String(b,0,36,java.nio.charset.StandardCharsets.US_ASCII))) { frame = null; return; }
+            int w = b[36] & 255, h = b[37] & 255;
+            if (w == 0 || h == 0 || w > 160 || h > 90 || b.length != 38 + w * h * 3) { frame = null; return; }
             int[] f = new int[w * h];
             for (int i = 0; i < f.length; i++)
-                f[i] = ((b[2 + i * 3] & 0xF0) << 16) | ((b[3 + i * 3] & 0xF0) << 8) | (b[4 + i * 3] & 0xF0);
+                f[i] = ((b[38 + i * 3] & 0xF0) << 16) | ((b[39 + i * 3] & 0xF0) << 8) | (b[40 + i * 3] & 0xF0);
             fw = w;
             fh = h;
             frame = f;
             frameMod = m;
+            frameGeneration = generation;
         } catch (Exception ignored) {
+            frame = null;
         }
     }
 
@@ -603,7 +627,7 @@ class Panel {
             micIcon(g, x + w - 36, y + 4, call.muted ? RED : WHITE);
             camIcon(g, x + w - 18, y + 4, call.camera ? GREEN : WHITE);
             if (hit(x + w - 40, y, 18, 20)) send("mute", "");
-            if (hit(x + w - 21, y, 18, 20)) send("camera", "");
+            if (hit(x + w - 21, y, 18, 20)) toggleCamera();
         }
         // за свободное место бара его можно двигать мышкой: кнопки выше уже забрали свой щелчок
         if (click && over(x, y, w, 20)) {
@@ -625,22 +649,24 @@ class Panel {
         if (!in && !waiting) return;
         String size = call.size == null ? "medium" : call.size;
         boolean faces = !"small".equals(size), tools = in && ("medium".equals(size) || "small".equals(size));
-        int shown = 0;
-        if (in && faces) for (Person p : call.people) if (!"mini".equals(size) || p.speaking) shown++;
-        int w = in ? 12 + shown * 22 + (tools ? 92 : 0) : 160;
-        if (w <= 12) return;
-        float k = cfg.scale / 100f;
-        int ox = mx, oy = my;
-        int gw = (int) (g.guiWidth() / k), gh = (int) (g.guiHeight() / k);
-        double fx = cfg.miniX >= 0 ? cfg.miniX : call.x, fy = cfg.miniY >= 0 ? cfg.miniY : call.y;
-        int x = (int) (fx * Math.max(0, gw - w)), y = (int) (fy * Math.max(0, gh - 28));
+        int eligible=0;
+        if(in&&faces)for(Person p:call.people)if(p!=null&&(!"mini".equals(size)||p.speaking))eligible++;
+        if(in&&call.videoRemote)readFrame();else frame=null;
+        SocialLook.MiniLayout layout=SocialLook.miniLayout(g.guiWidth(),g.guiHeight(),cfg.scale,eligible,tools,!in,
+                frame!=null?fw:0,frame!=null?fh:0);
+        if(layout==null)return;
+        float k=layout.scale();int ox=mx,oy=my;
+        int gw=layout.viewportW(),gh=layout.viewportH(),w=layout.width(),panelH=layout.height();
+        int previewW=layout.previewW(),previewH=layout.previewH();
+        double fx=SocialLook.unit(cfg.miniX>=0?cfg.miniX:call.x,.5),fy=SocialLook.unit(cfg.miniY>=0?cfg.miniY:call.y,.02);
+        int x=(int)(fx*Math.max(0,gw-w)),y=(int)(fy*Math.max(0,gh-panelH));
         mx = (int) (mx / k);
         my = (int) (my / k);
         if (drag == 2) {
             x = Math.max(0, Math.min(mx - dragDX, Math.max(0, gw - w)));
-            y = Math.max(0, Math.min(my - dragDY, Math.max(0, gh - 28)));
+            y = Math.max(0, Math.min(my - dragDY, Math.max(0, gh - panelH)));
             cfg.miniX = gw > w ? x / (float) (gw - w) : 0;
-            cfg.miniY = gh > 28 ? y / (float) (gh - 28) : 0;
+            cfg.miniY = gh > panelH ? y / (float) (gh - panelH) : 0;
         }
         g.pose().pushMatrix();
         g.pose().scale(k, k);
@@ -651,16 +677,29 @@ class Panel {
             center(g, Minecraft.getInstance().font.plainSubstrByWidth(title, w - 12), x + w / 2, y + 5, call.incoming != null ? GREEN : WHITE);
             center(g, trim(menuKeyLabel()+" — открыть звонок", w-12), x + w / 2, y + 16, GRAY);
         } else {
-            int at = x + 8;
-            if (faces) for (Person p : call.people) {
-                if ("mini".equals(size) && !p.speaking) continue;
-                face(g, p.name, p.av, p.speaking, at, y + 5, 18);
-                at += 22;
+            int at=x+8,visible=0;
+            if(faces)for(Person p:call.people){
+                if(p==null||("mini".equals(size)&&!p.speaking))continue;
+                if(visible>=layout.shown())break;
+                face(g,p.name,p.av,p.speaking,at,y+5,18);at+=22;visible++;
             }
-            if (tools) tools(g, at + 2, y + 5, 28);
+            if(layout.hidden()>0&&at+22+(tools?92:0)<=x+w){
+                box(g,at,y+5,18,18,8,CARD);center(g,trim("+"+layout.hidden(),16),at+9,y+10,WHITE);at+=22;
+            }
+            if(tools)tools(g,at+2,y+5,28);
+            else if(visible==0&&layout.hidden()==0&&previewH>0)center(g,"Видео",x+w/2,y+10,WHITE);
         }
-        // кнопки выше уже забрали свой щелчок; всё остальное в панели просто двигается, ничего не открывая
-        if (click && over(x, y, w, 28)) {
+        if (previewH > 0 && frame != null) {
+            int px = Math.max(0, Math.min(x + (w - previewW) / 2, gw - previewW)), py = y + 32;
+            tile(g, px, py, previewW, previewH, 0xFF000000, false);
+            drawFrame(g, px + 3, py + 3, (previewW - 6) / (float)fw);
+            // Show a clear affordance while the pointer is available (chat/menu).
+            // Leave all other preview pixels draggable and unchanged.
+            if (live && previewW >= 84 && button(g, "Открыть", px + previewW - 55, py + 4, 51, CARD))
+                openLauncher();
+        }
+        // Кнопки выше уже забрали щелчок; свободная область остаётся только для перетаскивания.
+        if (click && over(x, y, w, panelH)) {
             drag = 2;
             dragDX = mx - x;
             dragDY = my - y;
@@ -673,7 +712,7 @@ class Panel {
 
     private void tools(GuiGraphicsExtractor g, int x, int y, int w) {
         if (button(g, "Мик", x, y, w, call.muted ? RED : CARD)) send("mute", "");
-        if (button(g, "Кам", x + w + 2, y, w, call.camera ? GREEN : CARD)) send("camera", "");
+        if (button(g, "Кам", x + w + 2, y, w, call.camera ? GREEN : CARD)) toggleCamera();
         if (button(g, "Звук", x + 2 * w + 4, y, w, call.deafened ? RED : CARD)) send("deafen", "");
     }
 
@@ -698,7 +737,9 @@ class Panel {
                 if(screen instanceof PhoneScreen)screen.onClose();
                 return;
             }
-            if(click&&over(x+4,y+4,W-34,25)){
+            boolean activeCall=call!=null&&call.people!=null&&call.incoming==null&&call.outgoing==null;
+            if(activeCall&&panelButton(g,"Лаунчер",x+W-90,y+7,60,16,false,false))openLauncher();
+            if(click&&over(x+4,y+4,activeCall?W-98:W-34,25)){
                 dragging=true;grabX=mx-x;grabY=my-y;click=false;
             }
             if(call!=null&&call.incoming!=null){
@@ -760,7 +801,7 @@ class Panel {
     private void callControls(GuiGraphicsExtractor g,int x,int y){
         int w=(W-20-3*SocialLook.GAP)/4;
         if(panelButton(g,call.muted?"Мик выкл":"Мик",x+10,y,w,22,!call.muted,call.muted))send("mute","");
-        if(panelButton(g,call.camera?"Кам вкл":"Кам",x+10+w+SocialLook.GAP,y,w,22,call.camera,false))send("camera","");
+        if(panelButton(g,call.camera?"Кам вкл":"Кам",x+10+w+SocialLook.GAP,y,w,22,call.camera,false))toggleCamera();
         if(panelButton(g,call.deafened?"Без звука":"Звук",x+10+2*(w+SocialLook.GAP),y,w,22,!call.deafened,call.deafened))send("deafen","");
         if(panelButton(g,"Выйти",x+10+3*(w+SocialLook.GAP),y,w,22,false,true))send("leave","");
     }
@@ -769,10 +810,11 @@ class Panel {
         long elapsed=Math.max(0,(System.currentTimeMillis()-since)/1000);
         String clock=String.format("%02d:%02d",elapsed/60,elapsed%60);
         center(g,clock,x+W/2,y+59,WHITE);
-        if(call.video)readFrame();
-        if(call.video&&frame!=null){
-            tile(g,x+44,y+72,W-88,94,0xFF000000,false);
-            drawFrame(g,x+47,y+75,(W-94)/(float)fw);
+        if(call.videoRemote)readFrame(); else frame = null;
+        if(call.videoRemote&&frame!=null){
+            int vw=W-88,vh=94;float scale=Math.min((vw-6)/(float)fw,(vh-6)/(float)fh);
+            tile(g,x+44,y+72,vw,vh,0xFF000000,false);
+            drawFrame(g,x+44+(vw-(int)(fw*scale))/2,y+72+(vh-(int)(fh*scale))/2,scale);
         }else{
             int n=Math.min(4,call.people.length),at=x+W/2-n*54/2;
             for(int i=0;i<n;i++,at+=54){

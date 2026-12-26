@@ -11,9 +11,10 @@ export type Tag =
   | { type: 11; value: number[] }
   | { type: 12; value: bigint[] };
 
-export function parseNbt(input: Buffer): Map<string, Tag> {
-  const buf = input[0] === 0x1f && input[1] === 0x8b ? zlib.gunzipSync(input) : input;
-  let pos = 0;
+export function parseNbt(input: Buffer, strictWorld=false): Map<string, Tag> {
+  const buf = input[0] === 0x1f && input[1] === 0x8b ? zlib.gunzipSync(input,strictWorld?{maxOutputLength:4*1024*1024}:undefined) : input;
+  if(strictWorld&&buf.length>4*1024*1024)throw Error('Повреждённый NBT-файл.');
+  let pos = 0, tags=0;
   const take = (n: number): Buffer => {
     if (n < 0 || pos + n > buf.length) throw new Error('Повреждённый NBT-файл.');
     pos += n;
@@ -23,7 +24,7 @@ export function parseNbt(input: Buffer): Map<string, Tag> {
   const i32 = (): number => take(4).readInt32BE(0);
   const str = (): Buffer => take(take(2).readUInt16BE(0));
   const read = (type: number, depth: number): Tag => {
-    if (depth > 64) throw new Error('Повреждённый NBT-файл.');
+    if (depth > 64 || strictWorld && ++tags>250_000) throw new Error('Повреждённый NBT-файл.');
     switch (type) {
       case 1:
         return { type, value: take(1).readInt8(0) };
@@ -47,6 +48,7 @@ export function parseNbt(input: Buffer): Map<string, Tag> {
       case 9: {
         const itemType = u8();
         const n = i32();
+        if(strictWorld&&(n<0||n>250_000||itemType>12||itemType===0&&n!==0))throw Error('Повреждённый NBT-файл.');
         const value: Tag[] = [];
         for (let i = 0; i < n; i++) value.push(read(itemType, depth + 1));
         return { type, itemType, value };
@@ -55,18 +57,21 @@ export function parseNbt(input: Buffer): Map<string, Tag> {
         const value = new Map<string, Tag>();
         for (let t = u8(); t !== 0; t = u8()) {
           const name = str().toString('utf8');
+          if(strictWorld&&value.has(name))throw Error('Повреждённый NBT-файл.');
           value.set(name, read(t, depth + 1));
         }
         return { type, value };
       }
       case 11: {
         const n = i32();
+        if(strictWorld&&(n<0||n>Math.floor((buf.length-pos)/4)))throw Error('Повреждённый NBT-файл.');
         const value: number[] = [];
         for (let i = 0; i < n; i++) value.push(i32());
         return { type, value };
       }
       case 12: {
         const n = i32();
+        if(strictWorld&&(n<0||n>Math.floor((buf.length-pos)/8)))throw Error('Повреждённый NBT-файл.');
         const value: bigint[] = [];
         for (let i = 0; i < n; i++) value.push(take(8).readBigInt64BE(0));
         return { type, value };
@@ -77,7 +82,9 @@ export function parseNbt(input: Buffer): Map<string, Tag> {
   };
   if (u8() !== 10) throw new Error('Повреждённый NBT-файл.');
   str();
-  return (read(10, 0) as Extract<Tag, { type: 10 }>).value;
+  const root=(read(10, 0) as Extract<Tag, { type: 10 }>).value;
+  if(strictWorld&&pos!==buf.length)throw Error('Повреждённый NBT-файл.');
+  return root;
 }
 
 export function writeNbt(root: Map<string, Tag>): Buffer {
