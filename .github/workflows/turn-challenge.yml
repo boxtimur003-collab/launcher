@@ -1,0 +1,23 @@
+name: One-shot external TURN authentication challenge
+on:
+  push:
+    branches: [qa/turn-allocate-challenge-dec26]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/qa/turn-allocate-challenge-dec26' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify fixed source and synthetic parser
+        run: |
+          sha256sum --check qa/challenge.sha256
+          python3 qa/challenge.py --selftest
+      - name: Single unauthenticated TCP Allocate challenge (no relay data)
+        run: python3 qa/challenge.py --external
+      # No credentials, second request, retry, UDP retransmissions, secret fields,
+      # artifact uploads, changes to server or production deployment.
