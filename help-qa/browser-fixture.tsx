@@ -14,7 +14,7 @@ const rpc=async (data:object)=>{const response=await fetch('/rpc',{method:'POST'
 declare global {interface Window{fixtureView?:()=>{verified:boolean;phase:string|null;local:string;pending:boolean;surface:unknown;remoteSurface:unknown};}}
 function Fixture({client}:{client:GuidanceClient}){const [view,setView]=useState<GuidanceView>(client.view()),[local,setLocal]=useState(0);
  useEffect(()=>{const off=client.subscribe(setView);client.start();return()=>{off();client.close();};},[client]);
- useEffect(()=>{window.fixtureView=()=>({verified:view.identity.verified,phase:view.snapshot?.phase??null,local:view.local,pending:view.pending,surface:view.surface,remoteSurface:view.remoteSurface});return()=>{delete window.fixtureView;};},[view]);
+ useEffect(()=>{window.fixtureView=()=>({verified:view.identity.verified,phase:view.snapshot?.phase??null,local:view.local,pending:view.pending,surface:view.surface,remoteSurface:view.remoteSurface?{marker:view.remoteSurface.marker,selected:view.remoteSurface.selected,expiresAt:view.remoteSurface.expiresAt}:null});return()=>{delete window.fixtureView;};},[view]);
  const ctx=view.identity.verified?{client,view}:null;
  return <main><header><h1>Timor Launcher · изолированная QA</h1><p>{role==='host'?'Устройство друга':'Устройство владельца'} · только синтетические аккаунты</p></header>
  <section className="card"><h2>Профиль владельца</h2><OwnGuidanceRequestSurface ctx={ctx} profileUid={ownerUid} acceptedFriend={true}/><p>Обычная локальная кнопка не доступна удалённо.</p><button className="btn" onClick={()=>setLocal(x=>x+1)}>Локальное действие</button><output aria-label="Локальные действия">{local}</output></section>

@@ -47,7 +47,18 @@ def pair(pw,mode):
             assert page.evaluate('() => document.hasFocus() && !document.hidden'), 'ACTUAL_BROWSER_FOCUS_UNAVAILABLE'
             pages.append(page)
         until('owner availability',lambda:proof(origin)['counts'].get('owner:current',0)>0)
-        yield origin,pages[0],pages[1]
+        try:
+            yield origin,pages[0],pages[1]
+        except BaseException:
+            observed=[]
+            for role,page in zip(['owner','host'],pages):
+                try:
+                    state=page.evaluate('() => ({view:window.fixtureView?.() ?? null,focused:document.hasFocus(),hidden:document.hidden,status:[...document.querySelectorAll("[role=status]")].map(e=>e.textContent?.slice(0,160))})')
+                    observed.append({'role':role,'state':state})
+                except Exception:
+                    observed.append({'role':role,'state':'unavailable'})
+            print(json.dumps({'scenario':mode,'status':'FAIL','broker':proof(origin),'browserStates':observed,'blockedCount':len(blocked),'pageErrorCount':len(errors)},ensure_ascii=False),flush=True)
+            raise
         assert blocked==[],blocked
         assert errors==[],errors
         assert proof(origin)['independentKeys']==2
@@ -110,16 +121,37 @@ with sync_playwright() as pw:
         host.keyboard.press('Shift+Escape')
         ended(origin,owner,host)
         results.append({'scenario':'own real request/accept + untrusted-consent denied + actual click + signed highlight/choose + actual local action pauses + explicit resume + Shift+Esc STOP','broker':proof(origin)})
+        print(json.dumps({'status':'SCENARIO_PASS',**results[-1]},ensure_ascii=False),flush=True)
     with pair(pw,'reject') as (origin,owner,host):
         request(owner,host)
         owner.get_by_role('button',name='Отказаться от помощи').click()
         ended(origin,owner,host)
         assert proof(origin)['counts'].get('host:consent',0)==0
         results.append({'scenario':'actual rejection before local consent','broker':proof(origin)})
+        print(json.dumps({'status':'SCENARIO_PASS',**results[-1]},ensure_ascii=False),flush=True)
     with pair(pw,'hold') as (origin,owner,host):
         grant(origin,owner,host)
-        owner.get_by_label('Minecraft',exact=True).get_by_role('button',name='Подсветить').click()
+        # The controller polls in the background. Require an actually fresh
+        # helper view before the *real* click. Never resend an accepted hint.
+        def click_fresh_hint():
+            owner.wait_for_function('() => { const v=window.fixtureView?.(); return !!v && v.verified && v.phase==="active" && !v.pending && !!v.remoteSurface && v.remoteSurface.expiresAt-Date.now()>400; }',timeout=5000)
+            assert host.evaluate('() => window.fixtureView().local==="active" && document.hasFocus() && !document.hidden')
+            owner.get_by_label('Minecraft',exact=True).get_by_role('button',name='Подсветить').click()
+        click_fresh_hint()
+        # If and ONLY if the UI explicitly reported no submission, server saw
+        # zero action attempts, and both devices remain active, perform one
+        # separately recorded real user retry (never retry accepted or rejected packets).
+        def submission_or_ui_failure():
+            return proof(origin)['attempts'].get('owner:action',0)>0 or owner.get_by_text('Не удалось выполнить действие.',exact=True).is_visible()
+        until('actual UI submitted hint or explicitly refused it',submission_or_ui_failure,timeout=4)
+        if proof(origin)['attempts'].get('owner:action',0)==0:
+            assert owner.get_by_text('Не удалось выполнить действие.',exact=True).is_visible()
+            assert owner.evaluate('() => window.fixtureView().phase==="active" && window.fixtureView().verified')
+            print(json.dumps({'scenario':'hold','separateUserRetry':True,'reason':'first real UI click reported no submission; no server action attempted','broker':proof(origin)},ensure_ascii=False),flush=True)
+            click_fresh_hint()
         until('signed broker response held',lambda:proof(origin)['held'])
+        assert proof(origin)['counts'].get('owner:action')==1
+        assert proof(origin)['attempts'].get('owner:action')==1
         host.get_by_role('button',name='Закрыть помощь').click()
         expect(host.get_by_label('Совместные подсказки',exact=True)).to_have_count(0,timeout=2000)
         assert host.evaluate('() => window.fixtureView().surface.marker') is None
