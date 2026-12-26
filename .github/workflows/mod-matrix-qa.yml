@@ -1,0 +1,165 @@
+name: Ordinary callmod full matrix (isolated QA)
+
+on:
+  push:
+    branches:
+      - qa/ordinary-callmods-dec26
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-ordinary-callmods-dec26
+  cancel-in-progress: true
+
+jobs:
+  source:
+    if: github.ref == 'refs/heads/qa/ordinary-callmods-dec26'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source_digest: ${{ steps.source.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Confirm isolated tracked source and exact mod-source digest
+        id: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          digest=$(python3 scripts/mod-qa-proof.py source)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Exact tracked callmod source + production verifier SHA256: $digest"
+
+  fabric:
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ['1.17.1', '1.18.2', '1.19.2', '1.19.4', '1.20.1', '1.20.6', '1.21.1', '1.21.4', '1.21.8', '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4', '26.4.1']
+    env:
+      MC_VERSION: ${{ matrix.mc }}
+      SOURCE_DIGEST: ${{ needs.source.outputs.source_digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact matrix source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(python3 scripts/mod-qa-proof.py source)" = "$SOURCE_DIGEST"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.8.0' }
+      - name: Existing appearance smoke and updated SocialLook layout test
+        if: matrix.mc == '1.21.11'
+        run: |
+          set -euo pipefail
+          bash callmod/appearance/test.sh
+          qa_classes=$(mktemp -d "$RUNNER_TEMP/timor-social-look.XXXXXX")
+          javac -encoding UTF-8 -d "$qa_classes" callmod/src/main/java/timor/SocialLook.java callmod/tests/SocialLookTest.java
+          java -cp "$qa_classes" timor.SocialLookTest
+      - name: Existing official Fabric build (no provider substitution)
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/timor-fabric-$MC_VERSION.log"
+          bash callmod/build.sh "$MC_VERSION" 2>&1 | tee "$log"
+          python3 scripts/mod-qa-proof.py receipt --flavor fabric --mc "$MC_VERSION" \
+            --source "$SOURCE_DIGEST" --commit "$GITHUB_SHA" --log "$log" --dest qa-artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-callmod-fabric-${{ matrix.mc }}
+          path: qa-artifact/
+          retention-days: 2
+          if-no-files-found: error
+
+  forge:
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ['1.17.1', '1.18.2', '1.19.2', '1.19.4', '1.20.1', '1.20.6', '1.21.1', '1.21.4', '1.21.8', '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4', '26.4.1']
+    env:
+      MC_VERSION: ${{ matrix.mc }}
+      SOURCE_DIGEST: ${{ needs.source.outputs.source_digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact matrix source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(python3 scripts/mod-qa-proof.py source)" = "$SOURCE_DIGEST"
+      - uses: actions/setup-java@v4
+        if: matrix.mc == '1.17.1'
+        with: { distribution: temurin, java-version: '16' }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            25
+      - name: Existing official Forge MDK build (no provider substitution)
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/timor-forge-$MC_VERSION.log"
+          # Trace the public promotion V/MDK URL selected by the unchanged script.
+          bash -x callmod/forge/build.sh "$MC_VERSION" 2>&1 | tee "$log"
+          python3 scripts/mod-qa-proof.py receipt --flavor forge --mc "$MC_VERSION" \
+            --source "$SOURCE_DIGEST" --commit "$GITHUB_SHA" --log "$log" --dest qa-artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-callmod-forge-${{ matrix.mc }}
+          path: qa-artifact/
+          retention-days: 2
+          if-no-files-found: error
+
+  verify:
+    needs: [source, fabric, forge]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE_DIGEST: ${{ needs.source.outputs.source_digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact aggregator source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(python3 scripts/mod-qa-proof.py source)" = "$SOURCE_DIGEST"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qa-callmod-*
+          merge-multiple: true
+          path: qa-merged/
+      - name: Verify every QA artifact and run the unchanged production 51-JAR verifier
+        run: |
+          set -euo pipefail
+          python3 scripts/mod-qa-proof.py aggregate --source "$SOURCE_DIGEST" \
+            --commit "$GITHUB_SHA" --merged qa-merged --output mod-matrix-proof.json
+          printf '### Full callmod QA: compile + artifact verification only\n\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '34 matrix cells / 51 JARs; exact source digest %s.\n\n' "$SOURCE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Existing dynamic provider selections and artifact hashes are recorded. No full transitive dependency lock or gameplay/runtime verification is claimed. No release or signing.\n' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-callmod-matrix-proof
+          path: mod-matrix-proof.json
+          retention-days: 2
+          if-no-files-found: error
