@@ -1,13 +1,13 @@
-name: Synthetic Windows native PowerShell context diagnosis
+name: Synthetic Windows dedicated native helper QA
 on:
   push:
-    branches: [qa/assistant-native-context-diagnostic-dec26]
+    branches: [qa/assistant-native-dedicated-exe-dec26]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   compare:
-    if: github.ref == 'refs/heads/qa/assistant-native-context-diagnostic-dec26'
+    if: github.ref == 'refs/heads/qa/assistant-native-dedicated-exe-dec26'
     runs-on: windows-latest
     timeout-minutes: 12
     env:
@@ -33,13 +33,11 @@ jobs:
           New-Item -ItemType Directory -Path $qaTemp | Out-Null
           "TEMP=$qaTemp" >> $env:GITHUB_ENV
           "TMP=$qaTemp" >> $env:GITHUB_ENV
-      - name: Install exact existing lock without scripts, generate reversible trace
+      - name: Install exact existing lock without scripts
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           npm ci --ignore-scripts --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node qa-diagnostic/prepare-native-trace.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Obtain exact official Electron 44.12.2 Windows runtime
         shell: pwsh
