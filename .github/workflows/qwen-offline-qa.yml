@@ -13,7 +13,6 @@ jobs:
     timeout-minutes: 20
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/qwen-browser
       CI: 'true'
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +21,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Set isolated browser cache path
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'PLAYWRIGHT_BROWSERS_PATH=%s\n' "$RUNNER_TEMP/qwen-browser" >> "$GITHUB_ENV"
       - name: Build exact inference source only and verify provenance
         shell: bash
         run: |
