@@ -35,7 +35,7 @@ with write access. No arbitrary SQL, paths, or data fields from a client.
   Consumption and creation of immutable pin or device happen in a single
   revision CAS; a winning first enrollment retires all competing enrollment
   challenges. Replay, wrong actor/digest/key/purpose, timeout, boot change,
-  and stale revision deny. No raw ID token persists. Schema v3 rejects v2/v1
+  and stale revision deny. No raw ID token persists. Schema v4 rejects earlier schemas
   without reset or migration; explicit production migration remains separate.
   Device allocation binds exact UID, role, auth_time, key, seq, finite expiry.
 - `command(revision,actor,signed)` uses the real broker canonical
@@ -46,7 +46,7 @@ with write access. No arbitrary SQL, paths, or data fields from a client.
 - `preflightPair` validates exact active scope and signature on a clone,
   with no sequence reservation. `pairHint` commits both exact signed commands
   (owner fixed hint plus requester heartbeat) in one CAS. Both device seqs
-  and the bounded action counter advance together, or neither does. No marker
+  and the bounded action counter advance together, or neither does. No pending action
   is persisted. Only the exact requester gets the 1s-or-shorter fixed tile
   marker; owner receives only the phase snapshot. No general text, mouse,
   coordinates, pixels or clipboard. A consumed action cannot be replayed.
@@ -93,9 +93,8 @@ the pair service itself uses caller-self proof. No network except exact
 loopback emulators. Initial fixture has a known synthetic owner subject,
 not a production enrollment authority; prospective scope in setup is only
 for exact self-rule friendship reads. Request/accept/consent use genuine
-signed ledger operations and fresh individual self proofs; this fixture
-does not yet implement both-live request/accept discovery or actual
-GuidanceClient/UI wire registration.
+signed ledger operations and fresh individual self proofs; this lower-level fixture does not implement the client wire; the
+separate versioned wire fixture below adds that proof.
 
 Use the existing pinned emulator setup from
 `docs/help-dual-self-exact-rule-reads-dormant.md` and the same exact
@@ -117,10 +116,9 @@ This is a deliberately constrained ledger, not a replacement for the
 existing broker's private challenge/rate/device/marker transactions.
 Before any launch, connect the existing verified owner-enrollment eligibility and fresh
 dual-self actor proof to the newly tested private challenge issue/consume
-ports, then implement both-live request/setup, exact durable current/poll, owner
-availability and rate limits, complete GuidanceClient wire integration and
-actual UI/local consent proof (the private paired receipt is now tested;
-its existing 1-second hint life and 5-second heartbeat remain unchanged), service
+ports, then replace the synthetic fixed-pair locator, implement production rate
+limits and authenticated transport, and complete actual UI/window consent
+proof (see the newer versioned wire stage below), service
 ownership/IAM and authenticated local filesystem ownership, Linux
 supervisor restart fencing, resource limits, backup/restore and
 anti-rollback policy. A root/storage operator can rewrite or restore an
@@ -130,3 +128,54 @@ Auth/Firestore/RTDB/local transactions still cannot be atomic; require
 both current self proofs and immediate local revoke/expiry. No actual
 TLS/VPS latency, power-loss, real enrollment, or two-device
 deployment verified here.
+
+## Actual GuidanceClient versioned private wire (newer stage)
+
+GuidanceClient.connectPrivateLedger explicitly wraps requests in
+`{protocol:'private-ledger-v1', data}` and echoes the one-time registration
+nonce along with existing signed challenge. The old connect path retains
+its previous wire without protocol envelope or nonce; no automatic
+fallback in either direction. No product component calls the new method.
+
+The private wire composes the ledger and pair service for one explicitly
+synthetic requester UID and immutable synthetic owner pin. This fixed pair
+restriction is not a production discovery strategy. Each participant
+supplies only their own active-request token to the trusted self verifier;
+none is returned to the other peer or persisted. Both-live setup uses a
+bounded 900ms offer/current rendezvous. Request, helper acceptance and
+separate requester consent each consume both exact signed commands in one
+private CAS after fresh current proof of both, then recheck both before
+receipt. A requester can still STOP locally regardless of service result.
+Current discovery and fixed surface heartbeats are own-verified and scoped.
+Only two fixed tile-state fields may persist with <=1800ms lifetime. Valid
+signed old heartbeat in a terminal ledger gets only ended; it cannot
+recreate a session. The helper must receive genuinely fresh declarative
+surface before hint(), as the existing client requires; no gate override.
+
+Actual local synthetic `scripts/qa/help-private-wire-emulator.test.ts`
+imports existing renderer GuidanceClient and HelpLocalGate (two independent
+nonexportable WebCrypto signing keys), no mock client. Bundle with the
+repository's existing esbuild from root:
+
+```sh
+node node_modules/esbuild/bin/esbuild scripts/qa/help-private-wire-emulator.test.ts --bundle --platform=node --format=cjs --packages=external --outfile=/tmp/private-wire-test.cjs
+```
+
+Run it via the exact loopback emulator fixture recipe above with the
+synthetic Firebase Admin SDK on NODE_PATH. Actual result: 2/2 passes:
+full registration, both-live request, accept, separate local consent,
+genuine client surface heartbeat, client hint, host Java marker, signed
+STOP and both local clients terminal; then actual legacy wire client
+rejection and owner Auth revocation during request offer (no session/grant).
+Existing 4/4 lower-level pair tests and 10/10 unit regressions also pass on
+these source bytes. This is programmatic synthetic client consent, not a
+physical user/native window or browser gesture. Existing Firebase rules are
+not modified.
+
+Still production NO-GO: replace synthetic fixed-pair locator with explicit
+trusted owner availability and verified eligible friend discovery, implement
+production rate limits and cancellable authenticated HTTPS transport, and
+complete actual UI/window/two-device consent proof. The versioned client and
+private paired receipt are now tested; existing 1-second hint life and
+5-second heartbeat remain unchanged. Trusted first owner eligibility and
+live server/public cert authority remain separate prerequisites.

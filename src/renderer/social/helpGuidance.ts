@@ -111,7 +111,22 @@ export class GuidanceClient {
   ) {
     this.identityValue = { uid: auth.uid, ownerUid: '', device: '', verified: false };
   }
-  static async connect(lease: GuidanceLease, rpc: GuidanceRpc): Promise<GuidanceClient> {
+  static connect(lease: GuidanceLease, rpc: GuidanceRpc): Promise<GuidanceClient> {
+    return GuidanceClient.connectWithWire(lease, rpc, false);
+  }
+  /** Explicit dormant private-ledger dialect; never falls back to the old wire. */
+  static connectPrivateLedger(lease: GuidanceLease, rpc: GuidanceRpc): Promise<GuidanceClient> {
+    return GuidanceClient.connectWithWire(
+      lease,
+      (data) => rpc({ protocol: 'private-ledger-v1', data }),
+      true,
+    );
+  }
+  private static async connectWithWire(
+    lease: GuidanceLease,
+    rpc: GuidanceRpc,
+    privateLedger: boolean,
+  ): Promise<GuidanceClient> {
     const first = lease.current();
     if (!first || !id(first.uid) || !id(first.epoch)) throw Error('no guidance account');
     const c = new GuidanceClient(lease, { ...first }, rpc);
@@ -149,6 +164,7 @@ export class GuidanceClient {
       const registration = await rpc({
         action: 'registerDevice',
         challenge: challenge.challenge,
+        ...(privateLedger ? { nonce: challenge.nonce } : {}),
         signature,
       });
       c.assertAuth();
