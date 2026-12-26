@@ -1,0 +1,126 @@
+'use strict';
+// Synthetic feasibility only: no route, credential, Firebase SDK or product wiring.
+// Caller is a trusted service boundary, never a renderer or HTTP body.
+const fs=require('node:fs');
+const path=require('node:path');
+const os=require('node:os');
+const {DatabaseSync}=require('node:sqlite');
+const {createHash,randomBytes}=require('node:crypto');
+const {canonical,publicJwk,verifyProof,command}=require('./help-broker.cjs');
+const PRIVATE_HELP_LEDGER_READY=false;
+const deny=()=>Error('Private help ledger unavailable');
+const exact=(x,keys)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
+const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+const uid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&x!=='timor-worker-v1'&&!/^__.*__$/.test(x);
+const n=x=>Number.isSafeInteger(x)&&x>0;
+const seq=x=>Number.isSafeInteger(x)&&x>=0;
+const hash=x=>createHash('sha256').update(x,'utf8').digest('hex');
+const PIN=['v','ownerUid','googleSubjectSha256','createdAt'];
+const SCOPE=['request','generation','hostUid','hostDevice','helperUid','helperDevice','target'];
+const phase=['requested','helper-accepted','active','paused'];
+const pinValid=x=>exact(x,PIN)&&x.v===1&&uid(x.ownerUid)&&hex(x.googleSubjectSha256)&&n(x.createdAt);
+const sameScope=(a,b)=>exact(a,SCOPE)&&exact(b,SCOPE)&&SCOPE.every(k=>a[k]===b[k]);
+const DS=['uid','role','authTime','generation','key','seq','lastBeat','expiresAt'];
+const stateValid=x=>{
+ if(!exact(x,['v','revision','boot','counter','lastTime','pin','devices','session'])||x.v!==1||!seq(x.revision)||!seq(x.boot)||!seq(x.counter)||!n(x.lastTime)||(x.pin!==null&&(!pinValid(x.pin)||x.pin.createdAt>x.lastTime))||!x.devices||typeof x.devices!=='object'||Array.isArray(x.devices)||Object.keys(x.devices).length>32)return false;
+ const pin=x.pin;
+ for(const [id,d] of Object.entries(x.devices)){
+  if(!idValid(id,'d',x)||!exact(d,DS)||!uid(d.uid)||!['helper','host'].includes(d.role)||!pin||((d.role==='helper')!==(d.uid===pin.ownerUid))||!n(d.authTime)||d.authTime*1000>x.lastTime||!idValid(d.generation,'g',x)||!publicJwk(d.key)||!seq(d.seq)||!n(d.lastBeat)||d.lastBeat>x.lastTime||!n(d.expiresAt)||d.expiresAt>d.authTime*1000+900000)return false;
+ }
+ const s=x.session;
+ if(s===null)return true;
+ if(!exact(s,['scope','phase','expiresAt'])||!exact(s.scope,SCOPE)||!phase.includes(s.phase)||!n(s.expiresAt))return false;
+ const r=s.scope,h=x.devices[r.hostDevice],o=x.devices[r.helperDevice];
+ return !!pin&&r.target==='launcher-window'&&idValid(r.request,'r',x)&&idValid(r.generation,'s',x)&&h?.role==='host'&&o?.role==='helper'&&h.uid===r.hostUid&&o.uid===r.helperUid&&r.helperUid===pin.ownerUid&&s.expiresAt<=Math.min(h.expiresAt,o.expiresAt);
+};
+function idValid(v,prefix,s){if(typeof v!=='string')return false;const m=new RegExp('^'+prefix+'-([1-9][0-9]{0,15})-[a-f0-9]{16}$').exec(v);return !!m&&n(Number(m[1]))&&Number(m[1])<=s.counter;}
+function nextId(s,p){if(!n(s.counter+1))throw deny();return p+'-'+(++s.counter)+'-'+randomBytes(8).toString('hex');}
+function privatePath(directory){
+ // Existing, caller-created disposable directory, not arbitrary product state.
+ const tmp=fs.realpathSync(os.tmpdir()),dir=fs.realpathSync(directory),st=fs.lstatSync(directory);
+ if(path.dirname(dir)!==tmp||!path.basename(dir).startsWith('timor-help-ledger-demo-')||st.isSymbolicLink()||!st.isDirectory()||st.mode%512!==448||st.uid!==process.getuid())throw deny();
+ return path.join(dir,'ledger.sqlite');
+}
+function checkedFile(file){const st=fs.lstatSync(file);if(!st.isFile()||st.isSymbolicLink()||st.mode%512!==384||st.uid!==process.getuid()||st.nlink!==1)throw deny();}
+function createDemoPrivateLedger({directory,initialize=false,clock=()=>Date.now()}){
+ if(process.platform!=='linux'||typeof clock!=='function')throw deny();
+ const file=privatePath(directory);
+ if(initialize){const fd=fs.openSync(file,'wx',0o600);fs.closeSync(fd);}checkedFile(file);
+ let db;try{
+  db=new DatabaseSync(file,{enableForeignKeyConstraints:true,enableDoubleQuotedStringLiterals:false});
+  db.exec('PRAGMA busy_timeout=1000; PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;');
+  if(initialize){
+   const t=clock();if(!n(t))throw deny();
+   const s={v:1,revision:0,boot:0,counter:0,lastTime:t,pin:null,devices:{},session:null},body=canonical(s);
+   db.exec('BEGIN IMMEDIATE; CREATE TABLE ledger (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, body TEXT NOT NULL, digest TEXT NOT NULL) STRICT;');
+   db.prepare('INSERT INTO ledger VALUES(1,?,?,?)').run(0,body,hash(body));db.exec('COMMIT;');
+  }
+  if(db.prepare('PRAGMA quick_check').get()?.quick_check!=='ok')throw deny();
+  const read=db.prepare('SELECT revision,body,digest FROM ledger WHERE id=1'),write=db.prepare('UPDATE ledger SET revision=?,body=?,digest=? WHERE id=1 AND revision=?');
+  function load(){const row=read.get();if(!row||!seq(row.revision)||typeof row.body!=='string'||row.body.length>131072||row.digest!==hash(row.body))throw deny();const s=JSON.parse(row.body);if(!stateValid(s)||s.revision!==row.revision||canonical(s)!==row.body)throw deny();return s;}
+  load();
+  let boot=null,closed=false;
+  function tx(expected,fn,{start=false,readOnly=false}={}){
+   if(closed)throw deny();
+   try{
+    checkedFile(file);db.exec('BEGIN IMMEDIATE');const s=load(),now=clock();
+    if(!n(now)||now<s.lastTime||!start&&(boot===null||s.boot!==boot)||expected!==undefined&&expected!==s.revision)throw deny();
+    if(start){if(!n(s.boot+1))throw deny();s.boot++;s.devices={};s.session=null;}
+    for(const [k,d] of Object.entries(s.devices))if(d.expiresAt<=now)delete s.devices[k];
+    if(s.session){
+     const x=s.session,r=x.scope,h=s.devices[r.hostDevice],o=s.devices[r.helperDevice];
+     if(!h||!o||x.expiresAt<=now||(['active','paused'].includes(x.phase)&&(now-h.lastBeat>=5000||now-o.lastBeat>=5000)))s.session=null;
+    }
+    let result,rejected=false;const clean=structuredClone(s);
+    try{result=fn(s,now);}catch{rejected=true;Object.assign(s,clean);}
+    // Persist expiry and high-water clock even on reads; no resurrection after observed expiration.
+    if((!readOnly&&!rejected)||canonical(s)!==canonical(load())||now!==s.lastTime){const old=s.revision;if(!n(old+1))throw deny();s.revision++;s.lastTime=now;if(!stateValid(s))throw deny();const body=canonical(s);if(write.run(s.revision,body,hash(body),old).changes!==1)throw deny();}
+    db.exec('COMMIT');if(rejected)throw deny();if(start)boot=s.boot;return {revision:s.revision,result};
+   }catch{try{db.exec('ROLLBACK');}catch{/* no receipt */}throw deny();}
+  }
+  const matches=(a,p,now)=>exact(a,['verified','uid','role','authTime','googleSubjectSha256'])&&a.verified===true&&uid(a.uid)&&n(a.authTime)&&a.authTime*1000<=now&&now-a.authTime*1000<900000&&p!==null&&(a.role==='helper'?a.uid===p.ownerUid&&a.googleSubjectSha256===p.googleSubjectSha256:a.role==='host'&&a.uid!==p.ownerUid&&a.googleSubjectSha256===null);
+  function signed(s,now,a,x){
+   if(!matches(a,s.pin,now)||!exact(x,['action','op','device','generation','seq','at','payload','signature'])||x.action!=='command'||!Object.hasOwn(s.devices,x.device)||!n(x.seq)||!n(x.at)||Math.abs(now-x.at)>10000)throw deny();
+   const d=s.devices[x.device];if(d.uid!==a.uid||d.role!==a.role||d.authTime!==a.authTime||d.generation!==x.generation||x.seq!==d.seq+1||!verifyProof(d.key,command(a.uid,x.device,x.generation,x.seq,x.at,x.op,x.payload),x.signature))throw deny();
+   d.seq=x.seq;d.lastBeat=now;return d;
+  }
+  const api={
+   // Explicit restart is a fencing operation; it retires all prior consent and devices.
+   start:()=>tx(undefined,s=>({boot:s.boot,pin:s.pin}),{start:true}),
+   attach:expectedBoot=>{if(boot!==null||!n(expectedBoot))throw deny();boot=expectedBoot;try{return tx(undefined,s=>({boot:s.boot}),{readOnly:true});}catch{boot=null;throw deny();}},
+   snapshot:()=>tx(undefined,s=>structuredClone(s),{readOnly:true}),
+   // Only an already verified service enrollment receipt; no email-only bootstrap, no replacement.
+   enroll:(rev,pin,receipt)=>tx(rev,(s,now)=>{if(s.pin||!pinValid(pin)||!exact(receipt,['verified','uid','googleSubjectSha256'])||receipt.verified!==true||receipt.uid!==pin.ownerUid||receipt.googleSubjectSha256!==pin.googleSubjectSha256||pin.createdAt!==now)throw deny();s.pin={...pin};return {created:true};}),
+   // Registration challenge verification is external to this store port.
+   register:(rev,a,key)=>tx(rev,(s,now)=>{const k=publicJwk(key);if(!matches(a,s.pin,now)||!k||Object.keys(s.devices).length>=32)throw deny();const device=nextId(s,'d'),generation=nextId(s,'g'),expiresAt=Math.min(now+30*60*1000,a.authTime*1000+900000);s.devices[device]={uid:a.uid,role:a.role,authTime:a.authTime,generation,key:k,seq:0,lastBeat:now,expiresAt};return {device,generation,expiresAt};}),
+   command:(rev,a,x)=>tx(rev,(s,now)=>{
+    const d=signed(s,now,a,x),r=s.session?.scope,p=x.payload;
+    if(x.op==='request'){
+     if(d.role!=='host'||s.session||!exact(p,['ownerUid'])||p.ownerUid!==s.pin.ownerUid)throw deny();
+     const helpers=Object.entries(s.devices).filter(([,v])=>v.role==='helper'&&now-v.lastBeat<5000);
+     if(helpers.length!==1)throw deny();const [helperDevice,o]=helpers[0];
+     s.session={scope:{request:nextId(s,'r'),generation:nextId(s,'s'),hostUid:d.uid,hostDevice:x.device,helperUid:o.uid,helperDevice,target:'launcher-window'},phase:'requested',expiresAt:Math.min(now+30000,d.expiresAt,o.expiresAt)};
+    }else if(x.op==='deviceClose'){
+     if(!exact(p,[]))throw deny();if(r&&[r.hostDevice,r.helperDevice].includes(x.device))s.session=null;delete s.devices[x.device];
+    }else{
+     if(!r||!exact(p,['request','generation'])||p.request!==r.request||p.generation!==r.generation||x.device!==(d.role==='host'?r.hostDevice:r.helperDevice))throw deny();
+     const q=s.session;
+     if(x.op==='stop')s.session=null;
+     else if(x.op==='accept'&&d.role==='helper'&&q.phase==='requested'){q.phase='helper-accepted';q.expiresAt=Math.min(now+30000,s.devices[r.hostDevice].expiresAt,s.devices[r.helperDevice].expiresAt);}
+     else if(x.op==='consent'&&d.role==='host'&&q.phase==='helper-accepted'&&now-s.devices[r.helperDevice].lastBeat<5000){q.phase='active';q.expiresAt=Math.min(now+600000,s.devices[r.hostDevice].expiresAt,s.devices[r.helperDevice].expiresAt);}
+     else if(x.op==='pause'&&d.role==='host'&&q.phase==='active')q.phase='paused';
+     else if(x.op==='resume'&&d.role==='host'&&q.phase==='paused')q.phase='active';
+     else if(x.op!=='heartbeat'||!['active','paused'].includes(q.phase))throw deny();
+    }
+    return structuredClone(s.session);
+   }),
+   // Exact scope only. Never resurrect an expired/stopped generation.
+   retire:scope=>tx(undefined,s=>{if(s.session&&sameScope(s.session.scope,scope)){s.session=null;return true;}return false;}),
+   readCurrent:scope=>tx(undefined,s=>s.session&&sameScope(s.session.scope,scope)?structuredClone(s.session):null,{readOnly:true}).result,
+   cleanup:()=>tx(undefined,()=>true),
+   close:()=>{if(!closed){closed=true;db.close();}}
+  };return Object.freeze(api);
+ }catch{try{db?.close();}catch{/* denied */}throw deny();}
+}
+function createProductionPrivateLedger(){throw deny();}
+module.exports={PRIVATE_HELP_LEDGER_READY,createDemoPrivateLedger,createProductionPrivateLedger};
