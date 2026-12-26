@@ -6,7 +6,7 @@ const path=require('node:path');
 const os=require('node:os');
 const {DatabaseSync}=require('node:sqlite');
 const {createHash,randomBytes}=require('node:crypto');
-const {canonical,publicJwk,verifyProof,command}=require('./help-broker.cjs');
+const {canonical,publicJwk,verifyProof,command,registration}=require('./help-broker.cjs');
 const PRIVATE_HELP_LEDGER_READY=false;
 const deny=()=>Error('Private help ledger unavailable');
 const exact=(x,keys)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
@@ -20,10 +20,18 @@ const SCOPE=['request','generation','hostUid','hostDevice','helperUid','helperDe
 const phase=['requested','helper-accepted','active','paused'];
 const pinValid=x=>exact(x,PIN)&&x.v===1&&uid(x.ownerUid)&&hex(x.googleSubjectSha256)&&n(x.createdAt);
 const sameScope=(a,b)=>exact(a,SCOPE)&&exact(b,SCOPE)&&SCOPE.every(k=>a[k]===b[k]);
+const CS=['purpose','actor','key','nonceHash','expiresAt'];
+const ACTOR=['verified','uid','role','authTime','googleSubjectSha256'];
+const actorShape=a=>exact(a,ACTOR)&&a.verified===true&&uid(a.uid)&&n(a.authTime)&&(a.role==='helper'&&hex(a.googleSubjectSha256)||a.role==='host'&&a.googleSubjectSha256===null);
 const DS=['uid','role','authTime','generation','key','seq','lastBeat','expiresAt'];
 const stateValid=x=>{
- if(!exact(x,['v','revision','boot','counter','lastTime','pin','devices','session'])||x.v!==1||!seq(x.revision)||!seq(x.boot)||!seq(x.counter)||!n(x.lastTime)||(x.pin!==null&&(!pinValid(x.pin)||x.pin.createdAt>x.lastTime))||!x.devices||typeof x.devices!=='object'||Array.isArray(x.devices)||Object.keys(x.devices).length>32)return false;
+ if(!exact(x,['v','revision','boot','counter','lastTime','pin','devices','session','challenges'])||x.v!==2||!seq(x.revision)||!seq(x.boot)||!seq(x.counter)||!n(x.lastTime)||(x.pin!==null&&(!pinValid(x.pin)||x.pin.createdAt>x.lastTime))||!x.devices||typeof x.devices!=='object'||Array.isArray(x.devices)||Object.keys(x.devices).length>32)return false;
  const pin=x.pin;
+ if(!x.challenges||typeof x.challenges!=='object'||Array.isArray(x.challenges)||Object.keys(x.challenges).length>16)return false;
+ for(const [id,c] of Object.entries(x.challenges)){
+  if(!idValid(id,'c',x)||!exact(c,CS)||!['enroll','device'].includes(c.purpose)||!actorShape(c.actor)||!publicJwk(c.key)||!hex(c.nonceHash)||!n(c.expiresAt)||c.actor.authTime*1000>x.lastTime||c.expiresAt>c.actor.authTime*1000+(c.purpose==='enroll'?300000:900000))return false;
+  if(c.purpose==='enroll'&&(pin!==null||c.actor.role!=='helper')||c.purpose==='device'&&(!pin||(c.actor.role==='helper'?c.actor.uid!==pin.ownerUid||c.actor.googleSubjectSha256!==pin.googleSubjectSha256:c.actor.uid===pin.ownerUid)))return false;
+ }
  for(const [id,d] of Object.entries(x.devices)){
   if(!idValid(id,'d',x)||!exact(d,DS)||!uid(d.uid)||!['helper','host'].includes(d.role)||!pin||((d.role==='helper')!==(d.uid===pin.ownerUid))||!n(d.authTime)||d.authTime*1000>x.lastTime||!idValid(d.generation,'g',x)||!publicJwk(d.key)||!seq(d.seq)||!n(d.lastBeat)||d.lastBeat>x.lastTime||!n(d.expiresAt)||d.expiresAt>d.authTime*1000+900000)return false;
  }
@@ -51,7 +59,7 @@ function createDemoPrivateLedger({directory,initialize=false,clock=()=>Date.now(
   db.exec('PRAGMA busy_timeout=1000; PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;');
   if(initialize){
    const t=clock();if(!n(t))throw deny();
-   const s={v:1,revision:0,boot:0,counter:0,lastTime:t,pin:null,devices:{},session:null},body=canonical(s);
+   const s={v:2,revision:0,boot:0,counter:0,lastTime:t,pin:null,devices:{},session:null,challenges:{}},body=canonical(s);
    db.exec('BEGIN IMMEDIATE; CREATE TABLE ledger (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, body TEXT NOT NULL, digest TEXT NOT NULL) STRICT;');
    db.prepare('INSERT INTO ledger VALUES(1,?,?,?)').run(0,body,hash(body));db.exec('COMMIT;');
   }
@@ -65,7 +73,8 @@ function createDemoPrivateLedger({directory,initialize=false,clock=()=>Date.now(
    try{
     checkedFile(file);db.exec('BEGIN IMMEDIATE');const s=load(),now=clock();
     if(!n(now)||now<s.lastTime||!start&&(boot===null||s.boot!==boot)||expected!==undefined&&expected!==s.revision)throw deny();
-    if(start){if(!n(s.boot+1))throw deny();s.boot++;s.devices={};s.session=null;}
+    if(start){if(!n(s.boot+1))throw deny();s.boot++;s.devices={};s.session=null;s.challenges={};}
+    for(const [k,c] of Object.entries(s.challenges))if(c.expiresAt<=now)delete s.challenges[k];
     for(const [k,d] of Object.entries(s.devices))if(d.expiresAt<=now)delete s.devices[k];
     if(s.session){
      const x=s.session,r=x.scope,h=s.devices[r.hostDevice],o=s.devices[r.helperDevice];
@@ -78,7 +87,7 @@ function createDemoPrivateLedger({directory,initialize=false,clock=()=>Date.now(
     db.exec('COMMIT');if(rejected)throw deny();if(start)boot=s.boot;return {revision:s.revision,result};
    }catch{try{db.exec('ROLLBACK');}catch{/* no receipt */}throw deny();}
   }
-  const matches=(a,p,now)=>exact(a,['verified','uid','role','authTime','googleSubjectSha256'])&&a.verified===true&&uid(a.uid)&&n(a.authTime)&&a.authTime*1000<=now&&now-a.authTime*1000<900000&&p!==null&&(a.role==='helper'?a.uid===p.ownerUid&&a.googleSubjectSha256===p.googleSubjectSha256:a.role==='host'&&a.uid!==p.ownerUid&&a.googleSubjectSha256===null);
+  const matches=(a,p,now)=>actorShape(a)&&a.authTime*1000<=now&&now-a.authTime*1000<900000&&p!==null&&(a.role==='helper'?a.uid===p.ownerUid&&a.googleSubjectSha256===p.googleSubjectSha256:a.role==='host'&&a.uid!==p.ownerUid&&a.googleSubjectSha256===null);
   function signed(s,now,a,x){
    if(!matches(a,s.pin,now)||!exact(x,['action','op','device','generation','seq','at','payload','signature'])||x.action!=='command'||!Object.hasOwn(s.devices,x.device)||!n(x.seq)||!n(x.at)||Math.abs(now-x.at)>10000)throw deny();
    const d=s.devices[x.device];if(d.uid!==a.uid||d.role!==a.role||d.authTime!==a.authTime||d.generation!==x.generation||x.seq!==d.seq+1||!verifyProof(d.key,command(a.uid,x.device,x.generation,x.seq,x.at,x.op,x.payload),x.signature))throw deny();
@@ -89,10 +98,35 @@ function createDemoPrivateLedger({directory,initialize=false,clock=()=>Date.now(
    start:()=>tx(undefined,s=>({boot:s.boot,pin:s.pin}),{start:true}),
    attach:expectedBoot=>{if(boot!==null||!n(expectedBoot))throw deny();boot=expectedBoot;try{return tx(undefined,s=>({boot:s.boot}),{readOnly:true});}catch{boot=null;throw deny();}},
    snapshot:()=>tx(undefined,s=>structuredClone(s),{readOnly:true}),
-   // Only an already verified service enrollment receipt; no email-only bootstrap, no replacement.
-   enroll:(rev,pin,receipt)=>tx(rev,(s,now)=>{if(s.pin||!pinValid(pin)||!exact(receipt,['verified','uid','googleSubjectSha256'])||receipt.verified!==true||receipt.uid!==pin.ownerUid||receipt.googleSubjectSha256!==pin.googleSubjectSha256||pin.createdAt!==now)throw deny();s.pin={...pin};return {created:true};}),
-   // Registration challenge verification is external to this store port.
-   register:(rev,a,key)=>tx(rev,(s,now)=>{const k=publicJwk(key);if(!matches(a,s.pin,now)||!k||Object.keys(s.devices).length>=32)throw deny();const device=nextId(s,'d'),generation=nextId(s,'g'),expiresAt=Math.min(now+30*60*1000,a.authTime*1000+900000);s.devices[device]={uid:a.uid,role:a.role,authTime:a.authTime,generation,key:k,seq:0,lastBeat:now,expiresAt};return {device,generation,expiresAt};}),
+   // The trusted service must already verify the self actor for this operation.
+   // First enrollment authority is external; no client-supplied receipt or UID.
+   issueChallenge:(rev,purpose,a,key)=>tx(rev,(s,now)=>{
+    const k=publicJwk(key),enroll=purpose==='enroll';
+    if(!['enroll','device'].includes(purpose)||!k||!actorShape(a)||a.authTime*1000>now||Object.keys(s.challenges).length>=16)throw deny();
+    if(enroll?s.pin!==null||a.role!=='helper'||now-a.authTime*1000>=300000:!matches(a,s.pin,now))throw deny();
+    if(Object.values(s.challenges).some(c=>c.purpose===purpose&&c.actor.uid===a.uid))throw deny();
+    const challenge=nextId(s,'c'),nonce=randomBytes(32).toString('hex'),expiresAt=Math.min(now+30000,a.authTime*1000+(enroll?300000:900000));
+    s.challenges[challenge]={purpose,actor:{...a},key:k,nonceHash:hash(nonce),expiresAt};
+    return {challenge,nonce,expiresAt};
+   }),
+   consumeChallenge:(rev,purpose,a,input)=>tx(rev,(s,now)=>{
+    if(!['enroll','device'].includes(purpose)||!actorShape(a)||!exact(input,['challenge','nonce','signature'])||!hex(input.nonce)||!Object.hasOwn(s.challenges,input.challenge))throw deny();
+    const c=s.challenges[input.challenge],enroll=purpose==='enroll';
+    if(c.purpose!==purpose||canonical(c.actor)!==canonical(a)||hash(input.nonce)!==c.nonceHash||c.expiresAt<=now||a.authTime*1000>now)throw deny();
+    if(enroll?s.pin!==null||a.role!=='helper'||now-a.authTime*1000>=300000:!matches(a,s.pin,now))throw deny();
+    const message=enroll?['timor-help-private-enrollment/v1',a.uid,a.authTime,a.googleSubjectSha256,input.challenge,input.nonce,c.key]:registration(a.uid,input.challenge,input.nonce,c.key);
+    if(!verifyProof(c.key,message,input.signature))throw deny();
+    delete s.challenges[input.challenge];
+    if(enroll){
+     s.pin={v:1,ownerUid:a.uid,googleSubjectSha256:a.googleSubjectSha256,createdAt:now};
+     // Any other concurrent first-enrollment challenge is terminal.
+     for(const [id,ch] of Object.entries(s.challenges))if(ch.purpose==='enroll')delete s.challenges[id];
+     return {created:true};
+    }
+    if(Object.keys(s.devices).length>=32)throw deny();
+    const device=nextId(s,'d'),generation=nextId(s,'g'),expiresAt=Math.min(now+30*60*1000,a.authTime*1000+900000);
+    s.devices[device]={uid:a.uid,role:a.role,authTime:a.authTime,generation,key:c.key,seq:0,lastBeat:now,expiresAt};return {device,generation,expiresAt};
+   }),
    command:(rev,a,x)=>tx(rev,(s,now)=>{
     const d=signed(s,now,a,x),r=s.session?.scope,p=x.payload;
     if(x.op==='request'){

@@ -23,8 +23,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node --version)" = v22.22.1
-          printf '%s\n' '2648056365edc4523808a8f9f16ac6e492b39553efa1b57c7c22d6d30595d33d  functions/help-broker.cjs' 'acb53974c12d7916ae388083b45632dc53df43fc78fdea624f3b1474f113a16a  functions/help-private-ledger-draft.cjs' 'be4a6c12c2c342a073d64428dd8daa2777ace726cac52a9e510ee4efc079693e  scripts/qa/help-private-ledger.test.cjs' | sha256sum --check
+          printf '%s\n' '2648056365edc4523808a8f9f16ac6e492b39553efa1b57c7c22d6d30595d33d  functions/help-broker.cjs' '93101a81eb1f755fd4aede3f96cf23a69879925d778faeecc7db846ec9b97ed7  functions/help-private-ledger-draft.cjs' '5c6280378c4887e7b6bc3f7609bb2f600d1fed727d98657a5c7a5d8be16952f8  scripts/qa/help-private-ledger.test.cjs' | sha256sum --check
           node --check functions/help-private-ledger-draft.cjs
           node --check scripts/qa/help-private-ledger.test.cjs
           q="$(mktemp -d "$RUNNER_TEMP/ledger-node22-qa.XXXXXX")"
-          env -i PATH="$PATH" HOME="$q" TMPDIR="$q" CI=true node --test scripts/qa/help-private-ledger.test.cjs
+          env -i PATH="$PATH" HOME="$q" TMPDIR="$q" CI=true node --test --test-reporter=tap scripts/qa/help-private-ledger.test.cjs | tee "$q/proof.tap"
+          grep -Fx "# tests 9" "$q/proof.tap"
+          grep -Fx "# pass 9" "$q/proof.tap"
+          grep -Fx "# fail 0" "$q/proof.tap"
+          grep -Fx "# skipped 0" "$q/proof.tap"
