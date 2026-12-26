@@ -1,0 +1,53 @@
+name: Isolated Qwen 4B Windows resource capacity only
+on:
+  push:
+    branches:
+      - qa/qwen-capacity-only-dec26
+  workflow_dispatch:
+permissions: {}
+jobs:
+  capacity:
+    if: github.ref == 'refs/heads/qa/qwen-capacity-only-dec26'
+    runs-on: windows-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read bounded host capacity only (no checkout or dependencies)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $os = Get-CimInstance -ClassName Win32_OperatingSystem
+          $computer = Get-CimInstance -ClassName Win32_ComputerSystem
+          $total = [uint64]$computer.TotalPhysicalMemory
+          $free = [uint64]$os.FreePhysicalMemory * 1024
+          $threads = [int][Environment]::ProcessorCount
+          $tempRoot = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($env:RUNNER_TEMP))
+          $workRoot = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($env:GITHUB_WORKSPACE))
+          $tempFree = [uint64]([IO.DriveInfo]::new($tempRoot).AvailableFreeSpace)
+          $workFree = [uint64]([IO.DriveInfo]::new($workRoot).AvailableFreeSpace)
+          if ($total -eq 0 -or $free -gt $total -or $threads -lt 1) { throw 'Capacity measurement invalid' }
+          $x64 = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -eq 'X64'
+          $checks = [ordered]@{
+            total_ram = ($total -ge 16GB)
+            free_ram = ($free -ge 10GB)
+            threads = ($threads -ge 4)
+            temp_free_disk = ($tempFree -ge 6GB)
+            work_free_disk = ($workFree -ge 6GB)
+            os_x64 = $x64
+          }
+          $passed = -not ($checks.Values -contains $false)
+          $result = [ordered]@{
+            scenario = 'qwen-4b-capacity-only'
+            total_ram_bytes = $total
+            free_ram_bytes = $free
+            logical_threads_available = $threads
+            temp_free_disk_bytes = $tempFree
+            workspace_free_disk_bytes = $workFree
+            same_disk_volume = ($tempRoot -eq $workRoot)
+            checks = $checks
+            capacity_pass = $passed
+            model_downloaded = $false
+            model_executed = $false
+          }
+          Write-Host ($result | ConvertTo-Json -Compress -Depth 3)
+          if (-not $passed) { throw 'CAPACITY_NO_GO: one or more resource thresholds not met' }
+          Write-Host 'CAPACITY_PASS: numeric preflight only; model compatibility and post-build capacity not established'
