@@ -1,1 +1,0 @@
-export function mountHall(root:HTMLElement,options:{D:object;db:object;auth:object;room:string;me:string;owner:boolean;resume:(url:string,version:number)=>void;select:(url:string,pos:number)=>Promise<void>}):()=>void;

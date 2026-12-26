@@ -1,0 +1,41 @@
+name: Isolated temporary diagnostic worker withdrawal QA
+on:
+  push:
+    branches:
+      - qa/owner-diagnostic-sw-withdrawal-dec26
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    if: github.ref == 'refs/heads/qa/owner-diagnostic-sw-withdrawal-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set isolated browser runtime path
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/owner-diagnostic-browser" >> "$GITHUB_ENV"
+      - name: Pinned official browser tooling
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node -e "require('node:assert/strict').equal(require('./node_modules/esbuild/package.json').version,'0.28.2')"
+          python -m pip install --disable-pip-version-check --only-binary=:all: -r proof/requirements.txt
+          python proof/check-browser-pin.py
+          python -m playwright install --with-deps chromium
+      - name: Exact source and fixture-only loopback bundle
+        run: node proof/build.cjs
+      - name: Actual isolated worker update and withdrawal
+        shell: bash
+        run: |
+          set -euo pipefail
+          q="$RUNNER_TEMP/owner-diagnostic-qa"
+          mkdir -p "$q/home" "$q/xdg" "$q/cache"
+          env -i PATH="$PATH" HOME="$q/home" XDG_CONFIG_HOME="$q/xdg" XDG_CACHE_HOME="$q/cache" CI=true PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" python proof/browser-proof.py
