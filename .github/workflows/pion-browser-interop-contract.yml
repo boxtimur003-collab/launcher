@@ -1,0 +1,22 @@
+name: Pion browser interop contract (source-only, no browser)
+on:
+  push:
+    branches: [qa/pion-browser-interop-contract-dec26]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/qa/pion-browser-interop-contract-dec26' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate pure synthetic SDP and stats contract
+        run: node --test qa/browser-interop-contract.test.mjs
+      # No npm install, browser/RTCPeerConnection, socket, HTTP signaling,
+      # external candidate, device, user data, artifacts or deployment.
