@@ -1,4 +1,5 @@
 import type {LocalAssistantApi} from './assistantApi';
+import type {LocalVpnApi} from './vpnLocalApi';
 import type { MapPackSearch } from './worldCatalog';
 import type { CatalogCategory,CatalogInstalledStatus,CatalogSearchParams } from './catalogFilters';
 import type { ReleaseNewsFeed } from './releaseNews';
@@ -49,6 +50,7 @@ export interface TimorApi {
     get(): Promise<Settings>;
     set(patch: Partial<Settings>): Promise<Settings>;
   };
+  vpn?: LocalVpnApi;
   system: {
     totalMemMb(): Promise<number>;
     /** True only for a native packaged Windows application. */
