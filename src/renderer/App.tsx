@@ -1,3 +1,4 @@
+import { OwnGuidanceProvider } from './components/OwnGuidance';
 import { UpdateBanner } from './components/UpdateBanner';
 import { Titlebar } from './components/Titlebar';
 import { Sidebar } from './components/Sidebar';
@@ -28,7 +29,7 @@ export function App(): JSX.Element {
   const L = useLauncher();
   const V = useVoice();
   return (
-    <div className={`app${V.room ? ' has-dock' : ''}`}>
+    <OwnGuidanceProvider><div className={`app${V.room ? ' has-dock' : ''}`}>
       <Titlebar />
       <UpdateBanner />
       <div className="body">
@@ -56,6 +57,6 @@ export function App(): JSX.Element {
       {L.modal === 'launchers' && <LauncherImportModal />}
       {L.detailsId && <InstanceModal key={L.detailsId} />}
       <CrashModal />
-    </div>
+    </div></OwnGuidanceProvider>
   );
 }
