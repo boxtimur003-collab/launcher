@@ -11,8 +11,6 @@ jobs:
     if: github.ref == 'refs/heads/qa/own-guidance-auth-persistence-dec26'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/own-guidance-auth-browser
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,6 +21,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Set isolated browser runtime path
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/own-guidance-auth-browser" >> "$GITHUB_ENV"
       - name: Pinned official SDK, CLI and Chromium
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
