@@ -1,0 +1,166 @@
+name: Integrated ordinary mic fix Android Next unsigned compile-only QA
+
+on:
+  push:
+    branches:
+      - qa/ordinary-ui-dec26-micfix
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa/ordinary-ui-dec26-micfix-android
+  cancel-in-progress: true
+
+jobs:
+  unsigned-compile:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/qa/ordinary-ui-dec26-micfix'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      TIMOR_ANDROID_NEXT: '1'
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - name: Checkout the exact isolated QA revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+
+      - name: Verify the QA tree boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = 'refs/heads/qa/ordinary-ui-dec26-micfix'
+          python3 - <<'PY'
+          import hashlib, subprocess
+          from pathlib import PurePosixPath
+          paths = subprocess.check_output(['git', 'ls-files', '-z']).decode('utf-8').rstrip('\0').split('\0')
+          assert len(paths) == 757, 'Expected exactly 754 reviewed files, two QA workflows and one receipt helper'
+          workflows = [p for p in paths if p.startswith('.github/workflows/')]
+          assert sorted(workflows) == ['.github/workflows/android-next-unsigned-qa.yml', '.github/workflows/windows-qa.yml'], 'Unexpected workflow in isolated QA tree'
+          blocked = {'.jks', '.keystore', '.p12', '.pfx', '.pkcs12', '.key', '.pem'}
+          assert not any(PurePosixPath(p.lower()).suffix in blocked or
+                         PurePosixPath(p.lower()).name in {'key.properties', 'signing.properties', 'keystore.properties'}
+                         for p in paths), 'Signing material path present in isolated QA tree'
+          assert not any(p.startswith('android/') for p in paths), 'Android project must be generated from the local template'
+          source = [line for line in subprocess.check_output(['git', '-c', 'core.quotepath=false', 'ls-tree', '-r', 'HEAD']).splitlines() if not line.split(b'\t', 1)[1].startswith(b'.github/workflows/') and line.split(b'\t',1)[1] != b'scripts/mod-qa-proof.py']
+          assert len(source) == 754
+          digest = hashlib.sha256(b'\n'.join(source)+b'\n').hexdigest()
+          assert digest == 'ae46b81c82932c9da0865ff786b01818801418dccb93090744d86e0196ced5a5', 'Source tree identity mismatch'
+          assert subprocess.check_output(['git','rev-parse','HEAD:scripts/mod-qa-proof.py']).decode().strip() == 'a6de38f2403a75c54cf65688247a03f6eb0e7335', 'Receipt helper mismatch'
+          print('QA tree boundaries and exact source SHA256 verified:', digest)
+          PY
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Verify preinstalled Android SDK 35 and tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk" && test -f "$sdk/platforms/android-35/android.jar"
+          command -v javac
+          "$JAVA_HOME/bin/javac" -version
+          tools=''
+          for d in "$sdk"/build-tools/35.*; do
+            if [[ -x "$d/aapt2" && -x "$d/apksigner" ]]; then tools="$d"; fi
+          done
+          test -n "$tools" || { echo 'Runner lacks Android SDK 35 build tools'; exit 1; }
+          printf 'ANDROID_QA_TOOLS=%s\n' "$tools" >> "$GITHUB_ENV"
+          printf 'Using preinstalled Android SDK 35 build tools: %s\n' "$tools"
+
+      - name: Install reviewed lockfile dependencies
+        run: npm ci
+
+      - name: Actual VoiceSession entrypoint regression with synthetic media and local Firebase stubs
+        timeout-minutes: 2
+        run: node scripts/ordinary-voice-entry-fixture.mjs
+
+      - name: Typecheck, lint, test and compile Next mobile UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build:mobile
+
+      - name: Create the Android Next project from the local Capacitor template
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/cap add android
+          node scripts/android-prepare.mjs
+          ./node_modules/.bin/cap sync android
+          grep -F 'applicationId "io.github.timorlauncher.app.next"' android/app/build.gradle
+          if grep -Eq 'signingConfigs?|storeFile|storePassword|keyAlias|keyPassword' android/app/build.gradle; then
+            echo 'Unexpected signing configuration in generated app project'
+            exit 1
+          fi
+
+      - name: Compile the release variant without a signer
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Verify APK package, unsigned state and SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk='android/app/build/outputs/apk/release/app-release-unsigned.apk'
+          test -s "$apk"
+          mkdir -p qa-android-output
+          "$ANDROID_QA_TOOLS/aapt2" dump badging "$apk" > qa-android-output/manifest-badging.txt
+          grep -E "^package: name='io\.github\.timorlauncher\.app\.next' " qa-android-output/manifest-badging.txt
+          python3 - "$apk" <<'PY'
+          import pathlib, sys, zipfile
+          path = pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(path) as archive:
+              assert archive.testzip() is None, 'APK ZIP integrity failure'
+              names = [entry.upper() for entry in archive.namelist()]
+              assert 'ANDROIDMANIFEST.XML' in names and 'CLASSES.DEX' in names, 'Missing APK manifest or compiled classes'
+              assert not any(name.startswith('META-INF/') and name.endswith(('.RSA', '.DSA', '.EC', '.SF')) for name in names), 'Unexpected v1/JAR signature'
+              start = archive.start_dir
+          with path.open('rb') as raw:
+              assert start >= 16
+              raw.seek(start - 16)
+              assert raw.read(16) != b'APK Sig Block 42', 'Unexpected APK signing block'
+          print('ZIP integrity and absence of APK signing blocks/JAR signatures verified.')
+          PY
+          if "$ANDROID_QA_TOOLS/apksigner" verify "$apk"; then
+            echo 'APK unexpectedly has a valid signature'
+            exit 1
+          fi
+          cp "$apk" qa-android-output/TimorLauncherNext-UNSIGNED-COMPILE-ONLY.apk
+          printf 'commit=%s\npackage=io.github.timorlauncher.app.next\nsigned=false\ninstallable=false\nrelease=false\n' "$GITHUB_SHA" > qa-android-output/build-proof.txt
+          (
+            cd qa-android-output
+            sha256sum TimorLauncherNext-UNSIGNED-COMPILE-ONLY.apk | tee TimorLauncherNext-UNSIGNED-COMPILE-ONLY.apk.sha256
+            sha256sum -c TimorLauncherNext-UNSIGNED-COMPILE-ONLY.apk.sha256
+          )
+
+      - name: Save unsigned compile-only QA artifact (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimorLauncherNext-UNSIGNED-COMPILE-ONLY-${{ github.run_id }}
+          path: qa-android-output/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0

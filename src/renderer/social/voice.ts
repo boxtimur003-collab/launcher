@@ -149,6 +149,10 @@ export class VoiceSession {
   private readonly videoRequests=new VideoRequestOrder();
   private screenOpening=false;
   private pendingVideo:MediaStreamTrack|null=null;
+  private readonly pendingMics=new Set<MediaStream>();
+  private micRevision=0;
+  private micTail:Promise<void>=Promise.resolve();
+  private cancelMicCommit:(()=>void)|null=null;
 
   constructor(
     gid: string,
@@ -244,27 +248,75 @@ export class VoiceSession {
     this.prefs = { ...this.prefs, mic: id };
     // если микрофона не было при входе, соединения созданы только на приём: нужен перезаход
     if (!this.local || this.closed) return false;
-    const next = await this.openMic(id);
-    const track = next.getAudioTracks()[0];
-    if (!track || this.closed) {
-      next.getTracks().forEach((t) => t.stop());
-      return false;
-    }
-    track.enabled = !this.state.muted && !this.state.deafened;
-    for (const p of this.peers.values()) {
-      const sender = p.pc.getSenders().find((x) => x.track?.kind === 'audio');
-      await sender?.replaceTrack(track).catch(() => undefined);
-    }
-    this.stopSelfLevel?.();
-    this.local.getTracks().forEach((t) => t.stop());
-    this.local = next;
-    if (this.ctx) {
-      this.stopSelfLevel = watchLevel(this.ctx, next, (on) => {
-        this.state.selfSpeaking = on;
+    const revision=++this.micRevision;
+    const next=await this.openMic(id);
+    const track=next.getAudioTracks()[0];
+    const closeNext=()=>next.getTracks().forEach(t=>{t.enabled=false;if(t.readyState!=='ended')t.stop();});
+    if(!track||this.closed||revision!==this.micRevision){closeNext();return false;}
+    this.pendingMics.add(next);this.applyMic();
+    // Do not keep an extra capture live indefinitely behind a blocked sender.
+    const queuedTimer=setTimeout(()=>{if(this.pendingMics.delete(next))closeNext();},5000);
+    // Serialize sender commits, with one bounded deadline for the entire swap
+    // (including rollback). A late ACK cannot resurrect expired capture.
+    const commit=this.micTail.then(async()=>{
+      clearTimeout(queuedTimer);
+      if(this.closed||revision!==this.micRevision||!this.local||track.readyState!=='live')return false;
+      const old=this.local,oldTrack=old.getAudioTracks()[0];
+      if(!oldTrack||oldTrack.readyState!=='live')return false;
+      const attempted:{peer:Peer;sender:RTCRtpSender}[]=[];
+      type Result='ok'|'failed'|'aborted';
+      let abort!:()=>void,abortedNow=false;
+      const aborted=new Promise<Result>(resolve=>{abort=()=>{abortedNow=true;resolve('aborted');};});
+      this.cancelMicCommit=abort;
+      const deadline=setTimeout(abort,5000);
+      const replace=async(sender:RTCRtpSender,value:MediaStreamTrack):Promise<Result>=>{
+        if(this.closed||abortedNow)return 'aborted';
+        try{return await Promise.race([sender.replaceTrack(value).then(()=>'ok' as const,()=>'failed' as const),aborted]);}
+        catch{return 'failed';}
+      };
+      const failClosed=()=>{
+        if(this.closed)return;
+        // Cannot establish which track a timed-out sender owns: both captures
+        // must stop, including queued selections. Rejoining is required.
+        this.micRevision++;
+        this.local?.getTracks().forEach(t=>{t.enabled=false;t.stop();});this.local=null;
+        for(const stream of this.pendingMics)stream.getTracks().forEach(t=>{t.enabled=false;t.stop();});
+        this.pendingMics.clear();
+        this.stopSelfLevel?.();this.stopSelfLevel=null;this.state.selfSpeaking=false;
+        this.state.micError='Не удалось подтвердить смену микрофона. Он отключён. Войдите в канал заново.';
         this.emit();
-      });
-    }
-    return true;
+      };
+      try{
+        let failed=false;
+        for(const peer of this.peers.values()){
+          if(this.closed)return false;
+          if(revision!==this.micRevision){failed=true;break;}
+          const sender=peer.pc.getSenders().find(x=>x.track?.kind==='audio');
+          if(!sender)continue;
+          attempted.push({peer,sender});const result=await replace(sender,track);
+          if(result==='aborted'){failClosed();return false;}
+          if(result!=='ok'){failed=true;break;}
+        }
+        if(this.closed)return false;
+        if(failed||revision!==this.micRevision){
+          // A superseded or failed swap may never publish the obsolete mic.
+          closeNext();
+          for(const {peer,sender} of attempted){
+            if(this.closed)return false;
+            if(this.peers.get(peer.uid)!==peer)continue;
+            if(await replace(sender,oldTrack)!=='ok'){failClosed();return false;}
+          }
+          return false;
+        }
+        this.stopSelfLevel?.();old.getTracks().forEach(t=>t.stop());this.local=next;
+        this.pendingMics.delete(next);this.applyMic();
+        if(this.ctx)this.stopSelfLevel=watchLevel(this.ctx,next,on=>{this.state.selfSpeaking=on;this.emit();});
+        return true;
+      }finally{clearTimeout(deadline);if(this.cancelMicCommit===abort)this.cancelMicCommit=null;}
+    });
+    this.micTail=commit.then(()=>undefined,()=>undefined);
+    try{return await commit;}
+    finally{clearTimeout(queuedTimer);this.pendingMics.delete(next);if(this.local!==next)closeNext();}
   }
 
   /** Включает одну камеру ИЛИ демонстрацию. Новая команда/выход отменяют ожидающий старый выбор. */
@@ -376,14 +428,16 @@ export class VoiceSession {
 
   async stop(): Promise<void> {
     if (this.closed) return;
-    this.closed = true;this.videoRequests.invalidate();
+    this.closed = true;this.videoRequests.invalidate();this.micRevision++;
+    this.cancelMicCommit?.();this.cancelMicCommit=null;
+    for(const stream of this.pendingMics)stream.getTracks().forEach(t=>{t.enabled=false;t.stop();});this.pendingMics.clear();
+    this.local?.getTracks().forEach(t=>{t.enabled=false;t.stop();});this.local=null;
     if(this.pendingVideo){this.pendingVideo.stop();this.pendingVideo=null;}
     this.offs.forEach((off) => off());
     this.offs = [];
     [...this.peers.keys()].forEach((id) => this.dropPeer(id, false));
     this.stopSelfLevel?.();
     if(this.videoTrack){this.videoTrack.onended=null;this.videoTrack.stop();this.videoTrack=null;}
-    this.local?.getTracks().forEach((t) => t.stop());
     void this.ctx?.close().catch(() => undefined);
     await onDisconnect(this.mine)
       .cancel()
@@ -431,6 +485,7 @@ export class VoiceSession {
   private applyMic(): void {
     const on = !this.state.muted && !this.state.deafened;
     this.local?.getAudioTracks().forEach((t) => (t.enabled = on));
+    for(const stream of this.pendingMics)stream.getAudioTracks().forEach(t=>{t.enabled=on;});
   }
 
   private emit(): void {
