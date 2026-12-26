@@ -13,9 +13,13 @@ public final class AndroidVpnLockedBoundary {
             public VpnPermissionLifecycle.VerifiedLease verify(VpnPermissionLifecycle.Ticket ticket,byte[] signedReceipt){return null;}
             public boolean currentLease(VpnPermissionLifecycle.VerifiedLease lease){return false;}
         },
-        SystemClock::elapsedRealtime,
+        new java.util.function.LongSupplier() {
+            public long getAsLong(){return SystemClock.elapsedRealtime();}
+        },
         // No provider has ever been constructed. Refuse even a hypothetical flag-only activation.
-        () -> !NATIVE_RECEIPT_AUTHORITY_PRESENT && !VpnPermissionLifecycle.PRODUCTION_ENABLED && !AndroidVpnPermissionAdapterDraft.PLATFORM_PERMISSION_ENABLED
+        new VpnPermissionLifecycle.StopAndForget() {
+            public boolean stop(){return !NATIVE_RECEIPT_AUTHORITY_PRESENT && !VpnPermissionLifecycle.PRODUCTION_ENABLED && !AndroidVpnPermissionAdapterDraft.PLATFORM_PERMISSION_ENABLED;}
+        }
     );
     private final AndroidVpnPermissionAdapterDraft platform = new AndroidVpnPermissionAdapterDraft(lifecycle);
     public boolean cancelBeforeAccountTransition(){
