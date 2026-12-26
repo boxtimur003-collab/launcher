@@ -20,6 +20,17 @@ export function LocalWorldImport({busy,importing,running,onImport,onOpenFolder}:
   {running&&<p className="muted small" role="status">Закройте игру перед импортом.</p>}
  </section>;
 }
+/** Metadata-only status for the displayed result set, not a count of
+ * validated/installable archives. Keep the local ZIP route distinct. */
+export function MapCatalogSummary({maps,total,target,searching}:{maps:readonly MapPackCandidate[];total:number;target:{mcVersion:string;loader:Loader;loaderVersion:string|null};searching:boolean}):JSX.Element{
+ const statuses=maps.map(map=>mapInstallStatus(map,target));
+ const checkCount=statuses.filter(status=>status==='check-required').length;
+ const fullPackCount=statuses.filter(status=>status==='full-pack').length;
+ return <div aria-live="polite">
+  <p className="muted small">Показано {maps.length} из {total} выпусков · Для проверки архива: {checkCount} · Требуют полной сборки: {fullPackCount} · нажмите карточку для просмотра</p>
+  {!searching&&(maps.length===0?<p className="muted">Подтверждённых заявленных карт не найдено. Попробуйте другой запрос, версию или локальный ZIP.</p>:checkCount===0?<p className="muted small">В показанном списке нет выпусков для отдельной проверки архива в выбранной сборке. Если автор предлагает отдельный ZIP мира, импортируйте его с помощью кнопки выше.</p>:<p className="muted small">Число выпусков для проверки учитывает только метаданные и версию сборки. Содержимое архивов ещё не проверено. {fullPackCount>0?'Для полной сборки доступен выпуск автора.':''}</p>)}
+ </div>;
+}
 export function MapPreviewActions({status,authorPage,busy,installing,onOpenAuthor,onInstall}:{
  status:MapInstallStatus;authorPage:string;busy:boolean;installing:boolean;onOpenAuthor:(url:string)=>void;onInstall:()=>void;
 }):JSX.Element{
