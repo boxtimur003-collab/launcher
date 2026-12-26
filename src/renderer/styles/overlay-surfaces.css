@@ -75,6 +75,21 @@
   -webkit-backdrop-filter: var(--overlay-filter);
   backdrop-filter: var(--overlay-filter);
 }
+/* Portal dropdowns should share the same readable Glass surface as dialogs.
+   Keep the component's Canvas/CanvasText rule in forced-colors mode. */
+@media (forced-colors: none) {
+  :root[data-style='glass'][data-theme] :is(.themed-select-list,.catalog-category-panel) {
+    background: var(--overlay-fill);
+    color: var(--overlay-ink);
+    border-color: var(--overlay-edge);
+    -webkit-backdrop-filter: var(--overlay-filter);
+    backdrop-filter: var(--overlay-filter);
+  }
+  :root[data-style='glass'][data-theme] .catalog-category-panel :is(legend,.muted) {
+    color: var(--overlay-muted);
+  }
+}
+
 :root :is(.modal-backdrop, .chat-confirm-back, .cinema-settings-backdrop),
 :root[data-style][data-theme] :is(.modal-backdrop, .chat-confirm-back, .cinema-settings-backdrop) {
   background: var(--overlay-shade);
