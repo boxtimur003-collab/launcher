@@ -3,7 +3,7 @@ name: Integrated ordinary mic fix Windows NSIS + portable (isolated unsigned QA)
 on:
   push:
     branches:
-      - qa/ordinary-ui-dec26-micfix
+      - qa/ordinary-ui-dec26-modrinth
   workflow_dispatch:
 
 permissions:
@@ -11,12 +11,12 @@ permissions:
   actions: read
 
 concurrency:
-  group: qa/ordinary-ui-dec26-micfix-windows
+  group: qa/ordinary-ui-dec26-modrinth-windows
   cancel-in-progress: true
 
 jobs:
   windows-build-only:
-    if: github.ref == 'refs/heads/qa/ordinary-ui-dec26-micfix'
+    if: github.ref == 'refs/heads/qa/ordinary-ui-dec26-modrinth'
     runs-on: windows-latest
     timeout-minutes: 40
     env:
@@ -38,17 +38,17 @@ jobs:
         run: |
           $tracked = @(git -c core.quotepath=false ls-files)
           if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed' }
-          if ($tracked.Count -ne 757) { throw "Unexpected source path count: $($tracked.Count)" }
+          if ($tracked.Count -ne 758) { throw "Unexpected source path count: $($tracked.Count)" }
           $flows = @($tracked | Where-Object { $_ -like '.github/workflows/*' })
           if ($flows.Count -ne 2 -or $flows -notcontains '.github/workflows/windows-qa.yml' -or $flows -notcontains '.github/workflows/android-next-unsigned-qa.yml') { throw 'Unexpected workflow path' }
           if ($tracked | Where-Object { $_ -match '(?i)(android-release\.p12$|\.(p12|pfx|pkcs12|jks|keystore|pem|key)$|(?:^|/)(key|signing|keystore)\.properties$)' }) { throw 'Signing inputs are forbidden' }
           if (Test-Path -LiteralPath 'android-release.p12') { throw 'Legacy signing file present' }
           if ((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA) { throw 'Unexpected checkout commit' }
           $source = @(git -c core.quotepath=false ls-tree -r HEAD | Where-Object { -not $_.Split([char]9)[1].StartsWith('.github/workflows/') -and $_.Split([char]9)[1] -ne 'scripts/mod-qa-proof.py' })
-          if ($LASTEXITCODE -ne 0 -or $source.Count -ne 754) { throw 'Unexpected source tree lines' }
+          if ($LASTEXITCODE -ne 0 -or $source.Count -ne 755) { throw 'Unexpected source tree lines' }
           $bytes = [System.Text.Encoding]::UTF8.GetBytes(($source -join "`n") + "`n")
           $digest = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
-          if ($digest -ne 'ae46b81c82932c9da0865ff786b01818801418dccb93090744d86e0196ced5a5') { throw 'Source tree identity mismatch' }
+          if ($digest -ne '23d3228d157a8fe2a8371d9ba16857e08287f7734b3618508f5d2e235fafb400') { throw 'Source tree identity mismatch' }
           Write-Host "Verified isolated tree: $($tracked.Count) tracked paths, two QA workflows and one receipt helper; source SHA256 $digest."
           if ((git rev-parse HEAD:scripts/mod-qa-proof.py).Trim() -ne 'a6de38f2403a75c54cf65688247a03f6eb0e7335') { throw 'Receipt helper mismatch' }
 

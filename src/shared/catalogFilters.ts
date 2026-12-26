@@ -49,6 +49,14 @@ export function reconcileCatalogSelection(kind:ContentKind,categories:CatalogCat
  const allowed=new Set(catalogCategoriesFor(kind,categories).map(c=>c.name));
  return [...new Set(names.filter(name=>allowed.has(name)))].slice(0,30);
 }
+/** A metadata reply can invalidate filters between a rendered control and
+ * the next request. Any changed facet set starts a fresh page; never append
+ * results from a different catalog query to the previous result list. */
+export function reconcileCatalogRequest(kind:ContentKind,categories:CatalogCategory[],criteria:{query:string;options:CatalogSearchOptions},offset:number,append:boolean){
+ const selected=reconcileCatalogSelection(kind,categories,criteria.options.categories);
+ const changed=selected.length!==criteria.options.categories.length||selected.some((name,index)=>name!==criteria.options.categories[index]);
+ return {criteria:changed?{...criteria,options:{...criteria.options,categories:selected}}:criteria,offset:changed?0:offset,append:append&&!changed};
+}
 /** OR within a category group, AND between groups. Loader/version scopes remain independent. */
 export function catalogSearchFacets(params:CatalogSearchParams,catalog:CatalogCategory[]):{facets:string[][];sort:CatalogSort}{
  const kind=params.kind??'mod';

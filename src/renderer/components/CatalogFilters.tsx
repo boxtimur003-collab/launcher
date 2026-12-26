@@ -80,7 +80,7 @@ export function CatalogFilters({kind,categories,options,hideInstalled,setHideIns
       <div className="catalog-category-foot"><button className="btn" disabled={disabled} onClick={()=>{setDraft([]);commit([]);}}>Сбросить</button><button className="btn primary" disabled={disabled} onClick={()=>commit(activeDraft)}>Применить</button></div>
     </div>,document.body)}
   </div>
-  <div className="catalog-sort"><ThemedSelect choices={CATALOG_SORTS.map(value=>({value,label:SORT_LABEL[value]}))} label="Сортировка результатов Modrinth" value={options.sort} disabled={disabled} onChange={sort=>apply({...options,sort})}/></div>
+  <div className="catalog-sort"><ThemedSelect choices={CATALOG_SORTS.map(value=>({value,label:SORT_LABEL[value]}))} label="Сортировка результатов Modrinth" value={options.sort} disabled={disabled} onChange={sort=>apply({...options,categories:selected,sort})}/></div>
   {kind!=='modpack'&&<div className="catalog-hide-installed"><SettingSwitch label="Скрыть установленные" checked={hideInstalled} onChange={setHideInstalled}/></div>}
   {selected.length>0&&<div className="catalog-active-categories">{selected.map(category=><button className="catalog-category-chip" disabled={disabled} key={category} aria-label={`Убрать категорию ${categoryLabel(category)}`} onClick={()=>commit(selected.filter(c=>c!==category))}>{categoryLabel(category)}<X size={12}/></button>)}</div>}
  </div>;

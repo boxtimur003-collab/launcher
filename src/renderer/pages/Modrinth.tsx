@@ -4,7 +4,7 @@ import { Download, FolderOpen, Globe2, Loader2, RefreshCw, Search, Trash2, Uploa
 import { MapArtwork,MapPreview } from '../components/MapPreview';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { CatalogFilters } from '../components/CatalogFilters';
-import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
+import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,reconcileCatalogRequest,reconcileCatalogSelection,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
 import { assets } from '../assets';
 import { ModrinthHitCard } from '../components/ModrinthHitCard';
 import { useLauncher } from '../store';
@@ -162,6 +162,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
   const hitRef=useRef<ModrinthHit[]>([]);
   const activeSearch=useRef({query,options});
   const [categories,setCategories]=useState<CatalogCategory[]>(FALLBACK_CATALOG_CATEGORIES);
+  const categoriesRef=useRef(categories);
   const [installedStatus,setInstalledStatus]=useState<CatalogInstalledStatus|null>(null);
   const [scanLoading,setScanLoading]=useState(false);
   const [scanFailed,setScanFailed]=useState(false);
@@ -194,30 +195,28 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
   },[inst,kind,L.instances]);
   const search=useCallback(async(offset:number,append:boolean,criteria=activeSearch.current)=>{
     if(!inst&&kind!=='modpack'||kind==='mod'&&inst?.loader==='vanilla')return;
+    const request=reconcileCatalogRequest(kind,categoriesRef.current,criteria,offset,append);
     const seq=++searchSeq.current;setLoading(true);setError('');
-    if(!append){activeSearch.current=criteria;hitRef.current=[];setHits([]);setTotal(0);setNextOffset(0);setHasMore(false);}
+    if(!request.append){activeSearch.current=request.criteria;hitRef.current=[];setHits([]);setTotal(0);setNextOffset(0);setHasMore(false);}
     try{
-      const r=await window.timor.modrinth.search({query:criteria.query,mcVersion:inst?.mcVersion??'',loader:inst?.loader??'vanilla',offset,kind,categories:criteria.options.categories,sort:criteria.options.sort});
+      const r=await window.timor.modrinth.search({query:request.criteria.query,mcVersion:inst?.mcVersion??'',loader:inst?.loader??'vanilla',offset:request.offset,kind,categories:request.criteria.options.categories,sort:request.criteria.options.sort});
       if(seq!==searchSeq.current)return;
-      const next=appendCatalogPage(append?hitRef.current:[],r.hits,offset,r.total);
+      const next=appendCatalogPage(request.append?hitRef.current:[],r.hits,request.offset,r.total);
       hitRef.current=next.hits;setHits(next.hits);setNextOffset(next.nextOffset);setHasMore(next.hasMore);setTotal(r.total);
     }catch(e){if(seq===searchSeq.current)setError((e as Error).message);}
     finally{if(seq===searchSeq.current)setLoading(false);}
   },[inst,kind]);
-  const applyFilters=(next:CatalogSearchOptions)=>{setOptions(next);void search(0,false,{query,options:next});};
+  const applyFilters=(next:CatalogSearchOptions)=>{const checked={...next,categories:reconcileCatalogSelection(kind,categoriesRef.current,next.categories)};setOptions(checked);void search(0,false,{query,options:checked});};
   // This keyed view follows the selected instance/loader/version. Never carry
   // a previous instance's installed snapshot or pagination into it.
   useEffect(()=>{
     let active=true;
     void search(0,false,{query,options});
     void window.timor.modrinth.categories().then(result=>{
-      if(!active)return;setCategories(result);
+      if(!active)return;categoriesRef.current=result;setCategories(result);
       const current=activeSearch.current;
-      const allowed=new Set(result.filter(c=>c.kind===kind).map(c=>c.name));
-      const kept=current.options.categories.filter(c=>allowed.has(c));
-      if(kept.length!==current.options.categories.length){
-        const next={...current.options,categories:kept};setOptions(next);void search(0,false,{query:current.query,options:next});
-      }
+      const checked=reconcileCatalogRequest(kind,result,current,0,false).criteria;
+      if(checked!==current){setOptions(checked.options);void search(0,false,checked);}
     },()=>undefined);
     // Invalidate all in-flight requests from this keyed view on unmount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
