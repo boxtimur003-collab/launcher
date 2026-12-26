@@ -57,14 +57,21 @@ async function systemVolumeModel(approvedSource){
  console.log('QA_SYSTEM_VOLUME_MODEL_READY',JSON.stringify({sameSystemVolume:true,bytes:Number(ml.size),uniqueOwnedTemp:true,copyOnce:true}));
  return {file,owned};
 }
-const result=await build({bundle:true,platform:'node',target:'node20',format:'cjs',sourcemap:false,external:['electron'],entryPoints:[path.join(root,'qwen-qa','native-main.ts')],outfile:path.join(main,'index.js'),metafile:true});
-assert(Object.keys(result.metafile.inputs).every(p=>!/(?:firebase|updater|vpn|help|store\.ts|ipc\.ts|instances\.ts|windowsCleanupNative)/i.test(p)),'Unexpected production integration in fixture');
+const qaLaunchPlugin={name:'synthetic-unrelated-launch-boundary',setup(b){b.onResolve({filter:/^\.\/launch$/},a=>{assert(/localAssistant(?:-qa)?\.ts$/.test(a.importer));return{path:path.join(root,'src/main/qaHostGuard.ts')};});}};
+const result=await build({bundle:true,define:{__TIMOR_ASSISTANT_CLEANUP_ASSEMBLY__:JSON.stringify(''),__TIMOR_ASSISTANT_CLEANUP_ASSEMBLY_SHA256__:JSON.stringify('')},platform:'node',target:'node20',format:'cjs',sourcemap:false,external:['electron'],entryPoints:[path.join(root,'qwen-qa','host-main.ts')],outfile:path.join(main,'index.js'),metafile:true,plugins:[qaLaunchPlugin]});
+assert(Object.keys(result.metafile.inputs).every(p=>!/(?:firebase|updater|vpn|help|ipc\.ts|instances\.ts|windowsCleanupNative|launch\.ts)/i.test(p)),'Unexpected production integration in fixture');
+const preload=path.join(content,'dist','preload');await fs.mkdir(preload);
+const preloadResult=await build({bundle:true,platform:'node',target:'node20',format:'cjs',external:['electron'],entryPoints:[path.join(root,'src/preload/index.ts')],outfile:path.join(preload,'index.js'),metafile:true});assert.deepEqual(Object.keys(preloadResult.metafile.inputs),['src/preload/index.ts']);
+const dockPlugin={name:'synthetic-launcher-context',setup(b){b.onResolve({filter:/^\.\.\/store$/},a=>{assert(/LocalAssistantDock\.tsx$/.test(a.importer));return{path:path.join(root,'src/renderer/store-qa.ts')};});}};
+const dock=await build({bundle:true,platform:'browser',format:'iife',jsx:'automatic',target:'chrome130',define:{'process.env.NODE_ENV':JSON.stringify('production')},entryPoints:[path.join(root,'qwen-qa','host-renderer.tsx')],outfile:path.join(renderer,'host.js'),metafile:true,plugins:[dockPlugin]});
+assert(Object.keys(dock.metafile.inputs).every(p=>!/(?:firebase|social\/Gate|SocialProvider|renderer\/store\.tsx)/i.test(p)));
+await fs.writeFile(path.join(renderer,'host.html'),'<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src data:; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><link rel="stylesheet" href="./host.css"><div id="root"></div><script defer src="./host.js"></script>');
 await asar.createPackage(content,out);
 const archiveEntries=asar.listPackage(out).map(x=>x.replaceAll('\\','/'));
-const expected=['/dist','/dist/main','/dist/main/index.js','/dist/renderer','/dist/renderer/assistant-inference.html','/dist/renderer/assets',...names.map(n=>'/dist/renderer/assets/'+n),'/package.json'].sort();
+const expected=['/dist','/dist/main','/dist/main/index.js','/dist/renderer','/dist/renderer/assistant-inference.html','/dist/renderer/host.html','/dist/renderer/host.js','/dist/renderer/host.css','/dist/preload','/dist/preload/index.js','/dist/renderer/assets',...names.map(n=>'/dist/renderer/assets/'+n),'/package.json'].sort();
 assert.deepEqual(archiveEntries.sort(),expected);
 for(const n of names)assert.deepEqual(asar.extractFile(out,path.join('dist','renderer','assets',n)),await fs.readFile(path.join(source,'assets',n)));
-console.log('QA-only ASAR, exact product inference assets, no production app/preload/model:',(await fs.stat(out)).size,'bytes; SHA',await hashFile(out));
+console.log('QA-only ASAR, exact stock preload and React Dock plus inference assets, no production app/account/embedded model:',(await fs.stat(out)).size,'bytes; SHA',await hashFile(out));
 if(!prepare){
  const runtimeSource=await fs.realpath(path.resolve(args[1])),approvedModel=await fs.realpath(path.resolve(args[3]));
  assert(within(runnerRoot,runtimeSource)&&within(runnerRoot,approvedModel),'Runtime/model must be inside hosted RUNNER_TEMP');
@@ -80,12 +87,14 @@ if(!prepare){
  const resources=path.join(runtime,'resources');assert((await fs.lstat(resources)).isDirectory());
  const defaultApp=path.join(resources,'default_app.asar');if((await fs.lstat(defaultApp)).isFile())await fs.unlink(defaultApp); // our copied disposable runtime only
  await fs.copyFile(out,path.join(resources,'app.asar'),(await import('node:fs')).constants.COPYFILE_EXCL);
- const privateRoot=path.join(stage,'private'),home=path.join(privateRoot,'home'),temp=path.join(privateRoot,'temp');
+ const outcomes=[];
+ for(const mode of ['default','active']){
+ const privateRoot=path.join(stage,'private',mode),home=path.join(privateRoot,'home'),temp=path.join(privateRoot,'temp');
  const roaming=path.join(home,'AppData','Roaming'),local=path.join(home,'AppData','Local');
  for(const p of [temp,roaming,local])await fs.mkdir(p,{recursive:true});
- const report=path.join(stage,'result.json'),env={};
+ const report=path.join(stage,'result-'+mode+'.json'),env={};
  for(const k of ['SystemRoot','WINDIR','PATH','PATHEXT','COMSPEC','ProgramData','ProgramFiles','ProgramFiles(x86)','PROCESSOR_ARCHITECTURE'])if(process.env[k])env[k]=process.env[k];
- Object.assign(env,{TEMP:temp,TMP:temp,HOME:home,USERPROFILE:home,APPDATA:roaming,LOCALAPPDATA:local,QWEN_NATIVE_QA:'1',QWEN_NATIVE_QA_STAGE:stage,QWEN_NATIVE_QA_MODEL:model,QWEN_NATIVE_QA_SYSTEM_MODEL_ROOT:systemModel.owned,QWEN_NATIVE_QA_REPORT:report,QWEN_NATIVE_QA_RUNNER_TEMP:runnerRoot});
+ Object.assign(env,{TEMP:temp,TMP:temp,HOME:home,USERPROFILE:home,APPDATA:roaming,LOCALAPPDATA:local,QWEN_HOST_QA_MODE:mode,QWEN_NATIVE_QA:'1',QWEN_NATIVE_QA_STAGE:stage,QWEN_NATIVE_QA_MODEL:model,QWEN_NATIVE_QA_SYSTEM_MODEL_ROOT:systemModel.owned,QWEN_NATIVE_QA_REPORT:report,QWEN_NATIVE_QA_RUNNER_TEMP:runnerRoot});
  // Read only the fixture's bounded synthetic checkpoint. No raw paths, prompt text
  // or arbitrary file reads in timeout diagnostics; a torn checkpoint is not retried.
  const readBoundedProgress=async(name='progress.json')=>{
@@ -122,11 +131,11 @@ if(!prepare){
    console.error(JSON.stringify({childExit:result,progress,missingFinalReport:true}));
    throw Error('Electron child exited before final native QA report');
  }
- console.log(JSON.stringify({childExit:result,report:j},null,2));assert.equal(result.code,0);assert.equal(j.ok,true);assert.equal(j.electron,'44.12.2');assert.equal(j.canaryHits,0);assert.equal(j.outgoing,0);
- assert(j.results.filter(x=>x.mode==='ram'&&x.exact).length===2);assert(j.results.some(x=>x.mode==='diagnosis'&&x.exact));assert(j.results.some(x=>x.mode==='cancel'&&x.descriptorClosed&&x.sourceUnchanged&&x.boundaryClosed&&x.drainReleased&&x.blockedSecond&&x.stopAckMs>=0&&x.stopAckMs<2000&&x.elapsedMs<50000));
- assert(j.results.some(x=>x.mode==='post-cancel'&&x.exact&&x.descriptorClosed&&x.sourceUnchanged&&x.fullAuthenticated));
- assert(j.checks.some(x=>x.includes('exact production system-volume path policy')));
- assert(j.results.filter(x=>x.mode==='ram'||x.mode==='diagnosis').every(x=>x.qaRunnerReturned===true&&x.descriptorClosed&&x.sourceUnchanged&&x.fullAuthenticated));
- assert(j.results.length===5&&j.results.every(x=>x.descriptorClosed&&x.sourceUnchanged&&Number.isSafeInteger(x.closeMs)&&x.closeMs>=0&&x.closeMs<4000&&x.volume==='system'));
+ console.log(JSON.stringify({childExit:result,report:j},null,2));assert.equal(result.code,0);assert.equal(j.ok,true);assert.equal(j.mode,mode);assert.equal(j.electron,'44.12.2');assert.equal(j.mainFetchAttempts,0);assert.equal(j.outgoing,0);
+ if(mode==='default'){assert.equal(j.inferenceCreated,0);assert.equal(j.pickerCalls,0);assert(j.checks.some(x=>x.includes('unmodified host runtime gate')));}
+ else{assert.equal(j.inferenceCreated,4);assert.equal(j.pickerCalls,1);assert.equal(j.results.length,4);assert(j.results.every(x=>x.descriptorClosed));assert(j.results.some(x=>x.mode==='stop-ui'&&x.overlapDenied));assert(j.results.filter(x=>x.mode!=='stop-ui').every(x=>x.exact));assert(j.checks.some(x=>x.includes('account boundary reset')));}
+ outcomes.push(j);
+ }
+ assert.equal(outcomes.length,2);console.log('QA_STOCK_ASSISTANT_HOST_PRELOAD_UI_PASS');
  // The unique fixture temp is left for ephemeral runner teardown; no path sweep, artifact upload or unrelated file deletion.
 }else console.log('Prepare-only completed; no Windows app execution or model loading.');

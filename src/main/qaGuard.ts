@@ -11,8 +11,9 @@ export function assertQaInvocation():void{
  const st=fs.lstatSync(stage);assert(st.isDirectory()&&!st.isSymbolicLink()&&equal(fs.realpathSync(stage),stage));
  const approvedTemp=process.env.QWEN_NATIVE_QA_RUNNER_TEMP;assert(approvedTemp&&equal(fs.realpathSync(approvedTemp),approvedTemp));
  const relative=path.relative(approvedTemp,stage);assert(relative&&!path.isAbsolute(relative)&&relative!=='..'&&!relative.startsWith('..'+path.sep));
- assert(equal(app.getPath('userData'),path.join(stage,'private','userData')));
- assert(equal(app.getPath('sessionData'),path.join(stage,'private','session')));
+ const mode=process.env.QWEN_HOST_QA_MODE;assert(mode==='default'||mode==='active');
+ assert(equal(app.getPath('userData'),path.join(stage,'private',mode,'home','AppData','Roaming','TimorLauncher')));
+ assert(equal(app.getPath('sessionData'),path.join(stage,'private',mode,'session')));
  assert(equal(process.cwd(),path.join(stage,'runtime')));
 }
 interface ReadOnlyReceipt {opened:boolean;closed:boolean;closeMs:number|null;volume:'system'|null;full:boolean}

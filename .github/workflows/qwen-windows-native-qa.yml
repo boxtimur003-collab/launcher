@@ -1,14 +1,14 @@
-name: Isolated Qwen manual read-only exact system-volume Windows QA
+name: Isolated Qwen stock assistant host preload React Dock Windows QA
 on:
   push:
     branches:
-      - qa/qwen-windows-readonly-system-dec26
+      - qa/qwen-windows-stock-host-dec26
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   native-qa:
-    if: github.ref == 'refs/heads/qa/qwen-windows-readonly-system-dec26'
+    if: github.ref == 'refs/heads/qa/qwen-windows-stock-host-dec26'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -29,7 +29,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-readonly-system-synthetic'
+          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-stock-host-synthetic'
           if (Test-Path -LiteralPath $qaTemp) { throw 'Unexpected pre-existing synthetic temp' }
           New-Item -ItemType Directory -Path $qaTemp | Out-Null
           "TEMP=$qaTemp" >> $env:GITHUB_ENV
@@ -70,7 +70,7 @@ jobs:
           python scripts/qwen-qa-fetch.py $target
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "QWEN_QA_MODEL=$(Join-Path $target 'qwen2.5-0.5b-instruct-q3_k_m.gguf')" >> $env:GITHUB_ENV
-      - name: Actual packaged-like Electron QA with isolated profile and same read-only descriptor and actual close
+      - name: Actual packaged-like stock host and preload React Dock QA
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
