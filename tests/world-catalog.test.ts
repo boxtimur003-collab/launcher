@@ -7,10 +7,15 @@ import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import AdmZip from 'adm-zip';
 import { writeNbt,type Tag } from '../src/main/nbt';
-import { importWorldMrpack } from '../src/main/worldImport';
-import { mapVersionFromApi } from '../src/main/worldCatalogCore';
-import { AUTHOR_MAP_PACKS,localMapSearch,mapMatchesTarget,mapPackPage,safeMapImage } from '../src/shared/worldCatalog';
+import { importWorldMrpack as reviewedWorldMrpack } from '../src/main/worldImport';
+import { mapVersionFromApi,mapVersionsFromApi } from '../src/main/worldCatalogCore';
+import { AUTHOR_MAP_PACKS,localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,mapPackPage,safeMapImage } from '../src/shared/worldCatalog';
 const target={mcVersion:'1.20.1',loader:'fabric' as const,loaderVersion:'0.16.0'};
+async function importWorldMrpack(game:string,archive:string,targetInput:typeof target){
+ const data=fs.readFileSync(archive),proof={size:data.length,sha1:createHash('sha1').update(data).digest('hex'),sha512:createHash('sha512').update(data).digest('hex')};
+ const result=await reviewedWorldMrpack(game,archive,targetInput,proof,{assertCurrent(){},confirm:async()=>true});assert.ok(result);return result;
+}
+
 const project={id:'nvu0RURV',project_type:'modpack',status:'approved',title:'Castle'};
 const v={id:'Vi0go3mr',project_id:project.id,status:'listed',game_versions:[target.mcVersion],loaders:[target.loader],dependencies:[],files:[
  {filename:'map.mrpack',url:'https://cdn.modrinth.com/data/nvu0RURV/versions/Vi0go3mr/map.mrpack',size:1024,primary:true,hashes:{sha1:'a'.repeat(40),sha512:'b'.repeat(128)}}
@@ -89,4 +94,68 @@ test('all nine curated cards carry official project artwork; untrusted image URL
  assert.equal(safeMapImage('https://cdn.modrinth.com/data/nvu0RURV/x.png?token=abc',project.id),null);
  const image='https://cdn.modrinth.com/data/nvu0RURV/icon.webp',map=mapVersionFromApi({...project,icon_url:image,gallery:[{url:image},{url:'https://evil.invalid/foo.png'},{url:image}]},v,target);
  assert.equal(map?.iconUrl,image);assert.deepEqual(map?.gallery,[image]);assert.equal(map?.fullPackOnly,true);
+});
+
+test('exact release metadata refuses ambiguous primaries, mismatched filenames and encoded or nested paths',()=>{
+ const file=v.files[0],prefix='https://cdn.modrinth.com/data/nvu0RURV/versions/Vi0go3mr/';
+ for(const url of [
+  prefix+'nested/map.mrpack',prefix+'nested%2fmap.mrpack',prefix+'nested%5cmap.mrpack',
+  prefix+'map%00.mrpack',prefix+'map%252f.mrpack',prefix+'%2e%2e/map.mrpack',
+  prefix+'map.mrpack?download=1',prefix+'map.mrpack#preview',prefix+'other.mrpack',
+  'https://cdn.modrinth.com:443/data/nvu0RURV/versions/Vi0go3mr/map.mrpack',
+  'https://cdn.modrinth.com/data/nvu0RURV/versions/Other001/map.mrpack',
+ ])assert.equal(mapVersionFromApi(project,{...v,files:[{...file,url}]},target),null,url);
+ const second={...file,filename:'second.mrpack',url:prefix+'second.mrpack'};
+ assert.equal(mapVersionFromApi(project,{...v,files:[file,second]},target),null);
+ assert.equal(mapVersionFromApi(project,{...v,files:[{...file,primary:false},{...second,primary:false}]},target),null);
+ assert.equal(mapVersionFromApi(project,{...v,files:[{...file,primary:false},{...second,filename:'archive.zip',primary:true}]},target),null);
+ assert.equal(mapVersionFromApi(project,{...v,files:[file,{...second,primary:false}]},target)?.url,file.url);
+ const spaceFile={...file,filename:'Map test.mrpack',url:prefix+'Map%20test.mrpack'};
+ assert.equal(mapVersionFromApi(project,{...v,files:[spaceFile]},target)?.url,spaceFile.url);
+});
+test('a known full-pack-only release cannot lose its guard through expanded loader/version API arrays',()=>{
+ const bothLoaders={...v,loaders:['fabric','forge'],game_versions:['1.20.1','1.21.1'],dependencies:[{project_id:'RTVJw4FT',dependency_type:'required'}]};
+ assert.equal(mapVersionFromApi(project,bothLoaders,{mcVersion:'1.21.1',loader:'forge'}),null);
+ assert.equal(mapVersionFromApi(project,bothLoaders,target)?.fullPackOnly,true);
+});
+test('world-bearing mrpack refuses missing exact level.dat version and malformed optional dependencies before writes',async t=>{
+ const x=setup();t.after(()=>fs.rmSync(x.base,{recursive:true,force:true}));
+ const noVersion=zlib.gzipSync(writeNbt(new Map<string,Tag>([['Data',{type:10,value:new Map<string,Tag>([
+  ['LevelName',{type:8,value:'Unknown version'}],['DataVersion',{type:3,value:3465}]
+ ])}]])));
+ await assert.rejects(importWorldMrpack(x.game,x.pack({'overrides/saves/world/level.dat':noVersion}),target),/Версия level.dat/);
+ const dependency={path:'mods/example.jar',fileSize:5,hashes:{sha1:'a'.repeat(40),sha512:'b'.repeat(128)},env:{client:'optional'}};
+ const entries={'overrides/saves/world/level.dat':level()};
+ for(const dep of [
+  {...dependency,path:'options.txt'},
+  {...dependency,env:{client:'typo'}},
+  {...dependency,env:{client:'optional',server:'typo'}},
+  {...dependency,hashes:undefined},
+  {...dependency,fileSize:0}
+ ])await assert.rejects(importWorldMrpack(x.game,x.pack(entries,{...x.index,files:[dep]}),target));
+ assert.equal(fs.existsSync(x.saves),false);
+ const ok=await importWorldMrpack(x.game,x.pack(entries,{...x.index,files:[dependency]}),target);
+ assert.equal(ok.dirName,'Map');
+ assert.equal(fs.existsSync(path.join(x.game,'mods')),false);
+});
+
+test('catalog status never labels unverified maps as ready and prioritizes full-pack-only',()=>{
+ const curated=AUTHOR_MAP_PACKS[0];
+ assert.equal(mapInstallStatus(curated,target),'full-pack');
+ assert.equal(mapInstallStatus(curated,{...target,mcVersion:'1.21.1'}),'full-pack');
+ const candidate={...curated,fullPackOnly:undefined,evidence:'better-worlds-marker' as const};
+ assert.equal(mapInstallStatus(candidate,target),'check-required');
+ assert.equal(mapInstallStatus(candidate,{...target,loaderVersion:null}),'loader-version-required');
+ assert.equal(mapInstallStatus(candidate,{...target,mcVersion:'1.21.1'}),'different-target');
+});
+
+test('catalog retains distinct exact valid releases with safe labels for user selection',()=>{
+ const other={...project,id:'aaaaaaaa'},mk=(id:string,label:string)=>({...v,id,version_number:label,project_id:other.id,
+  dependencies:[{project_id:'RTVJw4FT',dependency_type:'required'}],files:[{...v.files[0],url:`https://cdn.modrinth.com/data/${other.id}/versions/${id}/map.mrpack`}]});
+ const first=mk('bbbbbbbb','1.2.3'),second=mk('cccccccc','1.2.2'),third=mk('dddddddd','1.2.1'),fourth=mk('eeeeeeee','1.2.0');
+ const maps=mapVersionsFromApi(other,[{...first,status:'draft'},first,first,second,third,fourth],other.id,target);
+ assert.deepEqual(maps.map(m=>m.versionId),['bbbbbbbb','cccccccc','dddddddd']);
+ assert.equal(mapReleaseLabel(maps[0]),'1.2.3 · bbbbbbbb');
+ assert.deepEqual(mapVersionsFromApi(other,[first],project.id,target),[]);
+ assert.deepEqual(mapVersionsFromApi(other,[first],other.id,{...target,mcVersion:'1.21.1'}),[]);
 });

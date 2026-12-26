@@ -73,3 +73,19 @@
 @keyframes tc-shade{from{opacity:0}to{opacity:1}}
 @keyframes tc-confirm-pop{from{opacity:0;transform:translate(-50%,-50%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 @media(prefers-reduced-motion:reduce){.tc-menu-back,.tc-menu,.tc-delete-confirm,.tc-msg-removing{animation:none!important;transition:none!important}}
+
+/* Shared auth polish — compact fields, readable muted text, and a scroll-safe card. */
+.login{overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:16px;justify-content:flex-start;align-items:center}
+.login-card{width:min(100%,380px);margin:auto 0;max-width:100%;min-width:0;flex:none;padding:clamp(18px,5vw,28px);gap:10px}
+.login-card input,.login-card button{min-height:44px;box-sizing:border-box;min-width:0}
+.login-card input{font-size:16px;border:1px solid var(--line);color:var(--txt);padding-inline:13px}
+.login-card input::placeholder{color:var(--mut);opacity:1}
+.login-card button:focus-visible,.login-card input:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.login-card .btn.ghost{color:var(--txt)}
+.login-card .or{color:var(--mut);display:flex;gap:10px;align-items:center}
+.login-card .or::before,.login-card .or::after{content:'';height:1px;background:var(--line);flex:1}
+@media(max-height:540px){.login-card{margin:0;gap:8px}.login-card .logo.big{width:58px;height:58px}.login-card h1{font-size:22px}}
+/* The animated blobs are viewport decorations, never part of the scrollable form. */
+.login::before,.login::after{position:fixed;pointer-events:none}
+.login{display:flex;flex-direction:column}
+.login:not(:has(.login-card)){justify-content:center}

@@ -1,31 +1,38 @@
 import { useState } from 'react';
-import { Download, ExternalLink, Globe2, Loader2, Image } from 'lucide-react';
-import { safeMapImage, mapPackPage, type MapPackCandidate } from '../../shared/worldCatalog';
-import { LOADER_LABEL } from '../../shared/types';
+import { Download, ExternalLink, Globe2, Loader2, Image, Package, AlertTriangle } from 'lucide-react';
+import { safeMapImage, mapInstallStatus, mapPackPage,mapReleaseLabel, type MapPackCandidate } from '../../shared/worldCatalog';
+import { LOADER_LABEL, type Loader } from '../../shared/types';
 import { Modal, formatBytes } from './ui';
 
 export function MapArtwork({map}:{map:MapPackCandidate}):JSX.Element{
  const src=safeMapImage(map.iconUrl,map.projectId);
- const [failed,setFailed]=useState(false);
- return <span className="map-project-icon">{src&&!failed?<img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:<Globe2 size={26} aria-hidden="true"/>}</span>;
+ const [failedSrc,setFailedSrc]=useState<string|null>(null);
+ return <span className="map-project-icon">{src&&src!==failedSrc?<img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailedSrc(src)}/>:<Globe2 size={26} aria-hidden="true"/>}</span>;
 }
-export function MapPreview({map,compatible,busy,installing,onClose,onInstall,onOpenAuthor}:{map:MapPackCandidate;compatible:boolean;busy:boolean;installing:boolean;onClose:()=>void;onInstall:()=>void;onOpenAuthor:(url:string)=>void}):JSX.Element{
- const images=(map.gallery??[]).slice(0,4).flatMap(u=>safeMapImage(u,map.projectId)??[]);
+export function MapPreview({map,target,busy,installing,blockedReason,onClose,onInstall,onOpenAuthor}:{map:MapPackCandidate;target:{id:string;name:string;mcVersion:string;loader:Loader;loaderVersion:string|null};busy:boolean;installing:boolean;blockedReason:string|null;onClose:()=>void;onInstall:()=>void;onOpenAuthor:(url:string)=>void}):JSX.Element{
+ const images=[...new Set((map.gallery??[]).slice(0,4).flatMap(u=>safeMapImage(u,map.projectId)??[]))];
  const [failed,setFailed]=useState<Set<string>>(new Set());
  const [active,setActive]=useState(0);
- const src=images[active];
+ // If the first screenshot is unavailable, show another surviving author image.
+ const activeIndex=images[active]&&!failed.has(images[active])?active:images.findIndex(url=>!failed.has(url));
+ const src=images[activeIndex];
+ const status=mapInstallStatus(map,target);
+ const installable=status==='check-required';
+ const authorPage=mapPackPage(map.projectId,map.versionId);
  return <Modal title={map.title} onClose={onClose} wide footer={<div className="map-preview-footer">
-  <button className="btn" onClick={()=>onOpenAuthor(mapPackPage(map.projectId,map.versionId))}><ExternalLink size={16}/> На Modrinth</button>
-  {!map.fullPackOnly&&<button className="btn primary" disabled={!compatible||busy} onClick={onInstall}>{installing?<Loader2 size={16} className="spin"/>:<Download size={16}/>} Проверить и установить</button>}
+  <button className="btn" disabled={!authorPage} onClick={()=>{if(authorPage)onOpenAuthor(authorPage);}}><ExternalLink size={16}/> {status==='full-pack'?'Открыть выпуск модпака':'На Modrinth'}</button>
+  {status!=='full-pack'&&<button className="btn primary" disabled={!installable||busy||installing} onClick={onInstall}>{installing?<Loader2 size={16} className="spin"/>:<Download size={16}/>} {installing?'Проверяем карту…':'Скачать и проверить'}</button>}
  </div>}>
   <div className="map-preview">
-   <div className="map-preview-heading"><MapArtwork map={map}/><div><h3>{map.title}</h3><span className="muted small">Minecraft {map.mcVersion} · {LOADER_LABEL[map.loader]} · {formatBytes(map.size)}</span></div></div>
-   {src&&!failed.has(src)?<img className="map-preview-hero" src={src} alt={'Скриншот карты '+(active+1)} decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(prev=>new Set(prev).add(src))}/>:<div className="map-preview-empty"><Image size={26}/><span>Нет доступного скриншота автора</span></div>}
-   {images.length>1&&<div className="map-preview-thumbs" aria-label="Скриншоты автора">{images.map((url,i)=><button className={'map-thumb'+(active===i?' active':'')} key={url} aria-label={'Скриншот '+(i+1)} aria-pressed={i===active} onClick={()=>setActive(i)}>{!failed.has(url)?<img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(prev=>new Set(prev).add(url))}/>:<Image size={20}/>}</button>)}</div>}
+   <div className="map-preview-heading"><MapArtwork map={map}/><div><h3>{map.title}</h3><span className="muted small">Minecraft {map.mcVersion} · {LOADER_LABEL[map.loader]} · {formatBytes(map.size)}</span><small className="muted map-release-label">Выпуск {mapReleaseLabel(map)}</small></div></div>
+   {src?<figure className="map-preview-figure"><img className="map-preview-hero" src={src} alt={'Скриншот карты '+(activeIndex+1)} decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(prev=>new Set(prev).add(src))}/><figcaption>Скриншот автора · {activeIndex+1} из {images.length}</figcaption></figure>:<div className="map-preview-empty"><Image size={26}/><span>Нет доступного скриншота автора</span></div>}
+   {src&&images.filter(url=>!failed.has(url)).length>1&&<div className="map-preview-thumbs" aria-label="Скриншоты автора">{images.map((url,i)=><button className={'map-thumb'+(activeIndex===i?' active':'')} key={url} aria-label={'Скриншот '+(i+1)+(failed.has(url)?' недоступен':'')} aria-pressed={i===activeIndex} disabled={failed.has(url)} onClick={()=>setActive(i)}>{!failed.has(url)?<img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(prev=>new Set(prev).add(url))}/>:<Image size={20}/>}</button>)}</div>}
    <p>{map.description}</p>
-   <div className="map-preview-note"><strong>{map.fullPackOnly?'Нужна полная сборка':compatible?'Подходит к выбранной сборке':'Другая версия или загрузчик'}</strong>
-    <p>{map.fullPackOnly?'Карта упакована вместе с другими файлами или мирами. Отдельный импорт небезопасен; откройте точный выпуск автора и установите полный модпак в отдельную сборку.':compatible?'Перед импортом проверим архив, версию, контрольные суммы и зависимости. Существующие миры останутся неизменными.':'Выберите сборку с указанными Minecraft и загрузчиком. Установка в несовместимую версию недоступна.'}</p>
-    <small>{map.archiveListed?'В перечне архива найден level.dat. Полная проверка выполняется при импорте.':map.evidence==='author-map'?'Карта заявлена автором. Содержимое архива ещё не проверено.':'Версия с меткой Better Worlds. Наличие мира нужно подтвердить при импорте.'}</small>
+   <div className="map-target"><span className="muted small">Выбранная сборка</span><strong>{target.name}</strong><span>Minecraft {target.mcVersion} · {LOADER_LABEL[target.loader]}{target.loaderVersion?' '+target.loaderVersion:''}</span>{target.id!==target.name&&<small className="muted">Папка сборки: {target.id}</small>}</div>
+   <div className="map-preview-note" data-map-status={status}><strong>{status==='full-pack'?<Package size={18}/>:<AlertTriangle size={18}/>} {status==='full-pack'?'Нужна полная сборка':installable?'Версия совпадает · нужна проверка архива':status==='loader-version-required'?'Нужна точная версия загрузчика':'Другая версия или загрузчик'}</strong>
+    <p>{status==='full-pack'?'Отдельный импорт заблокирован: карта относится к полной сборке. Откройте точный выпуск автора и установите полный модпак в отдельную сборку.':installable?'Сначала скачивается точный официальный архив и проверяются версия, контрольные суммы и обязательные зависимости. Затем нужно отдельно подтвердить добавление одного мира. Дополнительные моды не скачиваются; существующие миры останутся неизменными.':status==='loader-version-required'?'Укажите точную версию загрузчика в настройках выбранного инстанса.':'Выберите сборку с указанными Minecraft и загрузчиком. Установка в несовместимую версию недоступна.'}</p>
+    <small>{map.archiveListed?'В перечне архива найден level.dat. Это не полная проверка содержимого.':map.evidence==='author-map'?'Карта заявлена автором. Содержимое архива ещё не проверено.':'Версия с меткой Better Worlds. Наличие совместимого мира нужно подтвердить при импорте.'}</small>
+    {installable&&blockedReason&&<p role="status" className="muted small">{blockedReason}</p>}
    </div>
   </div>
  </Modal>;

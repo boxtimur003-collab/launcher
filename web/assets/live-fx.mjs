@@ -210,6 +210,13 @@ export function spawnParticle(kind, w, h, anywhere = false, rnd = Math.random) {
   };
 }
 
+/** Scale chat-local sprites without leaving their initial off-screen spawn
+ * position based on the unscaled radius. */
+export function scaleParticle(p, factor, height, anywhere) {
+  p.size *= factor;
+  if (!anywhere) p.y = p.vy < 0 ? height + p.size * 2 : -p.size * 2;
+}
+
 export function moveParticle(p, dt) {
   p.phase += p.flutter * dt;
   p.angle += p.turn * dt;
@@ -217,7 +224,16 @@ export function moveParticle(p, dt) {
   p.y += p.vy * dt;
 }
 
-const BUBBLE_CAP = 35, COLLISION_CAP = 58, ESCAPE_CAP = 190, FAST_ESCAPE_CAP = 320;
+const BUBBLE_CAP = 35, COLLISION_CAP = 58, ESCAPE_CAP = 240, FAST_ESCAPE_CAP = 420;
+const ESCAPE_REARM = .20, FAST_ESCAPE_REARM = .075;
+/** A suspended effect should not resume with a stale cursor impulse or pop. */
+export function resetBubbleMotion(particles) {
+  for (let i = 0; i < Math.min(BUBBLE_CAP, particles.length); i++) {
+    const p = particles[i];
+    p.reactionX = p.reactionY = p.evadeCooldown = p.squash = 0;
+    p.evadeUntil = undefined;
+  }
+}
 function addBubbleImpulse(p, dx, dy, cap = COLLISION_CAP) {
   let x = (p.reactionX || 0) + dx, y = (p.reactionY || 0) + dy;
   const length2 = x * x + y * y;
@@ -233,13 +249,25 @@ function addBubbleImpulse(p, dx, dy, cap = COLLISION_CAP) {
  * A fast cursor can cross the whole reach between two 30fps frames. Never
  * move a sprite or consume an event here; its existing capped impulse is
  * integrated by the normal animation frame. A first direct center hit stays catchable. */
-export function reactBubblesToPointer(particles, x, y, previousX = x, previousY = y, fast = false) {
-  if (![x, y, previousX, previousY].every(Number.isFinite)) return;
+export function reactBubblesToPointer(particles, x, y, previousX = x, previousY = y, fast = false, now = NaN) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(previousX) || !Number.isFinite(previousY)) return;
   const sx = x - previousX, sy = y - previousY, segment2 = sx * sx + sy * sy;
+  if (!Number.isFinite(segment2)) return;
+  const timed = Number.isFinite(now);
+  const x0 = Math.min(x, previousX), x1 = Math.max(x, previousX);
+  const y0 = Math.min(y, previousY), y1 = Math.max(y, previousY);
   for (let i = 0; i < Math.min(BUBBLE_CAP, particles.length); i++) {
     const p = particles[i];
+    // Wall-clock rearm is independent of clamped paint dt. Pointer events can
+    // arrive many times between frames, but each bubble can escape only once
+    // per bounded period. Legacy deterministic callers use realDt as before.
+    if (timed && Number.isFinite(p.evadeUntil)) {
+      p.evadeCooldown = Math.max(0, (p.evadeUntil - now) / 1000);
+    }
     if ((p.evadeCooldown || 0) > 0) continue;
     const reach = p.size + Math.min(100, 64 + p.size * .8);
+    // Cheap bounding-box rejection before projection/sqrt on high-poll mice.
+    if (p.x < x0 - reach || p.x > x1 + reach || p.y < y0 - reach || p.y > y1 + reach) continue;
     const projection = segment2 > 0 ? Math.max(0, Math.min(1, ((p.x - previousX) * sx + (p.y - previousY) * sy) / segment2)) : 0;
     const nearestX = previousX + sx * projection, nearestY = previousY + sy * projection;
     let dx = p.x - nearestX, dy = p.y - nearestY;
@@ -251,27 +279,38 @@ export function reactBubblesToPointer(particles, x, y, previousX = x, previousY 
       dx = p.x - previousX; dy = p.y - previousY;
       if (segment2 === 0 || Math.hypot(dx, dy) <= p.size * .42) continue;
     }
-    const length = Math.hypot(dx, dy), strength = (fast ? 245 : 145) + (fast ? 75 : 45) * (1 - distance / reach);
-    addBubbleImpulse(p, dx / length * strength, dy / length * strength, fast ? FAST_ESCAPE_CAP : ESCAPE_CAP);
-    p.evadeCooldown = fast ? .28 : .58;
+    const length = Math.hypot(dx, dy);
+    const cap = fast ? FAST_ESCAPE_CAP : ESCAPE_CAP;
+    const start = fast ? 330 : 205;
+    const strength = start + (cap - start) * (1 - distance / reach);
+    // Reset the evasion vector away from the latest approach instead of
+    // adding an opposing impulse that cancels velocity when a cursor chases
+    // from the other side. Collision impulses retain their existing caps.
+    p.reactionX = dx / length * strength;
+    p.reactionY = dy / length * strength;
+    p.evadeCooldown = fast ? FAST_ESCAPE_REARM : ESCAPE_REARM;
+    p.evadeUntil = timed ? now + p.evadeCooldown * 1000 : undefined;
   }
 }
 
 /** Bounded bubble-only physics. Pointer approach creates a brief bounded acceleration, then a catchable pause. */
-export function moveBubbles(particles, motionDt, realDt = motionDt, pointerX = NaN, pointerY = NaN, fast = false) {
+export function moveBubbles(particles, motionDt, realDt = motionDt, pointerX = NaN, pointerY = NaN, fast = false, now = NaN) {
   const count = Math.min(BUBBLE_CAP, particles.length);
   const dt = Math.max(0, Math.min(.135, Number.isFinite(motionDt) ? motionDt : 0));
   const rt = Math.max(0, Math.min(.09, Number.isFinite(realDt) ? realDt : 0));
+  const damping = Math.exp(-2.6 * rt);
+  const timed = Number.isFinite(now);
   for (let i = 0; i < count; i++) {
     const p = particles[i];
     moveParticle(p, dt);
-    p.evadeCooldown = Math.max(0, (p.evadeCooldown || 0) - rt);
+    p.evadeCooldown = timed && Number.isFinite(p.evadeUntil)
+      ? Math.max(0, (p.evadeUntil - now) / 1000)
+      : Math.max(0, (p.evadeCooldown || 0) - rt);
     p.squash = Math.max(0, (p.squash || 0) - rt * .85);
-    const damping = Math.exp(-2.6 * rt);
     p.reactionX = (p.reactionX || 0) * damping;
     p.reactionY = (p.reactionY || 0) * damping;
   }
-  reactBubblesToPointer(particles, pointerX, pointerY, pointerX, pointerY, fast);
+  reactBubblesToPointer(particles, pointerX, pointerY, pointerX, pointerY, fast, now);
   for (let i = 0; i < count; i++) {
     const p = particles[i];
     p.x += p.reactionX * rt;
@@ -305,7 +344,9 @@ export function moveBubbles(particles, motionDt, realDt = motionDt, pointerX = N
 
 export function particleOutside(p, w, h) {
   const pad = p.size * 2;
-  return p.x < -pad || p.x > w + pad || (p.vy > 0 ? p.y > h + pad : p.y < -pad);
+  // An escape can push an upward-floating bubble out through the bottom.
+  // Spawn starts exactly at the boundary, so it remains valid until moving outside.
+  return p.x < -pad || p.x > w + pad || p.y > h + pad || p.y < -pad;
 }
 
 export function paintParticle(ctx, p, sprites, kind) {

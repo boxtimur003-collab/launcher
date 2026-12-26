@@ -9,10 +9,12 @@ export function visualFeatureReadError(key:VisualFeatureKey):void;
 export function acceptVisualFeatures(value:unknown):void;
 export function visualFeaturesReadError():void;
 export function setVisualFeaturesConnected(value:unknown):void;
-export function visualFeatureOwner(user:{uid?:string;email?:string|null;emailVerified?:boolean}|null|undefined):boolean;
-export function writeVisualFeature(getUser:()=>{uid?:string;email?:string|null;emailVerified?:boolean}|null|undefined,key:VisualFeatureKey,value:boolean,setValue:(path:string,value:boolean)=>Promise<void>):Promise<void>;
+export type VisualFeatureOwner={uid?:string;email?:string|null;emailVerified?:boolean;getIdTokenResult?:()=>Promise<{claims:Record<string,unknown>;signInProvider:string|null}>};
+export function visualFeatureOwner(user:VisualFeatureOwner|null|undefined):boolean;
+export function visualFeatureGoogleOwner(user:VisualFeatureOwner|null|undefined):Promise<boolean>;
+export function writeVisualFeature(getUser:()=>VisualFeatureOwner|null|undefined,key:VisualFeatureKey,value:boolean,setValue:(path:string,value:boolean)=>Promise<void>):Promise<void>;
 export const VISUAL_FEATURE_ROLLOUT_READY:boolean;
-export function createVisualFeatureStore(enabled:boolean):Readonly<{
+export function createVisualFeatureStore(enabled:boolean,requireGoogle?:boolean):Readonly<{
   visualFeatures:typeof visualFeatures;
   subscribeVisualFeatures:typeof subscribeVisualFeatures;
   acceptVisualFeature:typeof acceptVisualFeature;
@@ -22,3 +24,7 @@ export function createVisualFeatureStore(enabled:boolean):Readonly<{
   setVisualFeaturesConnected:typeof setVisualFeaturesConnected;
   writeVisualFeature:typeof writeVisualFeature;
 }>;
+
+export type VisualFeatureSubscribe=(path:string,onValue:(value:unknown)=>void,onError:()=>void)=>()=>void;
+export function watchVisualFeatureLeaves(subscribe:VisualFeatureSubscribe):()=>void;
+export function watchVisualFeatureLeavesFixture(store:ReturnType<typeof createVisualFeatureStore>,subscribe:VisualFeatureSubscribe):()=>void;

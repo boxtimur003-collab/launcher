@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { log } from './logger';
 import { getSettings } from './store';
+import { revealWindow } from './windowReveal';
 import type { Settings } from '../shared/types';
 
 let tray: Tray | null = null;
@@ -22,11 +23,7 @@ export const trayAvailable = (): boolean => tray !== null;
 export const startedHidden = (): boolean => process.argv.includes('--hidden');
 
 export function showMainWindow(): void {
-  const w = getWin();
-  if (!w || w.isDestroyed()) return;
-  if (!w.isVisible()) w.show();
-  if (w.isMinimized()) w.restore();
-  w.focus();
+  revealWindow(getWin());
 }
 
 export function initTray(windowGetter: () => BrowserWindow | null, iconPath: string): void {

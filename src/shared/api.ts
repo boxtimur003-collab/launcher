@@ -87,8 +87,8 @@ export interface TimorApi {
   };
   overlay: {
     publish(json: string): Promise<string>;
-    /** Кадр видео для окна звонка в игре: [ширина, высота, RGB…]; пустой массив убирает кадр. */
-    frame(bytes: Uint8Array): Promise<void>;
+    /** Только удалённый кадр: [UUID поколения, ширина, высота, RGB…]. Пустой массив удаляет кадр; false означает отклонение/замену. */
+    frame(bytes: Uint8Array): Promise<boolean>;
   };
   screen: {
     sources(): Promise<ScreenSource[]>;
