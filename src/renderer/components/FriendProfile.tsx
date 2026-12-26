@@ -1,3 +1,4 @@
+import { OwnGuidanceRequestButton } from './OwnGuidance';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock3, Earth, Gamepad2, Globe, Mountain, Users, X } from 'lucide-react';
@@ -115,6 +116,7 @@ export function FriendProfile({ friend, presence, anchor, onClose, onJoin }: {
   };
   return createPortal(
     <div className="friend-profile-popover" role="dialog" aria-label={`Профиль ${friend.name}`} ref={panel}>
+      <OwnGuidanceRequestButton profileUid={friend.otherUid} acceptedFriend={friend.state==='friend'}/>
       <div className="friend-profile-top">
         <Avatar uid={friend.otherUid} name={friend.name} size={66} online={activityOnline(activeAt,activeClock,Boolean(p),S.diagnosticsEnabled)}/>
         <div className="friend-profile-name">

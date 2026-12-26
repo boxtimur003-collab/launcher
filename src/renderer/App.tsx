@@ -1,3 +1,4 @@
+import { OwnGuidanceProvider } from './components/OwnGuidance';
 import {useAssistantAccountBoundaryReady} from './social/localAssistantAccountBoundary';
 import {LocalAssistantDock} from './components/LocalAssistantDock';
 import {useSocial} from './social/SocialProvider';
@@ -33,7 +34,7 @@ export function App(): JSX.Element {
   const S=useSocial();
   const assistantBoundaryReady=useAssistantAccountBoundaryReady();
   return (
-    <div className={`app${V.room ? ' has-dock' : ''}`}>
+    <OwnGuidanceProvider><div className={`app${V.room ? ' has-dock' : ''}`}>
       <Titlebar />
       <UpdateBanner />
       <div className="body">
@@ -62,6 +63,6 @@ export function App(): JSX.Element {
       {L.modal === 'launchers' && <LauncherImportModal />}
       {L.detailsId && <InstanceModal key={L.detailsId} />}
       <CrashModal />
-    </div>
+    </div></OwnGuidanceProvider>
   );
 }

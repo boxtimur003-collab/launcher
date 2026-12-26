@@ -1,0 +1,43 @@
+:root {
+  color-scheme: dark;
+  --surface: #172331;
+  --text: #e9f4fb;
+  --border: #456176;
+  font: 16px system-ui;
+}
+body {
+  margin: 0;
+  padding: 24px;
+  background: #101b28;
+  color: var(--text);
+}
+#root {
+  max-width: 760px;
+  margin: auto;
+}
+.card {
+  background: #203348;
+  border: 1px solid #456176;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 6px 0;
+}
+button,
+.btn {
+  background: #304d64;
+  color: #e9f4fb;
+  border: 1px solid #597b97;
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  cursor: pointer;
+  margin: 4px;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+a {
+  color: #86d3ec;
+}

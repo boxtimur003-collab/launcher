@@ -1,3 +1,4 @@
+import {stopOwnGuidanceBeforeAuthChange} from './helpGuidanceBoundary';
 import {resetLocalAssistantAccount} from './localAssistantAccountBoundary';
 import { watchDiagnosticLease } from '../../../web/assets/device-sessions.mjs';
 import { conversationVisible } from '../../shared/contextMenu';
@@ -653,6 +654,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         );
       },
       async logout() {
+        stopOwnGuidanceBeforeAuthChange();
         leaving.current = true;
         await resetLocalAssistantAccount();
         if (uid) await withTimeout(remove(ref(rtdb, `status/${uid}`))).catch(() => undefined);
