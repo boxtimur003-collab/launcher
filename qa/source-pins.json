@@ -21,7 +21,7 @@
   },
   {
     "path": "qa/host-main.ts",
-    "sha256": "3e345b4b2906fd8ee04ca9e32488a21e94f7258b3f960409c7f00f26e342d24e"
+    "sha256": "f3681e0aeb449d0023ff9d44cbe6b9664c48370d301d37e584428d2227632f21"
   },
   {
     "path": "qa/prepare.mjs",

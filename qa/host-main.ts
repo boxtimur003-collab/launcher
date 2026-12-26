@@ -32,7 +32,12 @@ async function run(){
  const oldUser={},newUser={},epoch=new VpnPreviewEpoch<object>();const begin=epoch.begin(oldUser,oldUser,()=>true);assert.notEqual(begin,null);assert(epoch.complete(oldUser,oldUser,begin!));
  // The actual stock synchronous reset is the host proof. Synthetic lifecycle identities only.
  const reset=await evalApi(a,'window.timor.vpn.resetAccountAccess()');assert(epoch.reset(()=>reset===true));assert(!epoch.visible());assert(!epoch.complete(oldUser,newUser,begin!));await lockedStatus(a);await denied(a);note('logout reset synchronous, stale Gate result cannot reopen, all provider/profile operations still denied');
- const foreignWin=await create(expected,false,guard);assert.equal(await evalApi(foreignWin,'window.timor.vpn.resetAccountAccess()'),false);assert.equal(await evalApi(foreignWin,'window.timor.vpn.status().then(()=>false,()=>true)'),true);assert(failures.includes('window'));note('untracked second window rejected');
+ const foreignWin=await create(expected,false,guard);
+ const senderStart=failures.length;assert.equal(await evalApi(foreignWin,'window.timor.vpn.resetAccountAccess()'),false);assert.equal(await evalApi(foreignWin,'window.timor.vpn.status().then(()=>false,()=>true)'),true);assert.deepEqual(failures.slice(senderStart),['sender','sender']);
+ // Deliberately change the active-window callback without tracking it. Distinguish
+ // exact sender mismatch (above) from a disconnected active/owned window identity.
+ current=foreignWin;const windowStart=failures.length;assert.equal(await evalApi(foreignWin,'window.timor.vpn.resetAccountAccess()'),false);assert.equal(await evalApi(foreignWin,'window.timor.vpn.status().then(()=>false,()=>true)'),true);assert.deepEqual(failures.slice(windowStart),['window','window']);current=a;
+ note('untracked sender and active/owned window mismatch independently rejected');
  await a.loadFile(foreign);assert.equal(await evalApi(a,'window.timor.vpn.resetAccountAccess()'),false);assert.equal(await evalApi(a,'window.timor.vpn.status().then(()=>false,()=>true)'),true);assert(failures.includes('url'));note('tracked window with wrong file URL rejected');
  await a.loadFile(expected);assert.equal(await evalApi(a,'window.timor.vpn.resetAccountAccess()'),true);await lockedStatus(a);await denied(a);note('navigation back cannot restore native entitlement');
  const b=await create(expected,true,guard);assert.equal(await evalApi(a,'window.timor.vpn.resetAccountAccess()'),false);assert.equal(await evalApi(a,'window.timor.vpn.status().then(()=>false,()=>true)'),true);assert.equal(await evalApi(b,'window.timor.vpn.resetAccountAccess()'),true);await lockedStatus(b);await denied(b);note('replacement tracked window revokes previous window and remains hard locked');
