@@ -19,9 +19,8 @@ type RealitySettings = Readonly<{
  * direct fallback or process arguments. Fields may contain account secrets. */
 export type XrayXhttpOutboundDraft=Readonly<{
   protocol:'vless';
-  settings:Readonly<{vnext:readonly [Readonly<{
-    address:string;port:number;users:readonly [Readonly<{id:string;encryption:'none'}>];
-  }>]}>;
+  // v26.12.22 removed legacy settings.vnext; emit only its flat settings.
+  settings:Readonly<{address:string;port:number;id:string;encryption:'none'}>;
   streamSettings:Readonly<{
     network:'xhttp';security:'reality';xhttpSettings:XhttpSettings;realitySettings:RealitySettings;
   }>;
@@ -86,27 +85,35 @@ function build(p:Parts):XrayXhttpDraft{
     serverName,fingerprint:'chrome',password:key(p.password),shortId:shortId(p.shortId),
     ...(p.spiderX===undefined?{}:{spiderX:path(p.spiderX)}),
   });
-  const user=Object.freeze({id:p.id,encryption:'none'} as const);
-  const next=Object.freeze({address,port:port(p.port),users:Object.freeze([user] as const)});
+  const settings=Object.freeze({address,port:port(p.port),id:p.id,encryption:'none'} as const);
   return Object.freeze({backend:'xray',status:'offline-only-disabled',outbound:Object.freeze({
-    protocol:'vless',settings:Object.freeze({vnext:Object.freeze([next] as const)}),
+    protocol:'vless',settings,
     streamSettings:Object.freeze({network:'xhttp',security:'reality',xhttpSettings,realitySettings}),
   })});
 }
 function fromJson(raw:string):XrayXhttpDraft{
   const p=jsonRecord(singleJsonProfile(raw),['protocol','settings','streamSettings']);
   if(p.protocol!=='vless')return fail();
-  const settings=jsonRecord(p.settings,['vnext']);
-  const next=jsonRecord(one(settings.vnext),['address','port','users']);
-  if(typeof next.port!=='number')return fail();
-  const user=jsonRecord(one(next.users),['id','encryption'],['flow']);
+  // Read strictly either historical single-user JSON input or the current
+  // flat JSON input; never forward a mixed or nested object to the core.
+  let address:unknown,portValue:unknown,id:unknown,encryption:unknown,flow:unknown;
+  if(p.settings&&typeof p.settings==='object'&&Object.hasOwn(p.settings,'vnext')){
+    const settings=jsonRecord(p.settings,['vnext']);
+    const next=jsonRecord(one(settings.vnext),['address','port','users']);
+    const user=jsonRecord(one(next.users),['id','encryption'],['flow']);
+    ({address,port:portValue}=next);({id,encryption,flow}=user);
+  }else{
+    const settings=jsonRecord(p.settings,['address','port','id','encryption'],['flow']);
+    ({address,port:portValue,id,encryption,flow}=settings);
+  }
+  if(typeof portValue!=='number')return fail();
   const stream=jsonRecord(p.streamSettings,['network','security','realitySettings'],['xhttpSettings','splithttpSettings']);
   if((stream.network!=='xhttp'&&stream.network!=='splithttp')||stream.security!=='reality'||
       (stream.xhttpSettings===undefined)===(stream.splithttpSettings===undefined))return fail();
   const x=jsonRecord(stream.xhttpSettings??stream.splithttpSettings,['path','mode'],['host']);
   const r=jsonRecord(stream.realitySettings,['serverName','fingerprint','shortId'],['password','publicKey','spiderX']);
   if((r.password===undefined)===(r.publicKey===undefined))return fail();
-  return build({address:next.address,port:next.port,id:user.id,encryption:user.encryption,flow:user.flow,
+  return build({address,port:portValue,id,encryption,flow,
     serverName:r.serverName,fingerprint:r.fingerprint,password:r.password??r.publicKey,shortId:r.shortId,
     spiderX:r.spiderX,host:x.host,path:x.path,mode:x.mode});
 }

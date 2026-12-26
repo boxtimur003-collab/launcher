@@ -167,32 +167,39 @@ function build(p) {
     shortId: shortId(p.shortId),
     ...p.spiderX === void 0 ? {} : { spiderX: path(p.spiderX) }
   });
-  const user = Object.freeze({ id: p.id, encryption: "none" });
-  const next = Object.freeze({ address, port: port(p.port), users: Object.freeze([user]) });
+  const settings = Object.freeze({ address, port: port(p.port), id: p.id, encryption: "none" });
   return Object.freeze({ backend: "xray", status: "offline-only-disabled", outbound: Object.freeze({
     protocol: "vless",
-    settings: Object.freeze({ vnext: Object.freeze([next]) }),
+    settings,
     streamSettings: Object.freeze({ network: "xhttp", security: "reality", xhttpSettings, realitySettings })
   }) });
 }
 function fromJson(raw) {
   const p = jsonRecord(singleJsonProfile(raw), ["protocol", "settings", "streamSettings"]);
   if (p.protocol !== "vless") return fail();
-  const settings = jsonRecord(p.settings, ["vnext"]);
-  const next = jsonRecord(one(settings.vnext), ["address", "port", "users"]);
-  if (typeof next.port !== "number") return fail();
-  const user = jsonRecord(one(next.users), ["id", "encryption"], ["flow"]);
+  let address, portValue, id2, encryption, flow;
+  if (p.settings && typeof p.settings === "object" && Object.hasOwn(p.settings, "vnext")) {
+    const settings = jsonRecord(p.settings, ["vnext"]);
+    const next = jsonRecord(one(settings.vnext), ["address", "port", "users"]);
+    const user = jsonRecord(one(next.users), ["id", "encryption"], ["flow"]);
+    ({ address, port: portValue } = next);
+    ({ id: id2, encryption, flow } = user);
+  } else {
+    const settings = jsonRecord(p.settings, ["address", "port", "id", "encryption"], ["flow"]);
+    ({ address, port: portValue, id: id2, encryption, flow } = settings);
+  }
+  if (typeof portValue !== "number") return fail();
   const stream = jsonRecord(p.streamSettings, ["network", "security", "realitySettings"], ["xhttpSettings", "splithttpSettings"]);
   if (stream.network !== "xhttp" && stream.network !== "splithttp" || stream.security !== "reality" || stream.xhttpSettings === void 0 === (stream.splithttpSettings === void 0)) return fail();
   const x = jsonRecord(stream.xhttpSettings ?? stream.splithttpSettings, ["path", "mode"], ["host"]);
   const r = jsonRecord(stream.realitySettings, ["serverName", "fingerprint", "shortId"], ["password", "publicKey", "spiderX"]);
   if (r.password === void 0 === (r.publicKey === void 0)) return fail();
   return build({
-    address: next.address,
-    port: next.port,
-    id: user.id,
-    encryption: user.encryption,
-    flow: user.flow,
+    address,
+    port: portValue,
+    id: id2,
+    encryption,
+    flow,
     serverName: r.serverName,
     fingerprint: r.fingerprint,
     password: r.password ?? r.publicKey,
@@ -261,7 +268,7 @@ var modes2 = ["auto", "packet-up", "stream-up", "stream-one"];
 for (const mode2 of modes2) {
   const supplied = JSON.stringify({
     protocol: "vless",
-    settings: { vnext: [{ address: "endpoint.example.com", port: 443, users: [{ id, encryption: "none" }] }] },
+    settings: { address: "endpoint.example.com", port: 443, id, encryption: "none" },
     streamSettings: { network: "xhttp", security: "reality", xhttpSettings: { host: "host.example.org", path: "/fixture/", mode: mode2 }, realitySettings: { serverName: "identity.example.net", fingerprint: "chrome", password: material, shortId: shortId2 } }
   });
   const result = generateXrayXhttpOutboundDraft(supplied);

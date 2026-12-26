@@ -10,7 +10,7 @@ if(typeof material!=='string')throw Error('fixture key generation failed');
 const id=randomUUID(),shortId=randomBytes(8).toString('hex');
 const modes=['auto','packet-up','stream-up','stream-one'] as const;
 for(const mode of modes){
-  const supplied=JSON.stringify({protocol:'vless',settings:{vnext:[{address:'endpoint.example.com',port:443,users:[{id,encryption:'none'}]}]},
+  const supplied=JSON.stringify({protocol:'vless',settings:{address:'endpoint.example.com',port:443,id,encryption:'none'},
     streamSettings:{network:'xhttp',security:'reality',xhttpSettings:{host:'host.example.org',path:'/fixture/',mode},realitySettings:{serverName:'identity.example.net',fingerprint:'chrome',password:material,shortId}}});
   const result=generateXrayXhttpOutboundDraft(supplied);
   if(result.status!=='offline-only-disabled')throw Error('draft unexpectedly active');

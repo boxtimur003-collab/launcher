@@ -185,16 +185,35 @@ def validate_fixtures(dir):
         out=config["outbounds"][0]
         need(set(out)=={"protocol","settings","streamSettings"} and out["protocol"]=="vless",
              "Unexpected synthetic outbound")
-        nxt=out["settings"]["vnext"]
+        settings=out["settings"]
         stream=out["streamSettings"]
-        need(len(nxt)==1 and nxt[0]["address"]=="endpoint.example.com" and nxt[0]["port"]==443
-             and len(nxt[0]["users"])==1 and stream["network"]=="xhttp"
+        need(set(settings)=={"address","port","id","encryption"} and settings["address"]=="endpoint.example.com"
+             and settings["port"]==443 and settings["encryption"]=="none"
+             and stream["network"]=="xhttp"
              and stream["security"]=="reality" and set(stream)=={"network","security","xhttpSettings","realitySettings"},
              "Unexpected synthetic endpoint")
         expected="not-a-mode" if name=="negative.json" else name[:-5]
         need(stream["xhttpSettings"]=={"host":"host.example.org","path":"/fixture/","mode":expected}
              and stream["realitySettings"]["serverName"]=="identity.example.net"
              and stream["realitySettings"]["fingerprint"]=="chrome","Unexpected synthetic profile")
+
+def schema_reason(stdout, stderr):
+    # Fixed allowlist of upstream schema error categories; never emit the
+    # actual message because Xray may quote input credentials/path values.
+    data=(stdout+stderr).lower()
+    categories=(
+        (b"settings.vnext","REMOVED_LEGACY_VNEXT"),
+        (b"failed to build xhttp config","XHTTP_CONFIG"),
+        (b"unsupported mode:","XHTTP_MODE"),
+        (b"failed to build reality config","REALITY_CONFIG"),
+        (b"failed to build outbound","OUTBOUND_CONFIG"),
+        (b"invalid \"password\"","REALITY_PASSWORD_FORMAT"),
+        (b"invalid \"shortid\"","REALITY_SHORTID_FORMAT"),
+        (b"failed to load config","CONFIG_LOAD"),
+    )
+    for marker,reason in categories:
+        if marker in data:return reason
+    return "UNKNOWN_SCHEMA_REASON"
 
 def run():
     parser=argparse.ArgumentParser()
@@ -228,7 +247,9 @@ def run():
         print("XRAY_ARCHIVE_SHA256",ARCHIVE_SHA256,"bytes",archive_bytes,flush=True)
         print("XRAY_BINARY_SHA256",binary_hash,"bytes",binary_bytes,"ELF64/x64",flush=True)
         for name in (*MODES,"negative"):
-            status,stdout,_=invoke([str(gate),"--check",str(binary),str(fixture_dir/(name+".json"))],dir)
+            status,stdout,stderr=invoke([str(gate),"--check",str(binary),str(fixture_dir/(name+".json"))],dir)
+            print("XRAY_SCHEMA_RESULT",name,"exit",status,
+                  "reason",schema_reason(stdout,stderr) if status!=0 else "NONE",flush=True)
             # Never return stdout/stderr; even synthetic configuration values
             # are unnecessary in the report. Kill-on-syscall violations fail.
             if status==-signal.SIGSYS:
