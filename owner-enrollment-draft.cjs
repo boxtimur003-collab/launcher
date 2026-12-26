@@ -93,5 +93,5 @@ function makeOwnerEnrollmentFixture({ownerEmail,ports,clock=()=>Date.now()}){
  if(typeof ownerEmail!=='string'||!/^[a-z0-9-]+@example\.invalid$/.test(ownerEmail))throw denied();
  return makeBoundary({ownerEmail,ports,clock});
 }
-function createProductionOwnerEnrollment(){throw denied();}
+function createProductionOwnerEnrollment({ports,clock=()=>Date.now()}={}){if(!OWNER_ENROLLMENT_READY)throw denied();return makeBoundary({ownerEmail:OWNER_EMAIL,ports,clock});}
 module.exports={OWNER_ENROLLMENT_READY,OWNER_EMAIL,makeOwnerEnrollmentFixture,createProductionOwnerEnrollment};

@@ -5,6 +5,8 @@ const {generateKeyPairSync,sign}=require('node:crypto');
 const {makeOwnerEnrollmentFixture}=require('./owner-enrollment-draft.cjs');
 const {ENROLLED_HELP_BOUNDARY_READY,makeEnrolledHelpBoundaryFixture,createProductionEnrolledHelpBoundary}=require('./enrolled-help-boundary-draft.cjs');
 const {canonical,registration,command}=require('./help-broker.cjs');
+const {scopedHelpFirestore,PRODUCTION_ADAPTER_READY,createProductionScopedFirebasePorts}=require('./scoped-firebase-adapter.cjs');
+const {HOSTVDS_GUIDANCE_READY,makeHttpFixture,listenLoopback,startProduction}=require('./http-service-draft.cjs');
 const OWNER_EMAIL='owner-bootstrap@example.invalid',OWNER='synthetic-owner',HOST='synthetic-friend',REPLACEMENT='synthetic-replacement';
 function fixture(){
  let wall=1800000000000,pin=null,challenge=null,pinReads=0,pinWrites=0,afterBroker=null;
@@ -38,7 +40,8 @@ function fixture(){
      queue=job.catch(()=>undefined);return job;
    }
  };
- const boundary=makeEnrolledHelpBoundaryFixture({auth,firestore,serverTimestamp:()=>wall,readPin,deletedStatus,ownerEmail:OWNER_EMAIL,clock:()=>wall});
+ const scoped=scopedHelpFirestore(firestore,()=>wall);
+ const boundary=makeEnrolledHelpBoundaryFixture({auth,firestore:scoped,serverTimestamp:()=>wall,readPin,deletedStatus,ownerEmail:OWNER_EMAIL,clock:()=>wall});
  async function invoke(id,data){wall+=50;return (await boundary.call(token(id),{data})).result;}
  async function device(id){
   const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),j=pair.publicKey.export({format:'jwk'}),key={kty:j.kty,crv:j.crv,x:j.x,y:j.y};
@@ -53,7 +56,7 @@ function fixture(){
    assert.equal(pending.phase,'requested');assert.equal((await helper.call('accept',p)).phase,'helper-accepted');
    return {host,helper,p,scope};
  }
- return {accounts,records,deleted,enroll,boundary,invoke,device,bind,active,state:()=>({pin,pinReads,pinWrites}),changePin:x=>{pin=x;},after:x=>{afterBroker=x;},advance:n=>{wall+=n;}};
+ return {accounts,records,deleted,enroll,boundary,auth,token,clock:()=>wall,scoped,invoke,device,bind,active,state:()=>({pin,pinReads,pinWrites}),changePin:x=>{pin=x;},after:x=>{afterBroker=x;},advance:n=>{wall+=n;}};
 }
 test('production composition remains disabled and no pin means no help device registration',async()=>{
  assert.equal(ENROLLED_HELP_BOUNDARY_READY,false);assert.throws(createProductionEnrolledHelpBoundary);
@@ -91,4 +94,42 @@ test('ordinary peer deletion and owner token revocation deny subsequent scoped a
  const f=fixture();await f.bind();const {host,helper,p,scope}=await f.active();await host.call('consent',p);
  f.deleted.set(HOST,{firestore:false,rtdb:true});const out=await helper.call('action',{...p,tile:'java',operation:'highlight'});assert.equal(out.ended,true);assert.equal(f.records.get('helpBrokerSessions/'+scope.request).pendingAction,null);
  f.accounts.get(OWNER).revoked=true;await assert.rejects(helper.call('current'));assert.equal(f.state().pinWrites,1);
+});
+
+test('scoped Firestore adapter denies arbitrary collections, forged refs, deletion writes, pin overwrite, arbitrary notices',async()=>{
+ const f=fixture();assert.equal(PRODUCTION_ADAPTER_READY,false);assert.throws(createProductionScopedFirebasePorts);
+ for(const p of ['users/'+HOST,'ownerEnrollment/current','ownerEnrollmentChallenges/current','helpBrokerRate','chats/'+HOST+'/messages/arbitrary','tunnel/'+HOST])assert.throws(()=>f.scoped.doc(p));
+ await assert.rejects(f.scoped.runTransaction(tx=>tx.set(f.scoped.doc('deletedAccounts/'+HOST),{bad:true})));
+ await assert.rejects(f.scoped.runTransaction(tx=>tx.get({path:'deletedAccounts/'+HOST,kind:'read-only'})));
+ const chat=[HOST,OWNER].sort().join('_'),notice=f.scoped.doc('chats/'+chat+'/messages/help-'+'a'.repeat(32));
+ await assert.rejects(f.scoped.runTransaction(tx=>tx.create(notice,{from:HOST,text:'arbitrary',at:1})));
+ assert(!f.records.has(notice.path));
+});
+test('actual loopback HTTP service exact routes/origin/token/body; self-enrollment and signed broker command through same scoped transport',async()=>{
+ assert.equal(HOSTVDS_GUIDANCE_READY,false);await assert.rejects(startProduction());
+ const f=fixture(),origin='https://owner-guidance.example.invalid',server=makeHttpFixture({auth:f.auth,enrollment:f.enroll,guidance:f.boundary,allowedOrigin:origin,clock:f.clock});
+ const addr=await listenLoopback(server,0,true);assert.equal(addr.address,'127.0.0.1');
+ const request=async(route,data,opts={})=>{
+  const res=await fetch('http://127.0.0.1:'+addr.port+route,{method:opts.method||'POST',headers:{Origin:opts.origin??origin,'Content-Type':'application/json',...(opts.noToken?{}:{Authorization:'Bearer '+f.token(opts.uid??OWNER)})},body:JSON.stringify({data}),signal:AbortSignal.timeout(3000)});
+  return {status:res.status,json:await res.json(),origin:res.headers.get('access-control-allow-origin')};
+ };
+ try{
+  assert.equal((await request('/v1/owner-enrollment',{action:'begin'},{origin:'https://wrong.example.invalid'})).status,403);
+  assert.equal((await request('/unknown',{action:'begin'})).status,403);
+  assert.equal((await request('/v1/owner-enrollment',{action:'begin'},{noToken:true})).status,403);
+  assert.equal((await request('/v1/owner-enrollment',{action:'begin',uid:HOST})).status,403);
+  assert.equal((await request('/v1/owner-enrollment',{action:'begin'},{uid:HOST})).status,403);
+  assert.equal((await request('/v1/owner-enrollment',{action:'begin',large:'x'.repeat(5000)})).status,413);
+  const c=await request('/v1/owner-enrollment',{action:'begin'});assert.equal(c.status,200);assert.equal(c.origin,origin);assert.equal(c.json.result.status,'confirm-required');
+  const bound=await request('/v1/owner-enrollment',{action:'confirm-owner-enrollment',challenge:c.json.result.challenge});assert.deepEqual(bound.json,{result:{status:'enrolled'}});
+  const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),j=pair.publicKey.export({format:'jwk'}),key={kty:j.kty,crv:j.crv,x:j.x,y:j.y};
+  const proof=body=>sign('sha256',Buffer.from(canonical(body)),{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url');
+  const reg=await request('/v1/help-broker',{action:'issueDevice',publicKey:key});assert.equal(reg.status,200);
+  const {challenge,nonce}=reg.json.result;
+  const device=await request('/v1/help-broker',{action:'registerDevice',challenge,signature:proof(registration(OWNER,challenge,nonce,key))});assert.equal(device.status,200);
+  const d=device.json.result;assert.equal(d.ownerUid,OWNER);
+  const at=f.clock(),seq=1,payload={};
+  const commandResult=await request('/v1/help-broker',{action:'command',op:'current',device:d.device,generation:d.generation,seq,at,payload,signature:proof(command(OWNER,d.device,d.generation,seq,at,'current',payload))});
+  assert.equal(commandResult.status,200);assert.deepEqual(commandResult.json,{result:{none:true}});
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });

@@ -1,17 +1,17 @@
-name: Owner enrollment + own semantic guidance (isolated emulator QA)
+name: HostVDS standalone scoped own guidance HTTP (isolated emulator QA)
 on:
   push:
     branches:
-      - qa/owner-guidance-emulator-dec26
+      - qa/hostvds-owner-guidance-dec26
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: qa-owner-guidance-emulator-dec26
+  group: qa-hostvds-owner-guidance-dec26
   cancel-in-progress: true
 jobs:
   emulator-proof:
-    if: github.ref == 'refs/heads/qa/owner-guidance-emulator-dec26'
+    if: github.ref == 'refs/heads/qa/hostvds-owner-guidance-dec26'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -27,13 +27,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git ls-files | wc -l)" -eq 17
-          test "$(git ls-files .github/workflows)" = '.github/workflows/owner-guidance-emulator-qa.yml'
+          test "$(git ls-files | wc -l)" -eq 16
+          test "$(git ls-files .github/workflows)" = '.github/workflows/hostvds-guidance-emulator-qa.yml'
           if git ls-files | grep -Ei '(^|/)(\.firebaserc|\.env|service-account[^/]*)$|\.(p12|pfx|pkcs12|jks|keystore|pem|key)$'; then
             echo 'Unexpected credential path'; exit 1
           fi
           digest=$(git -c core.quotepath=false ls-tree -r HEAD | grep -v $'\t.github/workflows/' | sha256sum | cut -d' ' -f1)
-          test "$digest" = '173f70b0c5532b2ddffa055d67af39c1704256940de003dd01c1077537ba3b0f'
+          test "$digest" = '2930bd91e048b20bd04ac93e4bfa3ae26f21da0f7295fc794eb9fc48eaae14c4'
           test "$(id -u)" -ne 0
           printf 'Exact synthetic QA source digest %s (non-root)\n' "$digest"
       - uses: actions/setup-node@v4
@@ -48,8 +48,8 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefix tools/cli --ignore-scripts
-          npm ci --prefix tools/admin --ignore-scripts
-          node -e "require('node:assert/strict').equal(require('./tools/cli/node_modules/firebase-tools/package.json').version,'16.0.1');require('node:assert/strict').equal(require('./tools/admin/node_modules/firebase-admin/package.json').version,'14.7.0');"
+          npm ci --ignore-scripts
+          node -e "require('node:assert/strict').equal(require('./tools/cli/node_modules/firebase-tools/package.json').version,'16.0.1');require('node:assert/strict').equal(require('./node_modules/firebase-admin/package.json').version,'14.7.0');"
           java -version
           test "$(java -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p')" = 25
       - name: Verify exact emulator metadata and download only official pinned assets
@@ -87,17 +87,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test owner-enrollment.test.cjs integration.test.cjs
-      - name: Actual local Auth + Firestore + RTDB immutable enrollment transaction
+          npm test
+      - name: Actual local Auth + Firestore + RTDB scoped loopback HTTP service fixture
         shell: bash
         run: |
           set -euo pipefail
           test -d "$OWNER_GUIDANCE_QA_WORK/cache"
-          env -i PATH="$PATH" JAVA_HOME="$JAVA_HOME" HOME="$OWNER_GUIDANCE_QA_WORK/home" XDG_CONFIG_HOME="$OWNER_GUIDANCE_QA_WORK/xdg" XDG_CACHE_HOME="$OWNER_GUIDANCE_QA_WORK/home/.cache" CI=true FIREBASE_EMULATORS_PATH="$OWNER_GUIDANCE_QA_WORK/cache" NODE_PATH="$PWD/tools/admin/node_modules" "$PWD/tools/cli/node_modules/.bin/firebase" emulators:exec --project demo-timor-owner-enroll --only auth,firestore,database 'node emulator-test.cjs'
-      - name: Fresh actual local emulators + signed own guidance composition
-        shell: bash
-        run: |
-          set -euo pipefail
-          env -i PATH="$PATH" JAVA_HOME="$JAVA_HOME" HOME="$OWNER_GUIDANCE_QA_WORK/home" XDG_CONFIG_HOME="$OWNER_GUIDANCE_QA_WORK/xdg" XDG_CACHE_HOME="$OWNER_GUIDANCE_QA_WORK/home/.cache" CI=true FIREBASE_EMULATORS_PATH="$OWNER_GUIDANCE_QA_WORK/cache" NODE_PATH="$PWD/tools/admin/node_modules" "$PWD/tools/cli/node_modules/.bin/firebase" emulators:exec --project demo-timor-owner-enroll --only auth,firestore,database 'node enrollment-guidance-emulator-test.cjs'
-          printf '### Actual isolated owner enrollment + semantic guidance emulator proof\n\nNo live Auth, real UID, production endpoint, IAM, native consent or OS control.\n' >> "$GITHUB_STEP_SUMMARY"
-      # No Firebase login, deployment, secrets, write token, artifacts, or production route.
+          env -i PATH="$PATH" JAVA_HOME="$JAVA_HOME" HOME="$OWNER_GUIDANCE_QA_WORK/home" XDG_CONFIG_HOME="$OWNER_GUIDANCE_QA_WORK/xdg" XDG_CACHE_HOME="$OWNER_GUIDANCE_QA_WORK/home/.cache" CI=true FIREBASE_EMULATORS_PATH="$OWNER_GUIDANCE_QA_WORK/cache" "$PWD/tools/cli/node_modules/.bin/firebase" emulators:exec --project demo-timor-owner-enroll --only auth,firestore,database 'node emulator-service-test.cjs'
+          printf '### Actual scoped standalone HTTP service emulator proof\n\nLoopback only; no VPS access, live Auth, real UID, production startup, IAM, native consent or OS control.\n' >> "$GITHUB_STEP_SUMMARY"
+      # No Firebase login/deployment, VPS access, secrets, production startup, write token, or artifacts.

@@ -18,8 +18,8 @@ const authTimeValid=(authTime,now)=>Number.isSafeInteger(authTime)&&authTime>0&&
 const subjectOk=s=>typeof s==='string'&&s.length>0&&s.length<=512&&!/[\x00-\x1f\x7f]/.test(s);
 const validPin=p=>exact(p,['v','ownerUid','googleSubjectSha256','createdAt'])&&p.v===1&&uidOk(p.ownerUid)&&hex(p.googleSubjectSha256)&&Number.isSafeInteger(p.createdAt)&&p.createdAt>0;
 const samePin=(a,b)=>validPin(a)&&validPin(b)&&a.ownerUid===b.ownerUid&&eq(a.googleSubjectSha256,b.googleSubjectSha256)&&a.createdAt===b.createdAt;
-function makeEnrolledHelpBoundaryFixture({auth,firestore,serverTimestamp,readPin,deletedStatus,ownerEmail,clock=()=>Date.now()}){
- if(typeof ownerEmail!=='string'||!/^[a-z0-9-]+@example\.invalid$/.test(ownerEmail)||!auth||typeof auth.verifyIdToken!=='function'||typeof auth.getUser!=='function'||!firestore||typeof serverTimestamp!=='function'||typeof readPin!=='function'||typeof deletedStatus!=='function')throw fail();
+function makeBoundary({auth,firestore,serverTimestamp,readPin,deletedStatus,ownerEmail,clock=()=>Date.now()}){
+ if(!emailOk(ownerEmail)||!auth||typeof auth.verifyIdToken!=='function'||typeof auth.getUser!=='function'||!firestore||typeof serverTimestamp!=='function'||typeof readPin!=='function'||typeof deletedStatus!=='function')throw fail();
  const now=()=>{const v=clock();if(!Number.isSafeInteger(v)||v<=0)throw fail();return v;};
  async function getPin(){const p=await readPin();if(!validPin(p))throw fail();return Object.freeze({...p});}
  async function pinStill(p){return samePin(p,await getPin());}
@@ -66,5 +66,6 @@ function makeEnrolledHelpBoundaryFixture({auth,firestore,serverTimestamp,readPin
   }catch{throw fail();}}
  });
 }
-function createProductionEnrolledHelpBoundary(){throw fail();}
+function makeEnrolledHelpBoundaryFixture(config){if(typeof config?.ownerEmail!=='string'||!/^[a-z0-9-]+@example\.invalid$/.test(config.ownerEmail))throw fail();return makeBoundary(config);}
+function createProductionEnrolledHelpBoundary(config={}){if(!ENROLLED_HELP_BOUNDARY_READY)throw fail();return makeBoundary({...config,ownerEmail:'boxtimur003@gmail.com'});}
 module.exports={ENROLLED_HELP_BOUNDARY_READY,makeEnrolledHelpBoundaryFixture,createProductionEnrolledHelpBoundary};
