@@ -2,6 +2,7 @@
 // Fixture-only trusted-host contract. Never register or invoke from a renderer.
 const {randomBytes}=require('node:crypto');
 const {PROVIDERS,selection}=require('./vpn-provider-authority-v2-draft.cjs');
+const {currentOwnerSession,validReviewBinding,PRODUCTION_PROVIDER_REVIEW_ENABLED}=require('./vpn-provider-review-v2-draft.cjs');
 const PRODUCTION_PROVIDER_APPROVAL_ENABLED=false;
 const fail=()=>{throw Error('VPN provider approval unavailable');};
 const id=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
@@ -20,9 +21,9 @@ const reviewKeys=['v','uid','ownerUid','ownerAuthTime','ownerFenceGeneration','c
 const ownerFenceKeys=['v','uid','authTime','generation','enabled','expiresAt'];
 const metadataKeys=['uid','profileId','profileRevision','keyId','tombstone'];
 function createProductionProviderApprovalWriter(){fail();}
-function createProviderApprovalWriterDraft({auth,store,pinnedOwnerUid,pinnedOwnerEmail,clock=()=>Date.now(),random=()=>randomBytes(16).toString('hex')}){
- const {acceptedVpnAuthority,VPN_AUTHORITY_WRITER_ENABLED}=require('./vpn-account-authority-draft.cjs');if(VPN_AUTHORITY_WRITER_ENABLED!==false)fail();
- if(!uid(pinnedOwnerUid)||!/^synthetic-[A-Za-z0-9_-]{1,100}$/.test(pinnedOwnerUid)||typeof pinnedOwnerEmail!=='string'||pinnedOwnerEmail.length>254||!pinnedOwnerEmail.includes('@')||!auth||!store||typeof acceptedVpnAuthority!=='function')fail();
+function createProviderApprovalWriterDraft({auth,store,readTrustedOwnerSession,pinnedOwnerUid,pinnedOwnerEmail,clock=()=>Date.now(),random=()=>randomBytes(16).toString('hex')}){
+ const {acceptedVpnAuthority,VPN_AUTHORITY_WRITER_ENABLED}=require('./vpn-account-authority-draft.cjs');if(VPN_AUTHORITY_WRITER_ENABLED!==false||PRODUCTION_PROVIDER_REVIEW_ENABLED!==false)fail();
+ if(!uid(pinnedOwnerUid)||!/^synthetic-[A-Za-z0-9_-]{1,100}$/.test(pinnedOwnerUid)||typeof pinnedOwnerEmail!=='string'||pinnedOwnerEmail.length>254||!pinnedOwnerEmail.includes('@')||!auth||!store||typeof readTrustedOwnerSession!=='function'||typeof acceptedVpnAuthority!=='function')fail();
  function input(raw){const e=exact(raw,['bearer','data']),x=e&&exact(e.data,requestKeys);if(!x||typeof e.bearer!=='string'||!e.bearer.length||e.bearer.length>8192||!/^[A-Za-z0-9_.-]+$/.test(e.bearer)||!['approve','revoke'].includes(x.operation)||!uid(x.subjectUid)||!/^synthetic-[A-Za-z0-9_-]{1,100}$/.test(x.subjectUid)||!id(x.ownerFenceGeneration)||!n(x.expectedControlRevision)||!id(x.expectedControlGeneration)||!n(x.authorityRevision)||!id(x.authorityGeneration)||!pair(x.grantRevision,x.grantGeneration)||!provider(x.providerId)||!id(x.profileId)||!n(x.profileRevision)||!id(x.keyId))fail();return {bearer:e.bearer,x};}
  async function actor(bearer,now){
   const t=await auth.verifyIdToken(bearer,true);
@@ -34,6 +35,7 @@ function createProviderApprovalWriterDraft({auth,store,pinnedOwnerUid,pinnedOwne
  async function mutate(raw){
   const started=clock(),{bearer,x}=input(raw);if(!n(started))fail();
   const p=await actor(bearer,started);
+  const trustedSession=x.operation==='approve'?await readTrustedOwnerSession():null;
   if(x.operation==='approve'){const u=await auth.getUser(x.subjectUid);if(!u||u.uid!==x.subjectUid||u.disabled!==false||u.emailVerified!==true||u.customClaims?.timorWorker===true)fail();}
   // Port contract: read exact account, owner fence, control, authority, policy, mirror,
   // deleted markers, selected profile metadata, current singleton approval and one-use
@@ -52,7 +54,8 @@ function createProviderApprovalWriterDraft({auth,store,pinnedOwnerUid,pinnedOwne
    if(x.operation==='approve'){
     const accepted=acceptedVpnAuthority({subject:x.subjectUid,account,rawControl:control,rawAuthority:a,rawPolicy:s.policy,mirror:s.mirror});
     if(!accepted||accepted.revision!==x.authorityRevision||accepted.generation!==x.authorityGeneration||s.subjectDeleted!==false||!profile||profile.uid!==x.subjectUid||profile.tombstone!==false||!same(profile,x,profileKeys)||account.keyId!==profile.keyId)fail();
-    const r=exact(s.providerReview,reviewKeys);
+    const r=exact(s.providerReview,reviewKeys),session=currentOwnerSession(trustedSession,s.ownerSession,p,f,now);
+    if(!session||!validReviewBinding(s.reviewBinding,r,p,session,f,now))fail();
     // Must originate in a reviewed, server-only profile classifier/import authority.
     // A caller can name desired provider, but never mint a review or pick its result.
     if(!r||r.v!==2||r.uid!==x.subjectUid||r.ownerUid!==p.uid||r.ownerAuthTime!==p.authTime||r.ownerFenceGeneration!==f.generation||r.controlRevision!==control.revision||r.controlGeneration!==control.generation||!same(r,x,[...authorityKeys,...grantKeys,'providerId',...profileKeys])||r.approved!==true||!n(r.expiresAt)||r.expiresAt<=now||r.expiresAt>now+30000)fail();
