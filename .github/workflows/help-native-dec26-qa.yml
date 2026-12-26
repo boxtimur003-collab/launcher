@@ -1,0 +1,77 @@
+name: Isolated native semantic help QA
+on:
+  push:
+    branches:
+      - qa/help-native-dec26
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.ref == 'refs/heads/qa/help-native-dec26'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Confirm isolated source inputs
+        run: |
+          $tracked = @(git -c core.quotepath=false ls-files)
+          $flows = @($tracked | Where-Object { $_ -like '.github/workflows/*' })
+          if ($flows.Count -ne 1 -or $flows[0] -ne '.github/workflows/help-native-dec26-qa.yml') { throw 'Unexpected workflow' }
+          if ($tracked | Where-Object { $_ -match '(?i)(\.(p12|pfx|jks|keystore|pem|key)$|firebase\.json$|\.firebaserc$)' }) { throw 'Unexpected sensitive or production config' }
+      - name: Install minimal source-only esbuild dependency
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build exact native modules with fixture-only consent seam
+        run: node native-qa/build-fixture.cjs
+      - name: Fetch and verify official pinned Electron 44.12.2 Windows x64
+        run: |
+          $runtime = Join-Path $env:RUNNER_TEMP "timor-native-help-runtime-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $runtime) { throw 'Unexpected existing runtime' }
+          New-Item -ItemType Directory -Path $runtime | Out-Null
+          $zip = Join-Path $runtime 'electron-v44.12.2-win32-x64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/electron/electron/releases/download/v44.12.2/electron-v44.12.2-win32-x64.zip' -OutFile $zip -TimeoutSec 180
+          if ((Get-Item -LiteralPath $zip).Length -ne 158717608) { throw 'Unexpected Electron archive byte size' }
+          $expected = '32068f41ef9675b08358d9a0e90566eea3fdd5046ce259db0d7cce22fe83c821'
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Electron SHA256 mismatch: $actual" }
+          $dist = Join-Path $runtime 'dist'
+          Expand-Archive -LiteralPath $zip -DestinationPath $dist
+          $app = Join-Path $dist 'resources/app'
+          if (Test-Path -LiteralPath $app) { throw 'Unexpected embedded app' }
+          New-Item -ItemType Directory -Path $app | Out-Null
+          Copy-Item -LiteralPath 'native-qa/build/app/main.cjs' -Destination $app
+          Copy-Item -LiteralPath 'native-qa/build/app/package.json' -Destination $app
+          Rename-Item -LiteralPath (Join-Path $dist 'electron.exe') -NewName 'TimorHelpQA.exe'
+          "TIMOR_QA_NATIVE_EXE=$(Join-Path $dist 'TimorHelpQA.exe')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Official runtime checksum verified: $actual"
+      - name: Actual visible focused native fixture; no install or OS input
+        run: |
+          $qa = Join-Path $env:RUNNER_TEMP "timor-help-native-profile-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $qa) { throw 'Unexpected existing fixture profile' }
+          New-Item -ItemType Directory -Path $qa | Out-Null
+          foreach ($n in @('appdata','localappdata','temp')) { New-Item -ItemType Directory -Path (Join-Path $qa $n) | Out-Null }
+          $env:APPDATA = Join-Path $qa 'appdata'
+          $env:LOCALAPPDATA = Join-Path $qa 'localappdata'
+          $env:TEMP = Join-Path $qa 'temp'
+          $env:TMP = $env:TEMP
+          $env:TIMOR_HELP_NATIVE_QA_TEMP = $qa
+          $env:TIMOR_HELP_NATIVE_QA = 'LOCAL_FIXTURE_ONLY'
+          $exe = $env:TIMOR_QA_NATIVE_EXE
+          if (-not (Test-Path -LiteralPath $exe)) { throw 'Verified runtime missing' }
+          $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -PassThru
+          if (-not $process.WaitForExit(90000)) { Stop-Process -Id $process.Id -Force; throw 'Native fixture timeout (focus/visibility not proven)' }
+          $proof = Join-Path $qa 'native-help-proof.json'
+          if (-not (Test-Path -LiteralPath $proof)) { throw "Native fixture produced no proof, exit $($process.ExitCode)" }
+          Get-Content -Raw -LiteralPath $proof
+          $result = Get-Content -Raw -LiteralPath $proof | ConvertFrom-Json
+          if ($process.ExitCode -ne 0 -or $result.status -ne 'PASS' -or $result.electron -ne '44.12.2' -or -not $result.realNativeFocus -or -not $result.fixtureGestureOnly -or -not $result.appPathIsFixture) { throw 'Actual native proof failed; no activation claim' }
