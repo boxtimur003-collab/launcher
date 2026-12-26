@@ -5,7 +5,7 @@ import {useLauncher} from '../store';
 import {UpdateButton,useUpdate} from './UpdateBanner';
 import {addDownloadEvent,downloadInstanceId,normalizePercent,updateTransfer,type DownloadRecord} from '../../shared/downloadCenter';
 import type {ProgressEvent,UpdateState} from '../../shared/types';
-const scopeLabels:Record<ProgressEvent['scope'],string>={create:'Сборка',import:'Импорт',launch:'Игра',modrinth:'Моды и ресурсы'};
+const scopeLabels:Record<ProgressEvent['scope'],string>={create:'Сборка',import:'Импорт',launch:'Игра',modrinth:'Моды и ресурсы',assistant:'Локальная модель'};
 function formatBytes(n:number){const units=['Б','КБ','МБ','ГБ'];const i=Math.min(3,Math.max(0,Math.floor(Math.log(Math.max(1,n))/Math.log(1024))));return `${(n/1024**i).toLocaleString('ru-RU',{maximumFractionDigits:i===0?0:1})} ${units[i]}`;}
 function formatEta(s:number){return s<60?`${s} с`:s<3600?`${Math.ceil(s/60)} мин`:`${(s/3600).toFixed(1)} ч`;}
 function DownloadBar({percent}:{percent:number|null}){return <div className={'downloads-progress'+(percent===null?' indeterminate':'')} role="progressbar" aria-label="Ход операции" aria-valuemin={0} aria-valuemax={100} {...(percent===null?{}:{'aria-valuenow':percent})}><span style={percent===null?undefined:{width:percent+'%'}}/></div>;}
@@ -15,6 +15,7 @@ function DownloadRow({item}:{item:DownloadRecord}){
  <div className="download-row-main"><div className="download-row-top"><strong title={item.title}>{item.title}</strong><small>{status==='running'?(item.percent===null?'В процессе':item.percent+'%'):status==='done'?'Готово':status==='warning'?'Внимание':'Ошибка'}</small></div>
  <small className="muted">{scopeLabels[item.scope]} · {new Date(item.updatedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</small><p className="download-message" title={item.message}>{item.message}</p>
  {status==='running'&&<DownloadBar percent={item.percent}/>}
+ {status==='running'&&item.scope==='assistant'&&<button type="button" className="download-row-action" onClick={()=>void window.timor.assistant?.stop().catch(()=>undefined)}>Приостановить</button>}
  {status!=='running'&&id&&<button type="button" className="download-row-action" onClick={()=>void window.timor.instances.openFolder(id).catch(e=>L.toast('error',(e as Error).message))}><FolderOpen size={15}/> Папка сборки</button>}
  {status==='error'&&!id&&<button type="button" className="download-row-action" onClick={()=>void window.timor.system.openLogs().catch(e=>L.toast('error',(e as Error).message))}>Открыть лог</button>}
  </div></article>;

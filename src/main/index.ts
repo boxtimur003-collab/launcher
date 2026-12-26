@@ -1,3 +1,5 @@
+import {registerLocalAssistant,bindLocalAssistantWindow} from './localAssistant';
+import {registerLocalAiScheme} from './localAssistantRunner';
 import './paths';
 import { initScreenCapture } from './screen';
 import { app, BrowserWindow, net, session, shell } from 'electron';
@@ -21,6 +23,7 @@ import {
   trayAvailable,
 } from './tray';
 
+registerLocalAiScheme();
 const devUrl = process.env.VITE_DEV_SERVER_URL;
 let mainWindow: BrowserWindow | null = null;
 
@@ -82,6 +85,7 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
     setFetch((url, init) => net.fetch(url, init));
     registerIpc(() => mainWindow);
+    registerLocalAssistant(() => mainWindow);
     createWindow();
     initTray(() => mainWindow, path.join(__dirname, '../../build/icon.png'));
     applyTraySettings(getSettings());
@@ -126,6 +130,7 @@ function createWindow(): void {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+  bindLocalAssistantWindow(mainWindow);
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (isSafeExternal(url)) void shell.openExternal(url);
     return { action: 'deny' };

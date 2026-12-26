@@ -1,3 +1,6 @@
+import {rememberAssistantFailure,clearAssistantInstanceFailures,setAssistantExternalBusy} from './localAssistant';
+import {assistantFailures,withAssistantFailureScope,currentAssistantFailureScope} from './assistantFailures';
+import {withOrdinaryAssistantGuard} from './assistantInstanceGuard';
 import type { CatalogSearchParams } from '../shared/catalogFilters';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -110,11 +113,13 @@ function trustedSender(url: string | undefined): boolean {
   return url.startsWith('file://') || (!!dev && url.startsWith(dev));
 }
 
+const ASSISTANT_GUARDED_CHANNELS=new Set(['instances:create','instances:remove','instances:launch','instances:setGroup','groups:rename','groups:remove','groups:reorder','instance:transfer','instance:importShare','instance:update','instance:duplicate','instance:pickIcon','instance:resetIcon','instance:setArtwork','instance:setIconArtwork','instance:sync','instance:backupWorld','instance:deleteWorld','instance:importWorld','world:installMap','instance:addServer','instance:removeServer','prism:importAll','launchers:import','modrinth:install','modrinth:removeMod','mods:toggle','mods:updateAll','modrinth:installModpack','mrpack:import']);
+
 function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R | Promise<R>): void {
   ipcMain.handle(channel, async (e, ...args) => {
     try {
       if (!trustedSender(e.senderFrame?.url)) throw new Error('Запрос не из окна лаунчера.');
-      return { ok: true, data: await fn(...(args as A)) };
+      return { ok: true, data: await withAssistantFailureScope(()=>ASSISTANT_GUARDED_CHANNELS.has(channel)?withOrdinaryAssistantGuard(()=>fn(...(args as A))):fn(...(args as A))) };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       log.error(`IPC ${channel}`, e);
@@ -135,6 +140,7 @@ export function isSafeExternal(url: string): boolean {
 export function registerIpc(getWin: () => BrowserWindow | null): void {
   const importingWorlds = new Set<string>();
   const modifyingMods = new Set<string>();
+  setAssistantExternalBusy(id=>importingWorlds.has(id)||modifyingMods.has(id));
   const emit: Emit = (channel, payload) => {
     const win = getWin();
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -152,7 +158,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     status: ProgressEvent['status'],
     instanceId?:string,
   ): void =>
-    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status, instanceId });
+    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status, instanceId, assistantFailureId:status==='error'&&['create','import','launch'].includes(scope)?rememberAssistantFailure(scope==='launch'?'launch':'import',scope==='launch'?instanceId??null:null,[message]):undefined });
 
   const lookup: Lookup = (hashes) =>
     postJson('https://api.modrinth.com/v2/version_files', { hashes, algorithm: 'sha1' });
@@ -338,7 +344,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   });
   handle('instances:remove', (id: string) => {
     if (isBusy(id) || importingWorlds.has(id) || modifyingMods.has(id)) throw new Error('Сначала дождитесь установки или закройте игру.');
-    deleteInstance(id);
+    clearAssistantInstanceFailures(id);deleteInstance(id);
   });
   handle('instances:openFolder', (id: string) => openInstanceFolder(id));
   handle('instances:running', () => runningIds());
@@ -388,17 +394,20 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     if (join && !target) throw new Error('Некорректный адрес для входа.');
     const key = `launch:${id}`;
     const title = `Запуск: ${inst.name}`;
+    const failureEpoch=currentAssistantFailureScope();
     try {
       await launchInstance(
         id,
         reporter('launch', key, title),
         {
-          onStart: (startedAt) => emit('game:start', { instanceId: id, startedAt } satisfies GameStartEvent),
+          onStart: (startedAt) => {if(failureEpoch===assistantFailures.generation())clearAssistantInstanceFailures(id);emit('game:start', { instanceId: id, startedAt } satisfies GameStartEvent);},
           onLog: (line) => emit('game:log', { instanceId: id, line } satisfies GameLogEvent),
           onActivity: (activity) =>
             emit('game:activity', { instanceId: id, activity } satisfies GameActivityEvent),
           onExit: (e) => {
-            emit('game:exit', { instanceId: id, ...e } satisfies GameExitEvent);
+            const failed=e.code!==0&&(e.code!==null||e.signal!==null)||e.phase==='preflight';
+            const ramFix=e.diagnosis?.fix?.kind==='memory'?{fromMb:e.diagnosis.fix.fromMb,toMb:e.diagnosis.fix.toMb}:null;
+            emit('game:exit', { instanceId: id, ...e,assistantFailureId:failed?rememberAssistantFailure('launch',id,[...e.tail.slice(-196),...(e.diagnosis?.evidence??[]).map(x=>x.text)],e.code,ramFix,failureEpoch):undefined } satisfies GameExitEvent);
           },
         },
         target ?? undefined,

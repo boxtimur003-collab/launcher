@@ -1,3 +1,4 @@
+import {isAssistantMutating} from './assistantInstanceGuard';
 import { BrowserWindow, dialog } from 'electron';
 import { showMainWindow, trayAvailable } from './tray';
 import fs from 'node:fs';
@@ -175,8 +176,8 @@ export function runningIds(): string[] {
 }
 
 /** Запущен, готовится к запуску или устанавливается: менять и удалять такой нельзя. */
-export function isBusy(id: string): boolean {
-  return running.has(id) || preparing.has(id) || isInstalling(id);
+export function isBusy(id: string,owner?:symbol): boolean {
+  return running.has(id) || preparing.has(id) || isInstalling(id) || isAssistantMutating(id,owner);
 }
 
 export async function launchInstance(
@@ -192,6 +193,7 @@ export async function launchInstance(
 ): Promise<void> {
   if (running.has(id)) throw new Error('Эта сборка уже запущена.');
   if (isFilling(id)) throw new Error('Дождитесь, пока закончится импорт.');
+  if(isAssistantMutating(id))throw new Error('Дождитесь завершения изменения ОЗУ.');
   if (preparing.has(id)) throw new Error('Эта сборка уже запускается.');
   preparing.add(id);
   let stage: LaunchStage = 'install';

@@ -1,3 +1,4 @@
+import {isAssistantMutating} from './assistantInstanceGuard';
 import fs from 'node:fs';
 import path from 'node:path';
 import { nativeImage, shell } from 'electron';
@@ -83,6 +84,7 @@ export function getInstance(id: string): Instance {
 }
 
 export function saveInstance(inst: Instance): void {
+  if(isAssistantMutating(inst.id))throw new Error('Дождитесь завершения изменения ОЗУ.');
   const dir = instanceDir(inst.id);
   fs.mkdirSync(dir, { recursive: true });
   writeFileAtomic(path.join(dir, META_FILE), JSON.stringify({ ...inst, icon: undefined }, null, 2));
@@ -122,15 +124,16 @@ export function createInstanceRecord(
 
 const installs = sharedTasks<Parameters<Report>, Instance>();
 
-const filling = new Set<string>();
+const filling = new Map<string,number>();
 
 /** Пока в инстанс переносят файлы (импорт, модпак), запускать и менять его нельзя. */
 export async function whileFilling<T>(id: string, fn: () => Promise<T>): Promise<T> {
-  filling.add(id);
+  if(isAssistantMutating(id))throw new Error('Дождитесь завершения изменения ОЗУ.');
+  filling.set(id,(filling.get(id)??0)+1);
   try {
     return await fn();
   } finally {
-    filling.delete(id);
+    const left=(filling.get(id)??1)-1;if(left>0)filling.set(id,left);else filling.delete(id);
   }
 }
 
@@ -144,6 +147,7 @@ export function isInstalling(id: string): boolean {
 
 /** Скачивает Minecraft и загрузчик, если ещё не установлены. */
 export function ensureInstalled(inst: Instance, report: Report): Promise<Instance> {
+  if(isAssistantMutating(inst.id))throw new Error('Дождитесь завершения изменения ОЗУ.');
   if (inst.installed && inst.versionId && fs.existsSync(versionJsonPath(inst.versionId))) {
     return Promise.resolve(inst);
   }
@@ -166,6 +170,7 @@ export function ensureInstalled(inst: Instance, report: Report): Promise<Instanc
 }
 
 export function deleteInstance(id: string): void {
+  if(isAssistantMutating(id))throw new Error('Дождитесь завершения изменения ОЗУ.');
   const dir = instanceDir(id);
   if (!fs.existsSync(path.join(dir, META_FILE))) {
     throw new Error('Это не папка инстанса Тимор лаунчера — удаление отменено.');

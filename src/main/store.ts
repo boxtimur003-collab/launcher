@@ -1,3 +1,7 @@
+import {randomUUID} from 'node:crypto';
+import path from 'node:path';
+import {assistantMutationBusy} from './assistantInstanceGuard';
+import {assistantFailures} from './assistantFailures';
 import { isStyleName } from '../shared/styles';
 import { DEFAULT_MINECRAFT_NICK, MINECRAFT_NICK_HINT, isMinecraftNick, normalizeMinecraftNicks, hasConfiguredMinecraftNick } from '../shared/minecraftNick';
 import Store from 'electron-store';
@@ -37,10 +41,12 @@ const defaults: Settings = {
   transferParts: DEFAULT_PARTS,
 };
 
-const store = new Store<{ settings: Partial<Settings> }>({
+const store = new Store<{ settings: Partial<Settings>; instanceRootEpoch?:string }>({
   name: 'config',
   defaults: { settings: {} },
 });
+
+export function getInstanceRootEpoch():string{const old=store.get('instanceRootEpoch');if(typeof old==='string'&&/^[a-f0-9-]{36}$/i.test(old))return old;const next=randomUUID();store.set('instanceRootEpoch',next);return next;}
 
 export function getSettings(): Settings {
   const saved = store.get('settings') ?? {};
@@ -69,7 +75,10 @@ export function getSettings(): Settings {
 }
 
 export function setSettings(patch: Partial<Settings>): Settings {
-  const next: Settings = { ...getSettings(), ...patch };
+  const current=getSettings();
+  const next: Settings = { ...current, ...patch };
+  if(next.instancesDir!==current.instancesDir){if(assistantMutationBusy())throw new Error('Дождитесь завершения изменения ОЗУ.');if(typeof next.instancesDir!=='string'||!path.isAbsolute(next.instancesDir))throw new Error('Выберите абсолютный путь к папке сборок.');}
+  if(assistantMutationBusy()&&next.ramMb!==current.ramMb)throw new Error('Дождитесь завершения изменения ОЗУ.');
   if (!isMinecraftNick(next.nickname)) throw new Error(`Ник Minecraft: ${MINECRAFT_NICK_HINT}.`);
   Object.assign(next, normalizeMinecraftNicks(next.nickname, next.nicknames));
   // Only an explicit validated nickname patch records user selection.
@@ -78,6 +87,6 @@ export function setSettings(patch: Partial<Settings>): Settings {
   if (!Number.isFinite(next.ramMb) || next.ramMb < 512) {
     throw new Error('Минимум оперативной памяти — 512 МБ.');
   }
-  store.set('settings', next);
+  if(next.instancesDir!==current.instancesDir){assistantFailures.clear();store.set({settings:next,instanceRootEpoch:randomUUID()});}else store.set('settings',next);
   return next;
 }
