@@ -1,0 +1,11 @@
+{
+  "package.json": "a13ff130e2a6f54afed6a90749d600c380379f264decd3f53242bfd84d35a28a",
+  "package-lock.json": "22e1304b9531e3fbb213733b213c1d3f3a599a35a731ae2526c8176699c97db4",
+  "src/renderer/assistant-inference.html": "3e75e86122bc209aa64027dc673719bc00c298690e3ce8f628d6f2c3dc6402f9",
+  "src/renderer/assistant-inference.ts": "7541b4ab332cbc964d3152c14782e15204a12147921cbdd9a2d8d5d1165a15ec",
+  "src/shared/assistantCrash.ts": "5d17a0a173e61a868670989b11e36cf928967ef57a008d5f29e4010c73a90b1d",
+  "src/shared/buildAssistant.ts": "31a32100ae381b77e3ab44a0b8988863041c06e991139527fda6fce5170d28ae",
+  "src/shared/buildManifest.ts": "75522525d2a6e2caea82be69a355924f9fd087c866ea07fbe12a31bea10526db",
+  "src/shared/types.ts": "acb1c2e79836a4ef03fb6a1bc45b6ed7e53e2b30a03d013304f2892bd62e79ef",
+  "src/shared/assistantModelCatalog.ts": "d8b3897bce601ada8fbc099e4977e4e5400a23556c70ff36c59a5e8ff341aeda"
+}

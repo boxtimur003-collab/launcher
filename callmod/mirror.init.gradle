@@ -1,9 +1,0 @@
-// Зеркало Maven Central от Google: не упирается в лимит запросов repo.maven.apache.org.
-// Добавляем его только к обычным зависимостям проекта. Репозитории плагинов (pluginManagement)
-// НЕ трогаем: если добавить туда своё зеркало, Gradle перестаёт искать плагины на
-// портале плагинов и ForgeGradle не находится.
-def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
-
-allprojects {
-  repositories { maven { url = mirror } }
-}
