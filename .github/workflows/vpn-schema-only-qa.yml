@@ -1,0 +1,75 @@
+name: Pinned sing-box synthetic schema-only QA
+on:
+  push:
+    branches:
+      - qa/vpn-schema-only-dec26
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qa-vpn-schema-only-dec26
+  cancel-in-progress: true
+jobs:
+  schema-only:
+    if: github.ref == 'refs/heads/qa/vpn-schema-only-dec26'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Confirm exact isolated tree and non-root Linux x64
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-files | wc -l)" -eq 10
+          test "$(git ls-files '.github/workflows/*')" = '.github/workflows/vpn-schema-only-qa.yml'
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" -ne 0
+          if git ls-files | grep -Ei '\.(pem|key|p12|pfx|pkcs12|jks|keystore)$'; then exit 1; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install exact existing lock without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Download exact official release archive and verify SHA256
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/timor-schema-only.XXXXXX")"
+          echo "TIMOR_QA_WORK=$work" >> "$GITHUB_ENV"
+          archive="$work/sing-box-1.14.11-linux-amd64.tar.gz"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 41943040 -o "$archive" 'https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-linux-amd64.tar.gz'
+          printf '%s  %s\n' '4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec' "$archive" | sha256sum --check --strict
+          printf 'Official immutable archive verified; bytes=%s\n' "$(stat -c '%s' "$archive")"
+          python3 - "$archive" "$work" <<'PY'
+          import hashlib, pathlib, sys, tarfile
+          source=pathlib.Path(sys.argv[1]); target=pathlib.Path(sys.argv[2]); digest='3e061edbe5b44c1d6fcaa56858ed68bd3dec500151c2d183f7788dbc130b04a5'
+          with tarfile.open(source, 'r:gz') as t:
+              members=t.getmembers()
+              matches=[m for m in members if pathlib.PurePosixPath(m.name).name=='sing-box']
+              assert len(matches)==1
+              m=matches[0]; p=pathlib.PurePosixPath(m.name)
+              assert m.isfile() and not p.is_absolute() and '..' not in p.parts and '\\' not in m.name and 0<m.size<134217728
+              fd=t.extractfile(m); assert fd is not None
+              data=fd.read(); assert len(data)==m.size and hashlib.sha256(data).hexdigest()==digest
+              assert data[:6]==b'\x7fELF\x02\x01' and int.from_bytes(data[18:20],'little')==62
+              with (target/'sing-box').open('xb') as f: f.write(data)
+              (target/'sing-box').chmod(0o500)
+          print('Pinned official ELF x64 executable verified; no other archive members extracted')
+          PY
+      - name: Compile synthetic fixture and perform schema checks only
+        env:
+          TIMOR_QA_SCHEMA_ONLY: isolated-check-only
+        run: |
+          set -euo pipefail
+          node_modules/.bin/esbuild tests/sing-box-schema-only.ts --bundle --platform=node --format=cjs --target=node24 "--outfile=$TIMOR_QA_WORK/check.cjs" --log-level=error
+          node "$TIMOR_QA_WORK/check.cjs" "$TIMOR_QA_WORK/sing-box"
+          echo 'Pinned official core accepted synthetic schemas only. No live server, account, provider, TUN or OS routing was tested.' >> "$GITHUB_STEP_SUMMARY"
+      # No artifact upload, signing, deployment, system networking change, elevation or install.
