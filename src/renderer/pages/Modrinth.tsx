@@ -1,7 +1,7 @@
 import '../styles/map-catalog.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, FolderOpen, Globe2, Loader2, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
-import { MapArtwork,MapPreview } from '../components/MapPreview';
+import { Download, Globe2, Loader2, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { LocalWorldImport,MapArtwork,MapPreview } from '../components/MapPreview';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { CatalogFilters } from '../components/CatalogFilters';
 import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,reconcileCatalogRequest,reconcileCatalogSelection,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
@@ -91,9 +91,13 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
   },[inst,revision]);
   return <section className="card">
     <h2><Globe2 size={20}/> Миры и карты Java Edition</h2>
-    <p className="muted">Modrinth публикует карты как модпаки. Здесь собраны заявленные авторами карты; поиск дополнительно проверяет специальную метку Better Worlds. Содержимое архива проверяется перед установкой.</p>
+    <p className="muted">Здесь можно добавить отдельный ZIP мира после проверки или просмотреть карты, опубликованные авторами на Modrinth. Modrinth не выделяет миры в отдельный тип проектов.</p>
     {!inst?<p className="empty">Сначала создайте инстанс.</p>:<>
       <p>Инстанс: <b>{inst.name}</b> · Minecraft {inst.mcVersion} · {LOADER_LABEL[inst.loader]}{inst.loaderVersion?' '+inst.loaderVersion:''}</p>
+      <LocalWorldImport busy={busy} importing={importing} running={L.running.has(inst.id)} onImport={onImport}
+        onOpenFolder={()=>void window.timor.instance.openSub(inst.id,'saves').catch((e:Error)=>L.toast('error',e.message))}/>
+      <h3>Карты на Modrinth</h3>
+      <p className="muted small">Поиск проверяет специальную метку Better Worlds. Совпадение версии не подтверждает, что архив можно импортировать отдельно.</p>
       <div className="map-search-controls">
         <input aria-label="Поиск карт" placeholder="Например, паркур, Skyblock…" maxLength={100} disabled={busy} value={query} onChange={e=>{seq.current++;setSearching(false);setSearchNote('');setQuery(e.target.value);setResults(localMapSearch(e.target.value));}} onKeyDown={e=>{if(e.key==='Enter'&&!searching&&!busy){e.preventDefault();void search();}}}/>
         <button className="btn" disabled={searching||busy} onClick={()=>void search()}><Search size={16}/> {searching?'Ищу…':'Найти на Modrinth'}</button>
@@ -131,16 +135,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
             finally{setInstalling(null);}
           });
         }}/>}
-      <p className="muted small">Если карте нужна полная сборка с модами, проверка остановится. Откройте страницу автора или установите модпак отдельно.</p>
-      <h3>Локальные карты</h3>
-      <p className="muted small">После проверки архива подтвердите добавление одного мира в отдельную папку saves. Существующие миры не заменяются. Используйте карты от проверенных авторов: датапаки могут содержать игровые команды. Уточните совместимость карты с вашей версией Minecraft.</p>
-      <div className="map-local-actions">
-        <button className="btn primary" disabled={busy||L.running.has(inst.id)} onClick={onImport}>
-          {importing?<Loader2 className="spin" size={16}/>:<Upload size={16}/>}{importing?'Импортирую…':'Импортировать мир (.zip)'}
-        </button>
-        <button className="btn" onClick={()=>void window.timor.instance.openSub(inst.id,'saves').catch((e:Error)=>L.toast('error',e.message))}><FolderOpen size={16}/> Папка миров</button>
-      </div>
-      {L.running.has(inst.id)&&<p className="muted small">Закройте игру перед импортом.</p>}
+      <p className="muted small">Для карт с пометкой «Нужна полная сборка» доступен только просмотр выпуска автора. Если автор предлагает отдельный ZIP той же карты, импортируйте его с помощью кнопки выше.</p>
       {error&&<p className="error-text">{error}</p>}
       <h3>Миры в выбранном инстансе</h3>
       {worlds===null&&!error&&<p className="muted">Загрузка…</p>}
