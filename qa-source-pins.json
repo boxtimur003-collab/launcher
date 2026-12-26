@@ -1,0 +1,54 @@
+[
+  {
+    "path": ".gitattributes",
+    "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+  },
+  {
+    "path": ".github/workflows/assistant-cleanup-native-qa.yml",
+    "sha256": "fb3f1e59c490628624c9d5f4891107637c0a89c8f26697eb6abbec3c1de06838"
+  },
+  {
+    "path": "docs/assistant-native-cleanup.md",
+    "sha256": "11e2d6c31ebda6494f7451da3be4e0c66ded84723fb81f5cfee1b756ebc4931e"
+  },
+  {
+    "path": "native/windows-assistant-cleanup/TimorOwnedAssistantFile.cs",
+    "sha256": "c79c2d7ef314e72a6cb08aba12a7d85c95d07444bd923af267a40e05f547f925"
+  },
+  {
+    "path": "package-lock.json",
+    "sha256": "4324f056177bbd0153817080088d46f90e96447cd727fdab55f6be6c5e89290e"
+  },
+  {
+    "path": "package.json",
+    "sha256": "4f8297ae3b5415ab338cfff7f57c415289afdb011849e8abc1e542e0da4eb6da"
+  },
+  {
+    "path": "scripts/assistant-cleanup-assembly.mjs",
+    "sha256": "ed190787d7d3f075bff8180337be3152530e53f3a17e4cdad052b505d742b26d"
+  },
+  {
+    "path": "scripts/assistant-cleanup-native-qa.mjs",
+    "sha256": "3ebf3d68f63f650a2a12f1f8e4c90bc4fe922e168536c451f98371de0c4cb388"
+  },
+  {
+    "path": "src/main/assistantCleanupNative.ts",
+    "sha256": "e84f5079c6e31ec19c141b859172e77597de44cc48f9a81fc269f1553b32982e"
+  },
+  {
+    "path": "src/main/assistantCleanupOps.ts",
+    "sha256": "7b501d631c7cc7afe2533a6a463d75590b31f25940b801f828a2127cbbbe83b7"
+  },
+  {
+    "path": "src/main/assistantTemp.ts",
+    "sha256": "57d0ddf359d3cccdb1e4b58c2aee29499beca6a6c009cefa4b1e43c4a6daa30f"
+  },
+  {
+    "path": "src/shared/assistantModelCatalog.ts",
+    "sha256": "9f434a4d1faa0bdd247faeb239094bc46beb5dc8ee9e79230dcbdfa58346b36a"
+  },
+  {
+    "path": "tests/assistant-native-cleanup.test.ts",
+    "sha256": "c65cc2db9179ebb3d19228ffdab3e25d71358ba01d8fd2ea27b19a1f5f5edb86"
+  }
+]

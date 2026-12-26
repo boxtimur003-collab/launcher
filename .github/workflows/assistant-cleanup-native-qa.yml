@@ -1,0 +1,41 @@
+name: Synthetic AI-only Windows captured cleanup QA
+on:
+  push:
+    branches: [qa/assistant-native-cleanup-dec26]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact-native-fixture:
+    if: github.ref == 'refs/heads/qa/assistant-native-cleanup-dec26'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify pinned synthetic-only source and establish canonical isolated temp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pins = Get-Content -Raw -LiteralPath 'qa-source-pins.json' | ConvertFrom-Json
+          foreach ($pin in $pins) {
+            if ((Get-FileHash -LiteralPath $pin.path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pin.sha256) { throw 'QA source changed' }
+          }
+          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-native-cleanup-exact'
+          if (Test-Path -LiteralPath $qaTemp) { throw 'Unexpected pre-existing synthetic temp' }
+          New-Item -ItemType Directory -Path $qaTemp | Out-Null
+          "TEMP=$qaTemp" >> $env:GITHUB_ENV
+          "TMP=$qaTemp" >> $env:GITHUB_ENV
+      - name: Install only lock-pinned esbuild and run exact native fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/assistant-cleanup-native-qa.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # No model weights, user profile, Firebase, installer, signing or release.
