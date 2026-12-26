@@ -1,0 +1,98 @@
+name: VPN signed-account official core loopback (disposable Windows QA)
+on:
+  push:
+    branches:
+      - qa/vpn-account-core-loopback-dec26
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qa-vpn-account-core-loopback-dec26
+  cancel-in-progress: true
+jobs:
+  loopback:
+    if: github.ref == 'refs/heads/qa/vpn-account-core-loopback-dec26'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Confirm exact isolated QA tree and non-elevated Windows token
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA) { throw 'Unexpected checkout commit' }
+          $paths = @(git -c core.quotepath=false ls-files)
+          if ($paths.Count -ne 12) { throw 'Unexpected QA path count' }
+          if ($paths | Where-Object { $_ -match '(?i)\.(p12|pfx|pkcs12|jks|keystore|pem|key)$' }) { throw 'Signing inputs forbidden' }
+          if (@($paths | Where-Object { $_ -like '.github/workflows/*' }).Count -ne 1 -or $paths -notcontains '.github/workflows/vpn-account-core-qa.yml') { throw 'Unexpected workflow path' }
+          $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+          if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Hosted runner token elevated; no core test / no privilege workaround' }
+          Write-Host 'Isolated non-elevated Windows hosted QA; no native/production provider activation.'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install exact existing lock without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Download exact official Windows x64 archive and verify pins
+        run: |
+          $root = Get-Item -LiteralPath $env:RUNNER_TEMP -Force
+          if (-not $root.PSIsContainer -or ($root.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { throw 'Runner temp root is not regular' }
+          $canonical = (node -e "process.stdout.write(require('node:fs').realpathSync.native(process.argv[1]))" -- $root.FullName)
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($canonical)) { throw 'Cannot resolve runner temp' }
+          $work = Join-Path $canonical "timor-core-account-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $work) { throw 'Unexpected existing QA directory' }
+          New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null
+          $archive = Join-Path $work 'sing-box-1.14.11-windows-amd64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-windows-amd64.zip' -OutFile $archive -TimeoutSec 120
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8cccfc8e6c8f1fe5c52095f62140b86c0b507a94b94010db4281b7dec7c27405') { throw 'Official core archive SHA256 mismatch' }
+          $env:TIMOR_QA_ARCHIVE = $archive
+          @'
+          import hashlib, os, pathlib, stat, zipfile
+          source=pathlib.Path(os.environ['TIMOR_QA_ARCHIVE'])
+          expected={
+            'sing-box.exe':'221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6',
+            'libcronet.dll':'605af9efeb8daeab3926f6c3f34e0f075edf31645e2952be2e2a5dca13a97fc2',
+            'LICENSE':'bb3805862b583aee73ad6f7805ec634747a37257a637a3069857843f05ea589c',
+          }
+          target=source.parent/'verified'
+          target.mkdir(exist_ok=False)
+          with zipfile.ZipFile(source) as z:
+              members=[i for i in z.infolist() if not i.is_dir()]
+              assert len({i.filename for i in members})==len(members)
+              for name,digest in expected.items():
+                  matching=[i for i in members if pathlib.PurePosixPath(i.filename).name==name]
+                  assert len(matching)==1
+                  i=matching[0]; p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and '\\' not in i.filename and ':' not in i.filename
+                  assert not stat.S_ISLNK(i.external_attr>>16) and 0<i.file_size<=134217728
+                  data=z.read(i); assert len(data)==i.file_size and hashlib.sha256(data).hexdigest()==digest
+                  with (target/name).open('xb') as f: f.write(data)
+          assert {p.name for p in target.iterdir()}==set(expected)
+          print('Pinned official archive, EXE, DLL and GPL license verified; only exact allowlisted files extracted.')
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host 'Windows EXE/DLL are unsigned; immutable upstream release pin is not a publisher certificate.'
+      - name: Build and verify signed synthetic account + actual official direct child fixture
+        env:
+          TIMOR_QA_CORE_APPROVED: isolated-windows-loopback-only
+        run: |
+          $bundle = Join-Path $env:RUNNER_TEMP "timor-core-test-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.cjs"
+          if (Test-Path -LiteralPath $bundle) { throw 'Unexpected existing QA bundle' }
+          & '.\node_modules\.bin\esbuild.cmd' tests/vpn-account-core-process.test.ts --bundle --platform=node --format=cjs --target=node24 "--outfile=$bundle" --log-level=error
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test $bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          'Official core loopback QA passed. No native Job tree proof, TUN, external profile, or production activation.' | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY
+      # No artifact upload, signing, deployment, system networking change, elevation or install.
