@@ -1,0 +1,43 @@
+name: Isolated explicit TURN transport visual QA
+on:
+  push:
+    branches:
+      - qa/turn-explicit-visual-dec26
+      - 'qa/turn-explicit-visual-dec26-*'
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    if: startsWith(github.ref_name, 'qa/turn-explicit-visual-dec26')
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --ignore-scripts
+      - run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: -r visual-qa/requirements.txt
+          python visual-qa/check-browser-pin.py
+          python -m playwright install --with-deps chromium
+      - run: |
+          python visual-qa/prepare-web.py
+          node node_modules/vite/bin/vite.js build --config visual-qa/vite.config.mts
+          python visual-qa/check-built.py
+          python visual-qa/browser-test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-explicit-turn-visual
+          path: qa-results/
+          retention-days: 3
+          if-no-files-found: warn

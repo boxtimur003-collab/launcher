@@ -1,0 +1,10 @@
+/* Only fixture chrome, never production controls. */
+.qa-shell{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.qa-shell>header{padding:8px;display:grid;gap:6px;flex:none}
+.qa-controls{display:flex;flex-wrap:wrap;gap:5px}
+.qa-controls>button{padding:5px 8px;min-height:32px;border:1px solid #72879a;border-radius:6px;background:#233247;color:#fff;font-size:12px}
+.qa-main{min-width:0;min-height:0;flex:1;overflow:auto}
+html[data-qa-platform='web'] .qa-main{display:flex;justify-content:center;align-items:flex-start}
+html[data-qa-platform='web'] .qa-main .tc-settings{height:100%;max-height:100%}
+html[data-qa-platform='android'] .qa-main{display:flex;flex-direction:column}
+.qa-desktop-frame{display:grid;grid-template-columns:var(--sidebar-width) minmax(0,1fr);height:100%;min-height:0}
