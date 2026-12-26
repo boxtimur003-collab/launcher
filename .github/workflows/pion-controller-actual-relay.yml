@@ -1,0 +1,74 @@
+name: Pion session controller actual relay (synthetic RTP only)
+on:
+  push:
+    branches: [qa/pion-session-controller-actual-relay-dec26]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/qa/pion-session-controller-actual-relay-dec26' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GOTOOLCHAIN: local
+      GOENV: 'off'
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOPROXY: ''
+      GONOSUMDB: ''
+      GOINSECURE: ''
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify source and exact official Go toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum -c qa/pins.sha256
+          sha256sum -c qa/product-signed-relay-pins.sha256
+          sha256sum -c qa/controller-actual-relay-pins.sha256
+          mkdir -p "$RUNNER_TEMP/pion-go-toolchain" "$RUNNER_TEMP/pion-gopath" "$RUNNER_TEMP/pion-gomodcache" "$RUNNER_TEMP/pion-gocache"
+          curl --fail --silent --show-error --location --max-time 120 --max-filesize 67114759 'https://go.dev/dl/go1.26.12.linux-amd64.tar.gz' -o "$RUNNER_TEMP/pion-go.tar.gz"
+          test "$(stat -c%s "$RUNNER_TEMP/pion-go.tar.gz")" = 67114759
+          printf '%s  %s\n' 625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f "$RUNNER_TEMP/pion-go.tar.gz" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/pion-go.tar.gz" <<'PY'
+          import pathlib,sys,tarfile
+          with tarfile.open(sys.argv[1]) as t:
+              for m in t:
+                  p=pathlib.PurePosixPath(m.name)
+                  assert p.parts and p.parts[0]=='go' and not p.is_absolute() and '..' not in p.parts
+                  assert m.isfile() or m.isdir()
+          PY
+          tar -xzf "$RUNNER_TEMP/pion-go.tar.gz" --no-same-owner --no-same-permissions -C "$RUNNER_TEMP/pion-go-toolchain"
+          test "$("$RUNNER_TEMP/pion-go-toolchain/go/bin/go" version)" = 'go version go1.26.12 linux/amd64'
+      - name: Verify unchanged Go module lock and compile offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GOPATH="$RUNNER_TEMP/pion-gopath" GOMODCACHE="$RUNNER_TEMP/pion-gomodcache" GOCACHE="$RUNNER_TEMP/pion-gocache"
+          GO="$RUNNER_TEMP/pion-go-toolchain/go/bin/go"
+          "$GO" mod download
+          "$GO" mod verify
+          sha256sum -c qa/pins.sha256
+          sha256sum -c qa/product-signed-relay-pins.sha256
+          sha256sum -c qa/controller-actual-relay-pins.sha256
+          GOPROXY=off "$GO" test -mod=readonly -count=3 ./sessioncontroller
+          GOPROXY=off "$GO" test -mod=readonly -c -o "$RUNNER_TEMP/pion-signed-relay.test"
+      - name: Exact product authority fixture, signed gate and guarded relay
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -f qa/generated-receipts.json' EXIT
+          node --test functions/pion-capability-snapshot-service-draft.test.cjs
+          node functions/pion-capability-snapshot-service-draft.test.cjs --write-fixture "$PWD/qa/generated-receipts.json"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/pion-gopath" GOPROXY=off GOTOOLCHAIN=local "$RUNNER_TEMP/pion-signed-relay.test" -test.v -test.run '^TestControllerActualRelay$' -test.count=2 -test.timeout=45s
+      # Runtime synthetic in-memory authority/Ed25519 receipts and four exact
+      # guarded loopback Pion PeerConnections, raw generated RTP markers only.
+      # No browser, real device/user, production key/service, external network
+      # media, privilege/namespace/firewall workaround, artifacts or deployment.
