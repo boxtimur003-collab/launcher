@@ -62,7 +62,15 @@ def case(page,platform,w,h):
     page.get_by_role('button',name='QA: задержать').click();udp.click();expect(sec.get_by_role('button',name='Отменить')).to_be_visible()
     page.get_by_role('button',name='QA: сменить аккаунт').click();expect(sec).to_have_count(0)
     page.wait_for_function('()=>window.__qaSnapshot()[3]?.closed===2');rows=snap(page);assert rows[3]['transport']=='udp' and rows[3]['sends']==0 and rows[3]['channelClosed']==rows[3]['channels']==1,rows
-    page.get_by_role('button',name='QA: вернуть владельца').click();expect(sec).to_be_visible();expect(status).not_to_contain_text('2/2 сообщений')
+    page.get_by_role('button',name='QA: вернуть владельца').click();expect(sec).to_be_visible()
+    # Production keeps an empty live region in the DOM but hides it with :empty.
+    # Check the whole restored section and assert the exact no-stale-result contract.
+    expect(sec).not_to_contain_text('2/2 сообщений')
+    expect(sec).not_to_contain_text('Клиент → TURN: UDP')
+    expect(sec).not_to_contain_text('Клиент → TURN: TCP')
+    expect(status).to_have_count(0)
+    empty_results=sec.locator('.turn-relay-results[role="status"]')
+    expect(empty_results).to_have_count(1);expect(empty_results).to_be_empty();expect(empty_results).to_be_hidden()
     page.get_by_role('button',name='QA: только UDP').click();expect(udp).to_be_enabled();expect(tcp).to_be_disabled();tcp.evaluate('e=>e.click()');assert len(snap(page))==4
     page.get_by_role('button',name='QA: задержать').click();udp.click();expect(sec.get_by_role('button',name='Отменить')).to_be_visible()
     page.get_by_role('button',name='QA: только TCP').click();expect(udp).to_be_disabled();expect(tcp).to_be_enabled();expect(sec.get_by_role('button',name='Отменить')).to_have_count(0)
