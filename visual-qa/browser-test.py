@@ -15,6 +15,7 @@ OUT.mkdir(exist_ok=True)
 results=[]
 errors=[]
 blocked=[]
+scenario_errors=[]
 class SilentHandler(SimpleHTTPRequestHandler):
     def log_message(self,*_args):pass
 
@@ -67,6 +68,21 @@ def bounded_controls(page,w,h):
     assert all(inside(c,w,h) for c in cs),cs
     assert not any(overlaps(a,b) for i,a in enumerate(cs) for b in cs[i+1:]),cs
     return cs
+def settle_controls(page):
+    # The real production page remains animated, with reduced-motion disabled.
+    # A visible locator can still be moving through its 280ms entrance. Wait
+    # for font layout, page animation completion, and stable frame geometry.
+    page.evaluate("""async()=>{await document.fonts.ready;
+      const target=document.querySelector('.modrinth-page');
+      const animations=target?.getAnimations()??[];
+      await Promise.all(animations.map(a=>a.finished.catch(()=>{})));
+      const selectors=['.catalog-category-trigger','.catalog-sort','.catalog-hide-installed'];
+      const read=()=>selectors.map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y,r.width,r.height];}).flat();
+      let previous=read(),same=0,frames=0;
+      while(same<4 && frames++<120){await new Promise(requestAnimationFrame);const current=read();
+        same=current.every((n,i)=>Math.abs(n-previous[i])<.1)?same+1:0;previous=current;}
+      if(same<4)throw Error('toolbar never settled: '+JSON.stringify(previous));
+    }""")
 def no_horizontal_scroll(page):
     assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2')
 def check_switch(page,name,enabled):
@@ -134,13 +150,18 @@ def desktop_catalog(browser,w,h):
     try:
         page.goto(origin+'/desktop.html',wait_until='load')
         expect(page.get_by_role('button',name='Выбрать категории')).to_be_visible()
+        initial=controls(page)
+        settle_controls(page)
         before=bounded_controls(page,w,h);no_horizontal_scroll(page)
         category=page.get_by_role('button',name='Выбрать категории',exact=True)
         category.click()
         panel=page.get_by_role('dialog',name='Категории Modrinth',exact=True)
         expect(panel).to_be_visible()
         assert inside(rect(panel),w,h),rect(panel)
-        assert not any(abs(a['x']-b['x'])>1 or abs(a['y']-b['y'])>1 for a,b in zip(before,bounded_controls(page,w,h))),'popup changed toolbar layout'
+        settle_controls(page)
+        after=bounded_controls(page,w,h)
+        record('category-layout-diagnostic',viewport=f'{w}x{h}',initial=initial,before=before,after=after,panel=rect(panel),scroll=page.evaluate("({window:scrollY,main:document.querySelector('main').scrollTop})"))
+        assert not any(abs(a[key]-b[key])>1 for a,b in zip(before,after) for key in ('x','y','width','height')),{'message':'popup changed settled toolbar layout','before':before,'after':after}
         expect(panel.get_by_role('button',name='Применить',exact=True)).to_be_visible()
         expect(panel.get_by_role('button',name='Сбросить',exact=True)).to_be_visible()
         screenshot(page,f'windows-{w}x{h}-category-menu')
@@ -176,6 +197,9 @@ def desktop_catalog(browser,w,h):
         expect(page.get_by_role('status').filter(has_text='categories:utility')).to_be_visible()
         expect(page.get_by_role('status').filter(has_text='categories:optimization')).to_have_count(0)
         record('windows-catalog',viewport=f'{w}x{h}',toolbar=before,popup_layout='bounded',sort='updated',hideInstalled=True,metadataRace='stale category removed',keyboard='ArrowDown/End/Enter/Escape')
+    except Exception:
+        screenshot(page,f'windows-{w}x{h}-catalog-failed')
+        raise
     finally:ctx.close()
 
 def pointer_smoke(page,platform):
@@ -265,21 +289,33 @@ def appearance(browser,platform,w,h,do_pointer=False):
         assert normal['pixels']<=900000 and normal['pixels']>economy['pixels']*1.05,(normal,economy)
         screenshot(page,f'{platform}-{w}x{h}-normal-canvas')
         record('appearance',platform=platform,viewport=f'{w}x{h}',theme_independence=True,reload_persistence=True,fast_toggle=True,per_theme_speed=True,static_grid_canvas='absent',economy=economy,normal=normal,pointer=pointer)
+    except Exception:
+        screenshot(page,f'{platform}-{w}x{h}-appearance-failed')
+        raise
     finally:ctx.close()
+
+def run_scenario(name,fn,*args,**kwargs):
+    try:
+        fn(*args,**kwargs)
+    except Exception as error:
+        row={'scenario':name,'error':str(error),'traceback':traceback.format_exc()}
+        scenario_errors.append(row)
+        print(json.dumps(row,ensure_ascii=False),flush=True)
 
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True)
         assert browser.version=='151.0.7922.34',browser.version
         record('browser-version', chromium=browser.version, playwright='1.62.0', revision='1234')
-        desktop_catalog(browser,980,640)
-        desktop_catalog(browser,1240,760)
-        appearance(browser,'windows',1240,760,do_pointer=True)
-        appearance(browser,'android',390,760)
-        appearance(browser,'android',360,640)
-        appearance(browser,'web',980,700)
-        appearance(browser,'web',360,640)
+        run_scenario('windows-catalog-980x640',desktop_catalog,browser,980,640)
+        run_scenario('windows-catalog-1240x760',desktop_catalog,browser,1240,760)
+        run_scenario('windows-appearance-1240x760',appearance,browser,'windows',1240,760,do_pointer=True)
+        run_scenario('android-appearance-390x760',appearance,browser,'android',390,760)
+        run_scenario('android-appearance-360x640',appearance,browser,'android',360,640)
+        run_scenario('web-appearance-980x700',appearance,browser,'web',980,700)
+        run_scenario('web-appearance-360x640',appearance,browser,'web',360,640)
         browser.close()
+    assert not scenario_errors, [x['scenario'] for x in scenario_errors]
     assert not errors,errors
     assert not blocked,blocked
     record('network-boundary',blocked_external_requests=0,uncaught_page_errors=0,fixture_origin='loopback only')
@@ -288,4 +324,4 @@ except BaseException as error:
     raise
 finally:
     server.shutdown();server.server_close();thread.join(timeout=3)
-    (OUT/'visual-browser-results.json').write_text(json.dumps({'status':'PASS' if results and results[-1].get('scenario')=='network-boundary' else 'FAIL','scenarios':results,'page_errors':errors,'blocked_external_requests':blocked,'synthetic_hardware':'8 cores / 8 GiB, DPR 3 for economy sizing; not actual device performance','scope':'headless official Chromium; isolated production visual components, no Firebase, accounts, APK/EXE install or release'},ensure_ascii=False,indent=2)+'\n')
+    (OUT/'visual-browser-results.json').write_text(json.dumps({'status':'PASS' if results and results[-1].get('scenario')=='network-boundary' else 'FAIL','scenarios':results,'scenario_errors':scenario_errors,'page_errors':errors,'blocked_external_requests':blocked,'synthetic_hardware':'8 cores / 8 GiB, DPR 3 for economy sizing; not actual device performance','scope':'headless official Chromium; isolated production visual components, no Firebase, accounts, APK/EXE install or release'},ensure_ascii=False,indent=2)+'\n')
