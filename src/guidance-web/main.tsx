@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { User } from 'firebase/auth';
 import { OwnGuidanceSurface } from '../renderer/components/OwnGuidanceSurface';
@@ -9,7 +9,23 @@ import {
   HELP_APP_ORIGIN,
   isExactGuidanceRoute,
 } from './routePolicy';
+import {
+  ENABLE_PRIVATE_GUIDANCE_ROUTE_UI,
+  guidanceRouteUiChoice,
+  privateRouteMayAct,
+  privateRouteMayApply,
+  type GuidanceRoutePresence,
+} from './privateRouteUiPolicy';
 import './style.css';
+const privateUi = ENABLE_PRIVATE_GUIDANCE_ROUTE_UI;
+const uiChoice = guidanceRouteUiChoice(privateUi);
+const privatePresence = (): GuidanceRoutePresence => ({
+  href: location.href,
+  secure: isSecureContext,
+  topLevel: window.top === window.self,
+  visible: !document.hidden,
+  focused: document.hasFocus(),
+});
 const ready =
   ENABLE_FIRST_PARTY_GUIDANCE_ROUTE &&
   isExactGuidanceRoute(location.href, isSecureContext, window.top === window.self);
@@ -27,6 +43,20 @@ function GuidancePage() {
     serial = useRef(0),
     working = useRef(false),
     unsubView = useRef<(() => void) | null>(null);
+  const clearPrivateConnection = useCallback((updateUi = true) => {
+    serial.current++;
+    working.current = false;
+    boundary.current?.stopOwnGuidanceBeforeAuthChange();
+    unsubView.current?.();
+    unsubView.current = null;
+    if (updateUi) {
+      setClient(null);
+      setView(null);
+      setChallenge(null);
+      setBusy(false);
+      setNote('');
+    }
+  }, []);
   useEffect(() => {
     if (!ready) return;
     let closed = false,
@@ -50,6 +80,7 @@ function GuidancePage() {
             setView(null);
             setChallenge(null);
             setBusy(false);
+            if (privateUi) setNote('');
             current.current = next;
           }
           setUser(next);
@@ -60,18 +91,29 @@ function GuidancePage() {
         if (!closed) setLoaded(true);
       });
     const stop = () => {
-      serial.current++;
-      boundary.current?.stopOwnGuidanceBeforeAuthChange();
+      if (privateUi) clearPrivateConnection();
+      else {
+        serial.current++;
+        boundary.current?.stopOwnGuidanceBeforeAuthChange();
+      }
     };
+    const hidden = () => { if (document.hidden) clearPrivateConnection(); };
     window.addEventListener('pagehide', stop);
+    if (privateUi) {
+      window.addEventListener('blur', stop);
+      document.addEventListener('visibilitychange', hidden);
+    }
     return () => {
       closed = true;
-      stop();
+      if (privateUi) clearPrivateConnection(false);
+      else stop();
       off?.();
       unsubView.current?.();
       window.removeEventListener('pagehide', stop);
+      window.removeEventListener('blur', stop);
+      document.removeEventListener('visibilitychange', hidden);
     };
-  }, []);
+  }, [clearPrivateConnection]);
   const action =
     (fn: (b: Boundary, u: User, epoch: number) => Promise<void>) =>
     async (e: MouseEvent<HTMLButtonElement>) => {
@@ -83,7 +125,8 @@ function GuidancePage() {
         !b ||
         !u ||
         !document.hasFocus() ||
-        document.hidden
+        document.hidden ||
+        (privateUi && !privateRouteMayAct(privatePresence(), e.nativeEvent.isTrusted, navigator.userActivation?.isActive === true))
       )
         return;
       working.current = true;
@@ -94,7 +137,9 @@ function GuidancePage() {
         await fn(b, u, epoch);
       } catch {
         if (epoch === serial.current)
-          setNote('Действие не подтверждено. Повторите официальный вход при необходимости.');
+          setNote(privateUi
+            ? 'Сервис собственных подсказок недоступен. Повторный вход не запрашивается.'
+            : 'Действие не подтверждено. Повторите официальный вход при необходимости.');
       } finally {
         if (epoch === serial.current) {
           working.current = false;
@@ -122,19 +167,28 @@ function GuidancePage() {
       {!loaded ? (
         <p role="status">Проверяется вход…</p>
       ) : !user ? (
-        <p>
-          Войдите на <a href={HELP_APP_ORIGIN + '/'}>сайте Timor Launcher</a> обычным способом и
-          вернитесь сюда.
-        </p>
+        uiChoice.existingSessionOnly ? (
+          <p>Для собственных подсказок нужен уже существующий официальный вход. Здесь новый вход не запрашивается.</p>
+        ) : (
+          <p>
+            Войдите на <a href={HELP_APP_ORIGIN + '/'}>сайте Timor Launcher</a> обычным способом и
+            вернитесь сюда.
+          </p>
+        )
       ) : (
         <div className="card">
           {!ctx && (
             <button
               disabled={busy}
               onClick={action(async (b, u, epoch) => {
-                const c = await b.connectOwnGuidance(u.uid);
-                if (epoch !== serial.current) {
+                const c = privateUi
+                  ? await b.connectOwnGuidance(u.uid, uiChoice.transport)
+                  : await b.connectOwnGuidance(u.uid);
+                if (epoch !== serial.current || (privateUi && !privateRouteMayApply(
+                  privatePresence(), epoch === serial.current, current.current === u,
+                ))) {
                   c?.close();
+                  if (privateUi && epoch === serial.current) clearPrivateConnection();
                   return;
                 }
                 if (!c) throw Error('refused');
@@ -144,10 +198,10 @@ function GuidancePage() {
                 c.start();
               })}
             >
-              Открыть помощь
+              {privateUi ? 'Открыть собственные подсказки' : 'Открыть помощь'}
             </button>
           )}
-          {owner && !ctx && (
+          {uiChoice.legacyEnrollment && owner && !ctx && (
             <>
               <p>
                 Привязка владельца требует недавнего подтверждённого входа через Google.
@@ -203,6 +257,17 @@ function GuidancePage() {
               })}
             >
               Попросить помощь владельца (дружба проверяется сервером)
+            </button>
+          )}
+          {privateUi && !ctx && (
+            <p className="muted">Доступность владельца и возможность запроса подтверждаются сервером. Старый протокол не используется.</p>
+          )}
+          {privateUi && ctx && !ctx.view.snapshot && (
+            <button type="button" className="btn" onClick={(e) => {
+              if (privateRouteMayAct(privatePresence(), e.nativeEvent.isTrusted, navigator.userActivation?.isActive === true))
+                clearPrivateConnection();
+            }}>
+              Отключить соединение подсказок
             </button>
           )}
           {ctx && <OwnGuidanceSurface ctx={ctx} />}
