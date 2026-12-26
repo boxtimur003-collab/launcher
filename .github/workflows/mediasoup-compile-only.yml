@@ -1,0 +1,31 @@
+name: Pinned mediasoup API compile-only (no worker)
+on:
+  push:
+    branches: [qa/mediasoup-api-compile-only-dec26]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/qa/mediasoup-api-compile-only-dec26' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify pinned registry lock before package extraction
+        run: node qa/verify-lock.mjs
+      - name: Extract exact npm packages without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org --fetch-retries=0 --fetch-timeout=20000
+        env:
+          npm_config_ignore_scripts: 'true'
+      - name: Compile strict API type contract (no worker or client runtime)
+        run: |
+          test -z "$(find node_modules/mediasoup -type f -name mediasoup-worker -print -quit)"
+          node node_modules/typescript/bin/tsc --noEmit
+          echo MEDIASOUP_API_TYPES_ONLY_PASS
+      # No postinstall/build, worker binary, browser, network sockets, credentials,
+      # external media, artifacts or deployment. This is not a real SFU protocol test.
