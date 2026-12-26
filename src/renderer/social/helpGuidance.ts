@@ -99,6 +99,8 @@ export class GuidanceClient {
   private retired = new Set<string>();
   private epoch = 0;
   private pending = false;
+  private pollInFlight: Promise<void> | null = null;
+  private waitingHint = false;
   private message = '';
   private timer: ReturnType<typeof setInterval> | null = null;
   private listeners = new Set<(v: GuidanceView) => void>();
@@ -217,7 +219,7 @@ export class GuidanceClient {
         snapshot && currentHelpSurface(identity, snapshot, this.remoteSurface, Date.now())
           ? this.remoteSurface
           : null,
-      pending: this.pending,
+      pending: this.pending || this.waitingHint,
       message: this.message,
     };
   }
@@ -350,7 +352,7 @@ export class GuidanceClient {
       this.stop('Срок помощи истёк или связь потеряна.');
       return;
     }
-    if (this.pending) return;
+    if (this.pending || this.waitingHint) return;
     const active = s && ['active', 'paused'].includes(s.phase),
       host = !!s && helpRole(this.identity(), s.scope) === 'host';
     if (
@@ -361,7 +363,7 @@ export class GuidanceClient {
       this.stop();
       return;
     }
-    await this.run(
+    const work = this.run(
       active ? 'heartbeat' : 'current',
       active && s
         ? host && s.phase === 'active'
@@ -400,6 +402,12 @@ export class GuidanceClient {
         this.set(next, r);
       },
     );
+    this.pollInFlight = work;
+    try {
+      await work;
+    } finally {
+      if (this.pollInFlight === work) this.pollInFlight = null;
+    }
   }
   start() {
     if (this.timer || this.closed) return;
@@ -460,19 +468,33 @@ export class GuidanceClient {
     });
   }
   async hint(scope: HelpScope, tile: HelpTileId, operation: 'highlight' | 'choose') {
-    if (
-      !this.exact(scope, 'active', 'helper') ||
-      !currentHelpSurface(this.identity(), this.snapshot!, this.remoteSurface, Date.now())
-    )
-      throw Error('not active');
-    await this.run('action', { ...scopePayload(scope), tile, operation }, (r) => {
-      const s = this.checked(r);
-      if (!s || s.phase !== 'active' || !sameHelpScope(scope, s.scope)) {
-        this.stop();
-        return;
-      }
-      this.set(s, r);
-    });
+    const fresh = () =>
+      this.exact(scope, 'active', 'helper') &&
+      currentHelpSurface(this.identity(), this.snapshot!, this.remoteSurface, Date.now());
+    if (!fresh() || this.waitingHint) throw Error('not active');
+    // React may still display an enabled button as a heartbeat starts. Wait
+    // only for that already-started read, never retry a submitted action.
+    // Revalidate the exact scope, lease, epoch and fresh surface afterward.
+    const epoch = this.epoch,
+      existing = this.pollInFlight;
+    if (this.pending && !existing) throw Error('guidance busy');
+    this.waitingHint = true;
+    this.emit();
+    try {
+      if (existing) await existing;
+      if (epoch !== this.epoch || !fresh()) throw Error('stale guidance gesture');
+      await this.run('action', { ...scopePayload(scope), tile, operation }, (r) => {
+        const s = this.checked(r);
+        if (!s || s.phase !== 'active' || !sameHelpScope(scope, s.scope)) {
+          this.stop();
+          return;
+        }
+        this.set(s, r);
+      });
+    } finally {
+      this.waitingHint = false;
+      this.emit();
+    }
   }
   pause() {
     const s = this.snapshot;

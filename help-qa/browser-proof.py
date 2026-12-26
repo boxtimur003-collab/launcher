@@ -14,12 +14,14 @@ results=[]
 def proof(origin):
     with urllib.request.urlopen(origin+'/fixture-proof',timeout=2) as r:
         return json.load(r)
-def until(label,fn,timeout=8):
+def until(label,fn,page,timeout=8):
     end=time.monotonic()+timeout
     while time.monotonic()<end:
         if fn():
             return
-        time.sleep(.06)
+        # Sync Playwright dispatches request-route callbacks only while its
+        # own message loop is being pumped. Sleeping here starves heartbeats.
+        page.wait_for_timeout(60)
     raise AssertionError(label)
 @contextmanager
 def pair(pw,mode):
@@ -46,7 +48,7 @@ def pair(pw,mode):
             page.wait_for_function('() => !!window.fixtureView && window.fixtureView().verified')
             assert page.evaluate('() => document.hasFocus() && !document.hidden'), 'ACTUAL_BROWSER_FOCUS_UNAVAILABLE'
             pages.append(page)
-        until('owner availability',lambda:proof(origin)['counts'].get('owner:current',0)>0)
+        until('owner availability',lambda:proof(origin)['counts'].get('owner:current',0)>0,pages[0])
         try:
             yield origin,pages[0],pages[1]
         except BaseException:
@@ -85,7 +87,7 @@ def grant(origin,owner,host):
     assert owner.get_by_role('button',name='Подсветить').count()==0
     # Deliberately untrusted DOM click is a NEGATIVE test, not authority.
     consent.evaluate('(button) => button.click()')
-    time.sleep(.2)
+    host.wait_for_timeout(200)
     assert proof(origin)['counts'].get('host:consent',0)==0
     assert host.evaluate('() => window.fixtureView().phase')=='helper-accepted'
     consent.click()
@@ -98,7 +100,7 @@ def marker(page,tile,text):
 def ended(origin,owner,host):
     expect(host.get_by_label('Совместные подсказки',exact=True)).to_have_count(0,timeout=7000)
     expect(owner.get_by_label('Совместные подсказки',exact=True)).to_have_count(0,timeout=7000)
-    until('broker terminal stop',lambda:proof(origin)['sessions'] and proof(origin)['sessions'][0]['phase']=='ended')
+    until('broker terminal stop',lambda:proof(origin)['sessions'] and proof(origin)['sessions'][0]['phase']=='ended',host)
 with sync_playwright() as pw:
     with pair(pw,'normal') as (origin,owner,host):
         grant(origin,owner,host)
@@ -131,34 +133,28 @@ with sync_playwright() as pw:
         print(json.dumps({'status':'SCENARIO_PASS',**results[-1]},ensure_ascii=False),flush=True)
     with pair(pw,'hold') as (origin,owner,host):
         grant(origin,owner,host)
-        # The controller polls in the background. Require an actually fresh
-        # helper view before the *real* click. Never resend an accepted hint.
-        def click_fresh_hint():
-            owner.wait_for_function('() => { const v=window.fixtureView?.(); return !!v && v.verified && v.phase==="active" && !v.pending && !!v.remoteSurface && v.remoteSurface.expiresAt-Date.now()>400; }',timeout=5000)
-            assert host.evaluate('() => window.fixtureView().local==="active" && document.hasFocus() && !document.hidden')
-            owner.get_by_label('Minecraft',exact=True).get_by_role('button',name='Подсветить').click()
-        click_fresh_hint()
-        # If and ONLY if the UI explicitly reported no submission, server saw
-        # zero action attempts, and both devices remain active, perform one
-        # separately recorded real user retry (never retry accepted or rejected packets).
-        def submission_or_ui_failure():
-            return proof(origin)['attempts'].get('owner:action',0)>0 or owner.get_by_text('Не удалось выполнить действие.',exact=True).is_visible()
-        until('actual UI submitted hint or explicitly refused it',submission_or_ui_failure,timeout=4)
-        if proof(origin)['attempts'].get('owner:action',0)==0:
-            assert owner.get_by_text('Не удалось выполнить действие.',exact=True).is_visible()
-            assert owner.evaluate('() => window.fixtureView().phase==="active" && window.fixtureView().verified')
-            print(json.dumps({'scenario':'hold','separateUserRetry':True,'reason':'first real UI click reported no submission; no server action attempted','broker':proof(origin)},ensure_ascii=False),flush=True)
-            click_fresh_hint()
-        until('signed broker response held',lambda:proof(origin)['held'])
-        assert proof(origin)['counts'].get('owner:action')==1
-        assert proof(origin)['attempts'].get('owner:action')==1
+        def fresh_real_lease():
+            s=proof(origin)['sessionInfo']
+            return bool(s and s['phase']=='active' and max(s['hostAgeMs'],s['helperAgeMs'],s['hostDeviceAgeMs'],s['helperDeviceAgeMs'])<1000)
+        until('fresh real grant on both devices',fresh_real_lease,host)
+        with urllib.request.urlopen(urllib.request.Request(origin+'/fixture-arm',data=b'',method='POST'),timeout=2) as response:
+            assert json.load(response)['ok']
+        until('real host heartbeat waits before broker verification',lambda:proof(origin)['hostWaiting'],host,timeout=2)
+        assert host.evaluate('() => window.fixtureView().local==="active" && document.hasFocus() && !document.hidden')
+        owner.wait_for_function('() => { const v=window.fixtureView?.(); return !!v && v.verified && v.phase==="active" && !!v.remoteSurface && v.remoteSurface.expiresAt>Date.now(); }',timeout=800)
+        owner.get_by_label('Minecraft',exact=True).get_by_role('button',name='Подсветить').click(timeout=1500)
+        until('real signed broker-issued hint response held',lambda:proof(origin)['held'],host,timeout=3)
+        info=proof(origin)
+        assert info['barrierUsed'] and info['barrierReleased'] and not info['barrierTimedOut']
+        assert info['counts'].get('owner:action')==1 and info['attempts'].get('owner:action')==1
+        assert info['delivered']==1
         host.get_by_role('button',name='Закрыть помощь').click()
         expect(host.get_by_label('Совместные подсказки',exact=True)).to_have_count(0,timeout=2000)
         assert host.evaluate('() => window.fixtureView().surface.marker') is None
         with urllib.request.urlopen(urllib.request.Request(origin+'/fixture-release',data=b'',method='POST'),timeout=2) as response:
             assert json.load(response)['ok']
         ended(origin,owner,host)
-        time.sleep(.3)
+        host.wait_for_timeout(300)
         assert host.evaluate('() => window.fixtureView().phase') is None
         assert host.evaluate('() => window.fixtureView().surface.marker') is None
         results.append({'scenario':'actual local close during held broker response; no revival','broker':proof(origin)})
