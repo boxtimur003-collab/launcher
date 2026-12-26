@@ -1,0 +1,73 @@
+name: Android SDK35 dormant provider v2 native receipt verifier QA
+on:
+  push:
+    branches: [qa/android-vpn-provider-v2-native-sdk-dec26]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-compile-and-receipt:
+    if: github.ref == 'refs/heads/qa/android-vpn-provider-v2-native-sdk-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Confirm exact isolated source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-files | wc -l)" -eq 9
+          test "$(git ls-files '.github/workflows/*')" = '.github/workflows/android-vpn-provider-v2-native-sdk-qa.yml'
+          sha256sum --strict -c QA-SOURCE-SHA256SUMS
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify installed API35 and compile native verifier only
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk"
+          jar="$sdk/platforms/android-35/android.jar"
+          props="$sdk/platforms/android-35/source.properties"
+          test -f "$jar" && test -f "$props"
+          grep -Eq '^AndroidVersion\.ApiLevel[[:space:]]*=[[:space:]]*35[[:space:]]*$' "$props"
+          grep -E '^Pkg\.Revision[[:space:]]*=' "$props"
+          sha256sum "$jar"
+          out="$RUNNER_TEMP/vpn-v2-sdk-classes"
+          mkdir "$out"
+          "$JAVA_HOME/bin/javac" -source 8 -target 8 -Xlint:all,-options -Werror -bootclasspath "$jar" -d "$out" android-native/vpnqa/AndroidVpnProviderAttestationV2Draft.java
+          test -f "$out/io/github/timorlauncher/app/vpnqa/AndroidVpnProviderAttestationV2Draft.class"
+          "$JAVA_HOME/bin/javap" -classpath "$out" -constants io.github.timorlauncher.app.vpnqa.AndroidVpnProviderAttestationV2Draft | grep -F 'PRODUCTION_ENABLED = false'
+          echo 'ANDROID_SDK35_PROVIDER_V2_NATIVE_COMPILE_PASS gate false'
+      - name: Exact signed v2 fixture and actual server canonical bytes then Java verifier
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/vpn-v2-signed-synthetic"
+          classes="$RUNNER_TEMP/vpn-v2-jvm-classes"
+          test ! -e "$dir"
+          mkdir "$classes"
+          node qa/vpn-provider-v2/fixture.cjs "$PWD" "$dir" | tee "$RUNNER_TEMP/vpn-v2-node-proof.log"
+          grep -Fxq 'VPN_PROVIDER_V2_NODE_SYNTHETIC_PASS 49' "$RUNNER_TEMP/vpn-v2-node-proof.log"
+          node - "$dir" <<'NODE'
+          const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+          const dir=process.argv[2],c=require('./functions/vpn-provider-authority-v2-draft.cjs'),packet=JSON.parse(fs.readFileSync(path.join(dir,'good.json'),'utf8'));
+          assert.equal(c.PRODUCTION_PROVIDER_V2_ENABLED,false);
+          assert.deepEqual(c.receiptBytes(packet.body),fs.readFileSync(path.join(dir,'canonical.bin')));
+          console.log('ACTUAL_FUNCTIONS_V2_CANONICAL_MATCH');
+          NODE
+          "$JAVA_HOME/bin/javac" --release 8 -Xlint:all,-options,-serial -Werror -d "$classes" android-native/vpnqa/AndroidVpnProviderAttestationV2Draft.java qa/vpn-provider-v2/AndroidVpnProviderAttestationV2DraftTest.java
+          "$JAVA_HOME/bin/java" -cp "$classes" io.github.timorlauncher.app.vpnqa.AndroidVpnProviderAttestationV2DraftTest "$dir" | tee "$RUNNER_TEMP/vpn-v2-java-proof.log"
+          grep -Fxq 'ANDROID_VPN_PROVIDER_V2_NATIVE_DRAFT_PASS 48' "$RUNNER_TEMP/vpn-v2-java-proof.log"
+          echo 'SDK35 compile-only + 49 Node and 48 native-source JVM synthetic checks; no device, actual auth or provider grant.' >> "$GITHUB_STEP_SUMMARY"
+      # No app build, signing, install, AndroidManifest, device, service or network routing. No artifact upload.

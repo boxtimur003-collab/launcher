@@ -17,8 +17,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
-/** Test-only proposed v2 verifier. Not product/native authority; only synthetic provider-scoped receipt evidence. */
-public final class AndroidVpnProviderV2Fixture {
+/** Dormant native-only provider-specific v2 verifier. No production pin or trusted
+ * enrollment/identity/current-selection adapter. Never accepts v1 or renderer auth.
+ * Receipt checks are offline evidence; no provider start/permission or routing API. */
+public final class AndroidVpnProviderAttestationV2Draft {
     public static final boolean PRODUCTION_ENABLED=false;
     private static final String DOMAIN="timor/vpn/provider-attestation/v2", AUD="timor-launcher-vpn-provider";
     private static final long TTL=30_000, DEADLINE=5_000, SAFE_INTEGER=9_007_199_254_740_991L;
@@ -40,13 +42,13 @@ public final class AndroidVpnProviderV2Fixture {
     }
     private static boolean providerOk(String p){return "sing-box-1.14.11".equals(p)||"xray-26.12.22".equals(p);}
     public static final class Challenge {
-        public final String session,nonce,deviceKeyId,generation;private final long epoch,w,m,sequence;private final Identity owner;private final Selection selected;
+        public final String session,nonce,deviceKeyId,generation;public final long sequence;private final long epoch,w,m;private final Identity owner;private final Selection selected;
         private Challenge(String s,String n,String d,String g,long epoch,long w,long m,long seq,Identity owner,Selection selected){session=s;nonce=n;deviceKeyId=d;generation=g;this.epoch=epoch;this.w=w;this.m=m;sequence=seq;this.owner=owner;this.selected=selected;}
     }
-    public static final class Lease {private final Identity owner;private final Selection selected;private final long w,m,expires,deadline;private Lease(Identity i,Selection s,long w,long m,long e){owner=i;selected=s;this.w=w;this.m=m;expires=e;deadline=m+e-w;}}
-    private final PublicKey pin;private final String deviceKeyId,generation;private final LongSupplier wall,mono;private final SecureRandom entropy;
-    private long epoch=0;private String session;private Challenge pending;private Lease active;private Identity bound;
-    private static IllegalArgumentException bad(){return new IllegalArgumentException("VPN account attestation unavailable");}
+    public static final class Lease {private final Identity owner;private final Selection selected;private final long epoch,sequence,w,m,expires,deadline;private Lease(Identity i,Selection s,long epoch,long sequence,long w,long m,long e){owner=i;selected=s;this.epoch=epoch;this.sequence=sequence;this.w=w;this.m=m;expires=e;deadline=m+e-w;}}
+    private final PublicKey pin;private final String deviceKeyId,generation;private final LongSupplier wall,mono;private final SecureRandom entropy;private final Identity enrollmentIdentity;
+    private long epoch=0,lastReservedSequence;private boolean fault=false,retired=false;private String session;private Challenge pending;private Lease active;private String lastNonce;
+    private static IllegalArgumentException bad(){return new IllegalArgumentException("VPN provider attestation unavailable");}
     private static boolean positive(long x){return x>0&&x<=SAFE_INTEGER;}
     private static boolean uidOk(String s){return s!=null&&s.matches("[A-Za-z0-9_-]{1,128}")&&!s.matches("__.*__");}
     private static boolean id(String s){return s!=null&&s.matches("[a-f0-9]{32}");}
@@ -63,23 +65,48 @@ public final class AndroidVpnProviderV2Fixture {
     }
     static String deviceId(PublicKey key){try{if(!p256(key)||key.getEncoded()==null)throw bad();return hex(MessageDigest.getInstance("SHA-256").digest(key.getEncoded()));}catch(Exception e){throw bad();}}
     private static String hex(byte[] data){StringBuilder s=new StringBuilder(data.length*2);for(byte b:data){int n=b&255;s.append(Character.forDigit(n>>>4,16)).append(Character.forDigit(n&15,16));}return s.toString();}
-    AndroidVpnProviderV2Fixture(PublicKey nativePub,PublicKey servicePin,String pinnedSha,String generation,LongSupplier wall,LongSupplier mono,SecureRandom entropy){if(!hash(pinnedSha)||!id(generation)||!p256(nativePub)||!p256(servicePin)||!deviceId(servicePin).equals(pinnedSha))throw bad();pin=servicePin;deviceKeyId=deviceId(nativePub);this.generation=generation;this.wall=wall;this.mono=mono;this.entropy=entropy;session=randomId();}
-    public static AndroidVpnProviderV2Fixture createProduction(){throw bad();}
+    /** Package-local synthetic constructor. Future enrollment must supply a trusted
+     * account/device binding and server-confirmed sequence floor. No renderer path. */
+    AndroidVpnProviderAttestationV2Draft(PublicKey nativePub,PublicKey servicePin,String pinnedSha,String generation,Identity enrollmentIdentity,long sequenceFloor,LongSupplier wall,LongSupplier mono,SecureRandom entropy){
+        if(!hash(pinnedSha)||!id(generation)||!p256(nativePub)||!p256(servicePin)||!deviceId(servicePin).equals(pinnedSha)||enrollmentIdentity==null||!enrollmentIdentity.uid.matches("synthetic-[A-Za-z0-9_-]{1,100}")||sequenceFloor<0||sequenceFloor>=SAFE_INTEGER||wall==null||mono==null||entropy==null)throw bad();
+        pin=servicePin;deviceKeyId=deviceId(nativePub);this.generation=generation;this.enrollmentIdentity=enrollmentIdentity;lastReservedSequence=sequenceFloor;this.wall=wall;this.mono=mono;this.entropy=entropy;session=randomId();
+    }
+    /** Missing immutable build pin and trusted native adapters: always deny. */
+    public static AndroidVpnProviderAttestationV2Draft createProduction(){throw bad();}
     private String randomId(){byte[] x=new byte[16];entropy.nextBytes(x);return hex(x);}
-    public synchronized void revoke(){epoch++;pending=null;active=null;bound=null;session=randomId();}
-    public synchronized Challenge challenge(Identity identity,Selection selected,long sequence){long w=wall.getAsLong(),m=mono.getAsLong();if(identity==null||selected==null||!positive(sequence)||!positive(w)||m<0||identity.authTime>w/1000||(bound!=null&&!bound.same(identity))){revoke();return null;}active=null;pending=new Challenge(session,randomId(),deviceKeyId,generation,epoch,w,m,sequence,identity,selected);return pending;}
+    private void clear(){epoch++;pending=null;active=null;lastNonce=null;}
+    /** Logout/revoke permanently retires this enrollment instance. A stale account cannot recreate a challenge. */
+    public synchronized void revoke(){clear();retired=true;}
+    private void failClosed(){clear();fault=true;retired=true;}
+    public synchronized Challenge challenge(Identity identity,Selection selected,long sequence){
+        if(fault||retired)return null;
+        // A new demand always invalidates previous lease and pending response first.
+        active=null;pending=null;
+        try{
+            long w=wall.getAsLong(),m=mono.getAsLong();
+            if(identity==null||!enrollmentIdentity.same(identity)||selected==null||!positive(sequence)||sequence!=lastReservedSequence+1||!positive(w)||m<0||identity.authTime>w/1000){revoke();return null;}
+            String nonce=randomId();if(nonce.equals(session)||nonce.equals(lastNonce)){failClosed();return null;}
+            // Sequence is reserved locally before network handoff. Unknown delivery
+            // cannot be retried on this instance; no rollback of sequence on denial.
+            lastReservedSequence=sequence;lastNonce=nonce;
+            pending=new Challenge(session,nonce,deviceKeyId,generation,epoch,w,m,sequence,identity,selected);return pending;
+        }catch(RuntimeException e){failClosed();return null;}
+    }
     private boolean timely(Challenge c,long w,long m){return c.epoch==epoch&&w>=c.w&&w-c.w<=DEADLINE&&m>=c.m&&m-c.m<=DEADLINE;}
     public synchronized Lease verify(Challenge c,byte[] response,Identity current,Selection selected){
-        if(c==null||c!=pending)return null;pending=null;
-        try{long w=wall.getAsLong(),m=mono.getAsLong();if(!timely(c,w,m)||!c.owner.same(current)||!c.selected.same(selected))return null;
+        if(fault||retired||c==null||c!=pending)return null;pending=null;
+        try{long w=wall.getAsLong(),m=mono.getAsLong();if(!timely(c,w,m)||!positive(w)||!c.owner.same(current)||!enrollmentIdentity.same(current)||!c.selected.same(selected)||c.sequence!=lastReservedSequence)return null;
             Map<String,Object> p=new ReceiptJson(response==null?null:response.clone()).packet(),b=body(p.get("body"));String signature=str(p,"signature");if(!signature.matches("[A-Za-z0-9_-]{86}"))return null;byte[] raw=Base64.getUrlDecoder().decode(signature);if(raw.length!=64||!Base64.getUrlEncoder().withoutPadding().encodeToString(raw).equals(signature))return null;
             long issued=num(b,"issuedAt"),expires=num(b,"expiresAt"),authTime=num(b,"authTime");if(num(b,"v")!=2||!AUD.equals(str(b,"aud"))||!c.owner.matches(b)||!c.selected.matches(b)||!positive(issued)||!positive(expires)||authTime>issued/1000||issued>w||expires<=w||expires-issued>TTL||expires<=issued||!Boolean.TRUE.equals(b.get("gateOpen"))||!Boolean.TRUE.equals(b.get("vpnAllowed")))return null;
             if(!c.session.equals(str(b,"session"))||!c.nonce.equals(str(b,"nonce"))||!c.deviceKeyId.equals(str(b,"deviceKeyId"))||!c.generation.equals(str(b,"generation"))||c.sequence!=num(b,"sequence"))return null;
             Signature verifier=Signature.getInstance("SHA256withECDSA");verifier.initVerify(pin);verifier.update(canonical(b));if(!verifier.verify(der(raw)))return null;
-            long w2=wall.getAsLong(),m2=mono.getAsLong();if(!timely(c,w2,m2)||w2<w||m2<m||expires<=w2||m2>Long.MAX_VALUE-(expires-w2))return null;bound=c.owner;active=new Lease(c.owner,c.selected,w2,m2,expires);return active;
+            long w2=wall.getAsLong(),m2=mono.getAsLong();if(!timely(c,w2,m2)||w2<w||m2<m||expires<=w2||m2>Long.MAX_VALUE-(expires-w2))return null;active=new Lease(c.owner,c.selected,epoch,c.sequence,w2,m2,expires);return active;
         }catch(Exception e){return null;}
     }
-    public synchronized boolean current(Lease lease,Identity current,Selection selected){if(lease==null||lease!=active)return false;boolean ok=false;try{long w=wall.getAsLong(),m=mono.getAsLong();ok=lease.owner.same(current)&&lease.selected.same(selected)&&w>=lease.w&&w<lease.expires&&m>=lease.m&&m<lease.deadline;}catch(RuntimeException ignored){}if(!ok)revoke();return ok;}
+    /** Exact currently matched offline receipt. Not permission to start any provider. */
+    public synchronized boolean current(Lease lease,Identity current,Selection selected){if(fault||retired||lease==null||lease!=active||lease.epoch!=epoch||lease.sequence!=lastReservedSequence)return false;boolean ok=false;try{long w=wall.getAsLong(),m=mono.getAsLong();ok=lease.owner.same(current)&&enrollmentIdentity.same(current)&&lease.selected.same(selected)&&w>=lease.w&&w<lease.expires&&m>=lease.m&&m<lease.deadline;}catch(RuntimeException ignored){}if(!ok)revoke();return ok;}
+    /** Native provider gate remains hard-off even for a cryptographically valid synthetic receipt. */
+    public boolean currentProviderGrant(Lease lease,Identity current,Selection selected){return false;}
     @SuppressWarnings("unchecked") private static Map<String,Object> body(Object v){if(!(v instanceof Map))throw bad();Map<String,Object> b=(Map<String,Object>)v;if(b.size()!=FIELDS.length)throw bad();for(String f:FIELDS)if(!b.containsKey(f))throw bad();return b;}
     private static String str(Map<String,Object> o,String k){Object v=o.get(k);if(!(v instanceof String))throw bad();return (String)v;}
     private static long num(Map<String,Object> o,String k){Object v=o.get(k);if(!(v instanceof Long))throw bad();return (Long)v;}
