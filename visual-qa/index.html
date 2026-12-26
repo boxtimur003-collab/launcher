@@ -1,0 +1,10 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self';style-src 'self' 'unsafe-inline';script-src 'self' 'unsafe-inline';frame-src 'self';connect-src 'self';object-src 'none'"><title>Timor Launcher — локальная визуальная QA</title><style>body{margin:0;background:#111827;color:#e5e7eb;font:14px/1.4 system-ui}header{padding:10px 24px}button,a{color:#dbeafe;background:#273549;border:1px solid #607493;border-radius:9px;padding:7px 12px;margin:2px;cursor:pointer}iframe{display:block;max-width:calc(100vw - 20px);border:1px solid #536478;margin:0 auto 12px}small{color:#b4c5dc}</style></head>
+<body><header><b>Timor Launcher · изолированная визуальная проверка</b><br><small>Настоящие компоненты из ordinary-release-dec26; только синтетические данные и отдельные тестовые настройки.</small><br>
+<button data-page="desktop" data-width="980" data-height="640">Windows 980×640</button>
+<button data-page="desktop" data-width="1240" data-height="760">Windows 1240×760</button>
+<button data-page="mobile" data-width="390" data-height="760">Android 390×760</button>
+<button data-page="mobile" data-width="360" data-height="640">Android 360×640</button>
+<button data-page="web" data-width="360" data-height="640">Web 360×640</button>
+<button data-page="web" data-width="980" data-height="700">Web 980×700</button></header>
+<iframe title="Изолированный QA экран" id="view" src="./desktop.html" style="width:980px;height:640px"></iframe>
+<script>document.addEventListener('click',event=>{const b=event.target.closest('button[data-page]');if(!b)return;const frame=document.getElementById('view');frame.style.width=b.dataset.width+'px';frame.style.height=b.dataset.height+'px';frame.src='./'+b.dataset.page+'.html';frame.title=b.textContent;});</script></body></html>
