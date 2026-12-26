@@ -9,7 +9,7 @@ test('web entry, changed decoration modules, and offline cache use the same rele
  assert.match(sw,new RegExp("const CACHE='timor-web-v"+version+"'"));
  for(const name of ['decor-preferences','chat-fx','live-fx']) assert.ok(chat.includes(name+'.mjs?v='+version),name);
  assert.ok(effects.includes('live-fx.mjs?v='+version));
- assert.ok(index.includes('web-ui-polish.css?v=2'));
+ assert.ok(index.includes('web-ui-polish.css?v=3'));
  assert.ok(index.includes('accounts.css?v=55'));
  assert.ok(index.includes('call-layout.css?v=2'));
  assert.ok(!chat.includes('user-capability-admin.mjs'));

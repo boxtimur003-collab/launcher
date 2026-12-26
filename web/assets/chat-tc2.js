@@ -1,15 +1,15 @@
 import {createCallFullscreen as tcCreateCallFullscreen} from './call-fullscreen.mjs?v=1';
 import {canRunTurnSelfTest as tcRelayOwner,selfTestServers as tcRelayServers,testTurnRelay as tcRelayTest,turnTestLabel as tcRelayLabel} from './turn-selftest.mjs?v=1';
 import {SERVICE_PREVIEW_ICONS,servicePreviewEnabled,subscribeServicePreview,unavailableServiceLabel,bindServicePreviewWheel} from './service-preview.mjs?v=2';
-import {CHAT_BACKGROUND_CHOICES,chatBackground,liveWallpaperEnabled,writeLiveWallpaper,readDecorChoice,createWebPreferenceStore,webAppearanceReset} from './decor-preferences.mjs?v=63';
-import {mountChatEffects} from './chat-fx.mjs?v=63';
+import {CHAT_BACKGROUND_CHOICES,chatBackground,liveWallpaperEnabled,writeLiveWallpaper,readDecorChoice,createWebPreferenceStore,webAppearanceReset} from './decor-preferences.mjs?v=64';
+import {mountChatEffects} from './chat-fx.mjs?v=64';
 import {presetAvatarArt as tcPresetAvatarArt,PRESET_ART_COUNT as tcPresetArtCount} from "./preset-avatar-art.mjs";
 import {mountHolidayGarland} from './holiday-garland.mjs?v=2';
 import {VISUAL_FEATURE_ROLLOUT_READY,visualFeatures,subscribeVisualFeatures,watchVisualFeatureLeaves,visualFeatureOwner,writeVisualFeature} from './global-visual-features.mjs';
 import {MEDIA_ADMIN_LABELS,MEDIA_ADMIN_WAITING,ordinaryMediaAdminOwner,ordinaryMediaTargetEligible} from './ordinary-media-admin.mjs';
 import {coarseDevice as tcCoarseDevice,startDeviceSession as tcStartDeviceSession,cleanSession as tcCleanSession,canPromptSession as tcCanPromptSession,sessionActivityLabel as tcSessionActivityLabel,permissionLabel as tcPermissionLabel,watchDiagnosticLease as tcWatchDiagnosticLease,activityLabel as tcActivityLabel,activityOnline as tcActivityOnline} from "./device-sessions.mjs?v=2";
 import {defaultUserAvatarSrc as tcUserArt,defaultGroupAvatarSrc as tcGroupArt} from "./default-avatar-art.mjs";
-import {themeFxSpeed,normalizeFxSpeed} from './live-fx.mjs?v=63';
+import {themeFxSpeed,normalizeFxSpeed} from './live-fx.mjs?v=64';
 import {parseInvite as tcCinemaInvite} from './invites.js';
 (function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))r(s);new MutationObserver(s=>{for(const o of s)if(o.type==="childList")for(const l of o.addedNodes)l.tagName==="LINK"&&l.rel==="modulepreload"&&r(l)}).observe(document,{childList:!0,subtree:!0});function t(s){const o={};return s.integrity&&(o.integrity=s.integrity),s.referrerPolicy&&(o.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?o.credentials="include":s.crossOrigin==="anonymous"?o.credentials="omit":o.credentials="same-origin",o}function r(s){if(s.ep)return;s.ep=!0;const o=t(s);fetch(s.href,o)}})();var bm={exports:{}},zc={},Lm={exports:{}},ot={};/**
  * @license React
