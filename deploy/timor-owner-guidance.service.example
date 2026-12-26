@@ -1,0 +1,40 @@
+# EXAMPLE ONLY. Do not copy/start on production until approved activation and tests.
+# Replace REVIEWED_RELEASE_ID with exact approved immutable release directory.
+[Unit]
+Description=Timor Launcher scoped owner guidance service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=timor-help
+Group=timor-help
+WorkingDirectory=/opt/timor-help/releases/REVIEWED_RELEASE_ID
+EnvironmentFile=/etc/timor-help/environment
+Environment=NODE_OPTIONS=--max-old-space-size=160
+ExecStart=/usr/bin/node /opt/timor-help/releases/REVIEWED_RELEASE_ID/http-service-draft.cjs
+Restart=no
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+RuntimeDirectory=timor-help
+StateDirectory=timor-help
+ReadWritePaths=/var/lib/timor-help
+MemoryHigh=180M
+MemoryMax=260M
+CPUQuota=50%
+TasksMax=48
+LimitNOFILE=512
+TimeoutStopSec=15
+KillSignal=SIGTERM
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

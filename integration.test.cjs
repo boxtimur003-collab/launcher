@@ -43,11 +43,11 @@ function fixture(){
  const scoped=scopedHelpFirestore(firestore,()=>wall);
  const boundary=makeEnrolledHelpBoundaryFixture({auth,firestore:scoped,serverTimestamp:()=>wall,readPin,deletedStatus,ownerEmail:OWNER_EMAIL,clock:()=>wall});
  async function invoke(id,data){wall+=50;return (await boundary.call(token(id),{data})).result;}
- async function device(id){
+ async function device(id,via=invoke){
   const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),j=pair.publicKey.export({format:'jwk'}),key={kty:j.kty,crv:j.crv,x:j.x,y:j.y};
   const proof=body=>sign('sha256',Buffer.from(canonical(body)),{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url');
-  const c=await invoke(id,{action:'issueDevice',publicKey:key});const d=await invoke(id,{action:'registerDevice',challenge:c.challenge,signature:proof(registration(id,c.challenge,c.nonce,key))});let seq=0;
-  return {d,async call(op,payload={},override={}){const at=wall+50,next=seq+1,data={action:'command',op,device:d.device,generation:d.generation,seq:next,at,payload,signature:proof(command(id,d.device,d.generation,next,at,op,payload)),...override};const out=await invoke(id,data);seq=next;return out;}};
+  const c=await via(id,{action:'issueDevice',publicKey:key});const d=await via(id,{action:'registerDevice',challenge:c.challenge,signature:proof(registration(id,c.challenge,c.nonce,key))});let seq=0;
+  return {d,async call(op,payload={},override={}){const at=wall+50,next=seq+1,data={action:'command',op,device:d.device,generation:d.generation,seq:next,at,payload,signature:proof(command(id,d.device,d.generation,next,at,op,payload)),...override};const out=await via(id,data);seq=next;return out;}};
  }
  async function bind(){const pending=await enroll.call('Bearer '+token(OWNER),{action:'begin'});assert.equal(pending.status,'confirm-required');assert.deepEqual(await enroll.call('Bearer '+token(OWNER),{action:'confirm-owner-enrollment',challenge:pending.challenge}),{status:'enrolled'});assert.equal(pin.ownerUid,OWNER);}
  async function active(){
@@ -131,5 +131,17 @@ test('actual loopback HTTP service exact routes/origin/token/body; self-enrollme
   const at=f.clock(),seq=1,payload={};
   const commandResult=await request('/v1/help-broker',{action:'command',op:'current',device:d.device,generation:d.generation,seq,at,payload,signature:proof(command(OWNER,d.device,d.generation,seq,at,'current',payload))});
   assert.equal(commandResult.status,200);assert.deepEqual(commandResult.json,{result:{none:true}});
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
+test('actual signed HostVDS broker over loopback HTTP sustains 240 host/60 owner heartbeats across synthetic 60s then exact one-second hint and STOP',async()=>{
+ const f=fixture(),origin='https://owner-guidance.example.invalid';await f.bind();
+ const server=makeHttpFixture({auth:f.auth,enrollment:f.enroll,guidance:f.boundary,allowedOrigin:origin,clock:f.clock}),addr=await listenLoopback(server,0,true),url='http://127.0.0.1:'+addr.port+'/v1/help-broker';
+ const via=async(id,data)=>{f.advance(50);const response=await fetch(url,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer '+f.token(id)},body:JSON.stringify({data})});const r=await response.json();assert.equal(response.status,200,JSON.stringify(r));return r.result;};
+ try{
+  const host=await f.device(HOST,via),helper=await f.device(OWNER,via);await helper.call('current');const pending=await host.call('request',{ownerUid:OWNER}),scope=pending.scope,p={request:scope.request,generation:scope.generation};await helper.call('accept',p);await host.call('consent',p);
+  const started=f.clock();
+  for(let i=0;i<240;i++){const target=started+(i+1)*250;assert.ok(target-f.clock()>=50);f.advance(target-f.clock()-50);const h=await host.call('heartbeat',{...p,surface:{selected:null,marker:null}});assert.equal(h.phase,'active');if(i%4===0){const o=await helper.call('heartbeat',p);assert.equal(o.phase,'active');}}
+  assert.equal(f.clock()-started,60000);
+  assert.equal((await helper.call('action',{...p,tile:'java',operation:'highlight'})).phase,'active');const hit=await host.call('heartbeat',{...p,surface:{selected:null,marker:null}});assert.equal(hit.action.tile,'java');assert.equal(hit.action.expiresAt-hit.action.at,1000);assert.equal((await host.call('stop',p)).ok,true);assert.equal(f.records.get('helpBrokerSessions/'+scope.request).phase,'ended');
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });

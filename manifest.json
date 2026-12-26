@@ -1,0 +1,105 @@
+{
+  "status": "public source-only v3; local 22/22, rate patch, no deployment, hard-false production startup",
+  "entries": [
+    {
+      "path": "package.json",
+      "sha256": "3c46b23c170d6ff71b98917d12ca65ac4bab2f0517ebb3e26c964b4dfac080d0",
+      "size": 421
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "64b19171eebcb86be6440b2a7e9208da4f34120b81f03b8dc19846d5590f7cb0",
+      "size": 58424
+    },
+    {
+      "path": "owner-enrollment-draft.cjs",
+      "sha256": "3c7a6cad45dc00e646ad0930f6915d6d469797aaf5a51a1e22691759fda47952",
+      "size": 8072
+    },
+    {
+      "path": "enrolled-help-boundary-draft.cjs",
+      "sha256": "55eafa41081524848e1498155ca21c64cfd4d6f782b48df82267bf88b812d6de",
+      "size": 6752
+    },
+    {
+      "path": "help-broker.cjs",
+      "sha256": "2648056365edc4523808a8f9f16ac6e492b39553efa1b57c7c22d6d30595d33d",
+      "size": 17249
+    },
+    {
+      "path": "scoped-firebase-adapter.cjs",
+      "sha256": "2d27f089f4ccc8d6af5924e670439135a9adc9e82de8dd7462fe2072669cb594",
+      "size": 7528
+    },
+    {
+      "path": "http-service-draft.cjs",
+      "sha256": "c4ee542f9fec288bf320e90227755587c737de5b8711e5a8e19d11a35cb087e9",
+      "size": 7507
+    },
+    {
+      "path": "scoped-guidance-rate.cjs",
+      "sha256": "345b35d711eb955f24d9b38eb28ebffeb25eee25e7e5f05a4d5aaff838e97f4f",
+      "size": 2673
+    },
+    {
+      "path": "scoped-guidance-rate.test.cjs",
+      "sha256": "d59a306c6f52977c9b50c52da966d45d7b90bbb34d44fe38cda8ab787698826f",
+      "size": 4377
+    },
+    {
+      "path": "owner-enrollment.test.cjs",
+      "sha256": "10e137c085863f8e0093c791c9ab30328f7a3ea4a34c793aa610c67974c8b85e",
+      "size": 7514
+    },
+    {
+      "path": "integration.test.cjs",
+      "sha256": "6af2c990462d24eff674a4d6de19c901b71b244068f2cbd2d60f77d8a996f44d",
+      "size": 15777
+    },
+    {
+      "path": "emulator-service-test.cjs",
+      "sha256": "08e53816bb3873b416f666c75b96e0bd7995a1ad7f937ab3900e281e27bfbfcb",
+      "size": 11211
+    },
+    {
+      "path": "firebase.json",
+      "sha256": "90ecfde7a776caad0fc2cf7d11e5ed5e9dc1bd5a8ae685a3c10fdc30b8f87a83",
+      "size": 333
+    },
+    {
+      "path": "firestore.rules",
+      "sha256": "ee8dc0b4817ef6cd0e9fe068bf0ab87d0e012a11f9b3a36f563e257690e4d77d",
+      "size": 238
+    },
+    {
+      "path": "database.rules.json",
+      "sha256": "92a6903ac6ba7a85ea7a99a80ef3be90c990a11061a7d03d2d712223f0127b7f",
+      "size": 41
+    },
+    {
+      "path": "README-RU.md",
+      "sha256": "95a697e9a03256503f4f85f5fa6cfd0458bdf98baee8409d06c4173dfc987e6b",
+      "size": 19793
+    },
+    {
+      "path": "deploy/timor-owner-guidance.service.example",
+      "sha256": "e49b545174d2fee00319982418ad6102cd2fd784d1275cdc29f46f7b09046b6e",
+      "size": 1079
+    },
+    {
+      "path": "deploy/environment.example",
+      "sha256": "c4e305c57ddd3bcb02905337ddf513484c30cc26885a3cf190345abcf41fb78c",
+      "size": 327
+    },
+    {
+      "path": "deploy/caddy-routes.example.caddyfile",
+      "sha256": "72599bcb6c10ae222726972c7713038098bd0216b1574b6d773fc3289ed1f072",
+      "size": 804
+    },
+    {
+      "path": "deploy/stage-only.sh",
+      "sha256": "a64b3ec31d6682fbec86432bf6540e61f19537cb21f50440b6446fe218037b55",
+      "size": 4050
+    }
+  ]
+}

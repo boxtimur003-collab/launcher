@@ -13,6 +13,6 @@
   },
   "scripts": {
     "start": "node http-service-draft.cjs",
-    "test": "node --test owner-enrollment.test.cjs integration.test.cjs"
+    "test": "node --test owner-enrollment.test.cjs integration.test.cjs scoped-guidance-rate.test.cjs"
   }
 }

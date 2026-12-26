@@ -1,0 +1,5 @@
+# EXAMPLE NON-SECRET CONFIG ONLY; production startup remains disabled in source.
+TIMOR_GUIDANCE_PORT=18743
+TIMOR_GUIDANCE_ALLOWED_ORIGIN=https://timurcall.web.app
+# ADC must be separately provisioned by authorized owner/admin, outside source.
+# Prefer approved short-lived workload identity; do not paste credential JSON here.

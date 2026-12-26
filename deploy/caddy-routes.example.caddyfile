@@ -1,0 +1,14 @@
+# REVIEW-ONLY fragment, NOT a standalone Caddyfile.
+# Approved dedicated/existing HTTPS hostname: <REVIEWED_HOST>
+# Add ONLY after verifying these exact paths are unused and existing auth is
+# not bypassed. Do not remove/reorder any existing auth or service handler.
+# If existing vhost has global Basic auth, do not bypass it: request separate
+# hostname/TLS vhost authorization instead. No handle_path (preserve URL path).
+@timor_guidance path /v1/owner-enrollment /v1/help-broker
+handle @timor_guidance {
+    reverse_proxy 127.0.0.1:18743
+}
+# Preserve all other existing Caddy routes and upstreams.
+# Do not publicly expose 18743. No TURN config or firewall change.
+# Before any reload validate candidate and compare previous / and service
+# responses; existing response status must remain unchanged.

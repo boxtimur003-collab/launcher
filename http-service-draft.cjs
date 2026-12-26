@@ -2,10 +2,11 @@
 /** Standalone loopback-only HTTP transport. Production entry is hard-disabled.
  * No general RPC, no user UID from body, no log token or request body, no OS control. */
 const http=require('node:http');
+const {createUidAdmission}=require('./scoped-guidance-rate.cjs');
 const HOSTVDS_GUIDANCE_READY=false;
 const ROUTES=new Set(['/v1/owner-enrollment','/v1/help-broker']);
 const BODY_MAX=4096,RESPONSE_MAX=16384,REQUEST_MS=8000,MAX_INFLIGHT=32;
-const GLOBAL_PER_MIN=1200,UID_PER_MIN=120,ENROLL_PER_MIN=6,MAX_UID_BUCKETS=1024;
+const GLOBAL_PER_MIN=1200;
 const reject=()=>Error('Scoped service unavailable');
 const uidOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)&&v!=='timor-worker-v1'&&!/^__.*__$/.test(v);
 function exact(v,ks){return !!v&&typeof v==='object'&&!Array.isArray(v)&&[Object.prototype,null].includes(Object.getPrototypeOf(v))&&Reflect.ownKeys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k)&&Object.getOwnPropertyDescriptor(v,k).enumerable&&Object.hasOwn(Object.getOwnPropertyDescriptor(v,k),'value'));}
@@ -19,13 +20,8 @@ function makeHttpServer({auth,enrollment,guidance,allowedOrigin,clock=()=>Date.n
  const origin=exactOrigin(allowedOrigin);
  if(!auth||typeof auth.verifyIdToken!=='function'||typeof enrollment?.call!=='function'||typeof guidance?.call!=='function')throw reject();
  let global={start:0,count:0},inflight=0;
- const callers=new Map();
+ const perUid=createUidAdmission();
  function hit(bucket,limit,at){if(at<bucket.start||at-bucket.start>=60000){bucket.start=at;bucket.count=0;}if(bucket.count>=limit)return false;bucket.count++;return true;}
- function perUid(uid,route,at){
-  for(const [k,v] of callers)if(at-v.last>=60000)callers.delete(k);
-  let b=callers.get(uid);if(!b){if(callers.size>=MAX_UID_BUCKETS)return false;b={all:{start:at,count:0},enroll:{start:at,count:0},last:at};callers.set(uid,b);}b.last=at;
-  return hit(b.all,UID_PER_MIN,at)&&(route!=='/v1/owner-enrollment'||hit(b.enroll,ENROLL_PER_MIN,at));
- }
  function cors(res){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');}
  function answer(res,code,body){
   if(res.destroyed||res.writableEnded||res.headersSent)return;
@@ -64,7 +60,7 @@ function makeHttpServer({auth,enrollment,guidance,allowedOrigin,clock=()=>Date.n
     if(!exact(envelope,['data'])||!envelope.data||typeof envelope.data!=='object'||Array.isArray(envelope.data))return finish(400,generic);
     const t=await auth.verifyIdToken(bearer.slice(7),true);
     if(completed||!t||!uidOk(t.uid)||t.sub!==t.uid||t.email_verified!==true||t.timorWorker===true)return finish(403,generic);
-    if(!perUid(t.uid,req.url,clock()))return finish(429,generic);
+    if(!perUid(t.uid,req.url,envelope.data,clock()))return finish(429,generic);
     const reply=req.url==='/v1/owner-enrollment'?{result:await enrollment.call(bearer,envelope.data)}:await guidance.call(bearer.slice(7),envelope);
     if(!exact(reply,['result']))return finish(403,generic);
     // Each underlying scoped service rechecks actor/pin at transaction return.
