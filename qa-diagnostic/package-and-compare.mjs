@@ -35,7 +35,7 @@ for(const mode of ['node-sanitized','electron-sanitized']){
  Object.assign(env,{TEMP:temp,TMP:temp,HOME:home,USERPROFILE:home,APPDATA:roaming,LOCALAPPDATA:local,ASSISTANT_DIAG_STAGE:caseDir,ASSISTANT_DIAG_RUNNER_TEMP:runnerRoot,ASSISTANT_DIAG_MODE:mode,ASSISTANT_DIAG_REPORT:report});
  console.log('QA_CONTEXT_START',mode);const executable=mode==='node-sanitized'?process.execPath:exe,argv=mode==='node-sanitized'?[entry]:[];
  const result=await new Promise((ok,fail)=>{const child=spawn(executable,argv,{cwd:runtime,env,stdio:'inherit',windowsHide:false});let settled=false;const complete=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);if(error)fail(error);else ok(value);};const timer=setTimeout(()=>{if(child.exitCode===null&&child.signalCode===null&&!child.killed)child.kill();child.unref();complete(Error('Synthetic diagnostic child did not exit within 50s'));},50000);child.once('error',e=>complete(e));child.once('exit',(code,signal)=>complete(null,{code,signal}));});
- const j=JSON.parse(await fs.readFile(report,'utf8'));assert.equal(result.code,0);assert.equal(j.mode,mode);assert(j.diagnosticCompleted&&j.gatesFalse&&j.sentinelIntact&&j.nativeCalls===1);outcomes.push(j);
+ const j=JSON.parse(await fs.readFile(report,'utf8'));assert.equal(result.code,0);assert.equal(j.mode,mode);assert(j.diagnosticCompleted&&j.gatesFalse&&j.sentinelIntact&&j.nativeCalls===1&&j.disposed&&j.stagedAbsent);outcomes.push(j);
 }
 console.log('QA_NATIVE_CONTEXT_COMPARISON',JSON.stringify(outcomes));assert.equal(outcomes.length,2);
-// Both true/false are diagnostic results, not release proofs. No retries.
+console.log("QA_SMALL_TRANSPORT_NATIVE_PASS"); // Model-free only, not release proof. No retries.

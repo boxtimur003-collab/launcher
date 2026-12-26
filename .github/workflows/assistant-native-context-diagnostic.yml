@@ -1,13 +1,13 @@
-name: Synthetic Windows native PowerShell context diagnosis
+name: Synthetic Windows native bounded short transport QA
 on:
   push:
-    branches: [qa/assistant-native-context-diagnostic-dec26]
+    branches: [qa/assistant-native-small-transport-dec26]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   compare:
-    if: github.ref == 'refs/heads/qa/assistant-native-context-diagnostic-dec26'
+    if: github.ref == 'refs/heads/qa/assistant-native-small-transport-dec26'
     runs-on: windows-latest
     timeout-minutes: 12
     env:

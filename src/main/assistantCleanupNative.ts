@@ -5,16 +5,30 @@ import fs from 'node:fs/promises';
 import type {BigIntStats} from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
 import {MODEL_CAP} from '../shared/assistantModelCatalog';
 declare const __TIMOR_ASSISTANT_CLEANUP_ASSEMBLY__:string;
 declare const __TIMOR_ASSISTANT_CLEANUP_ASSEMBLY_SHA256__:string;
 const script=String.raw`$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-$assemblyLine = [Console]::In.ReadLine()
 $requestLine = [Console]::In.ReadLine()
-if ($null -eq $assemblyLine -or $assemblyLine.Length -gt 87384 -or $null -eq $requestLine -or $requestLine.Length -gt 32768 -or $null -ne [Console]::In.ReadLine()) { throw 'Invalid assistant cleanup payload' }
-$assemblyBytes = [Convert]::FromBase64String($assemblyLine)
+if ($null -eq $requestLine -or $requestLine.Length -gt 32768 -or $null -ne [Console]::In.ReadLine()) { throw 'Invalid assistant cleanup payload' }
+# Only public, build-pinned helper bytes travel in this fixed command.
+# The captured file identity stays exclusively on stdin.
+$compressed = [Convert]::FromBase64String('__TIMOR_ASSISTANT_ASSEMBLY_GZIP__')
+$assemblyBytes = New-Object byte[] (__TIMOR_ASSISTANT_ASSEMBLY_LENGTH__)
+$inputStream = New-Object IO.MemoryStream(,$compressed)
+$gzip = New-Object IO.Compression.GZipStream($inputStream,[IO.Compression.CompressionMode]::Decompress)
+try {
+  $offset = 0
+  while ($offset -lt $assemblyBytes.Length) {
+    $count = $gzip.Read($assemblyBytes,$offset,$assemblyBytes.Length-$offset)
+    if ($count -le 0) { throw 'Truncated assistant cleanup assembly' }
+    $offset += $count
+  }
+  if ($gzip.ReadByte() -ne -1) { throw 'Oversized assistant cleanup assembly' }
+} finally { $gzip.Dispose(); $inputStream.Dispose() }
 if ($assemblyBytes.Length -lt 1024 -or $assemblyBytes.Length -gt 65536) { throw 'Invalid embedded assistant assembly' }
 $sha = [Security.Cryptography.SHA256]::Create()
 try { $digest = ([BitConverter]::ToString($sha.ComputeHash($assemblyBytes))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
@@ -55,15 +69,19 @@ export async function nativeRemoveCapturedAssistant(root:string,rootId:BigIntSta
   const system=process.env.SystemRoot;if(!system||!/^[a-zA-Z]:\\/.test(system)||!same(path.resolve(system),system))return false;
   const rootSt=await fs.lstat(system);if(!rootSt.isDirectory()||rootSt.isSymbolicLink()||!same(await fs.realpath(system),system))return false;
   const exe=path.join(system,'System32','WindowsPowerShell','v1.0','powershell.exe'),st=await fs.lstat(exe);if(!st.isFile()||st.isSymbolicLink()||!same(await fs.realpath(exe),exe)||signal?.aborted)return false;
-  const marker='__TIMOR_ASSISTANT_ASSEMBLY_SHA256__';if(script.split(marker).length!==2)return false;
-  const encoded=Buffer.from(script.replace(marker,assembly.sha),'utf16le').toString('base64'),payload=Buffer.from(JSON.stringify(request),'utf8').toString('base64');if(payload.length>32768)return false;
+  const data=Buffer.from(assembly.base64,'base64'),compressed=gzipSync(data,{level:9}).toString('base64');
+  const replacements=[['__TIMOR_ASSISTANT_ASSEMBLY_SHA256__',assembly.sha],['__TIMOR_ASSISTANT_ASSEMBLY_GZIP__',compressed],['__TIMOR_ASSISTANT_ASSEMBLY_LENGTH__',String(data.length)]];
+  let command=script;for(const [marker,value] of replacements){if(command.split(marker).length!==2)return false;command=command.replace(marker,value);}
+  const encoded=Buffer.from(command,'utf16le').toString('base64'),payload=Buffer.from(JSON.stringify(request),'utf8').toString('base64');
+  // Conservative complete commandline bound. No alternate transport or retry.
+  if(encoded.length>28_000||exe.length+encoded.length+256>32_000||payload.length>32768)return false;
   // Cancellation or timeout never retries. Native deletion may have already
   // committed only the exact captured staging file; uncertain result is false.
   return await new Promise<boolean>(resolve=>{
    if(signal?.aborted){resolve(false);return;}
    const child=execFile(exe,['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',encoded],{windowsHide:true,timeout:30_000,maxBuffer:16*1024,encoding:'utf8',signal},(error,stdout)=>resolve(!error&&!signal?.aborted&&stdout.trim()==='true'));
    if(!child.stdin){child.kill();resolve(false);return;}
-   child.stdin.on('error',()=>{child.kill();resolve(false);});child.stdin.end(assembly.base64+'\n'+payload+'\n','ascii');
+   child.stdin.on('error',()=>{child.kill();resolve(false);});child.stdin.end(payload+'\n','ascii');
   });
  }catch{return false;}
 }
