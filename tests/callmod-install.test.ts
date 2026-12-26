@@ -6,7 +6,10 @@ import path from 'node:path';
 import {installCallModFiles} from '../src/main/callmodInstall';
 const mc='1.21.1',name='timor-call-'+mc+'.jar',api='timor-fabric-api-'+mc+'.jar';
 const sandbox=async(fn:(from:string,game:string,mods:string)=>Promise<void>)=>{
- const root=await fs.mkdtemp(path.join(os.tmpdir(),'callmod-install-fixture-'));
+ // The runner may expose TEMP as a short-name/aliased path. The installer
+ // intentionally canonicalizes gameDir, so make the fault injector target
+ // the exact ordinary directory that the real installer will use.
+ const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'callmod-install-fixture-')));
  try{const from=path.join(root,'bundle'),game=path.join(root,'game'),mods=path.join(game,'mods');await fs.mkdir(from);await fs.mkdir(game);await fs.mkdir(mods);await fn(from,game,mods);}
  finally{await fs.rm(root,{recursive:true,force:true});}
 };

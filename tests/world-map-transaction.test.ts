@@ -41,7 +41,7 @@ function response(bytes:Buffer,options:{url?:string;redirected?:boolean;headers?
  return r;
 }
 function fixture(){
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'timor-world-transaction-')),game=path.join(root,'selected'),other=path.join(root,'other'),tempRoot=path.join(root,'downloads'),saves=path.join(game,'saves');
+ const root=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'timor-world-transaction-')),game=path.join(root,'selected'),other=path.join(root,'other'),tempRoot=path.join(root,'downloads'),saves=path.join(game,'saves');
  fs.mkdirSync(game);fs.mkdirSync(other);fs.mkdirSync(tempRoot);fs.mkdirSync(path.join(saves,'Map'),{recursive:true});
  fs.writeFileSync(path.join(saves,'Map','level.dat'),Buffer.from('original world'));
  const state={current:'selected',fetches:0,downloadChecks:0,worldChecks:0,events:[] as string[]};

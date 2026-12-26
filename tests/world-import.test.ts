@@ -14,7 +14,7 @@ function level(name='Мой мир'):Buffer{
   return zlib.gzipSync(writeNbt(new Map<string,Tag>([['Data',{type:10,value:new Map<string,Tag>([['LevelName',{type:8,value:name}],['DataVersion',{type:3,value:3955}]])}]])));
 }
 function fixture(){
-  const base=fs.mkdtempSync(path.join(os.tmpdir(),'timor-world-import-'));
+  const base=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'timor-world-import-'));
   const game=path.join(base,'instance'),saves=path.join(game,'saves');fs.mkdirSync(game);let n=0;
   const make=(files:Record<string,Buffer|string>)=>{
     const zip=new AdmZip();for(const [k,v] of Object.entries(files))zip.addFile(k,Buffer.from(v));
@@ -87,4 +87,17 @@ test('world ZIP rejects distinct Unicode normalization forms in one directory an
   await assert.rejects(importWorldZip(f.game,f.make({'level.dat':level(),'data/café/first.dat':'x','data/cafe\u0301/second.dat':'y'})),/конфликтующие пути/);
   await assert.rejects(importWorldZip(f.game,f.make({'level.dat':level(),'data/control\x7f.dat':'bad'})),/Небезопасный путь/);
   assert.equal(fs.existsSync(f.saves),false);
+});
+
+// os.tmpdir() can be a short-name or redirected platform alias. Fixtures use
+// its real directory before allocating their own private roots, but production
+// still refuses an instance reached via a symlink/junctioned ancestor.
+test('world ZIP: rejects an instance reached through an aliased parent directory',async t=>{
+  const f=fixture();t.after(()=>fs.rmSync(f.base,{recursive:true,force:true}));
+  const physical=path.join(f.base,'physical'),game=path.join(physical,'game'),alias=path.join(f.base,'alias');
+  fs.mkdirSync(game,{recursive:true});
+  try{fs.symlinkSync(physical,alias,process.platform==='win32'?'junction':'dir');}catch{t.skip('filesystem does not permit symlinks');return;}
+  const archive=f.make({'level.dat':level()});
+  await assert.rejects(importWorldZip(path.join(alias,'game'),archive),/Папка инстанса или мира/);
+  assert.deepEqual(fs.readdirSync(game),[]);
 });

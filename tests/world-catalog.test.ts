@@ -38,7 +38,7 @@ function level(name='Map',mc='1.20.1'):Buffer{
  ])}]])));
 }
 function setup(){
- const base=fs.mkdtempSync(path.join(os.tmpdir(),'timor-map-catalog-')),game=path.join(base,'game');fs.mkdirSync(game);let n=0;
+ const base=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'timor-map-catalog-')),game=path.join(base,'game');fs.mkdirSync(game);let n=0;
  const index={formatVersion:1,game:'minecraft',dependencies:{minecraft:target.mcVersion,'fabric-loader':target.loaderVersion},files:[]};
  const pack=(entries:Record<string,string|Buffer>={},meta:unknown=index)=>{
   const zip=new AdmZip();zip.addFile('modrinth.index.json',Buffer.from(JSON.stringify(meta)));

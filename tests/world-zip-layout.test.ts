@@ -12,7 +12,7 @@ const MiB=1024**2;
 const layout=(bytes:Buffer)=>validateWorldZipLayout(bytes,2*1024*MiB,64*MiB,20_000);
 const level=()=>writeNbt(new Map<string,Tag>([['Data',{type:10,value:new Map<string,Tag>([['LevelName',{type:8,value:'Fixture'}],['DataVersion',{type:3,value:3465}]])}]]));
 function fixture(){
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'timor-zip-layout-')),game=path.join(root,'game'),archive=path.join(root,'fixture.zip');
+ const root=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'timor-zip-layout-')),game=path.join(root,'game'),archive=path.join(root,'fixture.zip');
  fs.mkdirSync(game);let reviews=0;
  const run=(bytes:Buffer)=>{fs.writeFileSync(archive,bytes);return importWorldZip(game,archive,{assertCurrent(){},confirm:async()=>{reviews++;return true;}});};
  return {root,game,archive,run,reviews:()=>reviews,close:()=>fs.rmSync(root,{recursive:true,force:true})};
