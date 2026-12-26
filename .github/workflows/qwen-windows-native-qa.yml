@@ -1,14 +1,14 @@
-name: Isolated Qwen manual read-only packaged-like Windows QA
+name: Isolated Qwen manual read-only exact system-volume Windows QA
 on:
   push:
     branches:
-      - qa/qwen-windows-readonly-dec26
+      - qa/qwen-windows-readonly-system-dec26
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   native-qa:
-    if: github.ref == 'refs/heads/qa/qwen-windows-readonly-dec26'
+    if: github.ref == 'refs/heads/qa/qwen-windows-readonly-system-dec26'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -29,7 +29,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-readonly-synthetic'
+          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-readonly-system-synthetic'
           if (Test-Path -LiteralPath $qaTemp) { throw 'Unexpected pre-existing synthetic temp' }
           New-Item -ItemType Directory -Path $qaTemp | Out-Null
           "TEMP=$qaTemp" >> $env:GITHUB_ENV

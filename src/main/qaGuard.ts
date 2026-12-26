@@ -15,7 +15,7 @@ export function assertQaInvocation():void{
  assert(equal(app.getPath('sessionData'),path.join(stage,'private','session')));
  assert(equal(process.cwd(),path.join(stage,'runtime')));
 }
-interface ReadOnlyReceipt {opened:boolean;closed:boolean;closeMs:number|null;volume:'system'|'synthetic-runner-temp'|null;full:boolean}
+interface ReadOnlyReceipt {opened:boolean;closed:boolean;closeMs:number|null;volume:'system'|null;full:boolean}
 interface RunnerOutcome {raw:string|undefined;failed:boolean;closed:boolean;boundaryClosed:boolean;receipt:ReadOnlyReceipt}
 let outcome:RunnerOutcome|null=null;
 let receipt:ReadOnlyReceipt={opened:false,closed:false,closeMs:null,volume:null,full:false};
@@ -23,16 +23,13 @@ export function resetQaRunnerOutcome():void{assertQaInvocation();outcome=null;re
 export function takeQaRunnerOutcome():RunnerOutcome|null{assertQaInvocation();const value=outcome;outcome=null;return value;}
 function assertQaModelPath(file:string):void{
  assertQaInvocation();
- const stage=process.env.QWEN_NATIVE_QA_STAGE!,official=process.env.QWEN_NATIVE_QA_MODEL!;
- assert(equal(file,official)||equal(file,path.join(stage,'private','bad-q3.gguf')));
- const relative=path.relative(process.env.QWEN_NATIVE_QA_RUNNER_TEMP!,file);assert(relative&&!path.isAbsolute(relative)&&relative!=='..'&&!relative.startsWith('..'+path.sep));
-}
-/** Only the exact production anchor is used when hosted temp is on SystemRoot.
- * Otherwise synthetic RUNNER_TEMP is explicit, never a production path policy. */
-export function qaVolumeAnchor(file:string):string{
- assertQaModelPath(file);const system=process.env.SystemRoot;
- if(system&&equal(path.parse(system).root,path.parse(file).root)){receipt.volume='system';return system;}
- const anchor=process.env.QWEN_NATIVE_QA_RUNNER_TEMP!;assert(equal(fs.realpathSync(anchor),anchor)&&equal(path.parse(anchor).root,path.parse(file).root));receipt.volume='synthetic-runner-temp';return anchor;
+ const official=process.env.QWEN_NATIVE_QA_MODEL!,root=process.env.QWEN_NATIVE_QA_SYSTEM_MODEL_ROOT!,system=process.env.SystemRoot;
+ assert(system&&root&&equal(file,official)&&equal(path.dirname(file),root)&&path.basename(root).startsWith('timor-qwen-system-proof-'));
+ const st=fs.lstatSync(root);assert(st.isDirectory()&&!st.isSymbolicLink()&&equal(fs.realpathSync(root),root));
+ assert(equal(path.parse(system).root,path.parse(file).root)&&equal(path.parse(root).root,path.parse(file).root));
+ const model=fs.lstatSync(file,{bigint:true}),sys=fs.lstatSync(system,{bigint:true});
+ assert(model.isFile()&&!model.isSymbolicLink()&&model.nlink===1n&&model.dev===sys.dev&&model.dev!==0n&&equal(fs.realpathSync(file),file));
+ receipt.volume='system';
 }
 export function recordQaDescriptorOpened(file:string):void{assertQaModelPath(file);assert(!receipt.opened&&!receipt.closed);receipt.opened=true;markQaRunnerStage('readonly-descriptor-opened');}
 export function recordQaDescriptorClosed(elapsedMs:number):void{assertQaInvocation();assert(receipt.opened&&!receipt.closed&&Number.isSafeInteger(elapsedMs)&&elapsedMs>=0);receipt.closed=true;receipt.closeMs=elapsedMs;console.log('QA_READONLY_DESCRIPTOR_CLOSED',JSON.stringify({elapsedMs,volume:receipt.volume}));markQaRunnerStage('readonly-descriptor-closed');}

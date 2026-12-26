@@ -1,4 +1,4 @@
-/** Reversible QA-only gate + synthetic volume anchor/actual close observation.
+/** Reversible QA-only gate + actual close observation, production system-volume guard unmodified.
  * Exact product source unchanged. No altered hash/chunk/identity/cancel or
  * failure semantics, no model writes or native helper. */
 import {readFileSync,writeFileSync} from 'node:fs';
@@ -12,8 +12,7 @@ function generate(name,header,replacements){
  let reverse=generated;for(const [a,b] of [...replacements].reverse()){assert.equal(reverse.split(b).length,2,b);reverse=reverse.replace(b,a);}assert.equal(reverse,original);
  writeFileSync(path.join(base,name+'-qa.ts'),header+generated,{flag:'wx'});
 }
-generate('assistantReadOnlyModel',"import {qaVolumeAnchor,recordQaDescriptorOpened,recordQaDescriptorClosed,recordQaFullyServed} from './qaGuard';\n",[
- ["const system=process.env.SystemRoot;","const system=qaVolumeAnchor(file);"],
+generate('assistantReadOnlyModel',"import {recordQaDescriptorOpened,recordQaDescriptorClosed,recordQaFullyServed} from './qaGuard';\n",[
  ["async function closeOwned(handle:FileHandle):Promise<void>{","async function closeOwned(handle:FileHandle):Promise<void>{\n const qaStart=Date.now();"],
  ["if(handle.fd!==-1)throw Error('Descriptor remains open');","if(handle.fd!==-1)throw Error('Descriptor remains open');recordQaDescriptorClosed(Date.now()-qaStart);"],
  ["const owned=handle=await fsp.open(file,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));","const owned=handle=await fsp.open(file,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));recordQaDescriptorOpened(file);"],
@@ -35,4 +34,4 @@ generate('localAssistantRunner',"import {assertQaInvocation,markQaRunnerStage,re
  ["   if(isolated)try{await awaitAssistantCleanupStep","   markQaRunnerStage('cleanup-storage-clear');if(isolated)try{await awaitAssistantCleanupStep"],
  ["  if(!disposed||!boundaryClosed)throw new AssistantCleanupFailure();","  markQaRunnerStage('cleanup-classified');recordQaRunnerOutcome(output,failed,disposed,boundaryClosed);\n  if(!disposed||!boundaryClosed)throw new AssistantCleanupFailure();"],
 ]);
-console.log('Reversible read-only QA: actual same descriptor, exact chunk auth, close receipt, optional synthetic volume anchor; product gates unchanged.');
+console.log('Reversible read-only QA: actual same descriptor, exact chunk auth, close receipt, production system-volume guard unchanged; product gates unchanged.');

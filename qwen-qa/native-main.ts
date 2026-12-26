@@ -48,7 +48,7 @@ const stamp=(file:string)=>{const st=fs.lstatSync(file,{bigint:true});assert(st.
 const closedOutcome=(file:string,before:string[],failed:boolean,raw?:string)=>{
  const observed=takeQaRunnerOutcome();assert(observed&&observed.failed===failed&&observed.closed&&observed.boundaryClosed,'actual descriptor closure and runner closure required');
  assert.equal(observed.raw,raw);assert(observed.receipt.opened&&observed.receipt.closed&&observed.receipt.closeMs!==null&&observed.receipt.closeMs<4000);
- assert(['system','synthetic-runner-temp'].includes(observed.receipt.volume??''));
+ assert.equal(observed.receipt.volume,'system');
  if(!failed)assert(observed.receipt.full,'complete authenticated source EOF required before output');
  assert.deepEqual(stamp(file),before);assert(!fs.existsSync(tempRoot),'manual inference must not stage weights');
  return observed;
@@ -77,11 +77,10 @@ async function run():Promise<void>{
   windows.add(w);w.once('closed',()=>windows.delete(w));
   w.webContents.session.webRequest.onBeforeSendHeaders({urls:['http://*/*','https://*/*']},(d,cb)=>{outgoing++;cb({requestHeaders:d.requestHeaders});});
  });
- // Verify actual product rejects non-system drive independently if hosted
- // runner places model there; QA uses only explicit disposable volume anchor.
- const productionSystem=process.env.SystemRoot!;const sameVolume=path.parse(productionSystem).root.toLowerCase()===path.parse(modelPath).root.toLowerCase();
- if(!sameVolume){await assert.rejects(readOnlyOps.openReadOnlyAssistantModel(modelPath,model.size,model.sha256,new AbortController().signal),/системном диске/);mark('actual product rejects unproven non-system volume; synthetic runner anchor explicitly separate');}
- else mark('actual product system-drive anchor used in QA');
+ // Exact product localVolume must use the actual system-drive file; there
+ // is no synthetic anchor replacement, even in the generated runner.
+ assert.equal(path.parse(process.env.SystemRoot!).root.toLowerCase(),path.parse(modelPath).root.toLowerCase());
+ mark('exact production system-volume path policy, no synthetic volume anchor');
  // Junction and hardlink negatives use a small unrelated synthetic file,
  // not the real official model. The exact product helper refuses both before read.
  const outside=path.join(privateRoot,'outside');fs.mkdirSync(outside);const sentinel=path.join(outside,'small.gguf');const small=Buffer.from('GGUF synthetic sentinel');fs.writeFileSync(sentinel,small,{flag:'wx'});
@@ -91,16 +90,9 @@ async function run():Promise<void>{
  await assert.rejects(readOnlyOps.openReadOnlyAssistantModel(sentinel,small.length,smallDigest,new AbortController().signal));
  assert.deepEqual(fs.readFileSync(sentinel),small);assert.deepEqual(fs.readFileSync(hard),small);assert(fs.lstatSync(junction).isSymbolicLink());
  mark('actual Windows source junction and hard link refused; unrelated synthetic source unchanged');
- // A distinct corrupted synthetic copy is created by the fixture only.
- // Runner must refuse actual wrong digest before a renderer and close its
- // open read-only descriptor; no changes to original pinned official weights.
- const badPath=path.join(privateRoot,'bad-q3.gguf');fs.copyFileSync(modelPath,badPath,fs.constants.COPYFILE_EXCL);const patch=fs.openSync(badPath,'r+');
- try{const byte=Buffer.alloc(1);assert.equal(fs.readSync(patch,byte,0,1,model.size-1),1);byte[0]^=255;assert.equal(fs.writeSync(patch,byte,0,1,model.size-1),1);}finally{fs.closeSync(patch);}
- const badHash=await hashFile(badPath);assert.notEqual(badHash,model.sha256);
- const badBefore=stamp(badPath),bad=new qa.SandboxAssistantRunner({...pinned,path:badPath});resetQaRunnerOutcome();
- await assert.rejects(bad.generate('synthetic bad digest',new AbortController().signal),/Контрольная сумма/);
- const badReceipt=closedOutcome(badPath,badBefore,true);results.push({mode:'bad-digest',descriptorClosed:true,sourceUnchanged:true,closeMs:badReceipt.receipt.closeMs,volume:badReceipt.receipt.volume});assert.equal(windows.size,0);assert.equal(await hashFile(badPath),badHash);
- mark('wrong digest refused before any window; actual read-only descriptor closed, corrupted fixture unchanged');
+ // The D-drive QA already exercised actual wrong digest with a distinct
+ // corrupt copy. This isolated proof copies the official model exactly once
+ // onto the system volume, never modifies it, and focuses positive guard.
  const ctx:AssistantContext={build:{instanceId:'fixture',mcVersion:'1.20.1',loader:'vanilla',loaderVersion:null,ramMb:2048,nickname:'fixture',options:{},installedSha1:[],occupiedFiles:[],running:false},hardware:{totalRamMb:16384,freeRamMb:12288,cpuThreads:8,gpuTier:'integrated',freeDiskMb:50000},candidates:[]};
  const drain=new AssistantInferenceDrain();
  for(const asked of [4096,3072]){
@@ -154,6 +146,6 @@ async function run():Promise<void>{
  mark('new real Qwen inference succeeds only after prior cancel and actual descriptor close');
  assert.equal(canaryHits,0);assert.equal(outgoing,0);assert.equal(await hashFile(modelPath),model.sha256);assert.deepEqual(fs.readFileSync(sentinel),small);assert.deepEqual(fs.readFileSync(hard),small);assert(!fs.existsSync(tempRoot));
  assert(!fs.existsSync(path.join(userData,'config.json'))&&!fs.existsSync(path.join(userData,'instances')));
- mark('all six real/invalid/cancel cases close owned read-only descriptor; no stage, unrelated source unchanged, no HTTP(S) sends/config/auth');
+ mark('all five real/cancel cases close owned read-only descriptor; no stage, unrelated source unchanged, no HTTP(S) sends/config/auth');
 }
 void run().then(()=>{server?.close();checkpoint('fixture-complete');write(true);app.exit(0);},err=>{server?.close();for(const w of windows)if(!w.isDestroyed())w.destroy();write(false,err);app.exit(1);});
