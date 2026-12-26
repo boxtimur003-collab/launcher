@@ -1,7 +1,7 @@
 import '../styles/map-catalog.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Globe2, Loader2, RefreshCw, Search, Trash2 } from 'lucide-react';
-import { LocalWorldImport,MapArtwork,MapPreview } from '../components/MapPreview';
+import { LocalWorldImport,MapArtwork,MapPreview,MapCatalogSummary } from '../components/MapPreview';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { CatalogFilters } from '../components/CatalogFilters';
 import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,reconcileCatalogRequest,reconcileCatalogSelection,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
@@ -108,9 +108,8 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
         <div className="map-compatible"><SettingSwitch label="Только эта версия и загрузчик" checked={compatibleOnly} onChange={setCompatibleOnly}/></div>
       </div>
       {searchNote&&<p className="muted small" role="status">{searchNote}</p>}
-      {maps.length===0&&<p className="muted">Подтверждённых заявленных карт не найдено. Попробуйте другой запрос, версию или локальный ZIP.</p>}
       {searching&&<p role="status" className="row muted"><Loader2 size={16} className="spin"/> Проверяем список Modrinth…</p>}
-      <p className="muted small" aria-live="polite">Показано {maps.length} из {results.length} выпусков · {maps.filter(m=>m.fullPackOnly).length} требуют полной сборки · нажмите карточку для просмотра</p>
+      <MapCatalogSummary maps={maps} total={results.length} target={inst} searching={searching}/>
       <div className="map-catalog-results">
         {maps.map(map=>{
           const status=mapInstallStatus(map,inst),key=map.projectId+':'+map.versionId;
@@ -139,7 +138,6 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
             finally{setInstalling(null);}
           });
         }}/>}
-      <p className="muted small">Для карт с пометкой «Нужна полная сборка» доступен только просмотр выпуска автора. Если автор предлагает отдельный ZIP той же карты, импортируйте его с помощью кнопки выше.</p>
       {error&&<p className="error-text">{error}</p>}
       <h3>Миры в выбранном инстансе</h3>
       {worlds===null&&!error&&<p className="muted">Загрузка…</p>}
