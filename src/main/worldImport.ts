@@ -9,6 +9,7 @@ import AdmZip from 'adm-zip';
 import { parseNbt } from './nbt';
 import {validateWorldZipLayout} from './worldZipLayout';
 import {captureWorldGame,WorldSaveWriter,type WorldGameLease} from './worldSaveWriter';
+import {decodeTinyTerrainRegionDraft,TERRAIN_REGION_LIMIT,type TerrainHeightPreviewDraft} from './worldTerrainDraft';
 
 const MiB = 1024 * 1024;
 const MAX_ARCHIVE = 384 * MiB;
@@ -198,6 +199,39 @@ async function prepareWorldEntries(records:WorldEntry[],level:WorldEntry,expecte
   if(++index%32===0)await yieldTurn();
  }
  return Object.freeze({info,folderBase:safeName(info.name),content:Object.freeze(content),bytes,datapacks:content.some(r=>r.rel[0].toLowerCase()==='datapacks'||r.rel.at(-1)?.toLowerCase().endsWith('.mcfunction')),regions:summarizeRegions(content)});
+}
+/** Dormant fixture composition only; never called by production IPC/import.
+ * Reuse the complete existing path/layout/CRC validator on one bounded,
+ * privately held ZIP snapshot. No file paths or world writes are accepted. */
+export async function previewTinyWorldTerrainDraft(input:Buffer):Promise<TerrainHeightPreviewDraft|null>{
+ const cap=2*MiB;
+ try{
+  if(!Buffer.isBuffer(input)||input.length<1||input.length>cap)return null;
+  const snapshot=Buffer.from(input),records=safeEntries(snapshot,cap);
+  if(records.length>16)return null;
+  const files=records.filter(r=>!r.entry.isDirectory);
+  const level=files.find(r=>r.parts.at(-1)==='level.dat');
+  if(files.length!==2||!level||level.entry.header.size>128*1024)return null;
+  const region=files.find(r=>r!==level)!;const prefix=level.parts.slice(0,-1);
+  if(region.parts.length!==prefix.length+2||!prefix.every((p,i)=>region.parts[i]===p)||region.parts[prefix.length]!=='region'||region.entry.header.size>TERRAIN_REGION_LIMIT)return null;
+  // No extra files, custom datapacks or dimensions in this intentionally tiny
+  // preview input. Verify the default vanilla dimension metadata explicitly.
+  const plan=await prepareWorldEntries(records,level,'1.20.1');
+  if(plan.info.dataVersion!==3465||plan.content.length!==2||plan.datapacks)return null;
+  const root=parseNbt(readEntry(level.entry),true),data=root.get('Data');
+  if(data?.type!==10)return null;
+  const tags=data.value,pack=tags.get('DataPacks'),settings=tags.get('WorldGenSettings');
+  if(pack?.type!==10||settings?.type!==10)return null;
+  const enabled=pack.value.get('Enabled'),disabled=pack.value.get('Disabled');
+  if(enabled?.type!==9||enabled.itemType!==8||enabled.value.length!==1||enabled.value[0].type!==8||enabled.value[0].value!=='vanilla'||disabled!==undefined&&(disabled.type!==9||disabled.value.length!==0))return null;
+  const dims=settings.value.get('dimensions'),overworld=dims?.type===10?dims.value.get('minecraft:overworld'):undefined;
+  if(overworld?.type!==10)return null;
+  const type=overworld.value.get('type'),gen=overworld.value.get('generator');
+  if(type?.type!==8||type.value!=='minecraft:overworld'||gen?.type!==10)return null;
+  const genType=gen.value.get('type'),genSettings=gen.value.get('settings');
+  if(genType?.type!==8||genType.value!=='minecraft:noise'||genSettings?.type!==8||genSettings.value!=='minecraft:overworld')return null;
+  return decodeTinyTerrainRegionDraft(readEntry(region.entry),region.parts.at(-1)!);
+ }catch{return null;}
 }
 async function approveAndPublish(game:WorldGameLease,plan:WorldPlan,approval:WorldInstallApproval,source:'zip'|'mrpack',requirements:readonly RequiredDependency[]=[]):Promise<ImportedWorld|null>{
  const verify=async(disk=true)=>{await approval.assertCurrent();if(disk)game.checkBeforePublish(plan.bytes);await checkRequiredDependencies(game,requirements);await approval.assertCurrent();game.assertCurrent();};
