@@ -14,7 +14,10 @@ export function selfTestServers(cloud) {
 let running = false;
 export async function testTurnRelay(cloud, { signal, timeoutMs = 12000, makePeer = cfg => new RTCPeerConnection(cfg) } = {}) {
   const servers = selfTestServers(cloud);
-  const result = (status, relay = 0, delivered = 0, latencyMs = null) => ({ status, relay, delivered, latencyMs });
+  // Only a bounded numeric code set. Never read or retain event.url,
+  // address, port, errorText, SDP, account details or credentials.
+  const codes = new Set(), errorPeers = [false, false];
+  const result = (status, relay = 0, delivered = 0, latencyMs = null) => ({ status, relay, delivered, latencyMs, iceErrorCodes: [...codes].sort((a,b)=>a-b), iceErrorPeers: errorPeers.filter(Boolean).length });
   if (!servers.length) return result('unconfigured');
   if (running) return result('busy');
   if (signal?.aborted) return result('cancelled');
@@ -31,7 +34,7 @@ export async function testTurnRelay(cloud, { signal, timeoutMs = 12000, makePeer
         globalThis.document?.removeEventListener('visibilitychange', hidden);
         globalThis.removeEventListener?.('pagehide', abort);
         for (const channel of channels) { channel.onopen = channel.onmessage = channel.onerror = channel.onclose = null; try { channel.close(); } catch { /* closed */ } }
-        for (const peer of peers) { peer.onicecandidate = peer.onicegatheringstatechange = peer.onconnectionstatechange = peer.ondatachannel = null; try { peer.close(); } catch { /* closed */ } }
+        for (const peer of peers) { peer.onicecandidate = peer.onicecandidateerror = peer.onicegatheringstatechange = peer.onconnectionstatechange = peer.ondatachannel = null; try { peer.close(); } catch { /* closed */ } }
         resolve(result(status, relay[0] + relay[1], delivered, status === 'ok' ? Math.round(performance.now() - sentAt) : null));
       };
       const abort = () => finish('cancelled');
@@ -67,6 +70,14 @@ export async function testTurnRelay(cloud, { signal, timeoutMs = 12000, makePeer
         const add = (i, candidate) => { if (!done) void peers[i].addIceCandidate(candidate).catch(fail); };
         const flush = i => { ready[i] = true; for (const candidate of queued[i].splice(0)) add(i, candidate); };
         peers.forEach((peer, i) => {
+          peer.onicecandidateerror = event => {
+            if (done) return;
+            const code = event?.errorCode;
+            if (!Number.isInteger(code) || !((code >= 300 && code <= 699) || code === 701)) return;
+            errorPeers[i] = true;
+            // Fixed bound despite duplicate events or multiple ICE transports.
+            if (codes.size < 12) codes.add(code);
+          };
           peer.onicecandidate = event => {
             if (done) return;
             if (!event.candidate) { gathered[i] = true; gatheringDone(); return; }
@@ -92,10 +103,22 @@ export async function testTurnRelay(cloud, { signal, timeoutMs = 12000, makePeer
     });
   } finally { running = false; }
 }
+function iceErrorSummary(result) {
+  // Treat these as observations, not a verdict about the entire server.
+  const codes = Array.isArray(result.iceErrorCodes) ? [...new Set(result.iceErrorCodes.filter(code => Number.isInteger(code) && ((code >= 300 && code <= 699) || code === 701)))].slice(0,12) : [];
+  if (!codes.length) return ' Браузер не сообщил код ошибки ICE.';
+  const reasons = [];
+  if (codes.includes(701)) reasons.push('701: браузер не смог достичь ICE-сервера по одному из сетевых путей');
+  if (codes.some(code => code === 401 || code === 438 || code === 441)) reasons.push('401/438/441: ответ авторизации или nonce; сам по себе 401/438 не доказывает неверный пароль');
+  if (codes.includes(403)) reasons.push('403: операция запрещена сервером');
+  if (codes.some(code => code === 486 || code === 508)) reasons.push('486/508: квота или ресурсы TURN');
+  if (codes.some(code => ![701,401,438,441,403,486,508].includes(code))) reasons.push('другой числовой код ICE/TURN');
+  return ` ICE-коды: ${codes.join(', ')}. ${reasons.join('; ')}.`;
+}
 export function turnTestLabel(result) {
   if (result.status === 'ok') return `TURN передаёт данные в обе стороны: ${result.delivered}/2 сообщений, relay-кандидатов: ${result.relay}, ${result.latencyMs} мс.`;
-  if (result.status === 'no-relay') return `Не получены relay-кандидаты у обеих сторон (${result.relay}). Проверьте сеть и настройки TURN.`;
-  if (result.status === 'transfer-failed') return `Relay-кандидаты получены (${result.relay}), но передача не завершилась (${result.delivered}/2).`;
+  if (result.status === 'no-relay') return `Не получены relay-кандидаты у обеих сторон (${result.relay}). Проверьте сеть и настройки TURN.` + iceErrorSummary(result);
+  if (result.status === 'transfer-failed') return `Relay-кандидаты получены (${result.relay}), но передача не завершилась (${result.delivered}/2).` + iceErrorSummary(result);
   if (result.status === 'cancelled') return 'Проверка отменена.';
   if (result.status === 'busy') return 'Проверка уже выполняется.';
   return 'Действующий TURN этого сервера не настроен.';

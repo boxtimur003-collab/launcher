@@ -10,6 +10,7 @@
 .map-search-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-width:0;margin:12px 0}
 .map-search-controls>input{flex:1 1 210px;min-width:0;width:100%;height:44px}
 .map-search-controls>button{flex:0 1 auto;min-height:44px;white-space:normal}
+.map-sort{display:flex;flex-direction:column;gap:4px;flex:0 1 220px;min-width:0}.map-sort select{width:100%;min-height:44px}
 .map-compatible{flex:1 1 100%;min-width:0;max-width:390px}
 .map-compatible .setting-switch{border:1px solid var(--border-subtle);box-sizing:border-box}
 
