@@ -1,0 +1,42 @@
+name: Isolated first-party Auth persistence and help cache QA
+on:
+  push:
+    branches:
+      - qa/own-guidance-auth-persistence-dec26
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    if: github.ref == 'refs/heads/qa/own-guidance-auth-persistence-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/own-guidance-auth-browser
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pinned official SDK, CLI and Chromium
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix tools/cli --ignore-scripts --no-audit --no-fund
+          node -e "require('node:assert/strict').equal(require('./tools/cli/node_modules/firebase-tools/package.json').version,'16.0.1');require('node:assert/strict').equal(require('./node_modules/firebase/package.json').version,'13.5.0')"
+          python -m pip install --disable-pip-version-check --only-binary=:all: -r proof/requirements.txt
+          python proof/check-browser-pin.py
+          python -m playwright install --with-deps chromium
+      - name: Bundle synthetic Auth SDK fixture
+        run: node node_modules/esbuild/bin/esbuild proof/browser-fixture.ts --bundle --platform=browser --format=iife --outfile=proof/build/fixture.js
+      - name: Actual synthetic Google Auth emulator and browser persistence
+        shell: bash
+        run: |
+          set -euo pipefail
+          q="$RUNNER_TEMP/own-guidance-auth-qa"
+          mkdir -p "$q/home" "$q/xdg" "$q/cache"
+          env -i PATH="$PATH" HOME="$q/home" XDG_CONFIG_HOME="$q/xdg" XDG_CACHE_HOME="$q/cache" CI=true FIREBASE_EMULATORS_PATH="$q/cache" PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" node tools/cli/node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --only auth --project demo-own-guidance-auth-persistence 'python proof/browser-proof.py'
