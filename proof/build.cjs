@@ -2,9 +2,9 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const exact=path.resolve('exact');
 const check=(file,sha)=>assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(exact,file))).digest('hex'),sha);
 check('old-sw.js','c6e7c90e1c31c991dce2a077f72b7b815e70979501e87dc02e64684bc7830631');
-check('new-sw.js','3e17bbbae00c8d30453338ea70a47a1d900eb620bf2f60a731cad45e9d4e084f');
-check('routePolicy.ts','7dc7762cb9ea4baf481608023d97e816766bcdde4ccfd07daa29899623d7b7be');
-check('temporaryPermit.ts','9e41ad915b417609337b695783dde3bc8775f47fed4075eac6b983c34bdc4c38');
+check('new-sw.js','c1832b402d1c77ec323e4e6d7c48e670065d194a2603d2ed1ab3943739ed9b50');
+check('routePolicy.ts','07ca6aa060d5d449b8c71455873aab8ec34c21c897e572d7ad8835d04239fd1a');
+check('temporaryPermit.ts','43055ea88cea4dad1f0af5f1555f0ae79d4a38336eba2aca0f80935f31f51cfb');
 require('esbuild').build({entryPoints:['proof/fixture.ts'],bundle:true,format:'iife',platform:'browser',outfile:'proof/build/fixture.js',plugins:[{
  name:'loopback-only-policy-for-synthetic-fixture',setup(b){b.onLoad({filter:/routePolicy\.ts$/},a=>{
   assert.equal(a.path,path.join(exact,'routePolicy.ts'));

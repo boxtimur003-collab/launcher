@@ -21,6 +21,7 @@ type PermitPorts = {
   now(): number;
   focused(): boolean;
   swCurrent(): object | null;
+  swActivated(controller: object): boolean;
   acknowledge(controller: object, signal: AbortSignal): Promise<unknown>;
   nonce(): string;
   fetchImpl: typeof fetch;
@@ -57,9 +58,9 @@ async function check(p: PermitPorts, external: AbortSignal): Promise<boolean> {
       !Number.isSafeInteger(at) || typeof deadline!=='number' || !Number.isSafeInteger(deadline) ||
       deadline<=at || deadline-at>MAX_WINDOW_MS) return false;
     const signal=AbortSignal.any([external,AbortSignal.timeout(2000)]),controller=p.swCurrent();
-    if (!controller) return false;
+    if (!controller || !p.swActivated(controller)) return false;
     const ack=await abortable(p.acknowledge(controller,signal),signal);
-    if (!exact(ack,['protocol']) || ack.protocol!==DIAGNOSTIC_SW_PROTOCOL || p.swCurrent()!==controller || !p.focused() || signal.aborted) return false;
+    if (!exact(ack,['protocol']) || ack.protocol!==DIAGNOSTIC_SW_PROTOCOL || p.swCurrent()!==controller || !p.swActivated(controller) || !p.focused() || signal.aborted) return false;
     const nonce=p.nonce();
     if (!/^[a-f0-9-]{36}$/.test(nonce)) return false;
     const endpoint=DIAGNOSTIC_ORIGIN+DIAGNOSTIC_PATH+'permit.json?fresh='+nonce;
@@ -69,7 +70,7 @@ async function check(p: PermitPorts, external: AbortSignal): Promise<boolean> {
     const v=await readPermit(response,endpoint,signal),now=p.now();
     return exact(v,['v','enabled','id','expiresAt']) && v.v===1 && v.enabled===true && v.id===id &&
       v.expiresAt===deadline && Number.isSafeInteger(now) && now>=at && now<deadline &&
-      p.focused() && p.swCurrent()===controller && !signal.aborted;
+      p.focused() && p.swCurrent()===controller && p.swActivated(controller) && !signal.aborted;
   } catch { return false; }
 }
 function acknowledge(controller: ServiceWorker, signal: AbortSignal): Promise<unknown> {
@@ -88,6 +89,7 @@ export function checkTemporaryPermit(signal: AbortSignal): Promise<boolean> {
   if (!TEMP_OWNER_DIAGNOSTIC_ENABLED || !TEMP_PERMIT_ID || !TEMP_PERMIT_EXPIRES_AT) return Promise.resolve(false);
   return check({id:TEMP_PERMIT_ID,expiresAt:TEMP_PERMIT_EXPIRES_AT,now:Date.now,focused:diagnosticRouteFocused,
     swCurrent:()=>navigator.serviceWorker?.controller??null,
+    swActivated:c=>(c as ServiceWorker).state==='activated',
     acknowledge:(c,s)=>acknowledge(c as ServiceWorker,s),nonce:()=>crypto.randomUUID(),fetchImpl:window.fetch.bind(window)},signal);
 }
 export function checkTemporaryPermitFixture(ports: PermitPorts, signal: AbortSignal) {

@@ -9,7 +9,7 @@ button.addEventListener('click',async e=>{
   const t=Date.now();
   const ok=await checkTemporaryPermitFixture({
     id:'0'.repeat(32),expiresAt:mode==='expired'?t-1:t+30000,now:Date.now,focused:diagnosticRouteFocused,
-    swCurrent:()=>navigator.serviceWorker.controller,acknowledge:(c,s)=>acknowledge(c as ServiceWorker,s),nonce:()=>crypto.randomUUID(),
+    swCurrent:()=>navigator.serviceWorker.controller,swActivated:c=>(c as ServiceWorker).state==='activated',acknowledge:(c,s)=>acknowledge(c as ServiceWorker,s),nonce:()=>crypto.randomUUID(),
     fetchImpl:(url,opts)=>fetch(url,opts),
   },new AbortController().signal);
   if(ok)fakeAuthCalls++;

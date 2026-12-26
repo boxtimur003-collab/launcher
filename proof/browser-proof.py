@@ -50,16 +50,25 @@ try:
         # Controller identity alone is not activation readiness. Test the actual
         # protocol ACK at earliest observation; it must not acknowledge before
         # the exact stale subtree is purged, even while activation is pending.
-        ack=page.evaluate("""async () => {const c=navigator.serviceWorker.controller;return await new Promise(resolve=>{const ch=new MessageChannel();const timer=setTimeout(()=>{ch.port1.close();resolve(null)},2000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data)};c.postMessage({protocol:'timor-owner-self-diag-v1'},[ch.port2]);})}""")
+        ack=page.evaluate("""async () => {const c=navigator.serviceWorker.controller;return await new Promise(resolve=>{const ch=new MessageChannel();const timer=setTimeout(()=>{ch.port1.close();resolve(null)},2000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data)};c.postMessage({protocol:'timor-owner-self-diag-v2'},[ch.port2]);})}""")
         after_ack=snapshot()
         print('SW_AFTER_EARLY_ACK '+json.dumps({'ack':ack,**after_ack}),flush=True)
         if ack is not None:
-            assert ack=={'protocol':'timor-owner-self-diag-v1'} and after_ack['presence']==expected,'worker acknowledged before strict purge or lost ordinary cache'
+            assert after_ack['state']=='activated'
+            assert ack=={'protocol':'timor-owner-self-diag-v2'} and after_ack['presence']==expected,'worker acknowledged before strict purge or lost ordinary cache'
         page.wait_for_function("() => navigator.serviceWorker.controller?.state === 'activated'",timeout=5000)
         settled=snapshot()
         print('SW_AFTER_ACTIVATION '+json.dumps(settled),flush=True)
         assert settled['presence']==expected,'activated worker must purge all temporary entries and retain ordinary/sibling'
+        # Explicit incompatible old protocol must not be positively acknowledged.
+        old_ack=page.evaluate("""async () => await new Promise(resolve=>{const ch=new MessageChannel();const timer=setTimeout(()=>{ch.port1.close();resolve(null)},500);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data)};navigator.serviceWorker.controller.postMessage({protocol:'timor-owner-self-diag-v1'},[ch.port2]);})""")
+        assert old_ack is None
+        # Simulate a stale write after activation; the actual current worker
+        # must re-purge before acknowledging the fixture permit.
+        page.evaluate("async () => {const c=await caches.open('timor-web-v67');await c.put('/owner-self-diagnostic/permit.json',new Response('stale late marker'));}")
+
         n=count();click_denied();assert count()==n+1,'new ack must reach exact disabled marker'
+        assert snapshot()['presence']==expected,'re-ACK must purge late stale marker'
         state('missing');n=count();click_denied();assert count()==n+1
         page.evaluate("() => window.setFixtureMode('expired')")
         n=count();click_denied();assert count()==n,'expired fixture deadline must deny before GET'
