@@ -1,3 +1,4 @@
+import type {LocalAssistantApi} from './assistantApi';
 import type { MapPackSearch } from './worldCatalog';
 import type { CatalogCategory,CatalogInstalledStatus,CatalogSearchParams } from './catalogFilters';
 import type { ReleaseNewsFeed } from './releaseNews';
@@ -43,6 +44,7 @@ import type { BuildManifest, BuildImportOptions } from './buildManifest';
 export type Unsubscribe = () => void;
 
 export interface TimorApi {
+  assistant?:LocalAssistantApi;
   settings: {
     get(): Promise<Settings>;
     set(patch: Partial<Settings>): Promise<Settings>;

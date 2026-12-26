@@ -1,3 +1,6 @@
+import {useAssistantAccountBoundaryReady} from './social/localAssistantAccountBoundary';
+import {LocalAssistantDock} from './components/LocalAssistantDock';
+import {useSocial} from './social/SocialProvider';
 import { UpdateBanner } from './components/UpdateBanner';
 import { Titlebar } from './components/Titlebar';
 import { Sidebar } from './components/Sidebar';
@@ -27,6 +30,8 @@ import { useLauncher } from './store';
 export function App(): JSX.Element {
   const L = useLauncher();
   const V = useVoice();
+  const S=useSocial();
+  const assistantBoundaryReady=useAssistantAccountBoundaryReady();
   return (
     <div className={`app${V.room ? ' has-dock' : ''}`}>
       <Titlebar />
@@ -46,6 +51,7 @@ export function App(): JSX.Element {
         </main>
       </div>
       <ProgressDock />
+      {assistantBoundaryReady&&S.status==='ready'&&S.uid&&<LocalAssistantDock accountKey={S.uid}/>}
       <VoiceDock />
       <IncomingCall />
       <DeviceDiagnostics />

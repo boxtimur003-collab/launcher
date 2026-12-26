@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
 import { buildDefine } from './build-info.mjs';
+import { assistantCleanupDefine } from './assistant-cleanup-assembly.mjs';
 
 const common = {
   bundle: true,
@@ -8,7 +9,7 @@ const common = {
   format: 'cjs',
   sourcemap: true,
   external: ['electron'],
-  define: buildDefine,
+  define: {...buildDefine,...await assistantCleanupDefine()},
   logLevel: 'info',
 };
 
