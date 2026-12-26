@@ -1,5 +1,5 @@
-import {LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,MODEL_CATALOG,MODEL_CAP} from '../shared/assistantModelCatalog';
-import { BrowserWindow, protocol, session } from 'electron';
+import {LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,supportsLocalAssistant,MODEL_CATALOG,MODEL_CAP} from '../shared/assistantModelCatalog';
+import { app, BrowserWindow, protocol, session } from 'electron';
 import fsp from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import {finished} from 'node:stream/promises';
@@ -34,7 +34,7 @@ export class SandboxAssistantRunner implements LocalPlannerRunner{
  }
  async generate(prompt:string,callerSignal:AbortSignal):Promise<string>{
   const signal=AbortSignal.any([callerSignal,this.lifetime.signal]);
-  if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_MANUAL_READONLY_READY)throw new Error('Локальная модель пока проходит проверку Windows.');
+  if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_MANUAL_READONLY_READY||!supportsLocalAssistant(process.platform,process.arch,app.isPackaged))throw new Error('Локальная модель пока проходит проверку Windows.');
   if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');
   const pinned=MODEL_CATALOG[0];if(this.model.size!==pinned.size||this.model.digest!==pinned.sha256)throw Error('Разрешена только точная официальная Qwen Q3.');
   let source:ReadOnlyAssistantModel|null=null;

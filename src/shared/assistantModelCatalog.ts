@@ -2,16 +2,19 @@
 export const MODEL_REPO = 'Qwen/Qwen2.5-0.5B-Instruct-GGUF';
 export const MODEL_REVISION = '9217f5db79a29953eb74d5343926648285ec7e67';
 export const MODEL_LICENSE = 'Apache-2.0';
-/** Production stays off until exact hosted quality and native packaged Windows proof. */
-export const LOCAL_MODEL_RUNTIME_RELEASE_READY:boolean=false;
+/** Manual local runtime: separately limited to packaged Windows x64, explicit
+ * selected pinned Q3, read-only source. Other capabilities remain disabled. */
+export const LOCAL_MODEL_RUNTIME_RELEASE_READY:boolean=true;
 /** Manual read-only model access is separately proven; never activates native
  * deletion or managed network/model-cache operations. */
-export const LOCAL_ASSISTANT_MANUAL_READONLY_READY:boolean=false;
+export const LOCAL_ASSISTANT_MANUAL_READONLY_READY:boolean=true;
 export const LOCAL_ASSISTANT_NATIVE_CLEANUP_READY:boolean=false;
 export const LOCAL_RAM_MUTATION_RELEASE_READY:boolean=false;
 /** Managed downloads have a separate ownership/cleanup boundary. Manual pinned
  * Q3 selection does not authorize downloading, resuming or deleting cache files. */
 export const LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY:boolean=false;
+/** Only the reviewed packaged Windows x64 runtime can expose the local helper. */
+export const supportsLocalAssistant=(platform:string,arch:string,packaged:boolean):boolean=>platform==='win32'&&arch==='x64'&&packaged===true;
 export const MODEL_CAP = 700*1024*1024;
 export const MODEL_CATALOG = [
  {id:'qwen-q3',label:'Qwen 2.5 0.5B · Q3_K_M',file:'qwen2.5-0.5b-instruct-q3_k_m.gguf',size:432041824,sha256:'590d2479d401db206fe12a4562294d2de6211e06338a6e34fbad64b32f1469d0',tier:'light'},

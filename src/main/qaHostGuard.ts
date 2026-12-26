@@ -9,4 +9,3 @@ export async function qaPickModel(win:BrowserWindow):Promise<{canceled:boolean;f
  assertQaInvocation();assert(process.env.QWEN_HOST_QA_MODE==='active'&&arm===win&&calls===0,'synthetic picker not armed by actual UI click');
  arm=null;calls++;return {canceled:false,filePaths:[process.env.QWEN_NATIVE_QA_MODEL!]};
 }
-export function assertQaManualRuntime():void{assertQaInvocation();assert.equal(process.env.QWEN_HOST_QA_MODE,'active');}

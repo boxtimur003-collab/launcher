@@ -11,20 +11,20 @@ import {MODEL_CATALOG,LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_R
 import {assistantRamLimit} from '../src/shared/buildAssistant';
 import type {LocalAssistantState,LocalAssistantOffer,LocalAssistantFacts} from '../src/shared/assistantApi';
 const stage=process.env.QWEN_NATIVE_QA_STAGE,modelPath=process.env.QWEN_NATIVE_QA_MODEL,reportPath=process.env.QWEN_NATIVE_QA_REPORT,mode=process.env.QWEN_HOST_QA_MODE;
-assert(stage&&modelPath&&reportPath&&(mode==='default'||mode==='active')&&process.platform==='win32'&&process.arch==='x64'&&app.isPackaged&&process.env.QWEN_NATIVE_QA==='1');
+assert(stage&&modelPath&&reportPath&&mode==='active'&&process.platform==='win32'&&process.arch==='x64'&&app.isPackaged&&process.env.QWEN_NATIVE_QA==='1');
 assert(path.resolve(reportPath)===path.join(stage,'result-'+mode+'.json'));
 const privateRoot=path.join(stage,'private',mode),appData=path.join(privateRoot,'home','AppData','Roaming'),sessionData=path.join(privateRoot,'session');
 assert(fs.lstatSync(privateRoot).isDirectory()&&!fs.lstatSync(privateRoot).isSymbolicLink());
 fs.mkdirSync(sessionData);app.setPath('appData',appData);app.setPath('sessionData',sessionData);
 for(const sw of ['disable-background-networking','disable-component-update','no-first-run','disable-sync'])app.commandLine.appendSwitch(sw);
 app.enableSandbox();
-for(const gate of [LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY])assert.equal(gate,false);
+for(const gate of [LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY])assert.equal(gate,true);
+for(const gate of [LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY])assert.equal(gate,false);
 let mainFetchAttempts=0,outgoing=0,blockedHttp=0,reportWritten=false;
 globalThis.fetch=async()=>{mainFetchAttempts++;throw Error('Synthetic host network disabled');};
 // Configure synthetic paths before loading real app paths/store or host.
 const paths=require('../src/main/paths') as typeof import('../src/main/paths');
 assertQaInvocation();assert.equal(paths.dataDir,path.join(appData,'TimorLauncher'));
-const stock=require('../src/main/localAssistant') as typeof import('../src/main/localAssistant');
 const gated=require('../src/main/localAssistant-qa') as typeof import('../src/main/localAssistant-qa');
 const runner=require('../src/main/localAssistantRunner') as typeof import('../src/main/localAssistantRunner');
 const {assistantFailures}=require('../src/main/assistantFailures') as typeof import('../src/main/assistantFailures');
@@ -64,7 +64,7 @@ async function run(){
  assert.equal(await shaFile(modelPath),model.sha256);await app.whenReady();
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>{blockedHttp++;cb({cancel:true});});
  session.defaultSession.webRequest.onBeforeSendHeaders({urls:['http://*/*','https://*/*']},(d,cb)=>{outgoing++;cb({requestHeaders:d.requestHeaders});});
- const host=mode==='default'?stock:gated;host.registerLocalAssistant(()=>mainWindow);
+ const host=gated;host.registerLocalAssistant(()=>mainWindow);
  mainWindow=new BrowserWindow({show:false,width:1000,height:850,webPreferences:{preload:path.join(__dirname,'../preload/index.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,backgroundThrottling:false,devTools:false}});
  host.bindLocalAssistantWindow(mainWindow);
  mainWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));mainWindow.webContents.on('will-navigate',e=>e.preventDefault());
@@ -74,19 +74,14 @@ async function run(){
   w.webContents.session.webRequest.onBeforeSendHeaders({urls:['http://*/*','https://*/*']},(d,cb)=>{outgoing++;cb({requestHeaders:d.requestHeaders});});
  });
  assert(await js<boolean>("typeof window.timor.assistant.state==='function'&&typeof require==='undefined'"));
- await has('signed-out');assert(await js<boolean>('!document.querySelector(".local-ai-dock")'));let initial=await state();assert(!initial.enabled&&!initial.model&&!initial.managedDownloadReady&&!initial.mutationReady);assert.equal(initial.modelRuntimeReady,mode==='active');
+ await has('signed-out');assert(await js<boolean>('!document.querySelector(".local-ai-dock")'));let initial=await state();assert(!initial.enabled&&!initial.model&&!initial.managedDownloadReady&&!initial.mutationReady);assert.equal(initial.modelRuntimeReady,true);
  await deny(`window.timor.assistant.pickModel('${model.sha256}')`,/отключён|скрыто/);assert.equal(inferenceCreated,0);
- mark('stock preload IPC, signed-out synthetic UI hidden, explicit opt-in required; all source gates false');
+ mark('stock preload IPC, signed-out synthetic UI hidden, explicit opt-in required; actual manual flags true, other 3 false');
  await accountOn();assert.equal(inferenceCreated,0);assert.equal(pickerCalls(),0);assert((await state()).model===null);
  await deny("window.timor.assistant.downloadModel('qwen-q3')",/проверку Windows|Автоматическая загрузка/);await wait('disabled managed button',()=>disabled('Ручной выбор'),Boolean);mark('actual Dock enable/calibration no automatic inference; managed download disabled before dialog');
  // Expand optional section for real DOM controls.
  await js('document.querySelector("details.local-ai-optional")?.setAttribute("open","")');
- if(mode==='default'){
-  await wait('disabled stock picker',()=>disabled('Выбрать готовый официальный Q3'),Boolean);
-  await deny(`window.timor.assistant.pickModel('${model.sha256}')`,/проверку Windows/);
-  await deny(`window.timor.assistant.propose('${instance}','Установи ОЗУ до 3072 МБ',true)`,/проверку Windows/);
-  assert.equal(pickerCalls(),0);assert.equal(inferenceCreated,0);verifyNoMutation();mark('unmodified host runtime gate refuses picker and model inference via real preload');
- }else{
+ {
   await deny("window.timor.assistant.pickModel('0'.repeat(64))",/точная официальная/);assert.equal(pickerCalls(),0);
   armQaModelPicker(mainWindow);await click('Выбрать готовый официальный Q3');await wait('manual selection verified',state,s=>!!s.model&&!s.busy,30000);await has('Файл выбран и проверен');assert.equal(pickerCalls(),1);assert.equal(inferenceCreated,0);mark('actual manual picker button click and exact digest IPC; synthetic picker response, real read-only verification, no automatic inference');
   const facts=await js<LocalAssistantFacts>(`window.timor.assistant.facts('${instance}')`);assert.equal(facts.ramMb,2048);assert(assistantRamLimit(facts.hardware)>=3072,'host hardware budget cannot admit tested 3072 MB');
@@ -113,7 +108,7 @@ async function run(){
   await js('document.querySelector("details.local-ai-optional")?.setAttribute("open","")');
   resetQaRunnerOutcome();await click('Проверить точный запрос Qwen');await has('2048 → 3072 МБ');assert(await disabled('Применить'));const lastReceipt=receipt(false);results.push({mode:'repeat-ram-ui',exact:true,descriptorClosed:lastReceipt.receipt.closed});
   await click('Synthetic sign out');await has('signed-out');await wait('account reset',state,s=>!s.enabled&&!s.model&&!s.busy);assert(await js<boolean>('!document.querySelector(".local-ai-dock")'));await deny(`window.timor.assistant.propose('${instance}','Установи ОЗУ до 3072 МБ',true)`,/отключён|скрыто/);
-  await accountOn();const fresh=await state();assert(fresh.enabled&&!fresh.model);await deny(`window.timor.assistant.diagnose('${failureId}',true)`,/устарел/);assert.equal(inferenceCreated,beforeCancel+3);mark('actual account boundary reset clears volatile model/offer/failure; next synthetic account needs new pick');
+  await accountOn();const fresh=await state();assert(fresh.enabled&&!fresh.model);await deny(`window.timor.assistant.diagnose('${failureId}',true)`,/устарел/);assert.equal(inferenceCreated,beforeCancel+3);mark('actual new bounded account boundary reset clears volatile model/offer/failure; next synthetic account needs new pick');
  }
  verifyNoMutation();assert.equal(await shaFile(modelPath),model.sha256);assert.equal(mainFetchAttempts,0);assert.equal(outgoing,0);assert.equal(inferenceWindows.size,0);mark('exact official source and synthetic instance unchanged; no stage, journal, managed model or network sends');
 }

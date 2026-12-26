@@ -88,7 +88,7 @@ if(!prepare){
  const defaultApp=path.join(resources,'default_app.asar');if((await fs.lstat(defaultApp)).isFile())await fs.unlink(defaultApp); // our copied disposable runtime only
  await fs.copyFile(out,path.join(resources,'app.asar'),(await import('node:fs')).constants.COPYFILE_EXCL);
  const outcomes=[];
- for(const mode of ['default','active']){
+ for(const mode of ['active']){
  const privateRoot=path.join(stage,'private',mode),home=path.join(privateRoot,'home'),temp=path.join(privateRoot,'temp');
  const roaming=path.join(home,'AppData','Roaming'),local=path.join(home,'AppData','Local');
  for(const p of [temp,roaming,local])await fs.mkdir(p,{recursive:true});
@@ -132,10 +132,9 @@ if(!prepare){
    throw Error('Electron child exited before final native QA report');
  }
  console.log(JSON.stringify({childExit:result,report:j},null,2));assert.equal(result.code,0);assert.equal(j.ok,true);assert.equal(j.mode,mode);assert.equal(j.electron,'44.12.2');assert.equal(j.mainFetchAttempts,0);assert.equal(j.outgoing,0);
- if(mode==='default'){assert.equal(j.inferenceCreated,0);assert.equal(j.pickerCalls,0);assert(j.checks.some(x=>x.includes('unmodified host runtime gate')));}
- else{assert.equal(j.inferenceCreated,4);assert.equal(j.pickerCalls,1);assert.equal(j.results.length,4);assert(j.results.every(x=>x.descriptorClosed));assert(j.results.some(x=>x.mode==='stop-ui'&&x.overlapDenied));assert(j.results.filter(x=>x.mode!=='stop-ui').every(x=>x.exact));assert(j.checks.some(x=>x.includes('account boundary reset')));}
+ assert.equal(j.inferenceCreated,4);assert.equal(j.pickerCalls,1);assert.equal(j.results.length,4);assert(j.results.every(x=>x.descriptorClosed));assert(j.results.some(x=>x.mode==='stop-ui'&&x.overlapDenied));assert(j.results.filter(x=>x.mode!=='stop-ui').every(x=>x.exact));assert(j.checks.some(x=>x.includes('account boundary reset')));
  outcomes.push(j);
  }
- assert.equal(outcomes.length,2);console.log('QA_STOCK_ASSISTANT_HOST_PRELOAD_UI_PASS');
+ assert.equal(outcomes.length,1);console.log('QA_MANUAL_RELEASE_STOCK_HOST_PRELOAD_UI_PASS');
  // The unique fixture temp is left for ephemeral runner teardown; no path sweep, artifact upload or unrelated file deletion.
 }else console.log('Prepare-only completed; no Windows app execution or model loading.');

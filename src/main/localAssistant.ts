@@ -1,6 +1,6 @@
 import {app,BrowserWindow,dialog,ipcMain,powerMonitor} from 'electron';
 import {calibrateModel,downloadCuratedModel,readModelPreference,saveModelPreference,removeOtherCurated} from './assistantModelSetup';
-import {findCuratedModel,isManagedModelReady,allowsModel,MODEL_LICENSE,MODEL_REPO,LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,type ModelBudget,type CalibrationResult,type CuratedModelId,type SetupProgress} from '../shared/assistantModelCatalog';
+import {findCuratedModel,isManagedModelReady,allowsModel,supportsLocalAssistant,MODEL_LICENSE,MODEL_REPO,LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,type ModelBudget,type CalibrationResult,type CuratedModelId,type SetupProgress} from '../shared/assistantModelCatalog';
 import type {ProgressEvent} from '../shared/types';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,7 +21,7 @@ import { failureBaseline,failurePrompt,parseFailureModel,type FailureOperation,t
 import { saferHeapIncrease } from '../shared/crashDiagnosis';
 import {RamJournalStore,restoreRam,sameRamTarget,sameRamDirectory,priorRamJournalMatches,type RamJournal} from './assistantRamJournal';
 
-const supported=()=>app.isPackaged&&process.platform==='win32';
+const supported=()=>supportsLocalAssistant(process.platform,process.arch,app.isPackaged);
 const assistantInstance=(id:string)=>readAssistantInstance(getSettings().instancesDir,id);
 const identityOf=(id:string)=>assistantDirectoryIdentity(getSettings().instancesDir,id);
 const assertModelReady=()=>{if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_MANUAL_READONLY_READY)throw new Error('Локальная модель пока проходит проверку Windows.');};
@@ -118,8 +118,8 @@ class LocalAssistantHost{
  }
  state():LocalAssistantState{
   let canUndo=false;try{const j=LOCAL_RAM_MUTATION_RELEASE_READY&&supported()?this.journal.get():null;if(j?.status==='committed'){canUndo=this.priorMatches(j);if(!canUndo)this.recovery='Последний журнал не привязан к этой папке сборок. Он сохранён без изменений.';}}catch{this.recovery='Журнал восстановления недоступен.'}
-  const modelRuntimeReady=LOCAL_MODEL_RUNTIME_RELEASE_READY&&LOCAL_ASSISTANT_MANUAL_READONLY_READY&&!this.inferenceDrain.failed;
-  return {available:supported(),modelRuntimeReady,managedDownloadReady:modelRuntimeReady&&LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY&&LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,mutationReady:LOCAL_RAM_MUTATION_RELEASE_READY,settling:this.inferenceDrain.pending&&!this.busy,enabled:this.enabled,busy:this.busy||this.busySetup(),model:this.model?{name:this.model.name,size:this.model.size}:null,canUndo,recovery:this.inferenceDrain.failed?ASSISTANT_DRAIN_FAILURE:this.recovery,calibration:this.calibration,setup:this.setupProgress,cachedModelId:this.cachedModelId};
+  const modelRuntimeReady=supported()&&LOCAL_MODEL_RUNTIME_RELEASE_READY&&LOCAL_ASSISTANT_MANUAL_READONLY_READY&&!this.inferenceDrain.failed;
+  return {available:supported(),modelRuntimeReady,managedDownloadReady:modelRuntimeReady&&LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY&&LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,mutationReady:supported()&&LOCAL_RAM_MUTATION_RELEASE_READY,settling:this.inferenceDrain.pending&&!this.busy,enabled:this.enabled,busy:this.busy||this.busySetup(),model:this.model?{name:this.model.name,size:this.model.size}:null,canUndo,recovery:this.inferenceDrain.failed?ASSISTANT_DRAIN_FAILURE:this.recovery,calibration:this.calibration,setup:this.setupProgress,cachedModelId:this.cachedModelId};
  }
  enable(value:boolean):LocalAssistantState{
   if(!supported()||typeof value!=='boolean')throw new Error('Только в Windows EXE.');

@@ -16,7 +16,11 @@ assert.equal(JSON.parse(read(e+'/checksums.json'))['electron-v44.12.2-win32-x64.
 const wasmHash='4479bbad00e1d88b434c846313ceac3e47b4fb96107e691546e78ea3d99f62f5';
 assert.equal(hash(read(w+'/esm/wasm/wllama.wasm')),wasmHash);
 const gates=read('src/shared/assistantModelCatalog.ts').toString('utf8');
-for(const name of ['LOCAL_MODEL_RUNTIME_RELEASE_READY','LOCAL_ASSISTANT_MANUAL_READONLY_READY','LOCAL_ASSISTANT_NATIVE_CLEANUP_READY','LOCAL_RAM_MUTATION_RELEASE_READY','LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY'])assert(gates.includes(name+':boolean=false'));
+for(const name of ['LOCAL_MODEL_RUNTIME_RELEASE_READY','LOCAL_ASSISTANT_MANUAL_READONLY_READY'])assert(gates.includes(name+':boolean=true'));
+for(const name of ['LOCAL_ASSISTANT_NATIVE_CLEANUP_READY','LOCAL_RAM_MUTATION_RELEASE_READY','LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY'])assert(gates.includes(name+':boolean=false'));
+assert(gates.includes("platform==='win32'&&arch==='x64'&&packaged===true"));
+assert(read('src/main/localAssistantRunner.ts').toString('utf8').includes('!supportsLocalAssistant(process.platform,process.arch,app.isPackaged)'));
+
 assert(!read('src/main/localAssistantRunner.ts').toString('utf8').includes('assistantTemp'));assert(!read('src/main/assistantReadOnlyModel.ts').toString('utf8').includes('writeFile'));
 if(process.argv.includes('--built')){
  const files=readdirSync(path.join(root,'dist/renderer/assets'));assert.equal(files.length,2);
@@ -24,4 +28,4 @@ if(process.argv.includes('--built')){
  assert.equal(hash(read('dist/renderer/assets/'+wasm)),wasmHash);
  console.log('Exact renderer JS SHA',hash(read('dist/renderer/assets/'+js)),'WASM SHA',wasmHash);
 }
-console.log('Exact native source pins, Electron 44.12.2 official checksum, Wllama/WASM and hard-off product gates verified');
+console.log('Exact native source pins, Electron 44.12.2 official checksum, Wllama/WASM and manual-only activated candidate flags verified');

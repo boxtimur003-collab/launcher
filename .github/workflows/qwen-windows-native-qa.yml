@@ -1,14 +1,14 @@
-name: Isolated Qwen stock assistant host preload React Dock Windows QA
+name: Isolated Qwen manual-release actual flags stock host preload React Dock Windows QA
 on:
   push:
     branches:
-      - qa/qwen-windows-stock-host-dec26
+      - qa/qwen-windows-manual-release-dec26
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   native-qa:
-    if: github.ref == 'refs/heads/qa/qwen-windows-stock-host-dec26'
+    if: github.ref == 'refs/heads/qa/qwen-windows-manual-release-dec26'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -29,7 +29,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-stock-host-synthetic'
+          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-manual-release-synthetic'
           if (Test-Path -LiteralPath $qaTemp) { throw 'Unexpected pre-existing synthetic temp' }
           New-Item -ItemType Directory -Path $qaTemp | Out-Null
           "TEMP=$qaTemp" >> $env:GITHUB_ENV

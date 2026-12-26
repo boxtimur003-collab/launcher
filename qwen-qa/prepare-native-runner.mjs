@@ -1,4 +1,4 @@
-/** Reversible QA-only gate + actual close observation, production system-volume guard unmodified.
+/** Reversible QA-only observer + actual close observation, production system-volume guard unmodified.
  * Exact product source unchanged. No altered hash/chunk/identity/cancel or
  * failure semantics, no model writes or native helper. */
 import {readFileSync,writeFileSync} from 'node:fs';
@@ -20,7 +20,6 @@ generate('assistantReadOnlyModel',"import {recordQaDescriptorOpened,recordQaDesc
 ]);
 generate('localAssistantRunner',"import {assertQaInvocation,markQaRunnerStage,recordQaRunnerOutcome} from './qaGuard';\n",[
  ["from './assistantReadOnlyModel';","from './assistantReadOnlyModel-qa';"],
- ["  if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_MANUAL_READONLY_READY)throw new Error('Локальная модель пока проходит проверку Windows.');","  assertQaInvocation();markQaRunnerStage('qa-gate');"],
  ["   source=await openReadOnlyAssistantModel","   markQaRunnerStage('readonly-verify-start');source=await openReadOnlyAssistantModel"],
  ["   await awaitAssistantOwnedOperation(signal,boundary,()=>win.loadURL","   markQaRunnerStage('window-load-start');await awaitAssistantOwnedOperation(signal,boundary,()=>win.loadURL"],
  ["   const result:unknown=await awaitAssistantOwnedOperation(signal,boundary,()=>contents.executeJavaScript","   markQaRunnerStage('renderer-ipc-start');const result:unknown=await awaitAssistantOwnedOperation(signal,boundary,()=>contents.executeJavaScript"],
@@ -34,12 +33,10 @@ generate('localAssistantRunner',"import {assertQaInvocation,markQaRunnerStage,re
  ["   if(isolated)try{await awaitAssistantCleanupStep","   markQaRunnerStage('cleanup-storage-clear');if(isolated)try{await awaitAssistantCleanupStep"],
  ["  if(!disposed||!boundaryClosed)throw new AssistantCleanupFailure();","  markQaRunnerStage('cleanup-classified');recordQaRunnerOutcome(output,failed,disposed,boundaryClosed);\n  if(!disposed||!boundaryClosed)throw new AssistantCleanupFailure();"],
 ]);
-console.log('Reversible read-only QA: actual same descriptor, exact chunk auth, close receipt, production system-volume guard unchanged; product gates unchanged.');
+console.log('Reversible read-only QA: actual same descriptor, exact chunk auth, close receipt, production system-volume guard unchanged; activated candidate gates unchanged.');
 
-generate('localAssistant',"import {assertQaManualRuntime,qaPickModel} from './qaHostGuard';\n",[
+generate('localAssistant',"import {qaPickModel} from './qaHostGuard';\n",[
  ["import {SandboxAssistantRunner,MODEL_MAX,type PickedModel} from './localAssistantRunner';","import {SandboxAssistantRunner,MODEL_MAX,type PickedModel} from './localAssistantRunner-qa';"],
- ["if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_MANUAL_READONLY_READY)throw new Error('Локальная модель пока проходит проверку Windows.');","assertQaManualRuntime();"],
- ["const modelRuntimeReady=LOCAL_MODEL_RUNTIME_RELEASE_READY&&LOCAL_ASSISTANT_MANUAL_READONLY_READY&&!this.inferenceDrain.failed;","assertQaManualRuntime();const modelRuntimeReady=!this.inferenceDrain.failed;"],
  ["const result=await dialog.showOpenDialog(win,{title:'Выберите точную официальную Qwen Q3',properties:['openFile'],filters:[{name:'GGUF',extensions:['gguf']}]});","const result=await qaPickModel(win);"],
 ]);
-console.log('Reversible host QA: only runtime receipt, explicit armed picker response and same read-only runner; exact stock preload untouched.');
+console.log('Reversible host QA: only explicit armed picker response and same read-only runner observers; actual candidate flags/platform guards and stock preload untouched.');

@@ -1,12 +1,12 @@
 import {useSyncExternalStore} from 'react';
-let blocked=false;
-const listeners=new Set<()=>void>();
-const subscribe=(listener:()=>void)=>{listeners.add(listener);return()=>listeners.delete(listener);};
-const snapshot=()=>!blocked;
+import {AssistantAccountBoundary} from '../../shared/assistantAccountBoundary';
+const boundary=new AssistantAccountBoundary();
+const subscribe=(listener:()=>void)=>boundary.subscribe(listener);
+const snapshot=()=>boundary.ready();
 export function useAssistantAccountBoundaryReady():boolean{return useSyncExternalStore(subscribe,snapshot,snapshot);}
-/** Never pass Firebase identifiers to native AI. Stop/reset volatile AI before
- * account transition; failed local reset disables the UI for this renderer lifetime. */
+/** Never pass Firebase identifiers to native AI. Pending reset hides the helper;
+ * failure or timeout blocks it for this renderer lifetime, without blocking login. */
 export async function resetLocalAssistantAccount():Promise<void>{
  const api=window.timor?.assistant;if(!api)return;
- try{await api.resetAccount();}catch{blocked=true;for(const listener of listeners)listener();}
+ await boundary.reset(()=>api.resetAccount());
 }
