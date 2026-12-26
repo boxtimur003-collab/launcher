@@ -1,0 +1,21 @@
+{
+  "package.json": "a13ff130e2a6f54afed6a90749d600c380379f264decd3f53242bfd84d35a28a",
+  "package-lock.json": "22e1304b9531e3fbb213733b213c1d3f3a599a35a731ae2526c8176699c97db4",
+  "src/renderer/App.tsx": "4782ef294c73b4f8026151121e64f51a0b96855d61f7080596c437ab2eb51787",
+  "src/mobile/App.tsx": "0848c91080ee07a2d2d97063615d24a840498e3795301acfdb8391a2f0decf75",
+  "src/mobile/main.tsx": "2eefce4f2f98dac051da9b67027b825f939a458270dfe36c68735b3a3ae3bd2d",
+  "src/renderer/social/localAssistantAccountBoundary.ts": "a656dcb289cf81eedf7133ad966a3083cba204ef9eb42b71f821edf064464215",
+  "src/shared/assistantAccountBoundary.ts": "b179123095975aacf8b8a4bcbad14ee3c1e90e5cd55359058b45a1a6068bd314",
+  "src/renderer/components/LocalAssistantDock.tsx": "f4231df8a0f933a857a312460bb1d0cea9c9e35b620987bba8b48efc0926e55c",
+  "src/renderer/components/FailureAssistantButton.tsx": "764d56610bb62e8412fbdfa9eb385bd66e9720205b64fb74638474005b2fbc2d",
+  "src/renderer/components/localAssistant.css": "5bb258d25bd26b0fbf2bc7ad108859125982edcca0b1cc71ee927d22a432f924",
+  "src/shared/assistantModelCatalog.ts": "7b777e0ad665331a15e0d18f924526706e23966cf79fad283d720c64c3313c44",
+  "src/shared/assistantBasic.ts": "36110991494cdf297a95f7de42397174c7b1f5088b53d56f45dee3cd4f11fab4",
+  "src/shared/assistantTopicGuide.ts": "ea20feb4c4ba2b7a63c324214164bce8aec5a0bcb4a4fe64aafcef1ae486780a",
+  "src/shared/assistantCrash.ts": "5d17a0a173e61a868670989b11e36cf928967ef57a008d5f29e4010c73a90b1d",
+  "src/renderer/styles/tokens.css": "04e9e959fefebeff52e9fec7b1081902e7bc5802c95acac1331470632bc1c3a8",
+  "src/renderer/styles/app.css": "30761271b6c7e3d5794f53f75119905ce8b0dbf9ca26a6fd1a8a235541106984",
+  "src/renderer/styles/styles.css": "93b9d38e6318b85592b8e7bf7bbc02535dc64a1d39d7b899bdcb24c9a951fe24",
+  "src/renderer/assets/bg-dark.jpg": "586f1643a9ec363977ed4d737d98135ad68d49b91503f2fb7643ecbbf431e5aa",
+  "src/renderer/assets/bg-light.jpg": "be69caef761ed7b802cc260b231ccf058b10a1b7b9e9336aeb81534c031e1852"
+}

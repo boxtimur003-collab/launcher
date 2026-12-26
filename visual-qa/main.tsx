@@ -1,0 +1,16 @@
+import {createRoot} from 'react-dom/client';
+import '@fontsource-variable/inter';
+import '../src/renderer/styles/tokens.css';
+import '../src/renderer/styles/app.css';
+import '../src/renderer/styles/styles.css';
+import {App} from '../src/renderer/App';
+import {MODEL_CATALOG,supportsLocalAssistant} from '../src/shared/assistantModelCatalog';
+import {setSyntheticSignedIn} from './shell-stubs';
+const platform=new URLSearchParams(location.search).get('host')??'windows';const supported=supportsLocalAssistant(platform==='windows'?'win32':'android',platform==='windows'?'x64':'arm64',true);
+const calls:unknown[][]=[],copied:string[]=[];let clipboardOk=true;
+let state={available:supported,modelRuntimeReady:false,managedDownloadReady:false,mutationReady:false,settling:false,enabled:true,busy:false,model:null as null|{name:string;size:number},canUndo:false,recovery:null,calibration:{tier:'light',recommended:'qwen-q3',eligible:['qwen-q3'],reason:'Синтетическая проверка устройства; не оценка качества.'},setup:null,cachedModelId:null};
+const fail=(name:string)=>{calls.push(['FORBIDDEN',name]);throw Error('Forbidden mock operation: '+name);};
+const api=new Proxy({state:async()=>({...state}),suspend:async()=>{},enable:async()=>({...state}),facts:async()=>({name:'QA Fabric',loader:'fabric',mcVersion:'1.21.1',ramMb:2048,running:false,hardware:{freeRamMb:10000,cpuThreads:8}}),pickModel:async(digest:string)=>{if(digest!==MODEL_CATALOG[0].sha256)fail('wrong-digest');calls.push(['pick',digest]);state={...state,model:{name:MODEL_CATALOG[0].file,size:MODEL_CATALOG[0].size}};return {...state};},propose:async(id:string,q:string,useModel:boolean)=>{calls.push(['proposal-stub',id,q,useModel]);return {token:'fixture-no-native-write',instanceId:id,instanceName:'QA Fabric',oldMb:2048,newMb:4096,usesDefault:false,source:'model',expiresAt:Date.now()+10000};},clearModel:async()=>{calls.push(['clear']);state={...state,model:null};return {...state};},calibrate:async()=>({...state}),stop:async()=>{},resetAccount:async()=>{}},{get(target,key){return key in target?Reflect.get(target,key):()=>fail(String(key));}});
+Object.defineProperty(navigator,'clipboard',{value:{writeText:async(text:string)=>{if(!clipboardOk)throw Error('Synthetic clipboard denial');copied.push(text);}},configurable:true});
+Object.assign(window,{timor:supported?{assistant:api}:{},__qa:{calls,copied,setRuntimeReady:(value:boolean)=>{state={...state,modelRuntimeReady:value};},setSettling:(value:boolean)=>{state={...state,settling:value};},setClipboardOk:(value:boolean)=>{clipboardOk=value;},setSyntheticSignedIn}});
+createRoot(document.getElementById('root')!).render(<App/>);

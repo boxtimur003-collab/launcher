@@ -1,0 +1,44 @@
+name: Loopback-only actual Q3 Dock visual QA
+on:
+  push:
+    branches: [qa/q3-dock-visual-dec26]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  visual:
+    if: github.ref_name == 'qa/q3-dock-visual-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install source-only dependencies
+        run: npm ci --ignore-scripts
+      - name: Provision same pinned Chromium tooling as verified visual QA
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: -r visual-qa/requirements.txt
+          python visual-qa/check-browser-pin.py
+          python -m playwright install --with-deps chromium
+      - name: Build exact App mount and actual Dock with synthetic narrow bridge
+        run: node node_modules/vite/bin/vite.js build --config visual-qa/vite.config.mts
+      - name: Actual Chromium loopback interaction
+        run: python visual-qa/browser-test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-q3-dock-visual-qa
+          path: qa-results/
+          retention-days: 3
+          if-no-files-found: warn
