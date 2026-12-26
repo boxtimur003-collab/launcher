@@ -3,19 +3,19 @@ name: Stable UI Windows x64 (isolated unsigned QA)
 on:
   push:
     branches:
-      - qa/stable-ui-windows-dec26-fix
+      - qa/stable-ui-windows-dec26-proof
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: qa/stable-ui-windows-dec26-fix
+  group: qa/stable-ui-windows-dec26-proof
   cancel-in-progress: true
 
 jobs:
   windows-build-only:
-    if: github.ref == 'refs/heads/qa/stable-ui-windows-dec26-fix'
+    if: github.ref == 'refs/heads/qa/stable-ui-windows-dec26-proof'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -141,7 +141,7 @@ jobs:
           const entries=asar.listPackage(archive).map(x=>x.replace(/^[/\\]+/,'').replace(/\\/g,'/'));
           assert.equal(new Set(entries).size,entries.length,'duplicate ASAR paths');
           assert.ok(!entries.some(x=>/^dist\/tests\//i.test(x)||/(?:^|\/)android-release\.p12$|\.(?:p12|pfx|jks|keystore|pem|key)$/i.test(x)),'unexpected test or signing data');
-          const paths=new Set(entries),extract=x=>asar.extractFile(archive,x),files=(d,a=[])=>{for(const x of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,x.name);if(x.isDirectory())files(p,a);else if(x.isFile())a.push(p);}return a;};
+          const paths=new Set(entries),extract=x=>asar.extractFile(archive,x.split('/').join(path.sep)),files=(d,a=[])=>{for(const x of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,x.name);if(x.isDirectory())files(p,a);else if(x.isFile())a.push(p);}return a;};
           let matched=0;
           for(const filename of files('dist')){
             const rel=filename.replace(/\\/g,'/');assert.ok(paths.has(rel),'missing '+rel);
