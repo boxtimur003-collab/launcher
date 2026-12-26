@@ -112,6 +112,39 @@ def choose_theme(page,platform,theme):
     else:page.locator('.tc-theme[data-t="'+theme+'"]').click()
     attribute='data-theme' if platform=='web' else 'data-style'
     expect(page.locator('html')).to_have_attribute(attribute,theme)
+def web_setting_geometry(page,w,h):
+    # The scroll pane is allowed to scroll. Measure content containment and
+    # row separation regardless of which part is currently in the viewport.
+    data=page.evaluate("""()=>{
+      const box=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom,right:r.right}};
+      const pane=document.querySelector('.tc-settings-grouped .tc-scroll');
+      const switches=[...pane.querySelectorAll(':scope > label.setting-switch')].map(e=>({
+        label:e.querySelector('.setting-switch-label').textContent,row:box(e),
+        title:box(e.querySelector('.setting-switch-label')),
+        hint:e.querySelector('small')?box(e.querySelector('small')):null,
+        detail:box(e.querySelector('.setting-switch-detail')),
+        toggle:box(e.querySelector('input')),shrink:getComputedStyle(e).flexShrink
+      }));
+      const speed=pane.querySelector(':scope > label.tc-fx-speed');
+      return {pane:box(pane),scrollHeight:pane.scrollHeight,clientHeight:pane.clientHeight,switches,
+        speed:{row:box(speed),title:box(speed.querySelector('span')),slider:box(speed.querySelector('input')),
+        hint:box(speed.querySelector('small')),shrink:getComputedStyle(speed).flexShrink}};
+    }""")
+    record('web-setting-row-geometry',viewport=f'{w}x{h}',**data)
+    def contained(parent,child):
+        return child['y']>=parent['y']-1 and child['bottom']<=parent['bottom']+1 and child['x']>=parent['x']-1 and child['right']<=parent['right']+1
+    for item in data['switches']:
+        assert all(contained(item['row'],b) for b in [item['title'],item['detail'],item['toggle'],item['hint']] if b is not None),item
+        assert item['shrink']=='0',item
+    econ=next(x for x in data['switches'] if x['label']=='Экономия эффектов')
+    fast=next(x for x in data['switches'] if x['label']=='Быстрые пузыри')
+    speed=data['speed']
+    assert fast['row']['bottom']<=econ['row']['y']-4,(fast,econ)
+    assert econ['row']['bottom']<=speed['row']['y']-4,(econ,speed)
+    assert econ['hint']['bottom']<=speed['title']['y']-4,(econ,speed)
+    assert speed['shrink']=='0' and all(contained(speed['row'],speed[k]) for k in ['title','slider','hint']),speed
+    assert speed['title']['bottom']<=speed['slider']['y']+1 and speed['slider']['bottom']<=speed['hint']['y']+1,speed
+
 def select_wall(page,platform,option):
     names={'bubbles':'Пузыри','grid':'Сетка','none':'Без фона'}
     if platform=='windows':desktop_wall(page,names[option])
@@ -247,6 +280,7 @@ def appearance(browser,platform,w,h,do_pointer=False):
         check_switch(page,'Экономия эффектов',True)
         check_switch(page,'Живые обои темы',True)
         set_speed(page,1.4)
+        if platform=='web':web_setting_geometry(page,w,h)
         screenshot(page,f'{platform}-{w}x{h}-appearance')
         choose_theme(page,platform,'matrix')
         assert_wall_setting(page,platform,'bubbles')

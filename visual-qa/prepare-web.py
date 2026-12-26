@@ -47,7 +47,7 @@ function WebFixture(){
  const set=p=>{tcSet(p);up(x=>x+1);};
  return tcH('div',{className:'qa-web-shell'},
    tcH('div',{className:'qa-top'},tcH('b',null,'TimurCalls · QA'),tcH('button',{className:'btn green',onClick:()=>setSettings(v=>!v)},settings?'Тестовый чат':'Оформление')),
-   settings?tcH('div',{className:'qa-web-settings'},tcH('div',{className:'tc-settings tc-settings-grouped'},tcH('div',{className:'tc-sbody'},tcH('header',{className:'tc-shead'},tcH('b',null,'Оформление')),tcH('div',{className:'tc-scroll'},lookBody(set))))):
+   settings?tcH('div',{className:'qa-web-settings'},tcH('div',{className:'tc-settings tc-settings-grouped'},tcH('nav',{className:'tc-snav','aria-label':'Разделы настроек'},tcH('div',{className:'tc-snav-head'},tcH('b',null,'Настройки')),tcH('button',{className:'tc-settings-nav-item on'},tcH('span',null,'◇'),tcH('span',null,tcH('b',null,'Оформление'),tcH('small',null,'Тема, фон и эффекты')))),tcH('section',{className:'tc-sbody'},tcH('header',{className:'tc-shead'},tcH('b',null,'Оформление')),tcH('div',{className:'tc-scroll'},lookBody(set))))):
    tcH('div',{className:'chat'},tcH('p',{className:'qa-state'},'Тема: '+tcUi.theme+' · фон: '+tcUi.wall+' · быстрые: '+(tcUi.fastBubbles?'вкл':'выкл')+' · экономия: '+(tcUi.fxEconomy?'вкл':'авто')+' · скорость: '+themeFxSpeed(tcUi.fxSpeeds,tcUi.theme)+'×'),tcH('div',{className:'msgs'},tcH('div',{className:'msg'},tcH('div',{className:'bubble'},'Локальный тестовый чат, не аккаунт')),tcH('div',{className:'msg mine'},tcH('div',{className:'bubble'},'Фон, движение и экономия независимы.'))))
  );
 }
