@@ -9,7 +9,7 @@ import { getReleaseNews } from './releaseNews';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { addServer, backupWorld, listServers, removeServer, safeChild } from './gamedata';
 import { searchMapPacks,resolveMapPack,downloadAndImportMap } from './worldCatalog';
-import { importWorldZip,type WorldInstallReview } from './worldImport';
+import { importWorldZip,formatWorldRegionSummary,type WorldInstallReview } from './worldImport';
 import { captureWorldGame,listWorldSaves } from './worldSaveWriter';
 import { getSettings, setSettings } from './store';
 import { detectJava, pickJava } from './java';
@@ -601,7 +601,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     const warning=mismatch?'\nВерсия этого локального мира отличается от выбранной или неизвестна: совместимость не подтверждена.':'';
     const result=await dialog.showMessageBox(win,{type:'warning',buttons:['Отмена','Добавить мир'],defaultId:0,cancelId:0,
       title:'Подтверждение проверенного мира',message:`Добавить «${review.name}» в «${inst.name}»?`,
-      detail:`Инстанс: ${inst.id}. Выбранная сборка: ${worldTargetLabel(inst)}.\nВерсия мира: ${version}; файлов: ${review.files}; объём: ${(review.unpackedBytes/1048576).toFixed(1)} МБ.\n${review.source==='mrpack'?`Обязательных точных зависимостей: ${review.requiredDependencies}. Дополнительные файлы и моды скачиваться не будут.\n`:''}Будет создана новая папка мира «${review.folderBase}» (с новым именем при совпадении). Существующие миры останутся неизменными.${review.datapacks?'\nВ мире есть датапаки, которые могут выполнять игровые команды.':''}${warning}`});
+      detail:`Инстанс: ${inst.id}. Выбранная сборка: ${worldTargetLabel(inst)}.\nВерсия мира: ${version}; файлов: ${review.files}; объём: ${(review.unpackedBytes/1048576).toFixed(1)} МБ.\n${formatWorldRegionSummary(review.regions)}\n${review.source==='mrpack'?`Обязательных точных зависимостей: ${review.requiredDependencies}. Дополнительные файлы и моды скачиваться не будут.\n`:''}Будет создана новая папка мира «${review.folderBase}» (с новым именем при совпадении). Существующие миры останутся неизменными.${review.datapacks?'\nВ мире есть датапаки, которые могут выполнять игровые команды.':''}${warning}`});
     return result.response===1;
   };
   handle('world:installMap', async (id:string,projectId:string,versionId:string) => withWorldTarget(id,async({inst,dir,win,assertCurrent})=>{

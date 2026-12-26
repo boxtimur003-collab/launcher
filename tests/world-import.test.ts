@@ -6,7 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import AdmZip from 'adm-zip';
 import { writeNbt, type Tag } from '../src/main/nbt';
-import { importWorldZip as reviewedWorldZip } from '../src/main/worldImport';
+import { importWorldZip as reviewedWorldZip,formatWorldRegionSummary } from '../src/main/worldImport';
 async function importWorldZip(game:string,archive:string){
   const result=await reviewedWorldZip(game,archive,{assertCurrent(){},confirm:async()=>true});assert.ok(result);return result;
 }
@@ -100,4 +100,20 @@ test('world ZIP: rejects an instance reached through an aliased parent directory
   const archive=f.make({'level.dat':level()});
   await assert.rejects(importWorldZip(path.join(alias,'game'),archive),/Папка инстанса или мира/);
   assert.deepEqual(fs.readdirSync(game),[]);
+});
+
+test('world ZIP review summarizes recognized region filenames without exposing seed, coordinates or custom folder names',async t=>{
+ const f=fixture();t.after(()=>fs.rmSync(f.base,{recursive:true,force:true}));
+ const region=Buffer.alloc(8192);const files={'level.dat':level(),'region/r.0.0.mca':region,'region/r.-1.2.mcr':region,'DIM-1/region/r.-2.0.mca':region,'DIM1/region/r.1.1.mca':region,'dimensions/qa/private-dimension/region/r.0.0.mca':region,'dimensions/qa/private-dimension/region/r.1.0.mca':region,'dimensions/qa/nested/other/region/r.0.0.mca':region,'entities/r.0.0.mca':region,'poi/r.0.0.mca':region,'data/region/r.0.0.mca':region,'region/r.01.0.mca':region,'region/c.0.0.mcc':region,'datapacks/test/region/r.0.0.mca':region};
+ for(const wrapped of [false,true]){
+  const archive=f.make(Object.fromEntries(Object.entries(files).map(([p,b])=>[wrapped?'world/'+p:p,b])));
+  const result=await reviewedWorldZip(f.game,archive,{assertCurrent(){},confirm:async review=>{
+   assert.deepEqual(review.regions,{overworldFiles:2,netherFiles:1,endFiles:1,customFolders:2,customFiles:3});assert.ok(Object.isFrozen(review.regions));
+   const text=formatWorldRegionSummary(review.regions);assert.match(text,/обычный мир — 2, Нижний мир — 1, Край — 1/);assert.match(text,/Нестандартные папки измерений: 2; файлов регионов в них: 3/);assert.match(text,/Содержимое чанков не проверялось/);assert.doesNotMatch(text,/private-dimension|r\.0\.0|seed/);assert.equal(fs.existsSync(f.saves),false);return false;
+  }});assert.equal(result,null);assert.equal(fs.existsSync(f.saves),false);
+ }
+});
+test('world ZIP review identifies no standard region files without claiming empty terrain',async t=>{
+ const f=fixture();t.after(()=>fs.rmSync(f.base,{recursive:true,force:true}));
+ const result=await reviewedWorldZip(f.game,f.make({'level.dat':level(),'data/world.dat':'data'}),{assertCurrent(){},confirm:async review=>{assert.deepEqual(review.regions,{overworldFiles:0,netherFiles:0,endFiles:0,customFolders:0,customFiles:0});assert.match(formatWorldRegionSummary(review.regions),/Файлы регионов по стандартным путям не обнаружены/);return false;}});assert.equal(result,null);assert.equal(fs.existsSync(f.saves),false);
 });

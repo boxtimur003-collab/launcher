@@ -57,7 +57,7 @@ function fixture(){
    untouched();return response(bytes);
   },
   confirmDownload:async summary=>{state.downloadChecks++;state.events.push('download-review');assert.equal(summary.projectId,projectId);assert.equal(summary.versionId,versionId);assert.equal(summary.archiveBytes,bytes.length);untouched();return true;},
-  confirmWorld:async summary=>{state.worldChecks++;state.events.push('world-review');assert.equal(summary.name,'Map');assert.equal(summary.worldVersion,target.mcVersion);assert.equal(summary.source,'mrpack');untouched();return true;},
+  confirmWorld:async summary=>{state.worldChecks++;state.events.push('world-review');assert.equal(summary.name,'Map');assert.equal(summary.worldVersion,target.mcVersion);assert.equal(summary.source,'mrpack');assert.deepEqual(summary.regions,{overworldFiles:1,netherFiles:0,endFiles:0,customFolders:0,customFiles:0});untouched();return true;},
   assertCurrent(){if(state.current!=='selected')throw Error('Сборка изменилась.');},
   report(_message,percent){if(percent===100)state.events.push('complete');},
   ...overrides
