@@ -1,0 +1,80 @@
+name: Android SDK 35 VPN entry boundary compile-only QA
+on:
+  push:
+    branches: [qa/vpn-android-entry-sdk-dec26]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sdk-compile:
+    if: github.ref == 'refs/heads/qa/vpn-android-entry-sdk-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Verify isolated exact source tree
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-files | wc -l)" -eq 7
+          test "$(git ls-files '.github/workflows/*')" = '.github/workflows/vpn-android-sdk-compile-qa.yml'
+          sha256sum --strict -c QA-SOURCE-SHA256SUMS
+      # Same Java major and distribution as the actual launcher Android Next build.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Confirm official preinstalled Android SDK 35 (same as prior Android Next QA)
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk"
+          jar="$sdk/platforms/android-35/android.jar"
+          props="$sdk/platforms/android-35/source.properties"
+          test -f "$jar" && test -f "$props"
+          grep -Eq '^AndroidVersion\.ApiLevel[[:space:]]*=[[:space:]]*35[[:space:]]*$' "$props"
+          grep -E '^Pkg\.Revision[[:space:]]*=' "$props"
+          "$JAVA_HOME/bin/javac" -version
+          sha256sum "$jar"
+          echo "VPN_QA_ANDROID_JAR=$jar" >> "$GITHUB_ENV"
+          "$JAVA_HOME/bin/jar" tf "$jar" > "$RUNNER_TEMP/vpn-sdk-classes.txt"
+          for cls in android/app/Activity.class android/content/Intent.class android/net/VpnService.class java/util/function/LongSupplier.class; do
+            grep -Fxq "$cls" "$RUNNER_TEMP/vpn-sdk-classes.txt"
+          done
+          "$JAVA_HOME/bin/javap" -classpath "$jar" android.net.VpnService | grep -F 'android.content.Intent prepare(android.content.Context)'
+          echo 'Official SDK API 35 confirmed; no SDK substitution or extra downloads.'
+      - name: Compile exact Android adapter and lifecycle using API 35 bootclasspath
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/vpn-android-sdk-compiled"
+          mkdir "$out"
+          "$JAVA_HOME/bin/javac" -source 8 -target 8 -Xlint:all,-options -Werror -bootclasspath "$VPN_QA_ANDROID_JAR" -d "$out" \
+            qa/android-vpn-permission/VpnPermissionLifecycle.java \
+            qa/android-vpn-permission/AndroidVpnPermissionAdapterDraft.java \
+            qa/android-vpn-permission/AndroidVpnLockedBoundary.java
+          pkg="$out/io/github/timorlauncher/app/vpnqa"
+          test -f "$pkg/VpnPermissionLifecycle.class" && test -f "$pkg/AndroidVpnPermissionAdapterDraft.class" && test -f "$pkg/AndroidVpnLockedBoundary.class"
+          "$JAVA_HOME/bin/javap" -classpath "$out" -constants io.github.timorlauncher.app.vpnqa.VpnPermissionLifecycle > "$RUNNER_TEMP/vpn-lifecycle-api.txt"
+          "$JAVA_HOME/bin/javap" -classpath "$out" -constants io.github.timorlauncher.app.vpnqa.AndroidVpnPermissionAdapterDraft > "$RUNNER_TEMP/vpn-adapter-api.txt"
+          grep -F 'PRODUCTION_ENABLED = false' "$RUNNER_TEMP/vpn-lifecycle-api.txt"
+          grep -F 'PLATFORM_PERMISSION_ENABLED = false' "$RUNNER_TEMP/vpn-adapter-api.txt"
+          "$JAVA_HOME/bin/javap" -classpath "$out" -constants io.github.timorlauncher.app.vpnqa.AndroidVpnLockedBoundary > "$RUNNER_TEMP/vpn-locked-boundary-api.txt"
+          grep -F 'NATIVE_RECEIPT_AUTHORITY_PRESENT = false' "$RUNNER_TEMP/vpn-locked-boundary-api.txt"
+          if grep -Eq 'public .* (begin|prepare|connect|enable|acceptSignedEntitlement)\(' "$RUNNER_TEMP/vpn-locked-boundary-api.txt"; then exit 1; fi
+          echo 'ANDROID_SDK_35_ADAPTER_COMPILE_PASS exact source; all three gates false'
+      - name: Run existing signed synthetic lifecycle tests separately on JVM
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/vpn-java-lifecycle"
+          mkdir "$out"
+          "$JAVA_HOME/bin/javac" --release 8 -d "$out" qa/android-vpn-permission/VpnPermissionLifecycle.java qa/android-vpn-permission/VpnPermissionLifecycleTest.java
+          "$JAVA_HOME/bin/java" -cp "$out" io.github.timorlauncher.app.vpnqa.VpnPermissionLifecycleTest | tee "$RUNNER_TEMP/vpn-java-proof.log"
+          grep -Fxq 'ANDROID_VPN_PERMISSION_LIFECYCLE_SYNTHETIC_PASS 18' "$RUNNER_TEMP/vpn-java-proof.log"
+          echo 'API 35 compile-only native boundary proof (not full Capacitor plugin) + 18 synthetic JVM cases; no real Android device, consent dialog, VPN connection or service.' >> "$GITHUB_STEP_SUMMARY"
+      # No app build, signing, install, AndroidManifest, device, service or network routing. No artifact upload.

@@ -1,4 +1,1 @@
-# Скрипты сервера запускаются в Linux: переводы строк обязаны быть LF, иначе bash выдаст «\r: command not found».
-server/turn/*.sh text eol=lf
-
-native/windows-assistant-cleanup/TimorOwnedAssistantFile.cs text eol=lf
+* text eol=lf
