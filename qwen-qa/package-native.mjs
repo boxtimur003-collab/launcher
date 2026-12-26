@@ -9,7 +9,6 @@ import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {build} from 'esbuild';
-import {buildDedicated} from './build-dedicated.mjs';
 const require=createRequire(import.meta.url),asar=require('@electron/asar');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2),prepare=args.length===1&&args[0]==='--prepare-only';
@@ -32,10 +31,7 @@ for(const m of html.matchAll(/(?:src|href)="\.\/assets\/([^"]+)"/g))assert(names
 await fs.copyFile(path.join(source,'assistant-inference.html'),path.join(renderer,'assistant-inference.html'));
 for(const n of names)await fs.copyFile(path.join(source,'assets',n),path.join(renderer,'assets',n));
 await fs.writeFile(path.join(content,'package.json'),JSON.stringify({name:'timor-qwen-native-fixture',productName:'Timor Qwen native fixture',version:'1.0.0',private:true,main:'dist/main/index.js'}));
-const helper=prepare?null:await buildDedicated(stage);
-// Exact old production adapter is kept dormant and receives no DLL bytes.
-const cleanupDefine={__TIMOR_QA_DEDICATED_HELPER_SHA256__:JSON.stringify(helper?.digest??''),__TIMOR_ASSISTANT_CLEANUP_ASSEMBLY__:JSON.stringify(''),__TIMOR_ASSISTANT_CLEANUP_ASSEMBLY_SHA256__:JSON.stringify('')};
-const result=await build({bundle:true,define:cleanupDefine,platform:'node',target:'node20',format:'cjs',sourcemap:false,external:['electron'],entryPoints:[path.join(root,'qwen-qa','native-main.ts')],outfile:path.join(main,'index.js'),metafile:true});
+const result=await build({bundle:true,platform:'node',target:'node20',format:'cjs',sourcemap:false,external:['electron'],entryPoints:[path.join(root,'qwen-qa','native-main.ts')],outfile:path.join(main,'index.js'),metafile:true});
 assert(Object.keys(result.metafile.inputs).every(p=>!/(?:firebase|updater|vpn|help|store\.ts|ipc\.ts|instances\.ts|windowsCleanupNative)/i.test(p)),'Unexpected production integration in fixture');
 await asar.createPackage(content,out);
 const archiveEntries=asar.listPackage(out).map(x=>x.replaceAll('\\','/'));
@@ -57,7 +53,6 @@ if(!prepare){
  const resources=path.join(runtime,'resources');assert((await fs.lstat(resources)).isDirectory());
  const defaultApp=path.join(resources,'default_app.asar');if((await fs.lstat(defaultApp)).isFile())await fs.unlink(defaultApp); // our copied disposable runtime only
  await fs.copyFile(out,path.join(resources,'app.asar'),(await import('node:fs')).constants.COPYFILE_EXCL);
- assert(helper);const helperPath=path.join(resources,'TimorAssistantCleanup.exe');await fs.copyFile(helper.output,helperPath,(await import('node:fs')).constants.COPYFILE_EXCL);assert.equal(await hashFile(helperPath),helper.digest);
  const privateRoot=path.join(stage,'private'),home=path.join(privateRoot,'home'),temp=path.join(privateRoot,'temp');
  const roaming=path.join(home,'AppData','Roaming'),local=path.join(home,'AppData','Local');
  for(const p of [temp,roaming,local])await fs.mkdir(p,{recursive:true});
@@ -101,10 +96,10 @@ if(!prepare){
    throw Error('Electron child exited before final native QA report');
  }
  console.log(JSON.stringify({childExit:result,report:j},null,2));assert.equal(result.code,0);assert.equal(j.ok,true);assert.equal(j.electron,'44.12.2');assert.equal(j.canaryHits,0);assert.equal(j.outgoing,0);
- assert(j.results.filter(x=>x.mode==='ram'&&x.exact).length===2);assert(j.results.some(x=>x.mode==='diagnosis'&&x.exact));assert(j.results.some(x=>x.mode==='cancel'&&x.ownedTempAbsent&&x.disposed&&x.boundaryClosed&&x.drainReleased&&x.blockedSecond&&x.stopAckMs>=0&&x.stopAckMs<2000&&x.elapsedMs<50000));
- assert(j.results.some(x=>x.mode==='post-cancel'&&x.exact&&x.ownedTempAbsent&&x.disposed));
- assert(j.checks.some(x=>x.includes('wrong digest refused')&&x.includes('actual native helper')));
- assert(j.results.filter(x=>x.mode==='ram'||x.mode==='diagnosis').every(x=>x.qaRunnerReturned===true&&x.ownedTempAbsent&&x.disposed));
- assert(j.results.length===6&&j.results.every(x=>x.ownedTempAbsent&&x.disposed&&Number.isSafeInteger(x.nativeDisposeMs)&&x.nativeDisposeMs>=0&&x.nativeDisposeMs<35000));
+ assert(j.results.filter(x=>x.mode==='ram'&&x.exact).length===2);assert(j.results.some(x=>x.mode==='diagnosis'&&x.exact));assert(j.results.some(x=>x.mode==='cancel'&&x.descriptorClosed&&x.sourceUnchanged&&x.boundaryClosed&&x.drainReleased&&x.blockedSecond&&x.stopAckMs>=0&&x.stopAckMs<2000&&x.elapsedMs<50000));
+ assert(j.results.some(x=>x.mode==='post-cancel'&&x.exact&&x.descriptorClosed&&x.sourceUnchanged&&x.fullAuthenticated));
+ assert(j.checks.some(x=>x.includes('wrong digest refused')&&x.includes('read-only descriptor closed')));
+ assert(j.results.filter(x=>x.mode==='ram'||x.mode==='diagnosis').every(x=>x.qaRunnerReturned===true&&x.descriptorClosed&&x.sourceUnchanged&&x.fullAuthenticated));
+ assert(j.results.length===6&&j.results.every(x=>x.descriptorClosed&&x.sourceUnchanged&&Number.isSafeInteger(x.closeMs)&&x.closeMs>=0&&x.closeMs<4000&&['system','synthetic-runner-temp'].includes(x.volume)));
  // Leave unrelated synthetic QA profile/sentinels inert on the ephemeral runner. No path sweeping/artifact upload.
 }else console.log('Prepare-only completed; no Windows app execution or model loading.');

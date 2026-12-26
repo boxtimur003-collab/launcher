@@ -4,6 +4,9 @@ export const MODEL_REVISION = '9217f5db79a29953eb74d5343926648285ec7e67';
 export const MODEL_LICENSE = 'Apache-2.0';
 /** Production stays off until exact hosted quality and native packaged Windows proof. */
 export const LOCAL_MODEL_RUNTIME_RELEASE_READY:boolean=false;
+/** Manual read-only model access is separately proven; never activates native
+ * deletion or managed network/model-cache operations. */
+export const LOCAL_ASSISTANT_MANUAL_READONLY_READY:boolean=false;
 export const LOCAL_ASSISTANT_NATIVE_CLEANUP_READY:boolean=false;
 export const LOCAL_RAM_MUTATION_RELEASE_READY:boolean=false;
 /** Managed downloads have a separate ownership/cleanup boundary. Manual pinned

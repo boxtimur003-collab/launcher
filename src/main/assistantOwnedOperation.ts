@@ -26,11 +26,6 @@ export function awaitAssistantOwnedOperation<T>(signal:AbortSignal,boundary:Assi
  });
 }
 
-// Native helper execFile has its own 30s command timeout. The outer staged-file
-// deadline must allow that bounded operation plus local identity verification;
-// it is NOT used for renderer IPC, stream drain, or session-storage cleanup.
-export const ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS=35_000;
-
 /** Bound cleanup only. A timeout is a failure, never proof of disposal. The caller
  * must latch against further inference; a late completion/rejection is observed. */
 export class AssistantCleanupTimeout extends Error{
