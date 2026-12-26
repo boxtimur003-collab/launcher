@@ -9,7 +9,7 @@ import AdmZip from 'adm-zip';
 import { writeNbt,type Tag } from '../src/main/nbt';
 import { importWorldMrpack as reviewedWorldMrpack } from '../src/main/worldImport';
 import { mapVersionFromApi,mapVersionsFromApi } from '../src/main/worldCatalogCore';
-import { AUTHOR_MAP_PACKS,localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,mapPackPage,safeMapImage } from '../src/shared/worldCatalog';
+import { AUTHOR_MAP_PACKS,localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,mapPackPage,safeMapImage,sortMaps } from '../src/shared/worldCatalog';
 const target={mcVersion:'1.20.1',loader:'fabric' as const,loaderVersion:'0.16.0'};
 async function importWorldMrpack(game:string,archive:string,targetInput:typeof target){
  const data=fs.readFileSync(archive),proof={size:data.length,sha1:createHash('sha1').update(data).digest('hex'),sha512:createHash('sha512').update(data).digest('hex')};
@@ -158,4 +158,16 @@ test('catalog retains distinct exact valid releases with safe labels for user se
  assert.equal(mapReleaseLabel(maps[0]),'1.2.3 · bbbbbbbb');
  assert.deepEqual(mapVersionsFromApi(other,[first],project.id,target),[]);
  assert.deepEqual(mapVersionsFromApi(other,[first],other.id,{...target,mcVersion:'1.21.1'}),[]);
+});
+
+test('map sort uses actual bounded results without changing identity, input order or safety flags',()=>{
+ const a={...AUTHOR_MAP_PACKS[0],title:'Z 10',size:10},b={...AUTHOR_MAP_PACKS[1],title:'Z 2',size:2},c={...AUTHOR_MAP_PACKS[5],title:'A',size:7},d={...a,versionId:'newMap01',fullPackOnly:undefined,title:'B',size:7};
+ const maps=[a,b,c,d];
+ assert.deepEqual(sortMaps(maps,target,'listed'),maps);
+ assert.deepEqual(sortMaps(maps,target,'title'),[c,d,b,a]);
+ assert.deepEqual(sortMaps(maps,target,'size-asc'),[b,c,d,a]);
+ assert.deepEqual(sortMaps(maps,target,'size-desc'),[a,c,d,b]);
+ assert.deepEqual(sortMaps(maps,target,'compatible'),[d,a,b,c]);
+ assert.deepEqual(sortMaps(maps,{...target,loaderVersion:null},'compatible'),[a,b,d,c]);
+ assert.deepEqual(maps,[a,b,c,d]);assert.equal(mapInstallStatus(a,target),'full-pack');
 });

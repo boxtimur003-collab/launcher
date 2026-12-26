@@ -56,3 +56,13 @@ export function localMapSearch(query:string):MapPackCandidate[]{
  const q=query.trim().toLocaleLowerCase('ru');
  return AUTHOR_MAP_PACKS.filter(m=>!q||[m.title,m.description,m.mcVersion,m.loader].join(' ').toLocaleLowerCase('ru').includes(q)).map(m=>({...m,...WORLD_CATALOG_ARTWORK[m.projectId]}));
 }
+
+/** Sort only the current bounded result set. Do not invent dates or download counts. */
+export const MAP_SORT_OPTIONS=[['listed','Порядок каталога'],['compatible','Подходящие сначала'],['title','Название (А–Я)'],['size-asc','Размер: от меньшего'],['size-desc','Размер: от большего']] as const;
+export type MapSort=typeof MAP_SORT_OPTIONS[number][0];
+export function sortMaps(maps:readonly MapPackCandidate[],target:{mcVersion:string;loader:Loader;loaderVersion:string|null},sort:MapSort):MapPackCandidate[]{
+ const result=[...maps];
+ if(sort==='listed')return result;
+ const rank=(map:MapPackCandidate)=>mapInstallStatus(map,target)==='check-required'?0:mapMatchesTarget(map,target)?1:2;
+ return result.sort((a,b)=>sort==='compatible'?rank(a)-rank(b):sort==='title'?a.title.localeCompare(b.title,'ru',{numeric:true,sensitivity:'base'}):sort==='size-asc'?a.size-b.size:b.size-a.size);
+}

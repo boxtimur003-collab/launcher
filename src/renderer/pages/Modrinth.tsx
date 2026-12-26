@@ -9,7 +9,7 @@ import { assets } from '../assets';
 import { ModrinthHitCard } from '../components/ModrinthHitCard';
 import { useLauncher } from '../store';
 import { Modal, formatBytes } from '../components/ui';
-import { localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,type MapPackCandidate } from '../../shared/worldCatalog';
+import { localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,sortMaps,MAP_SORT_OPTIONS,type MapSort,type MapPackCandidate } from '../../shared/worldCatalog';
 import { LOADER_LABEL, type ContentKind, type Instance, type ModFile, type ModUpdate, type ModrinthHit, type WorldInfo } from '../../shared/types';
 
 type CatalogKind = ContentKind | 'world';
@@ -65,6 +65,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
   const [query,setQuery]=useState('');
   const [results,setResults]=useState<MapPackCandidate[]>(()=>localMapSearch(''));
   const [compatibleOnly,setCompatibleOnly]=useState(false);
+  const [sort,setSort]=useState<MapSort>('listed');
   const [searching,setSearching]=useState(false);
   const [searchNote,setSearchNote]=useState('');
   const [installing,setInstalling]=useState<string|null>(null);
@@ -80,7 +81,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
     }catch{if(request===seq.current){setResults(localMapSearch(query));setSearchNote('Modrinth недоступен. Показан сохранённый список.');}}
     finally{if(request===seq.current)setSearching(false);}
   };
-  const maps=inst?results.filter(m=>!compatibleOnly||mapMatchesTarget(m,inst)):[];
+  const maps=inst?sortMaps(results.filter(m=>!compatibleOnly||mapMatchesTarget(m,inst)),inst,sort):[];
   useEffect(()=>{const sequence=seq;return()=>{sequence.current++;};},[]);
   const [worlds,setWorlds]=useState<WorldInfo[]|null>(null);
   const [error,setError]=useState('');
@@ -101,6 +102,9 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
       <div className="map-search-controls">
         <input aria-label="Поиск карт" placeholder="Например, паркур, Skyblock…" maxLength={100} disabled={busy} value={query} onChange={e=>{seq.current++;setSearching(false);setSearchNote('');setQuery(e.target.value);setResults(localMapSearch(e.target.value));}} onKeyDown={e=>{if(e.key==='Enter'&&!searching&&!busy){e.preventDefault();void search();}}}/>
         <button className="btn" disabled={searching||busy} onClick={()=>void search()}><Search size={16}/> {searching?'Ищу…':'Найти на Modrinth'}</button>
+        <label className="map-sort"><span className="muted small">Сортировка карт</span><select aria-label="Сортировка карт" value={sort} disabled={busy} onChange={e=>{const next=MAP_SORT_OPTIONS.find(([value])=>value===e.target.value);if(next)setSort(next[0]);}}>
+          {MAP_SORT_OPTIONS.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select></label>
         <div className="map-compatible"><SettingSwitch label="Только эта версия и загрузчик" checked={compatibleOnly} onChange={setCompatibleOnly}/></div>
       </div>
       {searchNote&&<p className="muted small" role="status">{searchNote}</p>}
