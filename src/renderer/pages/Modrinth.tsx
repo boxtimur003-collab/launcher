@@ -9,7 +9,7 @@ import { assets } from '../assets';
 import { ModrinthHitCard } from '../components/ModrinthHitCard';
 import { useLauncher } from '../store';
 import { Modal, formatBytes } from '../components/ui';
-import { localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,sortMaps,MAP_SORT_OPTIONS,type MapSort,type MapPackCandidate } from '../../shared/worldCatalog';
+import { localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,sortMaps,MAP_SORT_OPTIONS,MAP_QUERY_LIMIT,parseMapReleaseLookup,type MapSort,type MapPackCandidate } from '../../shared/worldCatalog';
 import { LOADER_LABEL, type ContentKind, type Instance, type ModFile, type ModUpdate, type ModrinthHit, type WorldInfo } from '../../shared/types';
 
 type CatalogKind = ContentKind | 'world';
@@ -77,8 +77,8 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
     try{
       const data=await window.timor.instance.searchMaps(inst.id,query);
       if(request!==seq.current)return;
-      setResults(data.items);setSearchNote(data.online?'Проверены версии с меткой Better Worlds.':'Показаны карты из проверенного списка авторов.');
-    }catch{if(request===seq.current){setResults(localMapSearch(query));setSearchNote('Modrinth недоступен. Показан сохранённый список.');}}
+      setResults(data.items);setSearchNote(data.notice==='invalid-release-link'?'Вставьте HTTPS-ссылку на точный выпуск Modrinth с ID версии, а не ссылку на скачивание.':data.notice==='release-not-eligible'?'Этот выпуск не подтверждён как карта для выбранных Minecraft и загрузчика.':data.notice==='release-metadata-unavailable'?'Не удалось проверить точный выпуск на Modrinth.':data.notice==='release-reviewed'?'Проверены метаданные точного выпуска. Содержимое архива ещё не проверено.':data.online?'Проверены версии с меткой Better Worlds.':'Показаны карты из проверенного списка авторов.');
+    }catch{if(request===seq.current){const isQuery=parseMapReleaseLookup(query).kind==='query';setResults(isQuery?localMapSearch(query):[]);setSearchNote(isQuery?'Modrinth недоступен. Показан сохранённый список.':'Не удалось проверить точный выпуск на Modrinth.');}}
     finally{if(request===seq.current)setSearching(false);}
   };
   const maps=inst?sortMaps(results.filter(m=>!compatibleOnly||mapMatchesTarget(m,inst)),inst,sort):[];
@@ -98,9 +98,9 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
       <LocalWorldImport busy={busy} importing={importing} running={L.running.has(inst.id)} onImport={onImport}
         onOpenFolder={()=>void window.timor.instance.openSub(inst.id,'saves').catch((e:Error)=>L.toast('error',e.message))}/>
       <h3>Карты на Modrinth</h3>
-      <p className="muted small">Поиск проверяет специальную метку Better Worlds. Совпадение версии не подтверждает, что архив можно импортировать отдельно.</p>
+      <p className="muted small">Поиск проверяет специальную метку Better Worlds. Можно также вставить ссылку на выпуск Modrinth с ID версии. Совпадение версии не подтверждает, что архив можно импортировать отдельно.</p>
       <div className="map-search-controls">
-        <input aria-label="Поиск карт" placeholder="Например, паркур, Skyblock…" maxLength={100} disabled={busy} value={query} onChange={e=>{seq.current++;setSearching(false);setSearchNote('');setQuery(e.target.value);setResults(localMapSearch(e.target.value));}} onKeyDown={e=>{if(e.key==='Enter'&&!searching&&!busy){e.preventDefault();void search();}}}/>
+        <input aria-label="Поиск карт" placeholder="Название карты или ссылка на выпуск" maxLength={MAP_QUERY_LIMIT} disabled={busy} value={query} onChange={e=>{seq.current++;setSearching(false);setSearchNote('');setQuery(e.target.value);setResults(localMapSearch(e.target.value));}} onKeyDown={e=>{if(e.key==='Enter'&&!searching&&!busy){e.preventDefault();void search();}}}/>
         <button className="btn" disabled={searching||busy} onClick={()=>void search()}><Search size={16}/> {searching?'Ищу…':'Найти на Modrinth'}</button>
         <label className="map-sort"><span className="muted small">Сортировка карт</span><select aria-label="Сортировка карт" value={sort} disabled={busy} onChange={e=>{const next=MAP_SORT_OPTIONS.find(([value])=>value===e.target.value);if(next)setSort(next[0]);}}>
           {MAP_SORT_OPTIONS.map(([value,label])=><option key={value} value={value}>{label}</option>)}

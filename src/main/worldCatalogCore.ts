@@ -1,4 +1,4 @@
-import { AUTHOR_MAP_PACKS,BETTER_WORLDS_PROJECT_ID,MAP_ARCHIVE_LIMIT,isMapId,safeMapImage,type MapPackCandidate } from '../shared/worldCatalog';
+import { AUTHOR_MAP_PACKS,BETTER_WORLDS_PROJECT_ID,MAP_ARCHIVE_LIMIT,isMapId,safeMapImage,type MapPackCandidate,type MapReleaseLookup } from '../shared/worldCatalog';
 import type { Loader } from '../shared/types';
 const SHA1=/^[a-f0-9]{40}$/i,SHA512=/^[a-f0-9]{128}$/i;
 export const isRecord=(x:unknown):x is Record<string,unknown>=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -59,4 +59,13 @@ export function mapVersionsFromApi(project:unknown,versions:unknown,requestedPro
   seen.add(map.versionId);found.push(map);if(found.length===3)break;
  }
  return found;
+}
+
+/** Explicit release discovery uses only project/version API paths. The returned
+ * metadata must bind the supplied slug or ID to the exact listed release. */
+export async function lookupMapRelease(link:Extract<MapReleaseLookup,{kind:'release'}>,target:{mcVersion:string;loader:Loader},fetchJson:(path:string)=>Promise<unknown>):Promise<ExactMap|null>{
+ if(!/^[A-Za-z0-9_-]{1,64}$/.test(link.projectRef)||!isMapId(link.versionId))return null;
+ const [project,version]=await Promise.all([fetchJson('/project/'+link.projectRef),fetchJson('/version/'+link.versionId)]);
+ if(!isRecord(project)||!isRecord(version)||version.id!==link.versionId||(![project.id,project.slug].includes(link.projectRef)))return null;
+ return mapVersionFromApi(project,version,target);
 }
