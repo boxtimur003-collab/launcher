@@ -6,7 +6,8 @@ import { getReleaseNews } from './releaseNews';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { addServer, backupWorld, listServers, removeServer, safeChild } from './gamedata';
 import { searchMapPacks,resolveMapPack,downloadAndImportMap } from './worldCatalog';
-import { importWorldZip } from './worldImport';
+import { importWorldZip,type WorldInstallReview } from './worldImport';
+import { captureWorldGame,listWorldSaves } from './worldSaveWriter';
 import { getSettings, setSettings } from './store';
 import { detectJava, pickJava } from './java';
 import { listVersions, loadVersion } from './mojang';
@@ -243,6 +244,8 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
 
   handle('settings:get', () => getSettings());
   handle('settings:set', (patch: Partial<Settings>) => {
+    if(importingWorlds.size&&patch.instancesDir!==undefined&&path.resolve(patch.instancesDir)!==path.resolve(getSettings().instancesDir))
+      throw new Error('Дождитесь завершения импорта мира, прежде чем менять папку сборок.');
     const next = setSettings(patch);
     if (patch.autostart !== undefined) applyTraySettings(next);
     return next;
@@ -556,63 +559,78 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     if (err) throw new Error(err);
   });
 
-  handle('instance:worlds', (id: string): WorldInfo[] => {
-    const saves = path.join(instanceDir(id), 'saves');
-    if (!fs.existsSync(saves)) return [];
-    return fs
-      .readdirSync(saves)
-      .flatMap((dirName) => {
-        const level = path.join(saves, dirName, 'level.dat');
-        return fs.existsSync(level) ? [{ dirName, lastPlayed: fs.statSync(level).mtimeMs }] : [];
-      })
-      .sort((a, b) => b.lastPlayed - a.lastPlayed);
-  });
+  handle('instance:worlds',(id:string):WorldInfo[]=>listWorldSaves(instanceDir(id)));
   handle('world:searchMaps', (id:string,query:string) => {
     const inst=getInstance(id);
     return searchMapPacks(query,{mcVersion:inst.mcVersion,loader:inst.loader});
   });
-  handle('world:installMap', async (id:string,projectId:string,versionId:string) => {
-    const inst=getInstance(id);stopped(id);
+  // The target comes only from the main-process instance record. Retain the
+  // same root/instance/window through both native dialogs and the final write.
+  const withWorldTarget=async<T>(id:string,work:(context:{
+    inst:Instance;dir:string;win:BrowserWindow;assertCurrent:()=>void;
+  })=>Promise<T>):Promise<T>=>{
+    stopped(id);const root=path.resolve(getSettings().instancesDir),inst=getInstance(id),dir=instanceDir(id),game=captureWorldGame(dir),win=getWin();
+    if(!win||win.isDestroyed()||!win.isVisible())throw new Error('Откройте окно лаунчера, чтобы подтвердить импорт мира.');
+    importingWorlds.add(id);
+    const assertCurrent=()=>{
+      if(!importingWorlds.has(id)||isBusy(id)||modifyingMods.has(id)||getWin()!==win||win.isDestroyed()||!win.isVisible())
+        throw new Error('Окно или состояние выбранной сборки изменилось. Выберите мир заново.');
+      if(path.resolve(getSettings().instancesDir)!==root)throw new Error('Папка сборок изменилась. Выберите мир заново.');
+      game.assertCurrent();
+      const current=getInstance(id);
+      if(instanceDir(id)!==dir||current.createdAt!==inst.createdAt||current.name!==inst.name||current.mcVersion!==inst.mcVersion||
+        current.loader!==inst.loader||current.loaderVersion!==inst.loaderVersion)
+        throw new Error('Выбранная сборка изменилась. Выберите мир заново.');
+    };
+    try{assertCurrent();return await work({inst,dir,win,assertCurrent});}
+    finally{importingWorlds.delete(id);}
+  };
+  const worldTargetLabel=(inst:Instance):string=>`Minecraft ${inst.mcVersion}, ${inst.loader}${inst.loaderVersion?' '+inst.loaderVersion:''}`;
+  const confirmWorld=async(win:BrowserWindow,inst:Instance,review:Readonly<WorldInstallReview>):Promise<boolean>=>{
+    const version=review.worldVersion??'не указана';
+    const mismatch=review.source==='zip'&&review.worldVersion!==inst.mcVersion;
+    const warning=mismatch?'\nВерсия этого локального мира отличается от выбранной или неизвестна: совместимость не подтверждена.':'';
+    const result=await dialog.showMessageBox(win,{type:'warning',buttons:['Отмена','Добавить мир'],defaultId:0,cancelId:0,
+      title:'Подтверждение проверенного мира',message:`Добавить «${review.name}» в «${inst.name}»?`,
+      detail:`Инстанс: ${inst.id}. Выбранная сборка: ${worldTargetLabel(inst)}.\nВерсия мира: ${version}; файлов: ${review.files}; объём: ${(review.unpackedBytes/1048576).toFixed(1)} МБ.\n${review.source==='mrpack'?`Обязательных точных зависимостей: ${review.requiredDependencies}. Дополнительные файлы и моды скачиваться не будут.\n`:''}Будет создана новая папка мира «${review.folderBase}» (с новым именем при совпадении). Существующие миры останутся неизменными.${review.datapacks?'\nВ мире есть датапаки, которые могут выполнять игровые команды.':''}${warning}`});
+    return result.response===1;
+  };
+  handle('world:installMap', async (id:string,projectId:string,versionId:string) => withWorldTarget(id,async({inst,dir,win,assertCurrent})=>{
     const target={mcVersion:inst.mcVersion,loader:inst.loader,loaderVersion:inst.loaderVersion};
     const map=await resolveMapPack(projectId,versionId,target);
-    const opts={type:'warning' as const,buttons:['Отмена','Скачать и проверить'],defaultId:0,cancelId:0,
-      title:'Подтверждение карты',message:`Скачать «${map.title}» в «${inst.name}»?`,
-      detail:`Minecraft ${target.mcVersion}, ${target.loader}; архив ${(map.size/1048576).toFixed(1)} МБ. Установится только встроенный совместимый мир при наличии точных зависимостей. Неизвестные моды, файлы и настройки не копируются. Датапаки могут содержать игровые команды. Если карта требует полный модпак, установка остановится.`};
-    const win=getWin();const response=win?await dialog.showMessageBox(win,opts):await dialog.showMessageBox(opts);
-    if(response.response!==1)return null;
-    const current=getInstance(id);stopped(id);
-    if(current.mcVersion!==target.mcVersion||current.loader!==target.loader||current.loaderVersion!==target.loaderVersion)throw new Error('Сборка изменилась. Выберите карту заново.');
-    const key=`world-map:${id}`,title=`Карта: ${map.title}`;importingWorlds.add(id);
+    const key=`world-map:${id}`,title=`Карта: ${map.title}`;let started=false;
+    const emitProgress=reporter('import',key,title,id);
     try{
-      const result=await downloadAndImportMap(map,instanceDir(id),target,reporter('import',key,title,id));
-      finish('import',key,title,`Добавлен мир «${result.name}»`,'done',id);return result;
-    }catch(e){finish('import',key,title,(e as Error).message,'error',id);throw e;}
-    finally{importingWorlds.delete(id);}
-  });
-  handle('instance:importWorld', async (id: string) => {
-    getInstance(id); stopped(id);
-    const win = getWin();
-    const opts = {
-      title: 'Выберите ZIP-архив мира Minecraft Java Edition',
-      properties: ['openFile' as const],
-      filters: [{ name: 'Minecraft world ZIP', extensions: ['zip'] }],
-    };
-    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-    if (r.canceled || !r.filePaths[0]) return null;
-    const inst = getInstance(id); stopped(id);
-    const key = `world-import:${id}`;
-    const title = `Импорт мира: ${inst.name}`;
-    importingWorlds.add(id);
-    reporter('import', key, title)('Проверяем архив и импортируем мир…', null);
-    try {
-      const result = await importWorldZip(instanceDir(id), r.filePaths[0]);
-      finish('import', key, title, `Добавлен мир «${result.name}»`, 'done');
+      const result=await downloadAndImportMap(map,dir,target,{
+        assertCurrent,report:(message,percent)=>{started=true;emitProgress(message,percent);},
+        confirmDownload:async summary=>{
+          const response=await dialog.showMessageBox(win,{type:'warning',buttons:['Отмена','Скачать и проверить'],defaultId:0,cancelId:0,
+            title:'Подтверждение скачивания карты',message:`Скачать «${summary.title}» для «${inst.name}»?`,
+            detail:`Инстанс: ${inst.id}. ${worldTargetLabel(inst)}; архив ${(summary.archiveBytes/1048576).toFixed(1)} МБ.\nВыпуск Modrinth: ${summary.projectId}/${summary.versionId}.\nСейчас только скачаем официальный архив и проверим содержимое. Добавление мира потребует отдельного подтверждения. Дополнительные моды, файлы и настройки не копируются.`});
+          return response.response===1;
+        },
+        confirmWorld:review=>confirmWorld(win,inst,review)
+      });
+      if(result)finish('import',key,title,`Добавлен мир «${result.name}»`,'done',id);
+      else if(started)finish('import',key,title,'Импорт отменён. Мир не добавлен.','warning',id);
       return result;
-    } catch (e) {
-      finish('import', key, title, (e as Error).message, 'error');
-      throw e;
-    } finally { importingWorlds.delete(id); }
-  });
+    }catch(e){finish('import',key,title,(e as Error).message,'error',id);throw e;}
+  }));
+  handle('instance:importWorld', async (id: string) => withWorldTarget(id,async({inst,dir,win,assertCurrent})=>{
+    const r=await dialog.showOpenDialog(win,{
+      title:'Выберите ZIP-архив мира Minecraft Java Edition',properties:['openFile'],
+      filters:[{name:'Minecraft world ZIP',extensions:['zip']}]
+    });
+    if(r.canceled||!r.filePaths[0])return null;
+    assertCurrent();const key=`world-import:${id}`,title=`Импорт мира: ${inst.name}`;
+    reporter('import',key,title,id)('Проверяем архив мира…',null);
+    try{
+      const result=await importWorldZip(dir,r.filePaths[0],{assertCurrent,confirm:review=>confirmWorld(win,inst,review)});
+      if(result)finish('import',key,title,`Добавлен мир «${result.name}»`,'done',id);
+      else finish('import',key,title,'Импорт отменён. Мир не добавлен.','warning',id);
+      return result;
+    }catch(e){finish('import',key,title,(e as Error).message,'error',id);throw e;}
+  }));
   handle('instance:backupWorld', async (id: string, world: string) => {
     stopped(id);
     return backupWorld(instanceDir(id), world);

@@ -4,6 +4,8 @@ import { RefreshCw, Search, Trash2, Users, ExternalLink } from 'lucide-react';
 import * as D from 'firebase/database';
 import { auth,rtdb } from '../social/firebase';
 import { accountCall,accountErrorMessage,isAccountOwner,type AdminAccount } from '../../../web/assets/accounts.js';
+import { ordinaryMediaTargetEligible } from '../../../web/assets/ordinary-media-admin.mjs';
+import { MediaAdminStatus } from './MediaAdminStatus';
 import './accounts.css';
 
 const ACCOUNTS_URL='https://timurcall.web.app/?settings=accounts';
@@ -13,17 +15,18 @@ export function AccountManager({openWebsite}:Props): JSX.Element | null {
   const [busy,setBusy]=useState<'list'|'delete'|null>(null),[loaded,setLoaded]=useState(false),[note,setNote]=useState(''),[target,setTarget]=useState<AdminAccount|null>(null);
   const [confirm,setConfirm]=useState(''),[fallback,setFallback]=useState(false),[error,setError]=useState(false);
   const [user,setUser]=useState(auth.currentUser);
+  const [mediaTargetUid,setMediaTargetUid]=useState<string|null>(null);
   const actor=useRef(auth.currentUser?.uid);
   const operation=useRef(false);
   useEffect(()=>onIdTokenChanged(auth,current=>{
     const uid=isAccountOwner(current)?current.uid:undefined;
-    if(actor.current!==uid){actor.current=uid;setAccounts([]);setNext(null);setLoaded(false);setFilter('');setTarget(null);setConfirm('');setNote('');setFallback(false);}
+    if(actor.current!==uid){actor.current=uid;setAccounts([]);setNext(null);setLoaded(false);setFilter('');setTarget(null);setMediaTargetUid(null);setConfirm('');setNote('');setFallback(false);}
     setUser(current);
   }),[]);
   if(!isAccountOwner(user))return null;
   const stillOwner=()=>isAccountOwner(auth.currentUser)&&auth.currentUser.uid===user.uid;
   const load=async(more=false):Promise<void>=>{
-    if(operation.current||!stillOwner())return;operation.current=true;setBusy('list');setNote('');setError(false);setFallback(false);
+    if(operation.current||!stillOwner())return;operation.current=true;setMediaTargetUid(null);setBusy('list');setNote('');setError(false);setFallback(false);
     try {
       const r=await accountCall(user,{action:'list',pageToken:more?next:null},D,rtdb);
       if(!stillOwner())return;
@@ -43,17 +46,19 @@ export function AccountManager({openWebsite}:Props): JSX.Element | null {
     try{if(openWebsite)await openWebsite();else await window.timor.system.openExternal(ACCOUNTS_URL);}
     catch{setNote('Откройте timurcall.web.app в браузере и перейдите в Настройки → Аккаунты.');setError(true);}
   };
+  const mediaTarget=accounts.find(a=>a.uid===mediaTargetUid&&ordinaryMediaTargetEligible(user,a));
   const visible=accounts.filter(a=>(a.name+' '+a.email+' '+a.uid).toLowerCase().includes(filter.toLowerCase()));
   return <section className="account-panel">
     <div className="account-head"><b><Users size={18}/> Аккаунты</b><button type="button" className="account-primary" disabled={!!busy||!!target} onClick={()=>void load()}><RefreshCw size={17} aria-hidden="true"/> {busy==='list'?'Загрузка…':loaded?'Обновить':'Загрузить аккаунты'}</button></div>
+    <MediaAdminStatus owner={user} target={!target?mediaTarget:undefined} onClose={()=>setMediaTargetUid(null)}/>
     {!loaded&&!busy&&!error&&<p>Просмотреть зарегистрированных пользователей.</p>}
     {busy==='list'&&<p role="status">Получаем список аккаунтов…</p>}
     {note&&<p role={error?'alert':'status'}>{note}</p>}
     {fallback&&!busy&&<div className="account-fallback"><p>Если сервер не отвечает, список можно запросить на сайте. Google попросит дополнительное подтверждение только при необходимости.</p><button type="button" onClick={()=>void openAccountPage()}><ExternalLink size={16}/> Открыть на сайте</button></div>}
     {loaded&&<><label className="account-search"><Search size={16}/><input aria-label="Поиск аккаунта" placeholder="Поиск по нику, почте или UID" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
       <small>Загружено: {accounts.length}{next?' · есть ещё':''}</small>
-      <div className="account-list">{visible.map(a=><div className="account-row" key={a.uid}><div><b>{a.name||a.email||'Гость'}</b><small>{a.email||a.provider} · {a.disabled?'Отключён':a.verified?'Подтверждён':'Не подтверждён'}</small><small title={a.uid}>{a.uid}</small></div>
-      {a.protected?<small>Владелец</small>:<button type="button" className="account-delete" aria-label={'Удалить '+(a.name||a.email||a.uid)} disabled={!!busy||!!target} onClick={()=>{setTarget(a);setConfirm('')}}><Trash2 size={17}/></button>}</div>)}
+      <div className="account-list">{visible.map(a=><div className="account-row" key={a.uid}><div><b>{a.name||a.email||'Гость'}</b><small>{a.email||a.provider} · {a.disabled?'Отключён':a.verified?'Подтверждён':'Не подтверждён'}</small><small title={a.uid}>{a.uid}</small>{ordinaryMediaTargetEligible(user,a)&&<button type="button" disabled={!!busy||!!target} onClick={()=>{if(stillOwner()&&ordinaryMediaTargetEligible(auth.currentUser,a))setMediaTargetUid(a.uid);}}>Статус функций</button>}</div>
+      {a.protected?<small>Владелец</small>:<button type="button" className="account-delete" aria-label={'Удалить '+(a.name||a.email||a.uid)} disabled={!!busy||!!target} onClick={()=>{setMediaTargetUid(null);setTarget(a);setConfirm('')}}><Trash2 size={17}/></button>}</div>)}
       {!visible.length&&<p>{accounts.length?'По вашему запросу ничего не найдено.':'Список пуст.'}</p>}</div>
       {next&&<button type="button" disabled={!!busy||!!target} onClick={()=>void load(true)}>Загрузить ещё</button>}
     </>}

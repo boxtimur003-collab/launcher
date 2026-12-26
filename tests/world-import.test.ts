@@ -6,7 +6,10 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import AdmZip from 'adm-zip';
 import { writeNbt, type Tag } from '../src/main/nbt';
-import { importWorldZip } from '../src/main/worldImport';
+import { importWorldZip as reviewedWorldZip } from '../src/main/worldImport';
+async function importWorldZip(game:string,archive:string){
+  const result=await reviewedWorldZip(game,archive,{assertCurrent(){},confirm:async()=>true});assert.ok(result);return result;
+}
 function level(name='Мой мир'):Buffer{
   return zlib.gzipSync(writeNbt(new Map<string,Tag>([['Data',{type:10,value:new Map<string,Tag>([['LevelName',{type:8,value:name}],['DataVersion',{type:3,value:3955}]])}]])));
 }
@@ -76,4 +79,12 @@ test('world ZIP: rejects inflated size before decompression',async t=>{
   let off=data.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));
   while(off>=0){const nameLen=data.readUInt16LE(off+28);if(data.subarray(off+46,off+46+nameLen).toString()==='large.dat'){data.writeUInt32LE(128*1024*1024,off+24);break;}off=data.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]),off+4);}
   assert.ok(off>=0);fs.writeFileSync(p,data);await assert.rejects(importWorldZip(f.game,p),/Слишком большой/);
+});
+test('world ZIP rejects distinct Unicode normalization forms in one directory and DEL paths',async t=>{
+  const f=fixture();t.after(()=>fs.rmSync(f.base,{recursive:true,force:true}));
+  // A conservative cross-platform guard: the raw ancestor spellings collide
+  // after NFC even when their descendants differ.
+  await assert.rejects(importWorldZip(f.game,f.make({'level.dat':level(),'data/café/first.dat':'x','data/cafe\u0301/second.dat':'y'})),/конфликтующие пути/);
+  await assert.rejects(importWorldZip(f.game,f.make({'level.dat':level(),'data/control\x7f.dat':'bad'})),/Небезопасный путь/);
+  assert.equal(fs.existsSync(f.saves),false);
 });

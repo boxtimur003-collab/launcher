@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { SettingSwitch } from './SettingSwitch';
 import { ThemedSelect } from './ThemedSelect';
 import { SlidersHorizontal,ChevronDown,X } from 'lucide-react';
-import { catalogCategoryGroups,CATALOG_SORTS,type CatalogCategory,type CatalogSearchOptions,type CatalogSort } from '../../shared/catalogFilters';
+import { catalogCategoryGroups,reconcileCatalogSelection,CATALOG_SORTS,type CatalogCategory,type CatalogSearchOptions,type CatalogSort } from '../../shared/catalogFilters';
 import { categoryLabel,groupLabel } from '../../shared/catalogLabels';
 import type { ContentKind } from '../../shared/types';
 import '../styles/catalog-filters.css';
@@ -13,13 +13,22 @@ export function CatalogFilters({kind,categories,options,hideInstalled,setHideIns
 }):JSX.Element{
  const groups=catalogCategoryGroups(kind,categories),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null),id=useId();
  const [draft,setDraft]=useState(options.categories),[open,setOpen]=useState(false);
- const selected=options.categories;
+ const selected=reconcileCatalogSelection(kind,categories,options.categories);
+ const activeDraft=reconcileCatalogSelection(kind,categories,draft);
  const dismiss=(focus=false)=>{setOpen(false);if(focus)trigger.current?.focus({preventScroll:true});};
- const show=()=>{if(!disabled){setDraft([...options.categories]);setOpen(true);}};
- const toggle=(name:string)=>setDraft(prev=>prev.includes(name)?prev.filter(x=>x!==name):[...prev,name]);
- const commit=(next:string[])=>{apply({...options,categories:next});if(open)dismiss(true);};
+ const show=()=>{if(!disabled){setDraft(selected);setOpen(true);}};
+ const toggle=(name:string)=>setDraft(prev=>{
+  const current=reconcileCatalogSelection(kind,categories,prev);
+  return current.includes(name)?current.filter(x=>x!==name):reconcileCatalogSelection(kind,categories,[...current,name]);
+ });
+ const commit=(next:string[])=>{apply({...options,categories:reconcileCatalogSelection(kind,categories,next)});if(open)dismiss(true);};
  useEffect(()=>{if(disabled)setOpen(false);},[disabled]);
- useEffect(()=>{if(!open)setDraft(options.categories);},[options.categories,open]);
+ // A late provider metadata reply can remove an option while this menu is open.
+ // Never keep invisible selections in the draft or send them on Apply.
+ useEffect(()=>setDraft(prev=>{
+  const next=reconcileCatalogSelection(kind,categories,open?prev:options.categories);
+  return next.length===prev.length&&next.every((value,index)=>value===prev[index])?prev:next;
+ }),[options.categories,categories,kind,open]);
  useLayoutEffect(()=>{
   if(!open||!trigger.current||!panel.current)return;
   const anchor=trigger.current,menu=panel.current;
@@ -63,11 +72,12 @@ export function CatalogFilters({kind,categories,options,hideInstalled,setHideIns
     {open&&createPortal(<div ref={panel} id={id} role="dialog" aria-label="Категории Modrinth" tabIndex={-1} className="catalog-category-panel no-drag">
       <small className="muted">В одной группе — любая из выбранных; между группами — все условия.</small>
       <div className="catalog-category-scroll">
+       {!groups.size&&<p className="muted small" role="status">Категории сейчас недоступны. Поиск и сортировка работают без них.</p>}
        {[...groups].map(([group,items])=><fieldset key={group}><legend>{groupLabel(group)}</legend><div className="catalog-category-grid">
-        {items.map(item=><label className="catalog-category-option choice-check" key={item.name}><input type="checkbox" checked={draft.includes(item.name)} disabled={disabled||draft.length>=30&&!draft.includes(item.name)} onChange={()=>toggle(item.name)}/><span>{categoryLabel(item.name)}</span></label>)}
+        {items.map(item=><label className="catalog-category-option choice-check" key={item.name}><input type="checkbox" checked={activeDraft.includes(item.name)} disabled={disabled||activeDraft.length>=30&&!activeDraft.includes(item.name)} onChange={()=>toggle(item.name)}/><span>{categoryLabel(item.name)}</span></label>)}
        </div></fieldset>)}
       </div>
-      <div className="catalog-category-foot"><button className="btn" disabled={disabled} onClick={()=>{setDraft([]);commit([]);}}>Сбросить</button><button className="btn primary" disabled={disabled} onClick={()=>commit(draft)}>Применить</button></div>
+      <div className="catalog-category-foot"><button className="btn" disabled={disabled} onClick={()=>{setDraft([]);commit([]);}}>Сбросить</button><button className="btn primary" disabled={disabled} onClick={()=>commit(activeDraft)}>Применить</button></div>
     </div>,document.body)}
   </div>
   <div className="catalog-sort"><ThemedSelect choices={CATALOG_SORTS.map(value=>({value,label:SORT_LABEL[value]}))} label="Сортировка результатов Modrinth" value={options.sort} disabled={disabled} onChange={sort=>apply({...options,sort})}/></div>

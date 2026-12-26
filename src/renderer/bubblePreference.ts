@@ -38,25 +38,25 @@ export function useDecorationChoice(style:StyleName):readonly[NativeDecorChoice,
 
 // Motion speed is a per-style preference, stored locally; malformed entries fall back to 1x.
 const SPEED_KEY = 'timor.fx.speedByStyle';
-let sessionSpeeds: Partial<Record<StyleName, number>> = {};
-function speedMap(): Partial<Record<StyleName, number>> {
-  try {
-    const raw = localStorage.getItem(SPEED_KEY);
-    if (!raw) return sessionSpeeds;
-    const value: unknown = JSON.parse(raw);
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    return value as Partial<Record<StyleName, number>>;
-  } catch {
-    return sessionSpeeds;
-  }
-}
+const speedValue=createLocalDecorValue<Partial<Record<StyleName,number>>>(()=>localStorage,SPEED_KEY,raw=>{
+  if(raw===null)return undefined;
+  try{
+    const value:unknown=JSON.parse(raw);
+    if(!value||typeof value!=='object'||Array.isArray(value))return undefined;
+    const clean:Partial<Record<StyleName,number>>={};
+    for(const [key,n] of Object.entries(value)){
+      if(isStyleName(key)&&typeof n==='number'&&Number.isFinite(n))clean[key]=normalizeFxSpeed(n);
+    }
+    return clean;
+  }catch{return undefined;}
+},JSON.stringify);
+function speedMap():Partial<Record<StyleName,number>>{return speedValue.get({});}
 export function getFxSpeed(style: StyleName): number {
   return themeFxSpeed(speedMap(), style);
 }
 export function setFxSpeed(style: StyleName, value: number): void {
   if (!isStyleName(style)) return;
-  sessionSpeeds = { ...speedMap(), [style]: normalizeFxSpeed(value) };
-  try { localStorage.setItem(SPEED_KEY, JSON.stringify(sessionSpeeds)); } catch { /* session-only */ }
+  speedValue.set({...speedMap(),[style]:normalizeFxSpeed(value)});
   window.dispatchEvent(new Event(EVENT));
 }
 export function useFxSpeed(style: StyleName): readonly [number, (value: number) => void] {

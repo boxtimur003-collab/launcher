@@ -1,0 +1,65 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {modRemotePreview,sameModRemotePreview,modCameraRequest,modCallOpenRequest,sameModCameraSession,safeOverlayLook} from '../src/renderer/components/modCameraAction';
+import {VideoRequestOrder} from '../src/shared/videoRequestOrder';
+const room={id:'synthetic-room'},uid='self',at=1760000000123;
+test('ordinary PiP selects only live remote screen/camera, never the local stream or a stale account',()=>{
+ const camera={getVideoTracks:()=>[{readyState:'live'}]},screen={getVideoTracks:()=>[{readyState:'live'}]},ended={getVideoTracks:()=>[{readyState:'ended'}]};
+ const peers=[{uid:'self',video:'screen' as const,stream:screen},{uid:'friend',video:'camera' as const,stream:camera},{uid:'other',video:'screen' as const,stream:ended}];
+ const a=modRemotePreview(room,uid,peers);assert.deepEqual(a,{uid:'friend',kind:'camera',stream:camera});
+ const b=modRemotePreview(room,uid,[...peers,{uid:'another',video:'screen',stream:screen}]);assert.deepEqual(b,{uid:'another',kind:'screen',stream:screen});
+ assert.equal(sameModRemotePreview(a,b),false);assert.equal(sameModRemotePreview(a,{...a!,kind:'screen'}),false);assert.equal(sameModRemotePreview(a,{...a!,stream:screen}),false);
+ assert.equal(sameModRemotePreview(a,{...a!}),true);assert.equal(modRemotePreview(room,null,peers),null);assert.equal(modRemotePreview(null,uid,peers),null);assert.equal(modRemotePreview(room,uid,[peers[0]!]),null);
+});
+test('fresh call-open and visible camera consent are room/account/media-bound; legacy cannot start or interrupt screen',()=>{
+ const snapshots=[{room,uid,at,video:null}];
+ assert.equal(modCallOpenRequest(String(at),snapshots,room,uid,at+500),at);
+ assert.equal(modCallOpenRequest(String(at),snapshots,{...room},uid,at+500),null);
+ assert.equal(modCallOpenRequest(String(at),snapshots,room,'other',at+500),null);
+ assert.equal(modCallOpenRequest(String(at),snapshots,room,uid,at+2001),null);
+ assert.equal(modCallOpenRequest(String(at),[],room,uid,at+500),null);
+ assert.equal(modCameraRequest(`${at}:on`,snapshots,room,uid,null,at+500),'on');
+ assert.equal(modCameraRequest('',snapshots,room,uid,null,at+500),null);
+ assert.equal(modCameraRequest('',snapshots,room,uid,'camera',at+500),'off');
+ assert.equal(modCameraRequest(`${at}:on`,snapshots,room,uid,'screen',at+500),null);
+ assert.equal(modCameraRequest(`${at}:off`,snapshots,room,uid,'camera',at+500),null);
+ assert.equal(modCameraRequest(`${at}:off`,[{room,uid,at,video:'camera'}],room,uid,'camera',at+500),'off');
+ const before={room,uid,video:null,started:at};
+ assert.equal(sameModCameraSession(before,{room,uid,video:null},at+500),true);
+ assert.equal(sameModCameraSession(before,{room,uid,video:'screen'},at+500),false);
+ assert.equal(sameModCameraSession(before,{room,uid:'other',video:null},at+500),false);
+ assert.equal(sameModCameraSession(before,{room,uid,video:null},at+30001),false);
+});
+test('persisted overlay coordinates are finite and cannot inject a frame or caller into bridge data',()=>{
+ assert.deepEqual(safeOverlayLook({size:'mini',x:10,y:-2,at:0,people:'secret',camera:true,videoGeneration:'forged'}),{size:'mini',x:1,y:0});
+ assert.deepEqual(safeOverlayLook({size:'bad',x:NaN,y:Infinity}),{size:'medium',x:.5,y:.02});
+ assert.deepEqual(safeOverlayLook(null),{size:'medium',x:.5,y:.02});
+});
+test('capture ordering invalidates stale requests, serializes async commits and recovers after failure',async()=>{
+ const order=new VideoRequestOrder(),first=order.begin(),second=order.begin();
+ assert.equal(first(),false);assert.equal(second(),true);
+ let complete!:()=>void;const events:string[]=[];
+ const a=order.serialize(async()=>{events.push('a');await new Promise<void>(r=>{complete=r});throw Error('fixture');});
+ const b=order.serialize(async()=>{events.push('b')});
+ await Promise.resolve();assert.deepEqual(events,['a']);order.invalidate();assert.equal(second(),false);
+ complete();await assert.rejects(a);await b;assert.deepEqual(events,['a','b']);
+});
+test('ordinary app uses actual local bridge, generation file and game UI; route excludes local media and future policies',()=>{
+ const r=(f:string)=>readFileSync(f,'utf8'),overlay=r('src/renderer/components/CallOverlay.tsx'),java=r('callmod/src/main/java/timor/Panel.java');
+ assert.match(r('src/renderer/App.tsx'),/<CallPublisher \/>/);
+ assert.match(overlay,/modRemotePreview\(V\.room,uid,V\.state\?\.peers/);
+ assert.doesNotMatch(overlay,/V\.state\.stream|USER_CAPABILITY_ROLLOUT_READY/);
+ assert.match(overlay,/el\.srcObject=null;el\.load\(\)/);
+ assert.match(overlay,/if\(publishing\)return/);
+ assert.match(overlay,/window\.confirm\('Запрос из Minecraft/);
+ assert.match(overlay,/setVideo\(next==='on'\?'camera':null,undefined,eligible\)/);
+ assert.match(java,/frame-v2.bin/);
+ assert.match(java,/miniLayout\(g\.guiWidth\(\),g\.guiHeight\(\)/);
+ assert.match(java,/button\(g, "Открыть"[^\n]*\)\)\s*openLauncher\(\)/);
+ assert.match(java,/panelButton\(g,"Лаунчер"[^\n]*\)\)openLauncher\(\)/);
+ assert.match(java,/send\("open-call", Long\.toString\(call\.at\)\)/);
+ assert.match(r('src/main/callmod.ts'),/export const publishFrame = modPreviewFrame/);
+ assert.match(r('src/shared/api.ts'),/frame\(bytes: Uint8Array\): Promise<boolean>/);
+ assert.match(r('src/renderer/components/VoiceDock.tsx'),/detail!==room\)return;\s*setOpen\(true\)/);
+});

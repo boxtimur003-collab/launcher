@@ -79,17 +79,21 @@ function Login(): JSX.Element {
   const S = useSocial();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [nickname,setNickname]=useState('');
   const [pending, setPending] = useState(false);
+  const inFlight=useRef(false);
   const [creating, setCreating] = useState(false);
   const validEmail = (): boolean => /^\S+@\S+\.\S+$/.test(email.trim());
   const signIn = async (action: () => Promise<unknown>): Promise<void> => {
-    if (pending) return;
+    if (pending || inFlight.current) return;
+    inFlight.current=true;
     setPending(true);
     try { await action(); } catch (error) { showToast(socialError(error)); }
-    finally { setPending(false); }
+    finally { inFlight.current=false;setPending(false); }
   };
   /** Проверяем поля до запроса, чтобы сказать, что именно не заполнено. */
   const withFields = (action: () => Promise<unknown>): void => {
+    if(inFlight.current)return;
     if (!validEmail())
       showToast('Впишите почту целиком, например name@gmail.com.');
     else if (password.length < 6) showToast('Пароль должен быть не короче 6 символов.');
@@ -109,7 +113,12 @@ function Login(): JSX.Element {
         <button onClick={() => void S.logout()}>Выйти из аккаунта</button>
       </>}
       {S.status === 'needName' && (
-        <Line hint="Придумайте ник" button="Готово" onSend={(n) => S.chooseName(n)} />
+        <form className="line mobile-login-name" noValidate onSubmit={event=>{
+          event.preventDefault();const name=nickname.trim();if(name)void signIn(()=>S.chooseName(name));
+        }}>
+          <input aria-label="Придумайте ник" placeholder="Придумайте ник" value={nickname} disabled={pending} onChange={event=>setNickname(event.target.value)} />
+          <button type="submit" disabled={pending||!nickname.trim()}>Готово</button>
+        </form>
       )}
       {S.status === 'signedOut' && (
         <>
@@ -135,7 +144,7 @@ function Login(): JSX.Element {
             <button type="submit" className="primary" disabled={pending}>{creating ? 'Зарегистрироваться' : 'Войти'}</button>
           </form>
           <div className="mobile-login-actions">
-            <button type="button" disabled={pending} onClick={() => setCreating(value => !value)}>
+            <button type="button" disabled={pending} onClick={() => {if(!inFlight.current)setCreating(value => !value);}}>
               {creating ? 'Уже есть аккаунт' : 'Создать аккаунт'}
             </button>
             {!creating && <button type="button" disabled={pending} onClick={() => {

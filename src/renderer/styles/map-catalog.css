@@ -32,3 +32,14 @@
 .map-preview-footer,.map-local-actions{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .map-local-actions{justify-content:flex-start}.map-preview-footer .btn,.map-local-actions .btn{min-height:44px;white-space:normal;max-width:100%}
 .map-local-worlds li{display:flex;flex-wrap:wrap;gap:8px;min-width:0}.map-local-worlds .grow{min-width:0;overflow-wrap:anywhere}
+/* A version match is not a successful archive validation: cautious, distinct labels. */
+.map-catalog-status{justify-self:start;display:inline-flex;align-items:center;padding:3px 8px;border-radius:20px;border:1px solid var(--border-subtle);color:var(--text-primary);background:var(--bg-surface-raised)}
+.map-catalog-status[data-map-status="full-pack"],.map-catalog-status[data-map-status="different-target"]{color:var(--text-secondary)}
+.map-preview-figure{display:grid;gap:6px;margin:0;min-width:0}
+.map-preview-figure figcaption{font-size:var(--font-size-xs);color:var(--text-secondary);text-align:center}
+.map-thumb:disabled{opacity:.55;cursor:not-allowed}
+.map-target{display:grid;gap:5px;border:1px solid var(--border-subtle);border-radius:10px;padding:12px;background:var(--bg-surface-sunken)}
+.map-preview-note>strong{display:flex;gap:8px;align-items:center}.map-preview-note>strong>svg{flex:none}
+.map-preview-note[data-map-status="check-required"]{border-color:var(--border-strong,var(--border-subtle))}
+
+.map-release-label{display:block;font-size:var(--font-size-xs);margin-top:5px;overflow-wrap:anywhere}

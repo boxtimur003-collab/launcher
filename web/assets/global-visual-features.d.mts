@@ -22,3 +22,7 @@ export function createVisualFeatureStore(enabled:boolean):Readonly<{
   setVisualFeaturesConnected:typeof setVisualFeaturesConnected;
   writeVisualFeature:typeof writeVisualFeature;
 }>;
+
+export type VisualFeatureSubscribe=(path:string,onValue:(value:unknown)=>void,onError:()=>void)=>()=>void;
+export function watchVisualFeatureLeaves(subscribe:VisualFeatureSubscribe):()=>void;
+export function watchVisualFeatureLeavesFixture(store:ReturnType<typeof createVisualFeatureStore>,subscribe:VisualFeatureSubscribe):()=>void;

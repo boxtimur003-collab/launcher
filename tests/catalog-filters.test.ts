@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FALLBACK_CATALOG_CATEGORIES,parseCatalogCategories,catalogSearchFacets,catalogVisibleHits,appendCatalogPage,resolveCatalogHashes,verifiedCatalogIds } from '../src/shared/catalogFilters';
+import { FALLBACK_CATALOG_CATEGORIES,parseCatalogCategories,reconcileCatalogSelection,catalogSearchFacets,catalogVisibleHits,appendCatalogPage,resolveCatalogHashes,verifiedCatalogIds } from '../src/shared/catalogFilters';
 import type { ModrinthHit } from '../src/shared/types';
 const mod={query:'sodium',kind:'mod' as const,mcVersion:'1.21.1',loader:'fabric' as const,offset:0};
 const hit=(project_id:string):ModrinthHit=>({project_id,slug:project_id,title:project_id,description:'',author:'author',downloads:10,icon_url:null,categories:['optimization']});
@@ -54,4 +54,21 @@ test('exact hash cache never misidentifies replaced files; unresolved files rema
  assert.deepEqual(result.ids,['CCCCCCCC','BBBBBBBB']);assert.equal(result.unresolved,0);assert.ok(!result.ids.includes('AAAAAAAA'));
  const offline=await resolveCatalogHashes(new Map([[fresh,1],[other,2]]),cached,async()=>{throw new Error('offline');});
  assert.deepEqual(offline.ids,['CCCCCCCC']);assert.equal(offline.unresolved,1);
+});
+
+test('late catalog metadata removes obsolete, hidden and wrong-kind draft selections before apply',()=>{
+ const fallback=FALLBACK_CATALOG_CATEGORIES;
+ const draft=reconcileCatalogSelection('mod',fallback,['optimization','utility','quests','optimization','invalid']);
+ assert.deepEqual(draft,['optimization','utility']);
+ // Official metadata refresh removes optimization while the user is still editing.
+ const latest=fallback.filter(c=>!(c.kind==='mod'&&c.name==='optimization'));
+ assert.throws(()=>catalogSearchFacets({...mod,categories:draft},latest));
+ const visible=reconcileCatalogSelection('mod',latest,draft);
+ assert.deepEqual(visible,['utility']);
+ assert.deepEqual(catalogSearchFacets({...mod,categories:visible,sort:'updated'},latest),{
+  facets:[['project_type:mod'],['versions:1.21.1'],['categories:fabric'],['categories:utility']],sort:'updated'
+ });
+ assert.deepEqual(reconcileCatalogSelection('mod',[],draft),[]);
+ const many=Array.from({length:38},(_,i)=>({name:'tag'+i,kind:'mod' as const,group:'categories'}));
+ assert.equal(reconcileCatalogSelection('mod',many,many.map(c=>c.name)).length,30);
 });

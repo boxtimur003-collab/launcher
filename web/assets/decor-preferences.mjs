@@ -98,3 +98,69 @@ export function restoreWebChatPreferences(saved,defaults,themes){
     out.liveByTheme=writeLiveWallpaper(out.liveByTheme,out.theme,liveWallpaperEnabled(out.liveByTheme,out.theme,legacy));
   return out;
 }
+
+// Reset precisely the appearance that the user is looking at, not unrelated
+// call/audio/notification settings (which share the persisted tc.ui record).
+const WEB_APPEARANCE_KEYS=['theme','accent','wall','scene','font','round','decorationDefault','decorationByTheme','liveByTheme','fastBubbles','fxEconomy','fxSpeeds'];
+export function webAppearanceReset(defaults){
+  return Object.fromEntries(WEB_APPEARANCE_KEYS.filter(k=>Object.hasOwn(defaults,k)).map(k=>[k,defaults[k]]));
+}
+
+/** Rebase independent settings on the latest same-origin record before writing.
+ * A storage failure must not overwrite unread preferences; keep only the local
+ * edits pending. Functional per-theme changes can merge individual map entries
+ * when storage recovers; a direct reset deliberately replaces the whole map.
+ * No cloud synchronization, auth, or user content is involved. */
+export function createWebPreferenceStore(storage,key,defaults,themes){
+  const normalize=value=>restoreWebChatPreferences(value,defaults,themes);
+  const object=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
+  const maps=new Set(['decorationByTheme','liveByTheme','fxSpeeds']);
+  const pendingFields=new Map(),pendingEntries=new Map();
+  let current=normalize({});
+  const read=()=>{
+    try{
+      const target=storage(),raw=target.getItem(key);
+      let value={};try{value=JSON.parse(raw??'{}');}catch{/* corrupt local record may migrate */}
+      return {target,value:normalize(value)};
+    }catch{return null;}
+  };
+  const write=(target,value)=>{try{target.setItem(key,JSON.stringify(value));return true;}catch{return false;}};
+  const rebase=value=>{
+    const merged={...value,...Object.fromEntries(pendingFields)};
+    for(const [field,entries] of pendingEntries){
+      const next={...object(merged[field])};
+      for(const [theme,{present,value:entry}] of entries) {
+        if(present)next[theme]=entry;else delete next[theme];
+      }
+      merged[field]=next;
+    }
+    return normalize(merged);
+  };
+  const markPending=(base,next,patch,functional)=>{
+    for(const field of Object.keys(patch)){
+      if(!Object.hasOwn(defaults,field))continue;
+      if(!functional||!maps.has(field)||pendingFields.has(field)){
+        pendingFields.set(field,next[field]);pendingEntries.delete(field);continue;
+      }
+      const before=object(base[field]),after=object(next[field]),entries=pendingEntries.get(field)??new Map();
+      for(const theme of new Set([...Object.keys(before),...Object.keys(after)])){
+        if(!Object.hasOwn(themes,theme))continue;
+        const present=Object.hasOwn(after,theme),had=Object.hasOwn(before,theme);
+        if(had!==present||!Object.is(before[theme],after[theme]))entries.set(theme,{present,value:after[theme]});
+      }
+      if(entries.size)pendingEntries.set(field,entries);
+    }
+  };
+  const load=()=>{const latest=read();if(latest){current=latest.value;write(latest.target,current);}return current;};
+  const refresh=()=>{const latest=read();if(latest)current=rebase(latest.value);return current;};
+  const set=change=>{
+    const latest=read(),base=latest?rebase(latest.value):current;
+    const functional=typeof change==='function';
+    const patch=Object.fromEntries(Object.entries(object(functional?change(base):change)).filter(([k])=>Object.hasOwn(defaults,k)));
+    const next=normalize({...base,...patch});
+    if(latest&&write(latest.target,next)){pendingFields.clear();pendingEntries.clear();}
+    else markPending(base,next,patch,functional);
+    current=next;return current;
+  };
+  return {load,refresh,set};
+}

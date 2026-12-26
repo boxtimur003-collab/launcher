@@ -42,6 +42,13 @@ export function catalogCategoryGroups(kind:ContentKind,categories:CatalogCategor
  for(const c of catalogCategoriesFor(kind,categories))groups.set(c.group,[...(groups.get(c.group)??[]),c]);
  return groups;
 }
+/** A category menu may be open while the official metadata replaces the
+ * offline snapshot. Prune only obsolete/wrong-kind names; preserve order and
+ * the server's 30-item limit. This does not relax backend validation. */
+export function reconcileCatalogSelection(kind:ContentKind,categories:CatalogCategory[],names:readonly string[]):string[]{
+ const allowed=new Set(catalogCategoriesFor(kind,categories).map(c=>c.name));
+ return [...new Set(names.filter(name=>allowed.has(name)))].slice(0,30);
+}
 /** OR within a category group, AND between groups. Loader/version scopes remain independent. */
 export function catalogSearchFacets(params:CatalogSearchParams,catalog:CatalogCategory[]):{facets:string[][];sort:CatalogSort}{
  const kind=params.kind??'mod';

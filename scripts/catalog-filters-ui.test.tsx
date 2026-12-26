@@ -11,3 +11,11 @@ test('catalog filter controls render accessible controls and categories scoped t
  const packs=renderToStaticMarkup(createElement(CatalogFilters,{kind:'modpack',categories:FALLBACK_CATALOG_CATEGORIES,options:{categories:[],sort:'relevance'},hideInstalled:true,setHideInstalled:()=>{},apply:()=>{},disabled:false}));
  assert.match(packs,/class="catalog-filters catalog-filters-two"/);assert.match(packs,/aria-label="Выбрать категории"/);assert.doesNotMatch(packs,/role="dialog"/);assert.doesNotMatch(packs,/Скрыть установленные/);
 });
+
+test('actual closed catalog controls never expose invisible active filters after categories refresh',()=>{
+ const latest=FALLBACK_CATALOG_CATEGORIES.filter(c=>!(c.kind==='mod'&&c.name==='optimization'));
+ const html=renderToStaticMarkup(createElement(CatalogFilters,{kind:'mod',categories:latest,options:{categories:['optimization','utility','quests'],sort:'downloads'},hideInstalled:false,setHideInstalled:()=>{},apply:()=>{},disabled:false}));
+ assert.match(html,/Категории · 1/);assert.match(html,/Утилиты/);
+ assert.doesNotMatch(html,/Оптимизация|Квесты/);
+ assert.match(html,/По загрузкам/);assert.match(html,/Скрыть установленные/);
+});

@@ -1,5 +1,5 @@
 /** One bounded, chat-local decoration surface. Never animates behind login or settings. */
-import {bubblePop,hitBubble,bindBubblePointer,makeThemeSprites,moveParticle,moveBubbles,reactBubblesToPointer,paintParticle,paintPop,particleCount,particleOutside,spawnParticle,scaleParticle,resetBubbleMotion,resolveBubblePalette,normalizeFxSpeed} from './live-fx.mjs?v=61';
+import {bubblePop,hitBubble,bindBubblePointer,makeThemeSprites,moveParticle,moveBubbles,reactBubblesToPointer,paintParticle,paintPop,particleCount,particleOutside,spawnParticle,scaleParticle,resetBubbleMotion,resolveBubblePalette,normalizeFxSpeed} from './live-fx.mjs?v=62';
 
 export function chatFxBudget(width,height,dpr,cores,memory,combined=false,economy=false){
   const low=economy===true||(Number.isFinite(cores)&&cores>0&&cores<=4)||(Number.isFinite(memory)&&memory>0&&memory<=4);

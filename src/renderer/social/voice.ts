@@ -5,6 +5,7 @@
  * запасной вариант: src/shared/turn.ts). Причину неудачи показываем в note.
  */
 import { needsNativeScreen, nativeScreenTrack } from './screenNative';
+import { VideoRequestOrder } from '../../shared/videoRequestOrder';
 import {
   get,
   onChildAdded,
@@ -145,6 +146,9 @@ export class VoiceSession {
     stream: null,
   };
   private videoTrack: MediaStreamTrack | null = null;
+  private readonly videoRequests=new VideoRequestOrder();
+  private screenOpening=false;
+  private pendingVideo:MediaStreamTrack|null=null;
 
   constructor(
     gid: string,
@@ -263,42 +267,78 @@ export class VoiceSession {
     return true;
   }
 
-  /** Включает камеру или демонстрацию экрана; null — выключает. Соединение не пересоздаётся. */
-  async setVideo(kind: VideoKind | null, facing?: CameraFacing): Promise<void> {
-    let track: MediaStreamTrack | null = null;
-    if (kind === 'screen' && needsNativeScreen()) {
-      track = await nativeScreenTrack();
-    } else if (kind) {
-      const media =
-        kind === 'camera'
-          ? await navigator.mediaDevices.getUserMedia({
-              video: {
-                width: { ideal: 640 },
-                height: { ideal: 480 },
-                // ideal: если выбранную камеру отключили, возьмётся камера по умолчанию
-                ...(facing
-                  ? { facingMode: { ideal: facing } }
-                  : this.prefs.camera
-                    ? { deviceId: { ideal: this.prefs.camera } }
-                    : {}),
-              },
-            })
-          : await navigator.mediaDevices.getDisplayMedia({
-              video: { frameRate: { max: 30 } },
-              audio: false,
-            });
-      track = media.getVideoTracks()[0] ?? null;
+  /** Включает одну камеру ИЛИ демонстрацию. Новая команда/выход отменяют ожидающий старый выбор. */
+  async setVideo(kind: VideoKind | null, facing?: CameraFacing,stillEligible?:()=>boolean): Promise<void> {
+    if(this.closed||(kind==='screen'&&this.screenOpening))return;
+    if(stillEligible&&!stillEligible())return;
+    const latest=this.videoRequests.begin();
+    if(this.pendingVideo){this.pendingVideo.stop();this.pendingVideo=null;}
+    const eligible=()=>!this.closed&&latest()&&(!stillEligible||stillEligible());
+    // STOP remains immediate even if a previous WebRTC/RTDB update is waiting.
+    // Once accepted, closing our capture never depends on a server acknowledgement.
+    if(kind===null){
+      this.setLocalVideo(null,null);
+      await this.videoRequests.serialize(async()=>{if(!this.closed&&latest()&&this.videoTrack===null)await this.publishVideo(null,null);});
+      return;
     }
-    if (this.closed) return track?.stop();
-    this.videoTrack?.stop();
-    this.videoTrack = track;
-    if (track) track.onended = () => void this.setVideo(null);
-    for (const p of this.peers.values()) await this.sendVideo(p.pc);
-    this.state.video = track ? kind : null;
-    this.state.stream = track ? new MediaStream([track]) : null;
+    let track:MediaStreamTrack|null=null;
+    if(kind==='screen')this.screenOpening=true;
+    try{
+      if(kind==='screen'&&needsNativeScreen()){
+        track=await nativeScreenTrack();
+      }else if(kind){
+        const media=kind==='camera'
+          ? await navigator.mediaDevices.getUserMedia({
+              video:{width:{ideal:640},height:{ideal:480},...(facing?{facingMode:{ideal:facing}}:this.prefs.camera?{deviceId:{ideal:this.prefs.camera}}:{})},
+              audio:false,
+            })
+          : await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{max:30}},audio:false});
+        track=media.getVideoTracks()[0]??null;
+        for(const extra of media.getTracks())if(extra!==track)extra.stop();
+      }
+    }catch(error){if(!eligible())return;throw error;}
+    finally{if(kind==='screen')this.screenOpening=false;}
+    if(!eligible()){track?.stop();return;}
+    if(kind&&(!track||track.readyState!=='live')){track?.stop();throw new Error('Видеодорожка недоступна.');}
+    const selected=track!;
+    // A verified capture may briefly wait for previous transport updates, but must
+    // not keep a camera/screen running indefinitely while waiting for the queue.
+    this.pendingVideo=selected;
+    const timer=setTimeout(()=>{if(this.pendingVideo===selected){this.pendingVideo=null;selected.stop();}},5000);
+    try{
+      await this.videoRequests.serialize(async()=>{
+        if(this.pendingVideo!==selected||!eligible()||selected.readyState!=='live'){selected.stop();return;}
+        this.pendingVideo=null;clearTimeout(timer);
+        this.setLocalVideo(kind,selected);
+        await this.publishVideo(kind,selected);
+      });
+    }finally{clearTimeout(timer);if(this.pendingVideo===selected){this.pendingVideo=null;selected.stop();}}
+  }
+
+  private setLocalVideo(kind:VideoKind|null,track:MediaStreamTrack|null):void{
+    const old=this.videoTrack;
+    if(old&&old!==track){old.onended=null;old.stop();}
+    this.videoTrack=track;
+    if(track)track.onended=()=>{
+      // A late 'ended' from the old camera cannot turn off the new screen.
+      // Clear only the owned current track; don't cancel a newer pending chooser.
+      if(this.closed||this.videoTrack!==track)return;
+      this.setLocalVideo(null,null);
+      void this.videoRequests.serialize(async()=>{if(!this.closed&&this.videoTrack===null)await this.publishVideo(null,null);}).catch(()=>undefined);
+    };
+    this.state.video=track?kind:null;
+    this.state.stream=track?new MediaStream([track]):null;
     this.emit();
-    const flag = ref(rtdb, `${this.roomPath}/${this.uid}/video`);
-    await (track ? set(flag, kind) : remove(flag));
+  }
+
+  private async publishVideo(kind:VideoKind|null,track:MediaStreamTrack|null):Promise<void>{
+    for(const p of this.peers.values()){
+      if(this.closed||this.videoTrack!==track)return;
+      await this.sendVideo(p.pc);
+    }
+    if(this.closed||this.videoTrack!==track)return;
+    const flag=ref(rtdb,`${this.roomPath}/${this.uid}/video`);
+    await (track?set(flag,kind):remove(flag));
   }
 
   private async sendVideo(pc: RTCPeerConnection): Promise<void> {
@@ -336,12 +376,13 @@ export class VoiceSession {
 
   async stop(): Promise<void> {
     if (this.closed) return;
-    this.closed = true;
+    this.closed = true;this.videoRequests.invalidate();
+    if(this.pendingVideo){this.pendingVideo.stop();this.pendingVideo=null;}
     this.offs.forEach((off) => off());
     this.offs = [];
     [...this.peers.keys()].forEach((id) => this.dropPeer(id, false));
     this.stopSelfLevel?.();
-    this.videoTrack?.stop();
+    if(this.videoTrack){this.videoTrack.onended=null;this.videoTrack.stop();this.videoTrack=null;}
     this.local?.getTracks().forEach((t) => t.stop());
     void this.ctx?.close().catch(() => undefined);
     await onDisconnect(this.mine)

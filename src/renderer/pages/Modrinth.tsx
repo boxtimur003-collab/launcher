@@ -9,7 +9,7 @@ import { assets } from '../assets';
 import { ModrinthHitCard } from '../components/ModrinthHitCard';
 import { useLauncher } from '../store';
 import { Modal, formatBytes } from '../components/ui';
-import { localMapSearch,mapMatchesTarget,type MapPackCandidate } from '../../shared/worldCatalog';
+import { localMapSearch,mapMatchesTarget,mapInstallStatus,mapReleaseLabel,type MapPackCandidate } from '../../shared/worldCatalog';
 import { LOADER_LABEL, type ContentKind, type Instance, type ModFile, type ModUpdate, type ModrinthHit, type WorldInfo } from '../../shared/types';
 
 type CatalogKind = ContentKind | 'world';
@@ -71,7 +71,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
   const [preview,setPreview]=useState<MapPackCandidate|null>(null);
   const seq=useRef(0);
   const search=async()=>{
-    if(!inst)return;const request=++seq.current;
+    if(!inst||busy||searching)return;const request=++seq.current;
     setSearching(true);setSearchNote('');
     try{
       const data=await window.timor.instance.searchMaps(inst.id,query);
@@ -81,6 +81,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
     finally{if(request===seq.current)setSearching(false);}
   };
   const maps=inst?results.filter(m=>!compatibleOnly||mapMatchesTarget(m,inst)):[];
+  useEffect(()=>{const sequence=seq;return()=>{sequence.current++;};},[]);
   const [worlds,setWorlds]=useState<WorldInfo[]|null>(null);
   const [error,setError]=useState('');
   useEffect(()=>{
@@ -92,35 +93,37 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
     <h2><Globe2 size={20}/> Миры и карты Java Edition</h2>
     <p className="muted">Modrinth публикует карты как модпаки. Здесь собраны заявленные авторами карты; поиск дополнительно проверяет специальную метку Better Worlds. Содержимое архива проверяется перед установкой.</p>
     {!inst?<p className="empty">Сначала создайте инстанс.</p>:<>
-      <p>Инстанс: <b>{inst.name}</b> · {inst.mcVersion}</p>
+      <p>Инстанс: <b>{inst.name}</b> · Minecraft {inst.mcVersion} · {LOADER_LABEL[inst.loader]}{inst.loaderVersion?' '+inst.loaderVersion:''}</p>
       <div className="map-search-controls">
-        <input aria-label="Поиск карт" placeholder="Например, паркур, Skyblock…" maxLength={100} value={query} onChange={e=>{seq.current++;setSearching(false);setSearchNote('');setQuery(e.target.value);setResults(localMapSearch(e.target.value));}} onKeyDown={e=>{if(e.key==='Enter'&&!searching)void search();}}/>
+        <input aria-label="Поиск карт" placeholder="Например, паркур, Skyblock…" maxLength={100} disabled={busy} value={query} onChange={e=>{seq.current++;setSearching(false);setSearchNote('');setQuery(e.target.value);setResults(localMapSearch(e.target.value));}} onKeyDown={e=>{if(e.key==='Enter'&&!searching&&!busy){e.preventDefault();void search();}}}/>
         <button className="btn" disabled={searching||busy} onClick={()=>void search()}><Search size={16}/> {searching?'Ищу…':'Найти на Modrinth'}</button>
         <div className="map-compatible"><SettingSwitch label="Только эта версия и загрузчик" checked={compatibleOnly} onChange={setCompatibleOnly}/></div>
       </div>
       {searchNote&&<p className="muted small" role="status">{searchNote}</p>}
       {maps.length===0&&<p className="muted">Подтверждённых заявленных карт не найдено. Попробуйте другой запрос, версию или локальный ZIP.</p>}
       {searching&&<p role="status" className="row muted"><Loader2 size={16} className="spin"/> Проверяем список Modrinth…</p>}
-      <p className="muted small" aria-live="polite">Показано {maps.length} из {results.length} карт · нажмите карточку для просмотра</p>
+      <p className="muted small" aria-live="polite">Показано {maps.length} из {results.length} выпусков · {maps.filter(m=>m.fullPackOnly).length} требуют полной сборки · нажмите карточку для просмотра</p>
       <div className="map-catalog-results">
         {maps.map(map=>{
-          const compatible=mapMatchesTarget(map,inst),key=map.projectId+':'+map.versionId;
-          return <button type="button" className="map-catalog-item" key={key} onClick={()=>setPreview(map)} aria-label={'Подробнее: '+map.title}>
+          const status=mapInstallStatus(map,inst),key=map.projectId+':'+map.versionId;
+          return <button type="button" className="map-catalog-item" key={key} onClick={()=>setPreview(map)} aria-label={'Подробнее: '+map.title+' · '+mapReleaseLabel(map)}>
             <MapArtwork map={map}/>
             <div className="map-catalog-copy">
               <strong>{map.title}</strong>
               <p className="muted small">{map.description}</p>
               <small>{LOADER_LABEL[map.loader]} · Minecraft {map.mcVersion} · {formatBytes(map.size)}</small>
-              <span className="map-catalog-status">{map.fullPackOnly?'Полный модпак':compatible?'Подходит к этой сборке':'Другая версия'}</span>
+              <small>Выпуск {mapReleaseLabel(map)}</small>
+              <span className="map-catalog-status" data-map-status={status}>{status==='full-pack'?'Нужна полная сборка':status==='check-required'?'Версия подходит · проверка нужна':status==='loader-version-required'?'Нужна точная версия загрузчика':'Другая версия или загрузчик'}</span>
             </div>
             <span className="map-details">Подробнее →</span>
           </button>;
         })}
       </div>
-      {preview&&<MapPreview key={preview.projectId+':'+preview.versionId} map={preview} compatible={mapMatchesTarget(preview,inst)}
+      {preview&&<MapPreview key={preview.projectId+':'+preview.versionId} map={preview} target={inst}
         busy={busy||searching||L.running.has(inst.id)} installing={installing===preview.projectId+':'+preview.versionId}
-        onClose={()=>setPreview(null)} onOpenAuthor={url=>void window.timor.system.openExternal(url)}
-        onInstall={()=>{if(preview.fullPackOnly||!mapMatchesTarget(preview,inst)||busy||searching||L.running.has(inst.id))return;
+        blockedReason={L.running.has(inst.id)?'Закройте Minecraft перед импортом.':installing?'Идёт проверка и импорт карты.':busy?'Дождитесь окончания операции.':searching?'Дождитесь окончания поиска.':null}
+        onClose={()=>setPreview(null)} onOpenAuthor={url=>void window.timor.system.openExternal(url).catch((e:Error)=>L.toast('error',e.message))}
+        onInstall={()=>{if(mapInstallStatus(preview,inst)!=='check-required'||busy||searching||L.running.has(inst.id))return;
           const map=preview,key=map.projectId+':'+map.versionId;
           void runOperation(scope+':'+key,async()=>{
             setInstalling(key);
@@ -130,7 +133,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}
         }}/>}
       <p className="muted small">Если карте нужна полная сборка с модами, проверка остановится. Откройте страницу автора или установите модпак отдельно.</p>
       <h3>Локальные карты</h3>
-      <p className="muted small">Импортируется один мир в отдельную папку saves, существующие миры не заменяются. Используйте карты от проверенных авторов: датапаки могут содержать игровые команды. Уточните совместимость карты с вашей версией Minecraft.</p>
+      <p className="muted small">После проверки архива подтвердите добавление одного мира в отдельную папку saves. Существующие миры не заменяются. Используйте карты от проверенных авторов: датапаки могут содержать игровые команды. Уточните совместимость карты с вашей версией Minecraft.</p>
       <div className="map-local-actions">
         <button className="btn primary" disabled={busy||L.running.has(inst.id)} onClick={onImport}>
           {importing?<Loader2 className="spin" size={16}/>:<Upload size={16}/>}{importing?'Импортирую…':'Импортировать мир (.zip)'}

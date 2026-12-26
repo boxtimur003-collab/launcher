@@ -3,7 +3,7 @@ import { BrandPickaxe } from '../components/BrandPickaxe';
 import { useWorldInvites } from '../social/TunnelProvider';
 import { Cinema, useCinemaAccess } from '../components/Cinema';
 import { GroupTile } from '../components/Avatar';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
 import { Check, Clapperboard, Ghost, LogOut, Pencil, PhoneMissed, Phone, Plus, Search, Users, X, MessageCircle, Copy, Trash2, UserRound, Package } from 'lucide-react';
 import { useLauncher } from '../store';
@@ -29,19 +29,26 @@ import { animateChatRemoval } from '../components/chatExit';
 import { FriendProfile } from '../components/FriendProfile';
 import { BuildShareDialog } from '../components/BuildShareDialog';
 
-function useRun(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
+function useRun(exclusive = false): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
   const L = useLauncher();
   const [busy, setBusy] = useState(false);
+  // Auth actions must also be exclusive before React commits disabled controls.
+  // Leave the existing nonexclusive friend-list operations unchanged.
+  const inFlight = useRef(false);
   return [
     busy,
     async (fn) => {
+      if (exclusive && inFlight.current) return;
+      if (exclusive) inFlight.current = true;
       setBusy(true);
       try {
         await fn();
       } catch (e) {
         L.toast('error', socialError(e));
+      } finally {
+        if (exclusive) inFlight.current = false;
+        setBusy(false);
       }
-      setBusy(false);
     },
   ];
 }
@@ -49,7 +56,7 @@ function useRun(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
 function SignIn(): JSX.Element {
   const L = useLauncher();
   const S = useSocial();
-  const [busy, run] = useRun();
+  const [busy, run] = useRun(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [creating, setCreating] = useState(false);
@@ -60,16 +67,19 @@ function SignIn(): JSX.Element {
   };
 
   return (
-    <form className="card auth-card stack" onSubmit={submit}>
+    <form className="card auth-card stack" aria-busy={busy} onSubmit={submit}>
       <h2>{creating ? 'Регистрация' : 'Вход'}</h2>
       <label className="field">
         Почта
-        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input type="email" name="email" autoComplete="email" inputMode="email" required disabled={busy} value={email} onChange={(e) => setEmail(e.target.value)} />
       </label>
       <label className="field">
         Пароль
         <input
           type="password"
+          name="password"
+          autoComplete={creating ? 'new-password' : 'current-password'}
+          disabled={busy}
           required
           minLength={6}
           value={password}
@@ -99,13 +109,14 @@ function SignIn(): JSX.Element {
           </button>
         </small>
       )}
-      <button className="link" type="button" onClick={() => setCreating((c) => !c)}>
+      <button className="link" type="button" disabled={busy} onClick={() => setCreating((c) => !c)}>
         {creating ? 'У меня уже есть аккаунт' : 'Создать аккаунт'}
       </button>
       {!creating && (
         <button
           className="link"
           type="button"
+          disabled={busy}
           onClick={() =>
             void run(async () => {
               if (!email) throw new Error('Сначала введите почту.');
@@ -124,11 +135,12 @@ function SignIn(): JSX.Element {
 
 function ChooseName(): JSX.Element {
   const S = useSocial();
-  const [busy, run] = useRun();
+  const [busy, run] = useRun(true);
   const [name, setName] = useState('');
   return (
     <form
       className="card auth-card stack"
+      aria-busy={busy}
       onSubmit={(e) => {
         e.preventDefault();
         void run(() => S.chooseName(name));
@@ -136,11 +148,11 @@ function ChooseName(): JSX.Element {
     >
       <h2>Ник для друзей</h2>
       <p className="muted small">По нему вас будут искать. Изменить его потом нельзя.</p>
-      <input maxLength={16} value={name} onChange={(e) => setName(e.target.value)} />
+      <input aria-label="Ник для друзей" maxLength={16} disabled={busy} value={name} onChange={(e) => setName(e.target.value)} />
       <button className="btn primary" type="submit" disabled={busy || !name.trim()}>
         Сохранить
       </button>
-      <button className="link" type="button" onClick={() => void run(S.logout)}>
+      <button className="link" type="button" disabled={busy} onClick={() => void run(S.logout)}>
         Выйти из аккаунта
       </button>
     </form>

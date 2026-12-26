@@ -51,7 +51,7 @@ interface Voice {
   toggleMute(): void;
   check(): Promise<string>;
   toggleDeafen(): void;
-  setVideo(kind: VideoKind | null, facing?: CameraFacing): Promise<void>;
+  setVideo(kind: VideoKind | null, facing?: CameraFacing,stillEligible?:()=>boolean): Promise<void>;
   call(f: Friendship): Promise<void>;
   cancelCall(): Promise<void>;
   accept(c: IncomingCall): Promise<void>;
@@ -312,8 +312,9 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
         flags.current.muted = !flags.current.muted;
         session.current?.setMuted(flags.current.muted);
       },
-      async setVideo(kind, facing) {
-        await session.current?.setVideo(kind, facing);
+      async setVideo(kind,facing,stillEligible){
+        const active=session.current;
+        await active?.setVideo(kind,facing,()=>session.current===active&&(!stillEligible||stillEligible()));
       },
       toggleDeafen() {
         flags.current.deafened = !flags.current.deafened;

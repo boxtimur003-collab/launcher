@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CHAT_BACKGROUND_CHOICES,chatBackground,createLocalDecorValue,liveWallpaperEnabled,restoreWebChatPreferences,writeLiveWallpaper} from '../web/assets/decor-preferences.mjs';
+import {CHAT_BACKGROUND_CHOICES,chatBackground,createLocalDecorValue,liveWallpaperEnabled,restoreWebChatPreferences,writeLiveWallpaper,createWebPreferenceStore,webAppearanceReset} from '../web/assets/decor-preferences.mjs';
 
 const makeStorage=()=>{
   const values=new Map();let rejectRead=false,rejectWrite=false;
@@ -90,7 +90,10 @@ test('actual renderer hooks and web boot wiring use independent store and migrat
   assert.match(native,/chatValue\.ensure\(legacyChat\(style\)\)/);
   assert.match(native,/chatFastValue\.ensure\(getFastBubbles\(style\)\)/);
   assert.match(native,/liveValue\.set\(writeLiveWallpaper\(liveMap\(\),style,enabled\)\)/);
-  assert.match(web,/tcUi=restoreWebChatPreferences\(saved,TC_DEF,TC_THEMES\)/);
+  assert.match(web,/tcUiStore=createWebPreferenceStore\(\(\)=>localStorage,'tc.ui',TC_DEF,TC_THEMES\)/);
+  assert.match(web,/tcUi=tcUiStore\.load\(\)/);
+  assert.match(web,/tcUi=tcUiStore\.set\(patch\)/);
+  assert.match(web,/tcUi=tcUiStore\.refresh\(\);tcApply\(\)/);
   assert.doesNotMatch(web,/saved\.v!==5\)Object\.assign\(tcUi/);
 });
 
@@ -99,4 +102,91 @@ test('manual economy survives web reload and theme switching without altering un
  assert.equal(next.fxEconomy,true);assert.equal(next.wall,'bubbles');assert.equal(next.msgSound,false);assert.equal(next.fastBubbles,true);
  assert.equal(restoreWebChatPreferences({...next,theme:'matrix'},defaults,themes).fxEconomy,true);
  assert.equal(restoreWebChatPreferences({fxEconomy:'true'},defaults,themes).fxEconomy,false);
+});
+
+const browserDefaults={...defaults,ring:true,keys:true,joinMuted:false,msgNotify:true,msgSound:true,msgPreview:true,noise:true,echo:true,agc:true,mirrorCircle:true,fastBubbles:false,fxEconomy:false,fxSpeeds:{}};
+const createBrowserPrefs=s=>createWebPreferenceStore(()=>s,'tc.ui',browserDefaults,themes);
+const persisted=s=>JSON.parse(s.values.get('tc.ui'));
+
+test('actual web preference store rebases independent local changes from two tabs without relying on storage event timing',()=>{
+  const s=makeStorage(),a=createBrowserPrefs(s),b=createBrowserPrefs(s);
+  a.load();b.load();
+  a.set({wall:'dots',fastBubbles:true});
+  // b did not receive any storage event. Changing economy or a different theme
+  // must still preserve the wall the user just selected in a.
+  b.set({fxEconomy:true,theme:'matrix'});
+  assert.equal(persisted(s).wall,'dots');assert.equal(persisted(s).fastBubbles,true);
+  a.set({font:'l'});
+  const both=b.refresh();assert.equal(both.theme,'matrix');assert.equal(both.font,'l');assert.equal(both.fxEconomy,true);
+  a.set(current=>({liveByTheme:writeLiveWallpaper(current.liveByTheme,'autumn',false)}));
+  b.set(current=>({liveByTheme:writeLiveWallpaper(current.liveByTheme,'snow',false)}));
+  a.set(current=>({fxSpeeds:{...current.fxSpeeds,autumn:.7}}));
+  b.set(current=>({fxSpeeds:{...current.fxSpeeds,snow:1.3}}));
+  const result=b.refresh();assert.equal(result.liveByTheme.autumn,false);assert.equal(result.liveByTheme.snow,false);
+  assert.deepEqual(result.fxSpeeds,{autumn:.7,snow:1.3});assert.equal(result.wall,'dots');
+});
+
+test('web settings never write over unread storage; failed local edits stay local until a later explicit successful write',()=>{
+  const s=makeStorage(),a=createBrowserPrefs(s),b=createBrowserPrefs(s);
+  a.load();b.load();b.set({wall:'grid'});
+  s.setReadFailure(true);a.set({wall:'bubbles',fastBubbles:true});
+  assert.equal(persisted(s).wall,'grid','successful write is forbidden after failed read');
+  s.setReadFailure(false);b.set({msgSound:false,theme:'autumn'});
+  const merged=a.refresh();
+  assert.equal(merged.wall,'bubbles');assert.equal(merged.fastBubbles,true);
+  assert.equal(merged.msgSound,false);assert.equal(merged.theme,'autumn');
+  assert.equal(persisted(s).wall,'grid','refresh is read only');
+  a.set({fxEconomy:true});
+  const result=b.refresh();assert.equal(result.wall,'bubbles');assert.equal(result.fastBubbles,true);
+  assert.equal(result.msgSound,false);assert.equal(result.fxEconomy,true);
+});
+
+test('failed per-theme web edit rebases only the selected entry when another tab edits a different theme',()=>{
+  const s=makeStorage(),a=createBrowserPrefs(s),b=createBrowserPrefs(s);a.load();b.load();
+  s.setWriteFailure(true);
+  a.set(current=>({liveByTheme:writeLiveWallpaper(current.liveByTheme,'snow',false),fxSpeeds:{...current.fxSpeeds,snow:.8}}));
+  assert.equal(persisted(s).liveByTheme.snow,undefined);
+  s.setWriteFailure(false);
+  b.set(current=>({liveByTheme:writeLiveWallpaper(current.liveByTheme,'autumn',false),fxSpeeds:{...current.fxSpeeds,autumn:1.4}}));
+  const merged=a.refresh();
+  assert.equal(merged.liveByTheme.snow,false);assert.equal(merged.liveByTheme.autumn,false);
+  assert.deepEqual(merged.fxSpeeds,{autumn:1.4,snow:.8});
+  a.set({fastBubbles:true});
+  assert.equal(persisted(s).liveByTheme.snow,false);assert.equal(persisted(s).liveByTheme.autumn,false);
+  assert.deepEqual(persisted(s).fxSpeeds,{autumn:1.4,snow:.8});
+});
+
+test('resetting web appearance preserves unrelated call, audio and notification choices',()=>{
+  const s=makeStorage(),store=createBrowserPrefs(s);store.load();
+  store.set({theme:'autumn',wall:'image',scene:false,font:'s',accent:'#334455',round:'sharp',fastBubbles:true,fxEconomy:true,
+    liveByTheme:{autumn:false},fxSpeeds:{autumn:1.4},ring:false,keys:false,joinMuted:true,msgNotify:false,msgSound:false,msgPreview:false,noise:false,echo:false,agc:false,mirrorCircle:false});
+  const result=store.set(webAppearanceReset(browserDefaults));
+  for(const field of ['ring','keys','msgNotify','msgSound','msgPreview','noise','echo','agc','mirrorCircle'])assert.equal(result[field],false,field);
+  assert.equal(result.joinMuted,true);
+  assert.equal(result.theme,'glass');assert.equal(result.wall,'none');assert.equal(result.fastBubbles,false);assert.equal(result.fxEconomy,false);
+  assert.equal(result.scene,true);assert.equal(result.font,'m');assert.equal(result.round,'pill');assert.deepEqual(result.fxSpeeds,{});
+  assert.equal(result.liveByTheme.autumn,undefined);
+  assert.equal(Object.hasOwn(webAppearanceReset(browserDefaults),'msgNotify'),false);
+});
+
+test('real web entry refreshes open settings across tabs, applies per-theme changes against current storage and resets appearance alone',()=>{
+  const web=readFileSync(new URL('../web/assets/chat-tc2.js',import.meta.url),'utf8');
+  assert.match(web,/window.addEventListener\('storage',event=>\{[\s\S]*?event.key!=='tc.ui'&&event.key!==null[\s\S]*?tcUi=tcUiStore.refresh\(\);tcApply\(\)/);
+  assert.match(web,/window.addEventListener\('tc-ui-change',refresh\)/);
+  assert.match(web,/set\(current=>\(\{liveByTheme:writeLiveWallpaper\(current.liveByTheme,theme,enabled\)\}\)\)/);
+  assert.match(web,/set\(current=>\(\{fxSpeeds:/);
+  assert.match(web,/tcSet\(webAppearanceReset\(TC_DEF\)\); up\(\(x\) => x \+ 1\); \} \}, 'Сбросить оформление'/);
+  assert.doesNotMatch(web,/tcSet\(\{ \.\.\.TC_DEF \}\)/);
+});
+
+test('native speed control uses the same storage-failure-safe preference mechanism as the chat background',()=>{
+  const native=readFileSync(new URL('../src/renderer/bubblePreference.ts',import.meta.url),'utf8');
+  assert.match(native,/speedValue=createLocalDecorValue/);
+  assert.match(native,/speedValue\.get\(\{\}\)/);
+  assert.match(native,/speedValue\.set\(\{\.\.\.speedMap\(\),\[style\]:normalizeFxSpeed\(value\)\}\)/);
+  const s=makeStorage(),speed=()=>createLocalDecorValue(()=>s,'speed',raw=>raw?JSON.parse(raw):undefined,JSON.stringify);
+  const a=speed(),b=speed();a.set({autumn:.6});s.setWriteFailure(true);
+  a.set({...a.get({}),autumn:1.4});
+  assert.equal(a.get({}).autumn,1.4);assert.equal(b.get({}).autumn,.6);
+  s.setWriteFailure(false);a.set({...a.get({}),autumn:.8});assert.equal(b.get({}).autumn,.8);
 });
