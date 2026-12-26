@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTurn } from '../social/TurnProvider';
 import { auth } from '../social/firebase';
+import '../../../web/assets/turn-relay-layout.css';
 import { canRunTurnSelfTest, selfTestServers, testTurnRelay, turnTestLabel, type TurnTestTransport } from '../../../web/assets/turn-selftest.mjs';
 
 /** Tests the currently published owner VPS config, never unsaved settings or real calls. */
@@ -37,13 +38,13 @@ export function TurnRelayCheck({ className = 'btn' }: { className?: string }): J
     active.current = null;
     setBusy(false); setNotes(prev => authorize() ? ({ ...prev, [transport]: (transport === 'all' ? 'Все настроенные пути. ' : '') + message }) : ({}));
   };
-  return <section aria-label="Проверка передачи TURN" className="stack">
+  return <section aria-label="Проверка передачи TURN" className="turn-relay-check">
     <small className="muted">Тест действующего TURN: два тестовых соединения, без звонков и микрофона. До 12 секунд. UDP и TCP — отдельные пути от клиента до TURN; проверяются только настроенные пути, без автоматического повтора.</small>
-    <div className="row wrap"><button type="button" className={className} disabled={!available('all') || busy} onClick={e => void run('all', e.nativeEvent.isTrusted)}>Проверить передачу TURN</button>
-      <button type="button" className={className} disabled={!available('udp') || busy} onClick={e => void run('udp', e.nativeEvent.isTrusted)}>Проверить UDP</button>
-      <button type="button" className={className} disabled={!available('tcp') || busy} onClick={e => void run('tcp', e.nativeEvent.isTrusted)}>Проверить TCP</button>
-      {busy && <button type="button" className={className} onClick={() => active.current?.abort()}>Отменить</button>}</div>
-    <div role="status" aria-live="polite" className="stack">
+    <div className="turn-relay-actions"><button type="button" data-turn-transport="all" className={className} disabled={!available('all') || busy} onClick={e => void run('all', e.nativeEvent.isTrusted)}>Проверить передачу TURN</button>
+      <button type="button" data-turn-transport="udp" className={className} disabled={!available('udp') || busy} onClick={e => void run('udp', e.nativeEvent.isTrusted)}>Проверить UDP</button>
+      <button type="button" data-turn-transport="tcp" className={className} disabled={!available('tcp') || busy} onClick={e => void run('tcp', e.nativeEvent.isTrusted)}>Проверить TCP</button>
+      {busy && <button type="button" data-turn-action="cancel" className={className} onClick={() => active.current?.abort()}>Отменить</button>}</div>
+    <div role="status" aria-live="polite" className="turn-relay-results">
       {(['all','udp','tcp'] as const).map(transport => notes[transport] && <small key={transport}>{notes[transport]}</small>)}
       {!available('all') && <small>Действующий TURN этого сервера не настроен.</small>}
     </div>

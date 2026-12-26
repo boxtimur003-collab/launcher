@@ -10,6 +10,7 @@ test('web entry, changed decoration modules, and offline cache use the same rele
  for(const name of ['decor-preferences','chat-fx','live-fx']) assert.ok(chat.includes(name+'.mjs?v='+version),name);
  assert.ok(effects.includes('live-fx.mjs?v='+version));
  assert.ok(chat.includes('turn-selftest.mjs?v=3'));
+ assert.ok(index.includes('turn-relay-layout.css?v=1'));
  assert.ok(index.includes('web-ui-polish.css?v=3'));
  assert.ok(index.includes('accounts.css?v=55'));
  assert.ok(index.includes('call-layout.css?v=2'));

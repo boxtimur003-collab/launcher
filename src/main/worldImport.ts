@@ -105,10 +105,16 @@ function safeName(name:string):string {
   return !clean||clean==='.'||clean==='..'||reservedWindows(clean)?'Minecraft world':clean;
 }
 export interface ImportedWorld {dirName:string;name:string;dataVersion:number|null;files:number;}
+/** Inventory only: recognized relative region filenames, not decoded chunks,
+ * terrain size, actual generated dimensions or map geometry. */
+export interface WorldRegionSummary {
+ readonly overworldFiles:number;readonly netherFiles:number;readonly endFiles:number;
+ readonly customFolders:number;readonly customFiles:number;
+}
 export interface WorldInstallReview {
  readonly source:'zip'|'mrpack';readonly name:string;readonly folderBase:string;
  readonly worldVersion:string|null;readonly dataVersion:number|null;readonly files:number;readonly unpackedBytes:number;
- readonly requiredDependencies:number;readonly datapacks:boolean;
+ readonly requiredDependencies:number;readonly datapacks:boolean;readonly regions:WorldRegionSummary;
 }
 /** Native IPC owns these callbacks. Review is required even for local ZIPs. */
 export interface WorldInstallApproval {
@@ -141,7 +147,28 @@ function snapshotArchive(archive:string,extension:'zip'|'mrpack',proof?:MapArchi
 }
 type WorldEntry=ReturnType<typeof safeEntries>[number];
 type Content={rel:string[];entry:AdmZip.IZipEntry;nestedPack:boolean};
-type WorldPlan={readonly info:ReturnType<typeof readLevel>;readonly folderBase:string;readonly content:readonly Content[];readonly bytes:number;readonly datapacks:boolean;};
+type WorldPlan={readonly info:ReturnType<typeof readLevel>;readonly folderBase:string;readonly content:readonly Content[];readonly bytes:number;readonly datapacks:boolean;readonly regions:WorldRegionSummary;};
+function summarizeRegions(content:readonly Content[]):WorldRegionSummary{
+ let overworldFiles=0,netherFiles=0,endFiles=0,customFiles=0;
+ const customFolders=new Set<string>();
+ for(const {rel} of content){
+  // Count only canonical direct region filenames in known root/dimension paths.
+  // Entity/POI files, external chunk payloads and embedded packs do not count.
+  if(rel.at(-2)!=='region'||!/^r\.-?(?:0|[1-9]\d{0,9})\.-?(?:0|[1-9]\d{0,9})\.(?:mca|mcr)$/.test(rel.at(-1)??''))continue;
+  if(rel.length===2)overworldFiles++;
+  else if(rel.length===3&&rel[0]==='DIM-1')netherFiles++;
+  else if(rel.length===3&&rel[0]==='DIM1')endFiles++;
+  else if(rel.length>=5&&rel[0]==='dimensions'&&rel.slice(1,-2).every(p=>/^[a-z0-9._-]+$/.test(p))){
+   customFiles++;customFolders.add(rel.slice(0,-2).join('/'));
+  }
+ }
+ return Object.freeze({overworldFiles,netherFiles,endFiles,customFolders:customFolders.size,customFiles});
+}
+/** Fixed labels and counts only: no seed, coordinates or custom folder names. */
+export function formatWorldRegionSummary(r:WorldRegionSummary):string{
+ if(!r.overworldFiles&&!r.netherFiles&&!r.endFiles&&!r.customFiles)return 'Файлы регионов по стандартным путям не обнаружены. Содержимое чанков не проверялось.';
+ return `Файлы регионов по именам: обычный мир — ${r.overworldFiles}, Нижний мир — ${r.netherFiles}, Край — ${r.endFiles}.\nНестандартные папки измерений: ${r.customFolders}; файлов регионов в них: ${r.customFiles}. Содержимое чанков не проверялось.`;
+}
 async function prepareWorldEntries(records:WorldEntry[],level:WorldEntry,expectedVersion?:string):Promise<WorldPlan>{
  const prefix=level.parts.slice(0,-1);
  const rel=(parts:string[]):string[]|null=>prefix.every((p,i)=>parts[i]===p)&&parts.length>prefix.length?parts.slice(prefix.length):null;
@@ -170,13 +197,13 @@ async function prepareWorldEntries(records:WorldEntry[],level:WorldEntry,expecte
   if(nestedPack){nestedExpanded+=packArchive(data,512*MiB-nestedExpanded);if(nestedExpanded>512*MiB)invalid('Слишком большой объём встроенных архивов.');}
   if(++index%32===0)await yieldTurn();
  }
- return Object.freeze({info,folderBase:safeName(info.name),content:Object.freeze(content),bytes,datapacks:content.some(r=>r.rel[0].toLowerCase()==='datapacks'||r.rel.at(-1)?.toLowerCase().endsWith('.mcfunction'))});
+ return Object.freeze({info,folderBase:safeName(info.name),content:Object.freeze(content),bytes,datapacks:content.some(r=>r.rel[0].toLowerCase()==='datapacks'||r.rel.at(-1)?.toLowerCase().endsWith('.mcfunction')),regions:summarizeRegions(content)});
 }
 async function approveAndPublish(game:WorldGameLease,plan:WorldPlan,approval:WorldInstallApproval,source:'zip'|'mrpack',requirements:readonly RequiredDependency[]=[]):Promise<ImportedWorld|null>{
  const verify=async(disk=true)=>{await approval.assertCurrent();if(disk)game.checkBeforePublish(plan.bytes);await checkRequiredDependencies(game,requirements);await approval.assertCurrent();game.assertCurrent();};
  await verify();
  const review=Object.freeze({source,name:plan.info.name,folderBase:plan.folderBase,worldVersion:plan.info.worldVersion?display(plan.info.worldVersion,80):null,
-  dataVersion:plan.info.dataVersion,files:plan.content.length,unpackedBytes:plan.bytes,requiredDependencies:requirements.length,datapacks:plan.datapacks});
+  dataVersion:plan.info.dataVersion,files:plan.content.length,unpackedBytes:plan.bytes,requiredDependencies:requirements.length,datapacks:plan.datapacks,regions:plan.regions});
  if(await approval.confirm(review)!==true)return null;
  // The selected instance, its path and exact required files must still match
  // after the native dialog; no path/bytes come back from the renderer.
