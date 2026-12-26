@@ -3,19 +3,19 @@ name: Stable UI Windows x64 (isolated unsigned QA)
 on:
   push:
     branches:
-      - qa/stable-ui-windows-dec26
+      - qa/stable-ui-windows-dec26-fix
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: stable-ui-windows-dec26
+  group: qa/stable-ui-windows-dec26-fix
   cancel-in-progress: true
 
 jobs:
   windows-build-only:
-    if: github.ref == 'refs/heads/qa/stable-ui-windows-dec26'
+    if: github.ref == 'refs/heads/qa/stable-ui-windows-dec26-fix'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -182,9 +182,9 @@ jobs:
           '@ | node -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "### Windows x64 QA: build-only (unsigned)" | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY
-          "```json" | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY
+          '```json' | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY
           Get-Content -Raw -LiteralPath 'windows-qa-proof.json' | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY
-          "```" | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY
+          '```' | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_STEP_SUMMARY
 
       # Intentionally no Start-Process, installer, release upload, signing, deployment or write token.
       # This exact packaged app cannot be safely launched without initializing its production
