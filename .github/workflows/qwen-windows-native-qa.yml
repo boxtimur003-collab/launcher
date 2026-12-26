@@ -1,14 +1,14 @@
-name: Isolated Qwen V7 packaged-like Windows real native cleanup QA
+name: Isolated Qwen V8 packaged-like Windows dedicated native cleanup QA
 on:
   push:
     branches:
-      - qa/qwen-windows-native-dec26
+      - qa/qwen-windows-dedicated-v8-dec26
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   native-qa:
-    if: github.ref == 'refs/heads/qa/qwen-windows-native-dec26'
+    if: github.ref == 'refs/heads/qa/qwen-windows-dedicated-v8-dec26'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -29,7 +29,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-v7-synthetic'
+          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-v8-synthetic'
           if (Test-Path -LiteralPath $qaTemp) { throw 'Unexpected pre-existing synthetic temp' }
           New-Item -ItemType Directory -Path $qaTemp | Out-Null
           "TEMP=$qaTemp" >> $env:GITHUB_ENV

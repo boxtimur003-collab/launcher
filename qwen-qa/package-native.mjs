@@ -9,7 +9,7 @@ import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {build} from 'esbuild';
-import {assistantCleanupDefine} from '../scripts/assistant-cleanup-assembly.mjs';
+import {buildDedicated} from './build-dedicated.mjs';
 const require=createRequire(import.meta.url),asar=require('@electron/asar');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2),prepare=args.length===1&&args[0]==='--prepare-only';
@@ -32,8 +32,9 @@ for(const m of html.matchAll(/(?:src|href)="\.\/assets\/([^"]+)"/g))assert(names
 await fs.copyFile(path.join(source,'assistant-inference.html'),path.join(renderer,'assistant-inference.html'));
 for(const n of names)await fs.copyFile(path.join(source,'assets',n),path.join(renderer,'assets',n));
 await fs.writeFile(path.join(content,'package.json'),JSON.stringify({name:'timor-qwen-native-fixture',productName:'Timor Qwen native fixture',version:'1.0.0',private:true,main:'dist/main/index.js'}));
-const cleanupDefine=await assistantCleanupDefine();
-if(!prepare){const nativeBytes=Buffer.from(JSON.parse(cleanupDefine.__TIMOR_ASSISTANT_CLEANUP_ASSEMBLY__),'base64'),nativeSha=JSON.parse(cleanupDefine.__TIMOR_ASSISTANT_CLEANUP_ASSEMBLY_SHA256__);assert(nativeBytes.length>=1024&&nativeBytes.length<=65536&&createHash('sha256').update(nativeBytes).digest('hex')===nativeSha,'Missing or invalid exact native assembly');}
+const helper=prepare?null:await buildDedicated(stage);
+// Exact old production adapter is kept dormant and receives no DLL bytes.
+const cleanupDefine={__TIMOR_QA_DEDICATED_HELPER_SHA256__:JSON.stringify(helper?.digest??''),__TIMOR_ASSISTANT_CLEANUP_ASSEMBLY__:JSON.stringify(''),__TIMOR_ASSISTANT_CLEANUP_ASSEMBLY_SHA256__:JSON.stringify('')};
 const result=await build({bundle:true,define:cleanupDefine,platform:'node',target:'node20',format:'cjs',sourcemap:false,external:['electron'],entryPoints:[path.join(root,'qwen-qa','native-main.ts')],outfile:path.join(main,'index.js'),metafile:true});
 assert(Object.keys(result.metafile.inputs).every(p=>!/(?:firebase|updater|vpn|help|store\.ts|ipc\.ts|instances\.ts|windowsCleanupNative)/i.test(p)),'Unexpected production integration in fixture');
 await asar.createPackage(content,out);
@@ -56,6 +57,7 @@ if(!prepare){
  const resources=path.join(runtime,'resources');assert((await fs.lstat(resources)).isDirectory());
  const defaultApp=path.join(resources,'default_app.asar');if((await fs.lstat(defaultApp)).isFile())await fs.unlink(defaultApp); // our copied disposable runtime only
  await fs.copyFile(out,path.join(resources,'app.asar'),(await import('node:fs')).constants.COPYFILE_EXCL);
+ assert(helper);const helperPath=path.join(resources,'TimorAssistantCleanup.exe');await fs.copyFile(helper.output,helperPath,(await import('node:fs')).constants.COPYFILE_EXCL);assert.equal(await hashFile(helperPath),helper.digest);
  const privateRoot=path.join(stage,'private'),home=path.join(privateRoot,'home'),temp=path.join(privateRoot,'temp');
  const roaming=path.join(home,'AppData','Roaming'),local=path.join(home,'AppData','Local');
  for(const p of [temp,roaming,local])await fs.mkdir(p,{recursive:true});
