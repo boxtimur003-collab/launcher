@@ -277,6 +277,12 @@ def appearance(browser,platform,w,h,do_pointer=False):
         expect(page.get_by_role('switch',name='Быстрые пузыри',exact=True)).to_be_checked()
         page.evaluate("(()=>{let n=17;Math.random=()=>{n=(n*1664525+1013904223)>>>0;return n/2**32;};})()")
         chat_view(page,platform);assert_chat_wall(page,platform,'bubbles')
+        if platform=='windows':
+            # Real Friends.tsx has page tg-page > tg-layout > tg-main > chat.
+            # Capture ancestor dimensions as evidence rather than masking the
+            # old fixture's percentage-height collapse with an artificial height.
+            page.evaluate("async()=>{await Promise.all(document.querySelector('.tg-page').getAnimations().map(a=>a.finished.catch(()=>{})));await Promise.all(document.querySelector('.tg-chat-panel').getAnimations().map(a=>a.finished.catch(()=>{})));}")
+            record('windows-chat-layout-diagnostic',viewport=f'{w}x{h}',heights=page.evaluate("Object.fromEntries(['.main','.tg-page','.tg-layout','.tg-main','.tg-chat-panel','.chat-wrap','canvas.style-fx-chat'].map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return [s,{width:r.width,height:r.height,clientHeight:e.clientHeight,display:getComputedStyle(e).display}]}))"))
         economy=backing(page,platform)
         assert economy['pixels']<=500000,economy
         assert economy['cssW']>100 and economy['cssH']>100,economy
