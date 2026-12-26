@@ -1,13 +1,14 @@
 import {app,BrowserWindow,dialog,ipcMain,powerMonitor} from 'electron';
 import {calibrateModel,downloadCuratedModel,readModelPreference,saveModelPreference,removeOtherCurated} from './assistantModelSetup';
-import {findCuratedModel,isManagedModelReady,allowsModel,supportsLocalAssistant,MODEL_LICENSE,MODEL_REPO,LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,type ModelBudget,type CalibrationResult,type CuratedModelId,type SetupProgress} from '../shared/assistantModelCatalog';
+import {findCuratedModel,isManagedModelReady,allowsModel,supportsLocalAssistant,MODEL_LICENSE,MODEL_REPO,LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,type ModelBudget,type CalibrationResult,type CuratedModelId,type SetupProgress} from '../shared/assistantModelCatalog';
 import type {ProgressEvent} from '../shared/types';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
-import {BuildAssistantSession,verifySelectedGguf,type AssistantTransactionAdapter,type LocalPlannerRunner} from './buildAssistant';
+import {BuildAssistantSession,type AssistantTransactionAdapter,type LocalPlannerRunner} from './buildAssistant';
 import {SandboxAssistantRunner,MODEL_MAX,type PickedModel} from './localAssistantRunner';
+import {openReadOnlyAssistantModel} from './assistantReadOnlyModel';
 import {AssistantInferenceDrain,ASSISTANT_DRAIN_FAILURE} from './assistantInferenceDrain';
 import {getSettings,getInstanceRootEpoch} from './store';
 import {assistantDirectoryIdentity,readAssistantInstance,writeAssistantRam,beginAssistantMutation,assistantMutationBusy,ordinaryAssistantWorkBusy} from './assistantInstanceGuard';
@@ -23,7 +24,7 @@ import {RamJournalStore,restoreRam,sameRamTarget,sameRamDirectory,priorRamJourna
 const supported=()=>supportsLocalAssistant(process.platform,process.arch,app.isPackaged);
 const assistantInstance=(id:string)=>readAssistantInstance(getSettings().instancesDir,id);
 const identityOf=(id:string)=>assistantDirectoryIdentity(getSettings().instancesDir,id);
-const assertModelReady=()=>{if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_NATIVE_CLEANUP_READY)throw new Error('Локальная модель пока проходит проверку Windows.');};
+const assertModelReady=()=>{if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_MANUAL_READONLY_READY)throw new Error('Локальная модель пока проходит проверку Windows.');};
 const assertMutationReady=()=>{if(!LOCAL_RAM_MUTATION_RELEASE_READY)throw new Error('Изменение ОЗУ помощником пока проходит проверку Windows.');};
 let externalBusy:(id:string)=>boolean=()=>false;
 export function setAssistantExternalBusy(probe:(id:string)=>boolean):void{externalBusy=probe;}
@@ -48,7 +49,7 @@ class LocalAssistantHost{
  }
  async resetSetup():Promise<LocalAssistantState>{this.assert();if(this.busy||this.busySetup())throw Error('Помощник занят.');const epoch=this.accountEpoch;this.busy=true;try{this.calibration=null;this.cachedModelId=null;await saveModelPreference(this.modelCache,null);if(epoch!==this.accountEpoch)throw Error('Сеанс изменился.');this.assert();}finally{this.busy=false;}return this.state();}
  async download(win:BrowserWindow,id:unknown):Promise<LocalAssistantState>{
-  this.assert();assertModelReady();if(!LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY)throw Error('Автоматическая загрузка пока недоступна. Выберите готовый официальный Q3 вручную.');this.inferenceDrain.assertReady();if(this.busy||this.busySetup())throw Error('Помощник занят.');const m=findCuratedModel(id);if(!m||!isManagedModelReady(m.id)||!this.calibration?.eligible.includes(m.id)||!allowsModel(this.budget(),m))throw Error('Сначала подберите модель и проверьте свободные ресурсы.');
+  this.assert();assertModelReady();if(!LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY||!LOCAL_ASSISTANT_NATIVE_CLEANUP_READY)throw Error('Автоматическая загрузка пока недоступна. Выберите готовый официальный Q3 вручную.');this.inferenceDrain.assertReady();if(this.busy||this.busySetup())throw Error('Помощник занят.');const m=findCuratedModel(id);if(!m||!isManagedModelReady(m.id)||!this.calibration?.eligible.includes(m.id)||!allowsModel(this.budget(),m))throw Error('Сначала подберите модель и проверьте свободные ресурсы.');
   const epoch=this.accountEpoch;
   const choice=await dialog.showMessageBox(win,{type:'question',title:'Локальная модель',message:`${m.label} · ${(m.size/1024**2).toFixed(0)} МиБ`,detail:`Скачать или проверить локальную копию из официального ${MODEL_REPO}, лицензия ${MODEL_LICENSE}. При загрузке соединение только с Hugging Face и его CDN. Предыдущий файл из управляемого кеша заменяется после полной проверки. Свои GGUF-файлы не затрагиваются.`,buttons:['Отмена','Скачать / использовать'],cancelId:0,defaultId:0,noLink:true});
   this.assert();if(epoch!==this.accountEpoch||choice.response!==1)return this.state();if(this.busy||this.busySetup()||!allowsModel(this.budget(),m))throw Error('Ресурсы изменились.');
@@ -117,8 +118,8 @@ class LocalAssistantHost{
  }
  state():LocalAssistantState{
   let canUndo=false;try{const j=LOCAL_RAM_MUTATION_RELEASE_READY&&supported()?this.journal.get():null;if(j?.status==='committed'){canUndo=this.priorMatches(j);if(!canUndo)this.recovery='Последний журнал не привязан к этой папке сборок. Он сохранён без изменений.';}}catch{this.recovery='Журнал восстановления недоступен.'}
-  const modelRuntimeReady=supported()&&LOCAL_MODEL_RUNTIME_RELEASE_READY&&LOCAL_ASSISTANT_NATIVE_CLEANUP_READY&&!this.inferenceDrain.failed;
-  return {available:supported(),modelRuntimeReady,managedDownloadReady:modelRuntimeReady&&LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,mutationReady:supported()&&LOCAL_RAM_MUTATION_RELEASE_READY,settling:this.inferenceDrain.pending&&!this.busy,enabled:this.enabled,busy:this.busy||this.busySetup(),model:this.model?{name:this.model.name,size:this.model.size}:null,canUndo,recovery:this.inferenceDrain.failed?ASSISTANT_DRAIN_FAILURE:this.recovery,calibration:this.calibration,setup:this.setupProgress,cachedModelId:this.cachedModelId};
+  const modelRuntimeReady=supported()&&LOCAL_MODEL_RUNTIME_RELEASE_READY&&LOCAL_ASSISTANT_MANUAL_READONLY_READY&&!this.inferenceDrain.failed;
+  return {available:supported(),modelRuntimeReady,managedDownloadReady:modelRuntimeReady&&LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY&&LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,mutationReady:supported()&&LOCAL_RAM_MUTATION_RELEASE_READY,settling:this.inferenceDrain.pending&&!this.busy,enabled:this.enabled,busy:this.busy||this.busySetup(),model:this.model?{name:this.model.name,size:this.model.size}:null,canUndo,recovery:this.inferenceDrain.failed?ASSISTANT_DRAIN_FAILURE:this.recovery,calibration:this.calibration,setup:this.setupProgress,cachedModelId:this.cachedModelId};
  }
  enable(value:boolean):LocalAssistantState{
   if(!supported()||typeof value!=='boolean')throw new Error('Только в Windows EXE.');
@@ -142,9 +143,11 @@ class LocalAssistantHost{
   this.setupJob=job;this.setupProgress={phase:'verifying'};
   const timer=setTimeout(()=>job.controller.abort(),60_000);timer.unref?.();
   try{
-   // Verify the exact selected ordinary file now; the isolated runner will verify
-   // the staged private copy again before inference. Failed selection keeps the previous model.
-   await verifySelectedGguf(file,stat.size,expected,job.controller.signal);
+   // Verify and close a read-only descriptor now. Each explicit inference
+   // reopens and verifies the selected file on one new owned descriptor.
+   // The common drain latches a close failure even during picker verification.
+   const checkRunner=this.inferenceDrain.wrap({generate:async(_prompt,signal)=>{const checked=await openReadOnlyAssistantModel(file,stat.size,expected,signal);await checked.close();return '';},stop:()=>undefined});
+   await checkRunner.generate('',job.controller.signal);
    this.assert();if(epoch!==this.accountEpoch||job.controller.signal.aborted)throw Error('Проверка модели остановлена.');
    this.model={path:file,name:path.basename(file),size:stat.size,digest:expected};
   }finally{clearTimeout(timer);if(this.setupJob===job){this.setupJob=null;this.setupProgress=null;}}
@@ -224,8 +227,7 @@ class LocalAssistantHost{
   if(!supported()||!LOCAL_RAM_MUTATION_RELEASE_READY)return;
   try{const j=this.journal.get();if(j?.status==='prepared'){this.restore(j);this.recovery='Незавершённое изменение ОЗУ отменено.';}}
   catch{this.recovery='Не удалось автоматически восстановить ОЗУ. Проверьте настройки сборки; ничего не перезаписано.';}
-  // Never scan/delete old inference paths at startup. Interrupted private copies remain inert.
-  // The runner alone disposes its own captured ordinary file by native identity.
+  // Never scan/delete old inference paths at startup. Manual weights remain read-only.
  }
  draft(id:string,kind:AssistantBugKind):string{this.assert();return assistantBugDraft(kind,app.getVersion(),assistantInstance(id).mcVersion);}
 }

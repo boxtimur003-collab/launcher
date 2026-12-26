@@ -46,7 +46,7 @@ test('cleanup deadline is explicit failure, never success, and late cleanup reje
 test('native disposal alone permits cold helper startup beyond four seconds, stays bounded and never treats timeout as success',async t=>{
  assert.equal(ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS,35_000);
  const native=readFileSync('src/main/assistantCleanupNative.ts','utf8'),runner=readFileSync('src/main/localAssistantRunner.ts','utf8');
- assert.match(native,/timeout:30_000/);assert.match(runner,/temp\.dispose\(\),ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS/);
+ assert.match(native,/timeout:30_000/);assert.doesNotMatch(runner,/temp\.dispose|ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS/);assert.match(runner,/streamClosed\)try\{if\(source\)await source\.close\(\);disposed=true/);const readonlySource=readFileSync('src/main/assistantReadOnlyModel.ts','utf8');assert.match(readonlySource,/awaitAssistantCleanupStep\(\(\)=>handle\.close\(\)\)/);
  assert.match(runner,/awaitAssistantCleanupStep\(\(\)=>isolated!\.clearStorageData\(\)\)/);
  t.mock.timers.enable({apis:['setTimeout']});let settled=false;
  const slow=awaitAssistantCleanupStep(()=>new Promise<boolean>(resolve=>setTimeout(()=>resolve(true),5000)),ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS);

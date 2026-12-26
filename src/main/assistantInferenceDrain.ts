@@ -1,6 +1,6 @@
 import type {LocalPlannerRunner} from './buildAssistant';
 /** A rejected cleanup/termination cannot silently become an available model. */
-export const ASSISTANT_DRAIN_FAILURE='Не удалось подтвердить остановку или очистку локальной модели. Новые запуски заблокированы до перезапуска лаунчера; обходное удаление не выполнялось.';
+export const ASSISTANT_DRAIN_FAILURE='Не удалось подтвердить остановку или закрытие ресурсов локальной модели. Новые запуски заблокированы до перезапуска лаунчера; файл модели не изменялся помощником.';
 export class AssistantCleanupFailure extends Error{
  constructor(){super(ASSISTANT_DRAIN_FAILURE);this.name='AssistantCleanupFailure';}
 }
@@ -15,7 +15,7 @@ export class AssistantInferenceDrain{
  get failed():boolean{return this.failedCleanup;}
  assertReady():void{
   if(this.failedCleanup)throw new AssistantCleanupFailure();
-  if(this.token)throw new Error('Предыдущая локальная модель ещё останавливается и очищает временные данные.');
+  if(this.token)throw new Error('Предыдущая локальная модель ещё останавливается и закрывает свои ресурсы.');
  }
  wrap(runner:LocalPlannerRunner):LocalPlannerRunner{
   return {generate:(prompt,signal)=>this.run(()=>runner.generate(prompt,signal)),stop:()=>{

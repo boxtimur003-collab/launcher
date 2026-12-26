@@ -1,4 +1,3 @@
-import { HelpReadiness } from '../components/HelpReadiness';
 import { GlobalVisualSettings } from '../components/GlobalVisualSettings';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { GatePin } from '../social/Gate';
@@ -436,7 +435,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
           <AudioSection />
         </Fold><Fold title="Чаты и данные" defaultOpen>
           <ChatDataSection />
-        </Fold><Fold title="Помощь владельца" defaultOpen><HelpReadiness /></Fold></>}
+        </Fold></>}
         {activeGroup==='system'&&<><Fold title="Работа в фоне и игровая активность" defaultOpen>
           <BackgroundSection />
         </Fold><Fold title="Подключение" defaultOpen>

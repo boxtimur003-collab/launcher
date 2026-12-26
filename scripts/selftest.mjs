@@ -8,7 +8,7 @@ const entries = readdirSync('tests')
   .filter((f) => /\.test\.tsx?$/.test(f))
   .map((f) => `tests/${f}`);
 // The React fixture is intentionally outside the Node-only TypeScript include.
-entries.push('scripts/release-news-ui.test.tsx','scripts/updater-layout-ui.test.tsx','scripts/catalog-filters-ui.test.tsx','scripts/ordinary-admin-ui.test.tsx','scripts/map-catalog-ui.test.tsx','scripts/help-readiness-ui.test.tsx');
+entries.push('scripts/release-news-ui.test.tsx','scripts/updater-layout-ui.test.tsx','scripts/catalog-filters-ui.test.tsx','scripts/ordinary-admin-ui.test.tsx','scripts/map-catalog-ui.test.tsx');
 await build({
   entryPoints: entries,
   outdir: 'dist/tests',

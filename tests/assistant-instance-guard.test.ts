@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {readAssistantInstance,writeAssistantRam,assistantDirectoryIdentity,beginAssistantMutation,isAssistantMutating,assistantMutationBusy,withOrdinaryAssistantGuard,ordinaryAssistantWorkBusy} from '../src/main/assistantInstanceGuard';
 import {assistantCleanupOps} from '../src/main/assistantCleanupOps';
-import {LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY} from '../src/shared/assistantModelCatalog';
+import {LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY} from '../src/shared/assistantModelCatalog';
 
 const raw={id:'fixture',createdAt:123,name:'Fixture',mcVersion:'1.20.1',loader:'vanilla',loaderVersion:null,ramMb:null,jvmArgs:'',arbitraryPreservedField:{marker:'inert'}};
 async function fixture(fn:(root:string,dir:string,file:string)=>Promise<void>):Promise<void>{
@@ -49,11 +49,11 @@ test('AI mutation lease mutually excludes ordinary modifying IPC; opaque owner o
  assert(ordinaryAssistantWorkBusy());assert.throws(()=>beginAssistantMutation('fixture'));done();await pending;assert(!ordinaryAssistantWorkBusy());
 });
 test('all native model/cleanup/mutation gates hard off and no arbitrary GGUF default cleanup',async()=>{
- assert.equal(LOCAL_MODEL_RUNTIME_RELEASE_READY,false);assert.equal(LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,false);assert.equal(LOCAL_RAM_MUTATION_RELEASE_READY,false);
+ assert.equal(LOCAL_MODEL_RUNTIME_RELEASE_READY,false);assert.equal(LOCAL_ASSISTANT_MANUAL_READONLY_READY,false);assert.equal(LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,false);assert.equal(LOCAL_RAM_MUTATION_RELEASE_READY,false);
  assert.deepEqual(await assistantCleanupOps.inspect(['/synthetic/no-access']),[null]);assert.deepEqual(await assistantCleanupOps.remove([{path:'/synthetic/no-access',size:1,fingerprint:'fixture'}]),[false]);
  const host=readFileSync('src/main/localAssistant.ts','utf8'),runner=readFileSync('src/main/localAssistantRunner.ts','utf8'),temp=readFileSync('src/main/assistantTemp.ts','utf8'),setup=readFileSync('src/main/assistantModelSetup.ts','utf8');
  assert.match(host,/assertModelReady\(\)/);assert.match(host,/assertMutationReady\(\)/);assert.match(host,/pinned\.sha256/);assert.match(host,/stat\.size!==pinned\.size/);
- assert.match(runner,/!LOCAL_MODEL_RUNTIME_RELEASE_READY\|\|!LOCAL_ASSISTANT_NATIVE_CLEANUP_READY/);
+ assert.match(runner,/!LOCAL_MODEL_RUNTIME_RELEASE_READY\|\|!LOCAL_ASSISTANT_MANUAL_READONLY_READY/);
  assert.doesNotMatch(temp+setup,/windowsCleanupNative/);assert.match(temp,/removeCapturedAssistantFile/);
 });
 

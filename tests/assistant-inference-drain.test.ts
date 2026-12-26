@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {AssistantInferenceDrain,AssistantCleanupFailure,ASSISTANT_DRAIN_FAILURE} from '../src/main/assistantInferenceDrain';
 import {BuildAssistantSession} from '../src/main/buildAssistant';
 import type {AssistantContext} from '../src/shared/buildAssistant';
-import {LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,MODEL_CATALOG} from '../src/shared/assistantModelCatalog';
+import {LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY,MODEL_CATALOG} from '../src/shared/assistantModelCatalog';
 const ctx:AssistantContext={build:{instanceId:'fixture',mcVersion:'1.21.1',loader:'fabric',loaderVersion:'0.17.2',ramMb:2048,nickname:'Player',options:{},installedSha1:[],occupiedFiles:[],running:false},hardware:{totalRamMb:16384,freeRamMb:12288,cpuThreads:8,gpuTier:'unknown',freeDiskMb:5000},candidates:[]};
 const text='Установи ОЗУ до 4096 МБ',answer=JSON.stringify({version:1,actions:[{kind:'ram',mb:4096}]});
 function deferred(){let resolve!:(s:string)=>void,reject!:(e:unknown)=>void;const promise=new Promise<string>((r,j)=>{resolve=r;reject=j;});return {promise,resolve,reject};}
@@ -34,12 +34,12 @@ test('synchronous native stop failure also latches before late runner settlement
  assert.equal(await independent.wrap({generate:async()=>answer,stop:()=>undefined}).generate('fixture',new AbortController().signal),answer);
 });
 test('all production gates remain false; native managed download is separately blocked before dialog/network, manual exact Q3 remains separate',()=>{
- for(const gate of [LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY])assert.equal(gate,false);
+ for(const gate of [LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY,LOCAL_RAM_MUTATION_RELEASE_READY,LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY])assert.equal(gate,false);
  assert.equal(MODEL_CATALOG[0].size,432041824);assert.equal(MODEL_CATALOG[0].sha256,'590d2479d401db206fe12a4562294d2de6211e06338a6e34fbad64b32f1469d0');
  const host=readFileSync('src/main/localAssistant.ts','utf8'),ui=readFileSync('src/renderer/components/LocalAssistantDock.tsx','utf8'),runner=readFileSync('src/main/localAssistantRunner.ts','utf8');
  const download=host.slice(host.indexOf('async download('),host.indexOf('private accountEpoch='));assert.ok(download.indexOf('!LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY')>=0&&download.indexOf('!LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY')<download.indexOf('dialog.showMessageBox'));assert.ok(download.indexOf('dialog.showMessageBox')<download.indexOf('downloadCuratedModel('));
- const pick=host.slice(host.indexOf('async pick('),host.indexOf('clearModel()'));assert.doesNotMatch(pick,/LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY/);assert.match(pick,/verifySelectedGguf\(file,stat.size,expected/);
+ const pick=host.slice(host.indexOf('async pick('),host.indexOf('clearModel()'));assert.doesNotMatch(pick,/LOCAL_ASSISTANT_MANAGED_DOWNLOAD_READY/);assert.match(pick,/openReadOnlyAssistantModel\(file,stat.size,expected/);
  assert.match(host,/private readonly inferenceDrain=new AssistantInferenceDrain/);assert.match(host,/busySetup\(\).*this.inferenceDrain.pending/);assert.match(host,/this.inferenceDrain.wrap\(new SandboxAssistantRunner/);assert.match(host,/this.inferenceRunner\('ram'\)/);assert.match(host,/this.inferenceRunner\('diagnosis'\)/);
  const invalidate=host.slice(host.indexOf('invalidateBoundary()'),host.indexOf('stop(cancelDownload'));assert.doesNotMatch(invalidate,/inferenceDrain\s*=/);
- assert.match(ui,/disabled=\{!state.managedDownloadReady/);assert.match(ui,/api.pickModel\(MODEL_CATALOG\[0\].sha256\)/);assert.match(ui,/Ожидаем завершения остановки и очистки предыдущей модели/);assert.match(runner,/streamClosed\)try\{disposed=await awaitAssistantCleanupStep\(\(\)=>temp\.dispose\(\),ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS\)/);assert.match(runner,/streamClosed=stream\.closed/);assert.match(runner,/if\(!disposed\|\|!boundaryClosed\)throw new AssistantCleanupFailure/);
+ assert.match(ui,/disabled=\{!state.managedDownloadReady/);assert.match(ui,/api.pickModel\(MODEL_CATALOG\[0\].sha256\)/);assert.match(ui,/Ожидаем завершения остановки и закрытия ресурсов предыдущей модели/);assert.match(runner,/streamClosed\)try\{if\(source\)await source\.close\(\);disposed=true/);assert.match(runner,/streamClosed=stream\.closed/);assert.match(runner,/if\(!disposed\|\|!boundaryClosed\)throw new AssistantCleanupFailure/);
 });

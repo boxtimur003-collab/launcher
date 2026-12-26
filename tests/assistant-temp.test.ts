@@ -52,5 +52,5 @@ test('parent junction swapped after creation refuses native removal',()=>sandbox
 
 test('disabled startup does not enumerate inference temp directories; runner never path-deletes',()=>{
  const host=readFileSync('src/main/localAssistant.ts','utf8'),recover=host.slice(host.indexOf('recover():void'),host.indexOf('draft(id:'));
- assert.doesNotMatch(recover,/readdir|rmSync|unlink|assistant-temp/);const runner=readFileSync('src/main/localAssistantRunner.ts','utf8');assert.doesNotMatch(runner,/fsp\.rm|unlink|createReadStream\(modelFile/);assert.match(runner,/openVerifiedAssistantTemp/);assert.match(runner,/streamClosed\)try\{disposed=await awaitAssistantCleanupStep\(\(\)=>temp\.dispose\(\),ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS\)/);assert.match(runner,/streamClosed=stream\.closed/);
+ assert.doesNotMatch(recover,/readdir|rmSync|unlink|assistant-temp/);const runner=readFileSync('src/main/localAssistantRunner.ts','utf8');assert.doesNotMatch(runner,/fsp\.rm|unlink|createReadStream\(modelFile/);assert.match(runner,/openReadOnlyAssistantModel/);assert.match(runner,/streamClosed\)try\{if\(source\)await source\.close\(\);disposed=true/);assert.match(runner,/streamClosed=stream\.closed/);
 });

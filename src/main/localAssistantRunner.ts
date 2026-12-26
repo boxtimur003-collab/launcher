@@ -1,4 +1,4 @@
-import {LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY} from '../shared/assistantModelCatalog';
+import {LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_MANUAL_READONLY_READY,MODEL_CATALOG,MODEL_CAP} from '../shared/assistantModelCatalog';
 import { BrowserWindow, protocol, session } from 'electron';
 import fsp from 'node:fs/promises';
 import { Readable } from 'node:stream';
@@ -6,12 +6,11 @@ import {finished} from 'node:stream/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { LocalPlannerRunner } from './buildAssistant';
-import {awaitAssistantOwnedOperation,awaitAssistantCleanupStep,ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS,type AssistantOwnedBoundary} from './assistantOwnedOperation';
+import {awaitAssistantOwnedOperation,awaitAssistantCleanupStep,type AssistantOwnedBoundary} from './assistantOwnedOperation';
 import {AssistantCleanupFailure} from './assistantInferenceDrain';
-import { createAssistantTemp,verifyAssistantTemp,openVerifiedAssistantTemp } from './assistantTemp';
-import { dataDir } from './paths';
+import {openReadOnlyAssistantModel,type ReadOnlyAssistantModel} from './assistantReadOnlyModel';
 
-export const MODEL_MAX = 700*1024*1024;
+export const MODEL_MAX = MODEL_CAP;
 export const LOCAL_AI_SCHEME='timor-ai';
 /** Call before Electron ready. Only an isolated, memory-only session registers a handler. */
 export function registerLocalAiScheme():void{
@@ -35,23 +34,18 @@ export class SandboxAssistantRunner implements LocalPlannerRunner{
  }
  async generate(prompt:string,callerSignal:AbortSignal):Promise<string>{
   const signal=AbortSignal.any([callerSignal,this.lifetime.signal]);
-  if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_NATIVE_CLEANUP_READY)throw new Error('Локальная модель пока проходит проверку Windows.');
+  if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_MANUAL_READONLY_READY)throw new Error('Локальная модель пока проходит проверку Windows.');
   if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');
-  const temp=await createAssistantTemp(dataDir,this.model.size);
+  const pinned=MODEL_CATALOG[0];if(this.model.size!==pinned.size||this.model.digest!==pinned.sha256)throw Error('Разрешена только точная официальная Qwen Q3.');
+  let source:ReadOnlyAssistantModel|null=null;
   let isolated:Electron.Session|null=null;
   let openingModel:Promise<Readable>|null=null;
   let output:string|undefined,failed=false,failure:unknown,disposed=false,boundaryClosed=true;
   try{
    if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');
-   const stat=await fsp.lstat(this.model.path,{bigint:true});
-   if(!stat.isFile()||stat.isSymbolicLink()||stat.size!==BigInt(this.model.size)||stat.size>BigInt(MODEL_MAX))throw new Error('Файл модели изменился.');
-   // Capture source and destination descriptors, never reopen the staged copy by path.
-   const source=await fsp.open(this.model.path,'r');try{const opened=await source.stat({bigint:true});if(!opened.isFile()||opened.dev!==stat.dev||opened.ino!==stat.ino||opened.size!==stat.size)throw new Error('Файл модели изменился.');await temp.check();
-    const buffer=Buffer.allocUnsafe(Math.min(1024*1024,this.model.size));let offset=0;
-    while(offset<this.model.size){if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');const {bytesRead}=await source.read(buffer,0,Math.min(buffer.length,this.model.size-offset),offset);if(!bytesRead)throw Error('Файл модели изменился.');let written=0;while(written<bytesRead){const {bytesWritten}=await temp.handle.write(buffer,written,bytesRead-written,offset+written);if(!bytesWritten)throw Error('Не удалось записать модель.');written+=bytesWritten;}offset+=bytesRead;}await temp.check();
-   }finally{await source.close();}
-   await temp.handle.sync();const verified=await verifyAssistantTemp(temp,this.model.size,this.model.digest,signal);
+   source=await openReadOnlyAssistantModel(this.model.path,this.model.size,this.model.digest,signal);
    if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');
+   const verifiedSource=source;
    const partition='timor-assistant-'+randomUUID();
    isolated=session.fromPartition(partition,{cache:false});
    isolated.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
@@ -65,7 +59,7 @@ export class SandboxAssistantRunner implements LocalPlannerRunner{
      if(url.hostname!=='local'||url.search||url.hash)return denied();
      if(url.pathname==='/model'){
        if(servedModel)return denied();servedModel=true;
-       openingModel=openVerifiedAssistantTemp(temp,verified,signal);
+       openingModel=verifiedSource.openStream(signal);
        const stream=await openingModel;
        if(signal.aborted||this.stopped){stream.destroy();return denied();}
        const body=Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>;
@@ -92,6 +86,7 @@ export class SandboxAssistantRunner implements LocalPlannerRunner{
    if(signal.aborted||this.stopped||boundary.dead())throw new Error('ИИ остановлен.');
    const result:unknown=await awaitAssistantOwnedOperation(signal,boundary,()=>contents.executeJavaScript('window.runLocalAssistant('+JSON.stringify(prompt)+','+JSON.stringify(this.mode)+')',false));
    if(signal.aborted||this.stopped||typeof result!=='string')throw new Error('ИИ остановлен или не вернул ответ.');
+   await verifiedSource.assertFullyServed();if(signal.aborted||this.stopped||boundary.dead())throw new Error('ИИ остановлен.');
    output=result;
   }catch(error){failed=true;failure=error;}
   finally{
@@ -113,11 +108,11 @@ export class SandboxAssistantRunner implements LocalPlannerRunner{
     }else streamClosed=true;
     if(!streamClosed)boundaryClosed=false;
    }catch{boundaryClosed=false;}
-   // Do not touch the captured file if its read stream is not confirmed closed.
-   if(streamClosed)try{disposed=await awaitAssistantCleanupStep(()=>temp.dispose(),ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS);}catch{disposed=false;}
+   // Close only our read-only descriptor, after confirmed stream drain.
+   // Acquisition failures close internally; an uncertain close latches failure.
+   if(streamClosed)try{if(source)await source.close();disposed=true;}catch{disposed=false;}
    if(isolated)try{await awaitAssistantCleanupStep(()=>isolated!.clearStorageData());}catch{boundaryClosed=false;}
-   // A cleanup timeout is classified failure; the host drain latches and
-   // never admits more inference this process. No path deletion fallback.
+   // A closure timeout latches the host drain. No file write or deletion.
   }
   if(!disposed||!boundaryClosed)throw new AssistantCleanupFailure();
   if(failed)throw failure;
