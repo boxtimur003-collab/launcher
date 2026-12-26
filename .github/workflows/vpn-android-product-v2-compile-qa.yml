@@ -1,0 +1,108 @@
+name: Android Next product dormant VPN v1/v2 compile-only QA
+on:
+  push:
+    branches: [qa/vpn-android-product-v2-compile-dec26]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/qa/vpn-android-product-v2-compile-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+      TIMOR_ANDROID_NEXT: '1'
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Confirm exact selected product source and no signing inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-files | wc -l)" -eq 428
+          test "$(git ls-files '.github/workflows/*')" = '.github/workflows/vpn-android-product-v2-compile-qa.yml'
+          if git ls-files | grep -Ei '\.(pem|key|p12|pfx|pkcs12|jks|keystore)$|(^|/)(key|signing|keystore)\.properties$|^(firebase|functions|server|android)/'; then exit 1; fi
+          sha256sum --strict -c QA-SOURCE-SHA256SUMS
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Require existing official SDK 35 and isolate generated Gradle state
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk"
+          test -f "$sdk/platforms/android-35/android.jar"
+          test -f "$sdk/platforms/android-35/source.properties"
+          grep -Eq '^AndroidVersion\.ApiLevel[[:space:]]*=[[:space:]]*35[[:space:]]*$' "$sdk/platforms/android-35/source.properties"
+          grep -E '^Pkg\.Revision[[:space:]]*=' "$sdk/platforms/android-35/source.properties"
+          sha256sum "$sdk/platforms/android-35/android.jar"
+          "$JAVA_HOME/bin/javac" -version
+          work="$(mktemp -d "$RUNNER_TEMP/vpn-android-gradle.XXXXXX")"
+          echo "GRADLE_USER_HOME=$work" >> "$GITHUB_ENV"
+      - name: Restore exact reviewed lock without lifecycle scripts and compile actual mobile bundle
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          node -e "const l=require('./package-lock.json'); for(const x of ['android','cli','core']) if(l.packages['node_modules/@capacitor/'+x].version!=='7.6.11') process.exit(1)"
+          npm run build:mobile
+          test -s dist/mobile/index.html
+          echo 'ACTUAL_PRODUCT_MOBILE_BUNDLE_PASS no app launched'
+      - name: Generate the exact Next Android project and check locked VPN integration
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/cap add android
+          node scripts/android-prepare.mjs
+          ./node_modules/.bin/cap sync android
+          grep -F 'applicationId "io.github.timorlauncher.app.next"' android/app/build.gradle
+          grep -E 'compileSdkVersion[[:space:]]*=[[:space:]]*35' android/variables.gradle
+          if grep -Eq 'signingConfigs?|storeFile|storePassword|keyAlias|keyPassword' android/app/build.gradle; then exit 1; fi
+          if grep -Eq 'BIND_VPN_SERVICE|android\.net\.VpnService' android/app/src/main/AndroidManifest.xml; then exit 1; fi
+          native=android/app/src/main/java/io/github/timorlauncher/app
+          cmp android-native/TimorPlugin.java "$native/TimorPlugin.java"
+          for f in AndroidVpnLockedBoundary.java AndroidVpnPermissionAdapterDraft.java VpnPermissionLifecycle.java AndroidVpnAttestationV1Draft.java AndroidVpnProviderAttestationV2Draft.java; do
+            cmp "android-native/vpnqa/$f" "$native/vpnqa/$f"
+          done
+          grep -F 'registerPlugin(TimorPlugin.class)' "$native/MainActivity.java"
+          if grep -R -F 'AndroidVpnProviderAttestationV2Draft' "$native" --include='*.java' --exclude='AndroidVpnProviderAttestationV2Draft.java'; then exit 1; fi
+          if grep -Eq 'AndroidVpnProviderAttestationV2Draft|AndroidVpnAttestationV1Draft' android/app/src/main/AndroidManifest.xml; then exit 1; fi
+      - name: Compile real release-variant Java including TimorPlugin with no APK assembly or signer
+        run: |
+          set -euo pipefail
+          source callmod/gradle-retry.sh
+          cd android
+          gradle_retry ./gradlew :app:compileReleaseJavaWithJavac --no-daemon \
+            -Dorg.gradle.internal.repository.max.retries=8 \
+            -Dorg.gradle.internal.repository.initial.backoff=2000 \
+            -Dorg.gradle.internal.http.connectionTimeout=60000 \
+            -Dorg.gradle.internal.http.socketTimeout=60000
+      - name: Confirm actual compiled Capacitor plugin and false gates; no APK output
+        run: |
+          set -euo pipefail
+          plugin="$(find android/app/build/intermediates/javac -type f -path '*/io/github/timorlauncher/app/TimorPlugin.class' -print -quit)"
+          test -n "$plugin"
+          classes="${plugin%/io/github/timorlauncher/app/TimorPlugin.class}"
+          pkg="$classes/io/github/timorlauncher/app/vpnqa"
+          for f in AndroidVpnLockedBoundary AndroidVpnPermissionAdapterDraft VpnPermissionLifecycle AndroidVpnAttestationV1Draft AndroidVpnProviderAttestationV2Draft; do test -f "$pkg/$f.class"; done
+          "$JAVA_HOME/bin/javap" -classpath "$classes" io.github.timorlauncher.app.TimorPlugin > "$RUNNER_TEMP/vpn-product-plugin-api.txt"
+          grep -F 'vpnAccountStatus(com.getcapacitor.PluginCall)' "$RUNNER_TEMP/vpn-product-plugin-api.txt"
+          grep -F 'cancelVpnAccountAccess(com.getcapacitor.PluginCall)' "$RUNNER_TEMP/vpn-product-plugin-api.txt"
+          for pair in 'AndroidVpnLockedBoundary:NATIVE_RECEIPT_AUTHORITY_PRESENT' 'AndroidVpnPermissionAdapterDraft:PLATFORM_PERMISSION_ENABLED' 'VpnPermissionLifecycle:PRODUCTION_ENABLED' 'AndroidVpnAttestationV1Draft:PRODUCTION_ENABLED' 'AndroidVpnProviderAttestationV2Draft:PRODUCTION_ENABLED'; do
+            cls="${pair%:*}";flag="${pair#*:}"
+            "$JAVA_HOME/bin/javap" -classpath "$classes" -constants "io.github.timorlauncher.app.vpnqa.$cls" | grep -F "$flag = false"
+          done
+          if grep -E 'AndroidVpnProviderAttestationV2Draft|vpnProvider|vpnConnect' "$RUNNER_TEMP/vpn-product-plugin-api.txt"; then exit 1; fi
+          if [[ -d android/app/build/outputs ]]; then test -z "$(find android/app/build/outputs -name '*.apk' -print -quit)"; fi
+          echo 'ANDROID_PRODUCT_VPN_V2_NATIVE_COMPILE_PASS exact mobile bundle, existing v1 locked status/cancel, dormant v1/v2 verifier classes; no APK, signer, launch, service, real user or routing.'
+          echo 'Actual Capacitor Android Next mobile bundle and release Java compiled, v1/v2 dormant native verifiers unreferenced; all VPN gates false, no APK/install/device/signing/VPN connection.' >> "$GITHUB_STEP_SUMMARY"
+      # No artifact upload, signing, production deployment, account/session, device or VPN service.
