@@ -1,0 +1,64 @@
+name: Synthetic Windows native PowerShell context diagnosis
+on:
+  push:
+    branches: [qa/assistant-native-context-diagnostic-dec26]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/qa/assistant-native-context-diagnostic-dec26'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify exact synthetic-only source pins and establish canonical scoped temp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pins = Get-Content -Raw -LiteralPath 'qa-source-pins.json' | ConvertFrom-Json
+          foreach ($pin in $pins) {
+            if ((Get-FileHash -LiteralPath $pin.path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pin.sha256) { throw 'Diagnostic source changed' }
+          }
+          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-native-context-diagnostic'
+          if (Test-Path -LiteralPath $qaTemp) { throw 'Unexpected pre-existing synthetic temp' }
+          New-Item -ItemType Directory -Path $qaTemp | Out-Null
+          "TEMP=$qaTemp" >> $env:GITHUB_ENV
+          "TMP=$qaTemp" >> $env:GITHUB_ENV
+      - name: Install exact existing lock without scripts, generate reversible trace
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qa-diagnostic/prepare-native-trace.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Obtain exact official Electron 44.12.2 Windows runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'assistant-diag-electron-44.12.2.zip'
+          $runtime = Join-Path $env:RUNNER_TEMP 'assistant-diag-electron-44.12.2'
+          if (Test-Path $zip) { throw 'Unexpected runtime file' }
+          if (Test-Path $runtime) { throw 'Unexpected runtime directory' }
+          curl.exe --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 240 'https://github.com/electron/electron/releases/download/v44.12.2/electron-v44.12.2-win32-x64.zip' --output $zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Item -LiteralPath $zip).Length -ne 158717608) { throw 'Electron runtime size mismatch' }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '32068f41ef9675b08358d9a0e90566eea3fdd5046ce259db0d7cce22fe83c821') { throw 'Electron runtime hash mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $runtime
+          "ASSISTANT_DIAG_RUNTIME=$runtime" >> $env:GITHUB_ENV
+      - name: Compare one synthetic native disposal in each restricted context
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node qa-diagnostic/package-and-compare.mjs --runtime "$env:ASSISTANT_DIAG_RUNTIME"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # No model weights, real profile, secrets, installer, signing, upload or retries.
