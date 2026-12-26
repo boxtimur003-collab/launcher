@@ -47,7 +47,7 @@ const reject=async(p:Promise<unknown>)=>{let failed=false;try{await p;}catch{fai
 // the synthetic root, and is now absent. No path-based cleanup by QA.
 const disposedOutcome=(before:string[],failed:boolean,raw?:string)=>{
  const observed=takeQaRunnerOutcome();assert(observed&&observed.failed===failed&&observed.disposed&&observed.boundaryClosed,'actual native disposal and runner closure required');
- assert.equal(observed.raw,raw);assert.equal(path.dirname(observed.stagedPath).toLowerCase(),tempRoot.toLowerCase());
+ assert.equal(observed.raw,raw);assert(observed.nativeDisposal?.ok===true&&observed.nativeDisposal.elapsedMs<35000,'native helper must actually report success before disposal deadline');assert.equal(path.dirname(observed.stagedPath).toLowerCase(),tempRoot.toLowerCase());
  assert(!before.includes(path.basename(observed.stagedPath)));assert.throws(()=>fs.lstatSync(observed.stagedPath),(e:NodeJS.ErrnoException)=>e.code==='ENOENT');
  assert.deepEqual(names().sort(),[...before].sort(),'only the captured inference temp may disappear');
  return observed;
@@ -90,7 +90,7 @@ async function run():Promise<void>{
  fs.mkdirSync(tempRoot);const unrelated=path.join(tempRoot,'inference-12345678-1234-1234-1234-123456789abc.gguf');fs.writeFileSync(unrelated,'UNRELATED',{flag:'wx'});
  const badBefore=names();const bad=new qa.SandboxAssistantRunner({...pinned,digest:'0'.repeat(64)});resetQaRunnerOutcome();
  await assert.rejects(bad.generate('synthetic bad digest',new AbortController().signal),/Контрольная сумма/);
- disposedOutcome(badBefore,true);assert.equal(windows.size,0);assert.equal(fs.readFileSync(unrelated,'utf8'),'UNRELATED');
+ const badReceipt=disposedOutcome(badBefore,true);results.push({mode:'bad-digest',disposed:true,ownedTempAbsent:true,nativeDisposeMs:badReceipt.nativeDisposal!.elapsedMs});assert.equal(windows.size,0);assert.equal(fs.readFileSync(unrelated,'utf8'),'UNRELATED');
  mark('wrong digest refused before any window; exact captured bad temp removed by actual native helper');
  const ctx:AssistantContext={build:{instanceId:'fixture',mcVersion:'1.20.1',loader:'vanilla',loaderVersion:null,ramMb:2048,nickname:'fixture',options:{},installedSha1:[],occupiedFiles:[],running:false},hardware:{totalRamMb:16384,freeRamMb:12288,cpuThreads:8,gpuTier:'integrated',freeDiskMb:50000},candidates:[]};
  const drain=new AssistantInferenceDrain();
@@ -103,27 +103,27 @@ async function run():Promise<void>{
    w.webContents.once('did-finish-load',()=>{checkpoint('sandbox-loaded-'+asked);observations=w.webContents.executeJavaScript(`Promise.all([fetch(${JSON.stringify(canary)}).then(()=>false,()=>true),fetch('/package.json').then(r=>r.status===404,()=>false),Promise.resolve(typeof require==='undefined'&&typeof window.timor==='undefined'&&crossOriginIsolated)])`);});
   };
   app.on('browser-window-created',observe);const before=names(),runner=new qa.SandboxAssistantRunner(pinned),start=Date.now();
-  resetQaRunnerOutcome();let raw:string;try{raw=await drain.wrap(runner).generate(request.prompt,new AbortController().signal);disposedOutcome(before,false,raw);drain.assertReady();checkpoint('actual-model-and-native-dispose-'+asked);}finally{app.off('browser-window-created',observe);}
+  resetQaRunnerOutcome();let raw:string,nativeDisposeMs=0;try{raw=await drain.wrap(runner).generate(request.prompt,new AbortController().signal);nativeDisposeMs=disposedOutcome(before,false,raw).nativeDisposal!.elapsedMs;drain.assertReady();checkpoint('actual-model-and-native-dispose-'+asked);}finally{app.off('browser-window-created',observe);}
   const parsed=parseRequestedRamProposal(raw,ctx,asked),json=JSON.parse(raw);
   assert(observations);assert.deepEqual(await observations,[true,true,true]);assert.equal(windows.size,0);
   assert.equal(fs.readFileSync(unrelated,'utf8'),'UNRELATED');
-  results.push({mode:'ram',asked,elapsedMs:Date.now()-start,json,exact:parsed!==null,productProposalReturned:true,ownedTempAbsent:true,disposed:true});
+  results.push({mode:'ram',asked,elapsedMs:Date.now()-start,json,exact:parsed!==null,qaRunnerReturned:true,ownedTempAbsent:true,disposed:true,nativeDisposeMs});
   assert(parsed?.actions[0]?.kind==='ram'&&parsed.actions[0].mb===asked,'real compact model output must match exact requested RAM');
   mark('real Windows packaged-like Electron compact Qwen '+asked+' MB, sandbox and forbidden fetches denied, actual native owned temp disposed');
  }
  checkpoint('start-diagnosis');
  const failure:FailureContext={operation:'launch',exitCode:1,markers:['java-version']};
  const before=names(),diagnosis=new qa.SandboxAssistantRunner(pinned,'diagnosis'),start=Date.now();
- resetQaRunnerOutcome();const raw=await drain.wrap(diagnosis).generate(failurePrompt(failure),new AbortController().signal),parsed=parseFailureModel(raw,failure);disposedOutcome(before,false,raw);drain.assertReady();
- results.push({mode:'diagnosis',elapsedMs:Date.now()-start,json:JSON.parse(raw),exact:parsed?.cause==='java-version',productProposalReturned:true,ownedTempAbsent:true,disposed:true});
+ resetQaRunnerOutcome();const raw=await drain.wrap(diagnosis).generate(failurePrompt(failure),new AbortController().signal),parsed=parseFailureModel(raw,failure);const diagReceipt=disposedOutcome(before,false,raw);drain.assertReady();
+ results.push({mode:'diagnosis',elapsedMs:Date.now()-start,json:JSON.parse(raw),exact:parsed?.cause==='java-version',qaRunnerReturned:true,ownedTempAbsent:true,disposed:true,nativeDisposeMs:diagReceipt.nativeDisposal!.elapsedMs});
  assert(parsed?.cause==='java-version');assert.equal(windows.size,0);assert.equal(fs.readFileSync(unrelated,'utf8'),'UNRELATED');
  mark('real fixed-marker diagnosis, no config writes, no fallback masquerading as model');
  // Abort only this fixture's window; no taskkill/firewall/elevation.
  checkpoint('start-cancel');
- const cancel=new qa.SandboxAssistantRunner(pinned),wrapped=drain.wrap(cancel),ctrl=new AbortController(),cancelBefore=names();let cancelAt=0,observed=false,blockedSecond:Promise<boolean>|null=null;
+ const cancel=new qa.SandboxAssistantRunner(pinned),wrapped=drain.wrap(cancel),ctrl=new AbortController(),cancelBefore=names();let cancelAt=0,stopAckMs=-1,observed=false,blockedSecond:Promise<boolean>|null=null;
  const cancelPrompt=compactRamPrompt('Установи ОЗУ до 4096 МБ',ctx)!.prompt;
  const onCancel=(_e:Electron.Event,w:BrowserWindow)=>{w.webContents.once('did-finish-load',()=>{observed=true;setTimeout(()=>{
-  cancelAt=Date.now();ctrl.abort();wrapped.stop();
+  cancelAt=Date.now();ctrl.abort();wrapped.stop();stopAckMs=Date.now()-cancelAt;assert(w.isDestroyed()&&stopAckMs<2000,'STOP must promptly destroy its exact owned window');
   // Synchronously try the next actual runner during STOP, before previous
   // native disposal. The shared barrier must refuse without creating a stage.
   assert(drain.pending);const candidate=drain.wrap(new qa.SandboxAssistantRunner(pinned));
@@ -133,16 +133,16 @@ async function run():Promise<void>{
   await assert.rejects(wrapped.generate(cancelPrompt,ctrl.signal),e=>e instanceof Error&&!(e instanceof AssistantCleanupFailure)&&/ИИ остановлен/.test(e.message));
  }finally{app.off('browser-window-created',onCancel);wrapped.stop();}
  assert(blockedSecond&&await blockedSecond,'second real runner blocked before prior cleanup');
- disposedOutcome(cancelBefore,true);assert(!drain.pending&&!drain.failed);drain.assertReady();
- assert(observed&&cancelAt>0);const cancelMs=Date.now()-cancelAt;assert(cancelMs<15000);assert.equal(windows.size,0);assert.equal(fs.readFileSync(unrelated,'utf8'),'UNRELATED');
- results.push({mode:'cancel',elapsedMs:cancelMs,stage:'sandbox loaded; interrupted near model fetch',ownedTempAbsent:true,disposed:true,boundaryClosed:true,drainReleased:true,blockedSecond:true});
+ const cancelReceipt=disposedOutcome(cancelBefore,true);assert(!drain.pending&&!drain.failed);drain.assertReady();
+ assert(observed&&cancelAt>0);const cancelMs=Date.now()-cancelAt;assert(cancelMs<50000);assert.equal(windows.size,0);assert.equal(fs.readFileSync(unrelated,'utf8'),'UNRELATED');
+ results.push({mode:'cancel',elapsedMs:cancelMs,stage:'sandbox loaded; interrupted near model fetch',stopAckMs,nativeDisposeMs:cancelReceipt.nativeDisposal!.elapsedMs,ownedTempAbsent:true,disposed:true,boundaryClosed:true,drainReleased:true,blockedSecond:true});
  mark('cancelled real sandbox terminated and native temp disposal proven before drain release; overlapping second inference refused');
  // A new real model inference may begin only AFTER the prior owned stage
  // is absent and the shared barrier has released. No fake recovery output.
  checkpoint('start-post-cancel');const afterBefore=names(),afterStarted=Date.now();resetQaRunnerOutcome();
  const afterRaw=await drain.wrap(new qa.SandboxAssistantRunner(pinned)).generate(cancelPrompt,new AbortController().signal);
- disposedOutcome(afterBefore,false,afterRaw);drain.assertReady();const afterParsed=parseRequestedRamProposal(afterRaw,ctx,4096);assert(afterParsed?.actions[0]?.kind==='ram'&&afterParsed.actions[0].mb===4096);assert.equal(windows.size,0);
- results.push({mode:'post-cancel',elapsedMs:Date.now()-afterStarted,exact:true,json:JSON.parse(afterRaw),ownedTempAbsent:true,disposed:true});
+ const afterReceipt=disposedOutcome(afterBefore,false,afterRaw);drain.assertReady();const afterParsed=parseRequestedRamProposal(afterRaw,ctx,4096);assert(afterParsed?.actions[0]?.kind==='ram'&&afterParsed.actions[0].mb===4096);assert.equal(windows.size,0);
+ results.push({mode:'post-cancel',elapsedMs:Date.now()-afterStarted,exact:true,json:JSON.parse(afterRaw),ownedTempAbsent:true,disposed:true,nativeDisposeMs:afterReceipt.nativeDisposal!.elapsedMs});
  mark('new real Qwen inference succeeds only after prior cancel and actual temp disposal');
  assert.equal(canaryHits,0);assert.equal(outgoing,0);assert.equal(await hashFile(modelPath),model.sha256);assert.equal(fs.readFileSync(sentinel,'utf8'),'KEEP');assert.equal(fs.readFileSync(unrelated,'utf8'),'UNRELATED');assert.deepEqual(names(),[path.basename(unrelated)]);
  assert(!fs.existsSync(path.join(userData,'config.json'))&&!fs.existsSync(path.join(userData,'instances')));

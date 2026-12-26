@@ -9,9 +9,9 @@ import path from 'node:path';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const base=path.join(root,'src/main');
 const original=readFileSync(path.join(base,'localAssistantRunner.ts'),'utf8');
-const header="import {assertQaInvocation,markQaRunnerStage,recordQaRunnerOutcome,recordQaStagedPath} from './qaGuard';\nimport {nativeAssistantCleanupFixture} from './assistantCleanupOps';\n";
+const header="import {assertQaInvocation,markQaRunnerStage,recordQaRunnerOutcome,recordQaStagedPath} from './qaGuard';\nimport {qaNativeCleanupFixture} from './qaNativeCleanupObserver';\n";
 const replacements=[
- ["const temp=await createAssistantTemp(dataDir,this.model.size);","const temp=await createAssistantTemp(dataDir,this.model.size,nativeAssistantCleanupFixture);"],
+ ["const temp=await createAssistantTemp(dataDir,this.model.size);","const temp=await createAssistantTemp(dataDir,this.model.size,qaNativeCleanupFixture);"],
  ["  try{\n   if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');","  try{\n   recordQaStagedPath(temp.path);if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');"],
  ["  if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_NATIVE_CLEANUP_READY)throw new Error('Локальная модель пока проходит проверку Windows.');","  assertQaInvocation();markQaRunnerStage('qa-gate');"],
  ["   await awaitAssistantOwnedOperation(signal,boundary,()=>win.loadURL", "   markQaRunnerStage('window-load-start');await awaitAssistantOwnedOperation(signal,boundary,()=>win.loadURL"],

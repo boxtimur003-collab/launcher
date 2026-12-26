@@ -16,10 +16,11 @@ export function assertQaInvocation():void{
  assert(equal(process.cwd(),path.join(stage,'runtime')));
 }
 /** Isolated fixture diagnostics only; never included in the product runner. */
-interface RunnerOutcome {raw:string|undefined;failed:boolean;disposed:boolean;boundaryClosed:boolean;stagedPath:string}
-let outcome:RunnerOutcome|null=null,stagedPath:string|null=null;
-export function resetQaRunnerOutcome():void{assertQaInvocation();outcome=null;stagedPath=null;}
-export function takeQaRunnerOutcome():RunnerOutcome|null{assertQaInvocation();const value=outcome;outcome=null;stagedPath=null;return value;}
+interface NativeReceipt {ok:boolean;elapsedMs:number}
+interface RunnerOutcome {raw:string|undefined;failed:boolean;disposed:boolean;boundaryClosed:boolean;stagedPath:string;nativeDisposal:NativeReceipt|null}
+let outcome:RunnerOutcome|null=null,stagedPath:string|null=null,nativeDisposal:NativeReceipt|null=null;
+export function resetQaRunnerOutcome():void{assertQaInvocation();outcome=null;stagedPath=null;nativeDisposal=null;}
+export function takeQaRunnerOutcome():RunnerOutcome|null{assertQaInvocation();const value=outcome;outcome=null;stagedPath=null;nativeDisposal=null;return value;}
 export function recordQaStagedPath(file:string):void{
  assertQaInvocation();assert(stagedPath===null);
  const dir=path.join(app.getPath('userData'),'assistant-temp');assert(equal(path.dirname(file),dir));
@@ -27,9 +28,16 @@ export function recordQaStagedPath(file:string):void{
  const f=fs.lstatSync(file);assert(f.isFile()&&!f.isSymbolicLink()&&f.nlink===1&&f.size===0&&equal(fs.realpathSync(file),file));
  stagedPath=file;
 }
+export function assertQaStageForDisposal(root:string,file:string):void{
+ assertQaInvocation();assert(stagedPath&&equal(stagedPath,file)&&equal(root,path.join(app.getPath('userData'),'assistant-temp')));assert(nativeDisposal===null);
+}
+export function recordQaNativeDisposal(ok:boolean,elapsedMs:number):void{
+ assertQaInvocation();assert(stagedPath&&nativeDisposal===null&&typeof ok==='boolean'&&Number.isSafeInteger(elapsedMs)&&elapsedMs>=0);
+ nativeDisposal={ok,elapsedMs};console.log('QA_NATIVE_DISPOSAL_SETTLED',JSON.stringify(nativeDisposal));markQaRunnerStage(ok?'native-remove-ok':'native-remove-denied');
+}
 export function recordQaRunnerOutcome(raw:string|undefined,failed:boolean,disposed:boolean,boundaryClosed:boolean):void{
  assertQaInvocation();assert(raw===undefined||typeof raw==='string'&&raw.length<=8000);
- assert(stagedPath);outcome={raw,failed,disposed,boundaryClosed,stagedPath};
+ assert(stagedPath);outcome={raw,failed,disposed,boundaryClosed,stagedPath,nativeDisposal};
 }
 export function markQaRunnerStage(phase:string):void{
  assertQaInvocation();assert(/^[a-z0-9-]{1,60}$/.test(phase));

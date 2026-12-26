@@ -6,7 +6,7 @@ import {finished} from 'node:stream/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { LocalPlannerRunner } from './buildAssistant';
-import {awaitAssistantOwnedOperation,awaitAssistantCleanupStep,type AssistantOwnedBoundary} from './assistantOwnedOperation';
+import {awaitAssistantOwnedOperation,awaitAssistantCleanupStep,ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS,type AssistantOwnedBoundary} from './assistantOwnedOperation';
 import {AssistantCleanupFailure} from './assistantInferenceDrain';
 import { createAssistantTemp,verifyAssistantTemp,openVerifiedAssistantTemp } from './assistantTemp';
 import { dataDir } from './paths';
@@ -114,7 +114,7 @@ export class SandboxAssistantRunner implements LocalPlannerRunner{
     if(!streamClosed)boundaryClosed=false;
    }catch{boundaryClosed=false;}
    // Do not touch the captured file if its read stream is not confirmed closed.
-   if(streamClosed)try{disposed=await awaitAssistantCleanupStep(()=>temp.dispose());}catch{disposed=false;}
+   if(streamClosed)try{disposed=await awaitAssistantCleanupStep(()=>temp.dispose(),ASSISTANT_NATIVE_DISPOSAL_DEADLINE_MS);}catch{disposed=false;}
    if(isolated)try{await awaitAssistantCleanupStep(()=>isolated!.clearStorageData());}catch{boundaryClosed=false;}
    // A cleanup timeout is classified failure; the host drain latches and
    // never admits more inference this process. No path deletion fallback.

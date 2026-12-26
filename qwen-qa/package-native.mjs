@@ -99,9 +99,10 @@ if(!prepare){
    throw Error('Electron child exited before final native QA report');
  }
  console.log(JSON.stringify({childExit:result,report:j},null,2));assert.equal(result.code,0);assert.equal(j.ok,true);assert.equal(j.electron,'44.12.2');assert.equal(j.canaryHits,0);assert.equal(j.outgoing,0);
- assert(j.results.filter(x=>x.mode==='ram'&&x.exact).length===2);assert(j.results.some(x=>x.mode==='diagnosis'&&x.exact));assert(j.results.some(x=>x.mode==='cancel'&&x.ownedTempAbsent&&x.disposed&&x.boundaryClosed&&x.drainReleased&&x.blockedSecond));
+ assert(j.results.filter(x=>x.mode==='ram'&&x.exact).length===2);assert(j.results.some(x=>x.mode==='diagnosis'&&x.exact));assert(j.results.some(x=>x.mode==='cancel'&&x.ownedTempAbsent&&x.disposed&&x.boundaryClosed&&x.drainReleased&&x.blockedSecond&&x.stopAckMs>=0&&x.stopAckMs<2000&&x.elapsedMs<50000));
  assert(j.results.some(x=>x.mode==='post-cancel'&&x.exact&&x.ownedTempAbsent&&x.disposed));
  assert(j.checks.some(x=>x.includes('wrong digest refused')&&x.includes('actual native helper')));
- assert(j.results.filter(x=>x.mode==='ram'||x.mode==='diagnosis').every(x=>x.productProposalReturned===true&&x.ownedTempAbsent&&x.disposed));
+ assert(j.results.filter(x=>x.mode==='ram'||x.mode==='diagnosis').every(x=>x.qaRunnerReturned===true&&x.ownedTempAbsent&&x.disposed));
+ assert(j.results.length===6&&j.results.every(x=>x.ownedTempAbsent&&x.disposed&&Number.isSafeInteger(x.nativeDisposeMs)&&x.nativeDisposeMs>=0&&x.nativeDisposeMs<35000));
  // Leave unrelated synthetic QA profile/sentinels inert on the ephemeral runner. No path sweeping/artifact upload.
 }else console.log('Prepare-only completed; no Windows app execution or model loading.');

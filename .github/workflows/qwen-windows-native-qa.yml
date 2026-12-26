@@ -1,4 +1,4 @@
-name: Isolated Qwen V6 packaged-like Windows real native cleanup QA
+name: Isolated Qwen V7 packaged-like Windows real native cleanup QA
 on:
   push:
     branches:
@@ -29,7 +29,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-v6-synthetic'
+          $qaTemp = Join-Path $env:RUNNER_TEMP 'assistant-qwen-v7-synthetic'
           if (Test-Path -LiteralPath $qaTemp) { throw 'Unexpected pre-existing synthetic temp' }
           New-Item -ItemType Directory -Path $qaTemp | Out-Null
           "TEMP=$qaTemp" >> $env:GITHUB_ENV
