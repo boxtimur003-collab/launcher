@@ -1,0 +1,142 @@
+import {isUnsupportedXhttpProfile,jsonRecord,singleJsonProfile} from '../../shared/vpnJsonProfile';
+
+/** Source-only, MAIN process draft. Never import into a renderer/preload,
+ * execute a child, attach a listener, or send this object to logs/telemetry.
+ * No runtime/admission implementation is supplied by this module. */
+export const XRAY_XHTTP_DRAFT_GATE = Object.freeze({
+  backend: 'xray',
+  version: '26.12.22',
+  enabled: false,
+  approvedBinarySha256: null,
+  trustedAccountLeaseAvailable: false,
+} as const);
+type Mode = 'auto'|'packet-up'|'stream-up'|'stream-one';
+type XhttpSettings = Readonly<{host?:string;path:string;mode:Mode}>;
+type RealitySettings = Readonly<{
+  serverName:string;fingerprint:'chrome';password:string;shortId:string;spiderX?:string;
+}>;
+/** A single outbound fragment, not a core config. No inbounds, DNS, routes,
+ * direct fallback or process arguments. Fields may contain account secrets. */
+export type XrayXhttpOutboundDraft=Readonly<{
+  protocol:'vless';
+  settings:Readonly<{vnext:readonly [Readonly<{
+    address:string;port:number;users:readonly [Readonly<{id:string;encryption:'none'}>];
+  }>]}>;
+  streamSettings:Readonly<{
+    network:'xhttp';security:'reality';xhttpSettings:XhttpSettings;realitySettings:RealitySettings;
+  }>;
+}>;
+export type XrayXhttpDraft=Readonly<{
+  backend:'xray';status:'offline-only-disabled';outbound:XrayXhttpOutboundDraft;
+}>;
+export type XhttpDraftClassification =
+  | {ok:true;backend:'xray';transport:'xhttp';status:'offline-only-disabled'}
+  | {ok:false};
+const fail=():never=>{throw Error('Неподдерживаемый XHTTP/REALITY профиль. Подключение недоступно.');};
+const modes=new Set<unknown>(['auto','packet-up','stream-up','stream-one']);
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const clean=(s:string):boolean=>s.length>0&&s.length<=4096&&
+  !/[\s\\\u200b-\u200f\u202a-\u202e\u2060-\u206f]/u.test(s)&&
+  !Array.from(s).some(c=>{const code=c.charCodeAt(0);return code<32||(code>=127&&code<=159);});
+function text(v:unknown):string {return typeof v==='string'&&clean(v)?v:fail();}
+function dns(v:unknown):string{
+  const host=text(v),lower=host.toLowerCase();
+  // Same conservative DNS shape as the reviewed sing-box parser, but do not
+  // substitute host/SNI or normalize the supplied spelling. DNS publicness
+  // cannot be established offline.
+  if(host.length>253||!(/\.[a-z]{2,63}$/.test(lower)&&lower.split('.').every(p=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(p)))||
+    /(?:^|\.)(?:localhost|local|internal|lan|home|test|invalid|onion|arpa)$/.test(lower))return fail();
+  return host;
+}
+function port(v:unknown):number{
+  if(typeof v!=='number'&&typeof v!=='string')return fail();
+  const s=String(v);return /^[1-9]\d{0,4}$/.test(s)&&Number(s)<=65535?Number(s):fail();
+}
+function path(v:unknown):string{
+  const s=text(v);
+  // Narrow, lossless subset. No second decode or path normalizer, no query,
+  // dot segments, authority/path ambiguity, or implicit path substitution.
+  return s.length<=512&&/^\/[A-Za-z0-9._~/-]*$/.test(s)&&!s.includes('//')&&
+    !s.split('/').some(part=>part==='.'||part==='..')?s:fail();
+}
+function key(v:unknown):string{
+  if(typeof v!=='string'||!/^[a-zA-Z0-9_-]{43}$/.test(v))return fail();
+  const material=Buffer.from(v,'base64url');
+  return material.length===32&&material.toString('base64url')===v&&material.some(x=>x!==0)?v:fail();
+}
+function shortId(v:unknown):string{
+  // Empty shortId is supported by some upstream servers but deliberately
+  // outside this first adapter's verified subset. No padding or replacement.
+  return typeof v==='string'&&/^(?:[a-f0-9]{2}){1,8}$/i.test(v)?v:fail();
+}
+function mode(v:unknown):Mode{return modes.has(v)?v as Mode:fail();}
+function one(v:unknown):unknown{return Array.isArray(v)&&v.length===1?v[0]:fail();}
+type Parts={address:unknown;port:unknown;id:unknown;encryption:unknown;flow?:unknown;
+  serverName:unknown;fingerprint:unknown;password:unknown;shortId:unknown;spiderX?:unknown;
+  host?:unknown;path:unknown;mode:unknown};
+function build(p:Parts):XrayXhttpDraft{
+  if(typeof p.id!=='string'||!uuid.test(p.id)||p.encryption!=='none'||
+      (p.flow!==undefined&&p.flow!=='')||p.fingerprint!=='chrome')return fail();
+  const address=dns(p.address),serverName=dns(p.serverName);
+  const xhttpSettings:XhttpSettings=Object.freeze({
+    ...(p.host===undefined?{}:{host:p.host===''?'':dns(p.host)}),
+    path:path(p.path),mode:mode(p.mode),
+  });
+  const realitySettings:RealitySettings=Object.freeze({
+    serverName,fingerprint:'chrome',password:key(p.password),shortId:shortId(p.shortId),
+    ...(p.spiderX===undefined?{}:{spiderX:path(p.spiderX)}),
+  });
+  const user=Object.freeze({id:p.id,encryption:'none'} as const);
+  const next=Object.freeze({address,port:port(p.port),users:Object.freeze([user] as const)});
+  return Object.freeze({backend:'xray',status:'offline-only-disabled',outbound:Object.freeze({
+    protocol:'vless',settings:Object.freeze({vnext:Object.freeze([next] as const)}),
+    streamSettings:Object.freeze({network:'xhttp',security:'reality',xhttpSettings,realitySettings}),
+  })});
+}
+function fromJson(raw:string):XrayXhttpDraft{
+  const p=jsonRecord(singleJsonProfile(raw),['protocol','settings','streamSettings']);
+  if(p.protocol!=='vless')return fail();
+  const settings=jsonRecord(p.settings,['vnext']);
+  const next=jsonRecord(one(settings.vnext),['address','port','users']);
+  if(typeof next.port!=='number')return fail();
+  const user=jsonRecord(one(next.users),['id','encryption'],['flow']);
+  const stream=jsonRecord(p.streamSettings,['network','security','realitySettings'],['xhttpSettings','splithttpSettings']);
+  if((stream.network!=='xhttp'&&stream.network!=='splithttp')||stream.security!=='reality'||
+      (stream.xhttpSettings===undefined)===(stream.splithttpSettings===undefined))return fail();
+  const x=jsonRecord(stream.xhttpSettings??stream.splithttpSettings,['path','mode'],['host']);
+  const r=jsonRecord(stream.realitySettings,['serverName','fingerprint','shortId'],['password','publicKey','spiderX']);
+  if((r.password===undefined)===(r.publicKey===undefined))return fail();
+  return build({address:next.address,port:next.port,id:user.id,encryption:user.encryption,flow:user.flow,
+    serverName:r.serverName,fingerprint:r.fingerprint,password:r.password??r.publicKey,shortId:r.shortId,
+    spiderX:r.spiderX,host:x.host,path:x.path,mode:x.mode});
+}
+function fromUri(raw:string):XrayXhttpDraft{
+  if(!clean(raw)||/%(?![\da-f]{2})/i.test(raw))return fail();
+  const m=/^vless:\/\/([^@/?#]+)@([^:/?#@]+):([0-9]+)\/?\?([^#]+)(?:#([^#]*))?$/.exec(raw);
+  if(!m)return fail();
+  // Human labels are not forwarded, but reject malformed or ambiguous values.
+  if(m[5]!==undefined&&m[5]!==''){const label=decodeURIComponent(m[5]);if(label.length>256||Array.from(label).some(c=>{const n=c.charCodeAt(0);return n<32||n>=127&&n<=159||n>=0x202a&&n<=0x202e||n>=0x2066&&n<=0x2069;}))return fail();}
+  const allowed=new Set(['type','security','encryption','flow','sni','fp','pbk','sid','spx','host','path','mode']);
+  const q=new Map<string,string>();
+  for(const segment of m[4].split('&')){
+    const match=/^([A-Za-z]+)=([^=]*)$/.exec(segment);
+    if(!match||!allowed.has(match[1])||q.has(match[1])||match[2].includes('+'))return fail();
+    const value=decodeURIComponent(match[2]);if(value!==''&&!clean(value))return fail();q.set(match[1],value);
+  }
+  if((q.get('type')!=='xhttp'&&q.get('type')!=='splithttp')||q.get('security')!=='reality')return fail();
+  return build({address:m[2],port:m[3],id:m[1],encryption:q.get('encryption'),flow:q.get('flow'),
+    serverName:q.get('sni'),fingerprint:q.get('fp'),password:q.get('pbk'),shortId:q.get('sid'),
+    spiderX:q.get('spx'),host:q.get('host'),path:q.get('path'),mode:q.get('mode')});
+}
+export function generateXrayXhttpOutboundDraft(raw:unknown):XrayXhttpDraft{
+  try {
+    if(typeof raw!=='string'||raw.length===0||raw.length>8192||!isUnsupportedXhttpProfile(raw))return fail();
+    return raw.trimStart().startsWith('{')?fromJson(raw):fromUri(raw);
+  }catch{return fail();} // Never echo raw profile fields/errors.
+}
+/** Classification bridge proposal only, redacted. Existing sing-box adapter
+ * still refuses XHTTP; this does not change it or select a runtime. */
+export function classifyXrayXhttpDraft(raw:unknown):XhttpDraftClassification{
+  try{generateXrayXhttpOutboundDraft(raw);return {ok:true,backend:'xray',transport:'xhttp',status:'offline-only-disabled'};}
+  catch{return {ok:false};}
+}

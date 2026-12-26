@@ -1,0 +1,36 @@
+name: Xray official schema-only QA
+on:
+  push:
+    branches: [qa/xray-schema-dec26]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  schema-only:
+    if: github.ref == 'refs/heads/qa/xray-schema-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact isolated QA tree
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify isolated process denial and official schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(uname -m)" = x86_64
+          test "$GITHUB_REF" = refs/heads/qa/xray-schema-dec26
+          test "$(find . -type f -not -path './.git/*' | wc -l)" -eq 9
+          sha256sum -c QA-SHA256SUMS
+          command -v cc
+          command -v node
+          command -v python3
+          ulimit -c 0
+          gate="$RUNNER_TEMP/timor-xray-deny-net"
+          cc -std=c11 -O2 -Wall -Wextra -Werror qa/deny_net.c -o "$gate"
+          exec_probe="$RUNNER_TEMP/timor-xray-exec-probe"
+          cc -std=c11 -O2 -Wall -Wextra -Werror qa/exec_probe.c -o "$exec_probe"
+          python3 qa/run.py --gate "$gate" --exec-probe "$exec_probe"
