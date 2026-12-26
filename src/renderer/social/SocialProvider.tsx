@@ -1,3 +1,4 @@
+import {stopOwnGuidanceBeforeAuthChange} from './helpGuidanceBoundary';
 import { watchDiagnosticLease } from '../../../web/assets/device-sessions.mjs';
 import { conversationVisible } from '../../shared/contextMenu';
 import { withTimeout } from './connection';
@@ -652,6 +653,7 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
         );
       },
       async logout() {
+        stopOwnGuidanceBeforeAuthChange();
         leaving.current = true;
         if (uid) await withTimeout(remove(ref(rtdb, `status/${uid}`))).catch(() => undefined);
         await signOut(auth).catch((e: unknown) => {
