@@ -21,12 +21,12 @@ function validCommand(raw){const c=exact(raw,commandFields);return c&&c.v===2&&v
 function validBody(raw,now){const b=exact(raw,fields);return b&&b.v===2&&b.aud===AUD&&validIdentity(b)&&id(b.session)&&id(b.nonce)&&hash(b.deviceKeyId)&&id(b.generation)&&pos(b.sequence)&&validSelection(b)&&pos(b.issuedAt)&&pos(b.expiresAt)&&b.authTime<=Math.floor(b.issuedAt/1000)&&b.issuedAt<=now&&b.expiresAt>now&&b.expiresAt>b.issuedAt&&b.expiresAt-b.issuedAt<=TTL&&b.gateOpen===true&&b.vpnAllowed===true?b:null;}
 function createProductionProviderV2(){fail();}
 /** Synthetic authority composition. Inject actual acceptedVpnAuthority from reviewed server source.
- * The future trusted writer of providerApproval does not exist. Current encrypted profile alone cannot identify provider.
+ * The proposed QA-only writer requires an independent trusted profile review. Current encrypted profile alone cannot identify provider.
  * CAS and recheck ports are fixture-only and not implemented for Firestore/IAM/real Firebase. */
 function createProviderIssuerFixture({acceptedVpnAuthority,ports,wall}){
  if(typeof acceptedVpnAuthority!=='function'||!ports||typeof wall!=='function')fail();
  function approved(snapshot,c,identity,nextSequence,now){
-  if(!snapshot||!validIdentity(identity)||!same(identity,c,['uid','authTime','authEpoch'])||!pos(identity.expiresAt)||identity.expiresAt<=now)return null;
+  if(!snapshot||snapshot.subjectDeleted!==false||!validIdentity(identity)||!same(identity,c,['uid','authTime','authEpoch'])||!pos(identity.expiresAt)||identity.expiresAt<=now)return null;
   const a=acceptedVpnAuthority({subject:identity.uid,account:snapshot.account,rawControl:snapshot.control,rawAuthority:snapshot.authority,rawPolicy:snapshot.policy,mirror:snapshot.mirror});if(!a)return null;
   const p=exact(snapshot.profile,['profileId','profileRevision','keyId','tombstone']);if(!p||p.tombstone!==false||!same(p,c,['profileId','profileRevision','keyId'])||snapshot.account.keyId!==p.keyId)return null;
   const g=exact(snapshot.providerApproval,['v','uid',...selection,'enabled']);if(!g||g.v!==2||g.enabled!==true||g.uid!==identity.uid||!validSelection(g)||g.authorityRevision!==a.revision||g.authorityGeneration!==a.generation||!same(g,p,['profileId','profileRevision','keyId'])||g.providerId!==c.providerId)return null;

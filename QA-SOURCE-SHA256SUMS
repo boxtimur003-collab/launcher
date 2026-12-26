@@ -1,7 +1,9 @@
 a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9  ./.gitattributes
-9591188f7ac06ebb060c785c3cd6a01c2a42a8c7bac8e655ba2a94620d4ce863  ./.github/workflows/android-vpn-provider-v2-qa.yml
+274a6928b0b46d05ce6576a9753ca49d7fc3b0997e6de3cde6b76bd2f446c112  ./.github/workflows/android-vpn-provider-approval-qa.yml
 d061ae869138a4a71f3b695d24132cde69d09f305a8d221d2abe1975f9068dd8  ./qa/vpn-provider-v2/AndroidVpnProviderV2Fixture.java
 7b8e616ff94afbcea27494d72aa4e24ec327e28c87fb52ee527ba6e9ddd2aafe  ./qa/vpn-provider-v2/AndroidVpnProviderV2FixtureTest.java
-d48e31634a79b77d05cbc08342613e1aafe61004f47c87d9a5572323d3be7493  ./qa/vpn-provider-v2/contract.cjs
-3136d00aa307388ceacec423e92d7ccb93a50b06ba396a2396cb77f00b511db9  ./qa/vpn-provider-v2/fixture.cjs
+2a64ee421d85a937b09ff51f9ef1763335f48f345cc65859ecc972e589ca313e  ./qa/vpn-provider-v2/contract.cjs
+32cf59faa1bb40ed7f5fd686ecdebfbe7956b77e3f928701f5ca055d8332d15d  ./qa/vpn-provider-v2/fixture.cjs
+84661b39fd4917d4951f2c0469a06b781475211f19f6766eae5b78c2d87bf585  ./qa/vpn-provider-v2/provider-approval-writer.cjs
+16c9b0be2431d2b79c0438914391a358777e70a485a89f225493b474bb83ade2  ./qa/vpn-provider-v2/provider-approval-writer.test.cjs
 00690bb5a00aafb6c7969ec6fb2b684f0ad3f84ff80254d42c9050b22ea8abf2  ./reviewed/functions/vpn-account-authority-draft.cjs

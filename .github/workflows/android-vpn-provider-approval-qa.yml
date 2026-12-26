@@ -1,13 +1,13 @@
-name: Isolated provider-specific receipt v2 Node and Java8 compatibility QA
+name: Isolated trusted provider approval and signed receipt v2 QA
 on:
   push:
-    branches: [qa/android-vpn-provider-v2-dec26]
+    branches: [qa/android-vpn-provider-approval-dec26]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   signed-fixtures:
-    if: github.ref == 'refs/heads/qa/android-vpn-provider-v2-dec26'
+    if: github.ref == 'refs/heads/qa/android-vpn-provider-approval-dec26'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -22,8 +22,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git ls-files | wc -l)" -eq 8
-          test "$(git ls-files '.github/workflows/*')" = '.github/workflows/android-vpn-provider-v2-qa.yml'
+          test "$(git ls-files | wc -l)" -eq 10
+          test "$(git ls-files '.github/workflows/*')" = '.github/workflows/android-vpn-provider-approval-qa.yml'
           sha256sum --strict -c QA-SOURCE-SHA256SUMS
       - uses: actions/setup-node@v4
         with:
@@ -42,11 +42,13 @@ jobs:
           classes="$RUNNER_TEMP/vpn-v2-jvm-classes"
           test ! -e "$dir"
           mkdir "$classes"
+          node qa/vpn-provider-v2/provider-approval-writer.test.cjs "$PWD/reviewed" | tee "$RUNNER_TEMP/vpn-approval-proof.log"
+          grep -Fxq 'VPN_PROVIDER_APPROVAL_WRITER_SYNTHETIC_PASS 48' "$RUNNER_TEMP/vpn-approval-proof.log"
           node qa/vpn-provider-v2/fixture.cjs "$PWD/reviewed" "$dir" | tee "$RUNNER_TEMP/vpn-v2-node-proof.log"
-          grep -Fxq 'VPN_PROVIDER_V2_NODE_SYNTHETIC_PASS 48' "$RUNNER_TEMP/vpn-v2-node-proof.log"
+          grep -Fxq 'VPN_PROVIDER_V2_NODE_SYNTHETIC_PASS 49' "$RUNNER_TEMP/vpn-v2-node-proof.log"
           "$JAVA_HOME/bin/javac" --release 8 -Xlint:all,-options,-serial -Werror -d "$classes" qa/vpn-provider-v2/AndroidVpnProviderV2Fixture.java qa/vpn-provider-v2/AndroidVpnProviderV2FixtureTest.java
           "$JAVA_HOME/bin/javap" -classpath "$classes" -constants io.github.timorlauncher.app.vpnqa.AndroidVpnProviderV2Fixture | grep -F 'PRODUCTION_ENABLED = false'
           "$JAVA_HOME/bin/java" -cp "$classes" io.github.timorlauncher.app.vpnqa.AndroidVpnProviderV2FixtureTest "$dir" | tee "$RUNNER_TEMP/vpn-v2-java-proof.log"
           grep -Fxq 'ANDROID_VPN_PROVIDER_V2_SYNTHETIC_PASS 35' "$RUNNER_TEMP/vpn-v2-java-proof.log"
-          echo '48 Node + 35 Java8-compatible JVM synthetic provider-bound contract checks; no native Android runtime, actual account, provider or VPN connection.' >> "$GITHUB_STEP_SUMMARY"
+          echo '48 writer + 49 Node receipt + 35 Java8-compatible JVM synthetic provider-bound checks; no native Android runtime, actual account, provider or VPN connection.' >> "$GITHUB_STEP_SUMMARY"
       # No npm install, secrets, real account or provider, native app build or routing. No artifact upload.
