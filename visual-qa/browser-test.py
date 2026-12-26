@@ -20,14 +20,26 @@ def record(name,**info):
     item=dict(scenario=name,**info);results.append(item);print(json.dumps(item,ensure_ascii=False),flush=True)
 def screenshot(page,name):page.screenshot(path=str(OUT/(name+'.png')),animations='allow',scale='css')
 def geometry(section):
-    return section.evaluate("""e=>{const box=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};return {section:box(e),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,buttons:[...e.querySelectorAll('button')].map(b=>({label:b.textContent,box:box(b),scrollWidth:b.scrollWidth,clientWidth:b.clientWidth}))}}""")
+    return section.evaluate("""e=>{const box=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};return {section:box(e),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,actions:box(e.querySelector('.turn-relay-actions')),buttons:[...e.querySelectorAll('button')].map(b=>({label:b.textContent,mode:b.dataset.turnTransport??b.dataset.turnAction,box:box(b),scrollWidth:b.scrollWidth,clientWidth:b.clientWidth})),results:[...e.querySelectorAll('.turn-relay-results > *')].map(row=>({box:box(row),scrollWidth:row.scrollWidth,clientWidth:row.clientWidth}))}}""")
 def assert_layout(section):
     g=geometry(section);assert g['scrollWidth']<=g['clientWidth']+2,g
     p=g['section']
     for i,a in enumerate(g['buttons']):
-        b=a['box'];assert b['x']>=p['x']-1 and b['right']<=p['right']+1 and a['scrollWidth']<=a['clientWidth']+2,a
+        b=a['box'];assert b['x']>=p['x']-1 and b['right']<=p['right']+1 and a['scrollWidth']<=a['clientWidth']+2 and b['h']>=44,a
         for c in g['buttons'][i+1:]:
             q=c['box'];assert min(b['right'],q['right'])-max(b['x'],q['x'])<=1 or min(b['bottom'],q['bottom'])-max(b['y'],q['y'])<=1,(a,c)
+    modes={b['mode']:b['box'] for b in g['buttons']}
+    all_,udp,tcp=(modes[k] for k in ('all','udp','tcp'));container=g['actions']
+    assert abs(udp['w']-tcp['w'])<=1 and abs(udp['y']-tcp['y'])<=1,(modes,container)
+    if p['w']>=560:
+        assert abs(all_['y']-udp['y'])<=1 and all_['w']>=udp['w'] and abs(tcp['right']-container['right'])<=1,(modes,container)
+    else:
+        assert abs(all_['w']-container['w'])<=1 and all_['bottom']<=udp['y']-4 and abs(udp['x']-container['x'])<=1 and abs(tcp['right']-container['right'])<=1,(modes,container)
+    if 'cancel' in modes:assert abs(modes['cancel']['w']-container['w'])<=1 and modes['cancel']['y']>=max(udp['bottom'],tcp['bottom'])+4,modes
+    for i,row in enumerate(g['results']):
+        assert row['scrollWidth']<=row['clientWidth']+2,row
+        assert row['box']['x']>=p['x']-1 and row['box']['right']<=p['right']+1,row
+        if i:assert g['results'][i-1]['box']['bottom']<=row['box']['y']-4,g['results']
     return g
 def case(page,platform,w,h):
     page.goto(origin+'/turn.html?platform='+platform)
@@ -43,6 +55,7 @@ def case(page,platform,w,h):
     rows=snap(page);assert len(rows)==2 and rows[1]['transport']=='tcp' and rows[1]['peers']==rows[1]['closed']==2 and rows[1]['channels']==rows[1]['channelClosed']==2 and rows[1]['sends']==2,rows
     g=assert_layout(sec);screenshot(page,f'{platform}-{w}x{h}-separate-results')
     page.get_by_role('button',name='QA: задержать').click();tcp.click();expect(sec.get_by_role('button',name='Отменить')).to_be_visible();expect(udp).to_be_disabled();expect(tcp).to_be_disabled();expect(all_).to_be_disabled()
+    assert_layout(sec);screenshot(page,f'{platform}-{w}x{h}-active-cancel')
     udp.evaluate('e=>e.click()');assert len(snap(page))==3
     sec.get_by_role('button',name='Отменить').click();expect(status).to_contain_text('Проверка отменена.');expect(status).to_contain_text('Клиент → TURN: UDP')
     rows=snap(page);assert rows[2]['transport']=='tcp' and rows[2]['mode']=='hanging' and rows[2]['closed']==2 and rows[2]['channelClosed']==rows[2]['channels']==1,rows

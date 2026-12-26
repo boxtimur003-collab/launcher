@@ -1,15 +1,15 @@
-name: Isolated explicit TURN transport visual QA
+name: Isolated TURN layout visual QA
 on:
   push:
     branches:
-      - qa/turn-explicit-visual-dec26
-      - 'qa/turn-explicit-visual-dec26-*'
+      - qa/turn-layout-visual-dec26
+      - 'qa/turn-layout-visual-dec26-*'
 permissions:
   contents: read
 jobs:
   visual:
     runs-on: ubuntu-24.04
-    if: startsWith(github.ref_name, 'qa/turn-explicit-visual-dec26')
+    if: startsWith(github.ref_name, 'qa/turn-layout-visual-dec26')
     timeout-minutes: 20
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: isolated-explicit-turn-visual
+          name: isolated-turn-layout-visual
           path: qa-results/
           retention-days: 3
           if-no-files-found: warn

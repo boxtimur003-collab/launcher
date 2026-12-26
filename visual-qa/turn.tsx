@@ -8,7 +8,7 @@ import './fixture.css';
 const params=new URLSearchParams(location.search),platform=params.get('platform')??'web';
 async function start(){
  if(platform==='web'){
-  await import('../web/assets/chat-tc2.css');await import('../web/assets/theme.css');await import('../web/assets/accounts.css');await import('../web/assets/setting-switch.css');await import('../web/assets/web-ui-polish.css');
+  await import('../web/assets/chat-tc2.css');await import('../web/assets/theme.css');await import('../web/assets/accounts.css');await import('../web/assets/setting-switch.css');await import('../web/assets/web-ui-polish.css');await import('../web/assets/turn-relay-layout.css');
  }else{
   await import('../src/renderer/styles/tokens.css');await import('../src/renderer/styles/app.css');await import('../src/renderer/styles/styles.css');await import('../src/renderer/styles/telegram.css');await import('../web/assets/setting-switch.css');
   if(platform==='android'){await import('../src/mobile/mobile.css');await import('../src/mobile/mobile-settings.css');}

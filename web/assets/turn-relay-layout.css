@@ -1,0 +1,45 @@
+/* Shared owner diagnostic layout. This changes presentation only. */
+.turn-relay-check {
+  container:turn-relay-pane / inline-size;
+  display:grid; min-width:0; gap:10px;
+}
+.turn-relay-check > h4,.turn-relay-check > p { margin:0; min-width:0; }
+.turn-relay-check .turn-relay-actions {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch; gap:8px; min-width:0;
+}
+.turn-relay-check .turn-relay-actions > button {
+  display:flex; align-items:center; justify-content:center;
+  box-sizing:border-box; width:100%; min-width:0; height:auto; min-height:44px;
+  padding:8px 10px; white-space:normal; overflow-wrap:anywhere;
+  text-align:center; line-height:1.35;
+}
+.turn-relay-check .turn-relay-actions > [data-turn-transport="all"],
+.turn-relay-check .turn-relay-actions > [data-turn-action="cancel"] { grid-column:1/-1; }
+.turn-relay-check .turn-relay-actions > button.rowbtn {
+  border:1px solid var(--border-subtle,var(--line,#444));
+  border-radius:var(--radius-md,10px);
+  background:var(--bg-surface-raised,var(--card2,#30343c));
+  color:var(--text-primary,var(--txt,#f5f5f5));
+}
+.turn-relay-check .turn-relay-actions > button:disabled { opacity:.55; cursor:default; }
+.turn-relay-check .turn-relay-actions > button:focus-visible {
+  outline:2px solid var(--accent,var(--green,#67c78b)); outline-offset:2px;
+}
+.turn-relay-check .turn-relay-results {
+  display:grid; min-width:0; gap:8px; overflow-wrap:anywhere;
+}
+.turn-relay-check .turn-relay-results:empty { display:none; }
+.turn-relay-check .turn-relay-results > small,
+.turn-relay-check .turn-relay-results > p {
+  margin:0; min-width:0; padding:8px 10px; line-height:1.4;
+  border:1px solid var(--border-subtle,var(--line,#444));
+  border-radius:var(--radius-md,10px);
+}
+@container turn-relay-pane (min-width:560px) {
+  .turn-relay-check .turn-relay-actions { grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)); }
+  .turn-relay-check .turn-relay-actions > [data-turn-transport="all"] { grid-column:auto; }
+}
+@container turn-relay-pane (max-width:250px) {
+  .turn-relay-check .turn-relay-actions { grid-template-columns:minmax(0,1fr); }
+}
