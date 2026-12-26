@@ -36,10 +36,29 @@ try:
             expect(page.locator('output')).to_have_attribute('data-result','denied',timeout=5000)
             expect(page.locator('output')).to_have_attribute('data-fake-auth-calls','0')
         n=count();click_denied();assert count()==n,'old worker must deny before permit GET'
+        def snapshot():
+            return page.evaluate("""async () => {const c=await caches.open('timor-web-v67');const paths=['/owner-self-diagnostic/','/owner-self-diagnostic/permit.json','/owner-self-diagnostic/synthetic.js','/ordinary','/owner-self-diagnostic-sibling'];const presence={};for(const p of paths)presence[p]=!!await c.match(p);return {state:navigator.serviceWorker.controller?.state,keys:(await c.keys()).map(x=>new URL(x.url).pathname),presence};}""")
+        expected={'/owner-self-diagnostic/':False,'/owner-self-diagnostic/permit.json':False,'/owner-self-diagnostic/synthetic.js':False,'/ordinary':True,'/owner-self-diagnostic-sibling':True}
+        before=snapshot()
+        print('SW_BEFORE_UPDATE '+json.dumps(before),flush=True)
+        assert before['presence']=={p:True for p in expected}
         state('new')
         page.evaluate("""async () => {const r=await navigator.serviceWorker.getRegistration();window.oldController=navigator.serviceWorker.controller;await r.update();}""")
         page.wait_for_function('() => navigator.serviceWorker.controller && navigator.serviceWorker.controller!==window.oldController')
-        assert page.evaluate("""async () => {const c=await caches.open('timor-web-v67');return !await c.match('/owner-self-diagnostic/')&&!await c.match('/owner-self-diagnostic/permit.json')&&!await c.match('/owner-self-diagnostic/synthetic.js')&&!!await c.match('/ordinary')&&!!await c.match('/owner-self-diagnostic-sibling');}""")
+        immediate=snapshot()
+        print('SW_ON_CONTROLLERCHANGE '+json.dumps(immediate),flush=True)
+        # Controller identity alone is not activation readiness. Test the actual
+        # protocol ACK at earliest observation; it must not acknowledge before
+        # the exact stale subtree is purged, even while activation is pending.
+        ack=page.evaluate("""async () => {const c=navigator.serviceWorker.controller;return await new Promise(resolve=>{const ch=new MessageChannel();const timer=setTimeout(()=>{ch.port1.close();resolve(null)},2000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data)};c.postMessage({protocol:'timor-owner-self-diag-v1'},[ch.port2]);})}""")
+        after_ack=snapshot()
+        print('SW_AFTER_EARLY_ACK '+json.dumps({'ack':ack,**after_ack}),flush=True)
+        if ack is not None:
+            assert ack=={'protocol':'timor-owner-self-diag-v1'} and after_ack['presence']==expected,'worker acknowledged before strict purge or lost ordinary cache'
+        page.wait_for_function("() => navigator.serviceWorker.controller?.state === 'activated'",timeout=5000)
+        settled=snapshot()
+        print('SW_AFTER_ACTIVATION '+json.dumps(settled),flush=True)
+        assert settled['presence']==expected,'activated worker must purge all temporary entries and retain ordinary/sibling'
         n=count();click_denied();assert count()==n+1,'new ack must reach exact disabled marker'
         state('missing');n=count();click_denied();assert count()==n+1
         page.evaluate("() => window.setFixtureMode('expired')")
