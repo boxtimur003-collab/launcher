@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   Shirt,
   Settings as Cog,
+  ShieldCheck,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -22,10 +23,13 @@ import { InstanceIcon } from './InstanceArtwork';
 import { PlayButton } from './PlayButton';
 import { useLauncher, type Page } from '../store';
 import { LOADER_LABEL } from '../../shared/types';
+import {useVpnGatePreviewOpen} from '../social/localVpnAccountBoundary';
+import {canShowVpnReadiness} from '../../shared/vpnReadiness';
 
 export function Sidebar(): JSX.Element {
   const L = useLauncher();
   const social = useSocial();
+  const vpnGateOpen=useVpnGatePreviewOpen();
   const groupsUnread = useGroups();
   const voice = useVoice();
   const [profile, setProfile] = useState(false);
@@ -49,6 +53,7 @@ export function Sidebar(): JSX.Element {
     { id: 'settings', label: 'Настройки', icon: <Cog size={22} /> },
     { id: 'about', label: 'О лаунчере', icon: <Info size={22} /> },
   ];
+  if(canShowVpnReadiness(navigator.platform,vpnGateOpen,social.status==='ready'&&!!social.uid))nav.push({id:'vpn',label:'VPN',icon:<ShieldCheck size={22}/>});
   return (
     <aside className="sidebar">
       <nav aria-label="Разделы">

@@ -1,5 +1,6 @@
 import { watchVisualFeatures } from './social/visualFeatures';
 import { Gate } from './social/Gate';
+import {installLocalVpnAccountBoundary} from './social/localVpnAccountBoundary';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
@@ -29,6 +30,7 @@ import { StatsProvider } from './social/StatsProvider';
 import { TunnelProvider } from './social/TunnelProvider';
 import { VoiceProvider } from './social/VoiceProvider';
 
+installLocalVpnAccountBoundary();
 applyThemeScene(loadThemeScene());
 mountAmbientActivity(window, document);
 

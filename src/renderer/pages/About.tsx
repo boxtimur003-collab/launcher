@@ -1,10 +1,17 @@
 import { useState } from 'react';
+import {ShieldCheck} from 'lucide-react';
+import {useLauncher} from '../store';
+import {useSocial} from '../social/SocialProvider';
+import {useVpnGatePreviewOpen} from '../social/localVpnAccountBoundary';
+import {canShowVpnReadiness} from '../../shared/vpnReadiness';
 import { assets } from '../assets';
 import { APP_VERSION, NEWS_URL, REPO_URL } from '../../shared/config';
 import { UpdateButton, useUpdateController } from '../components/UpdateBanner';
 import { ReleaseArchive,ReleaseArchiveContent,useReleaseNews } from '../components/ReleaseNews';
 
 export function About(): JSX.Element {
+  const launcher=useLauncher(),social=useSocial(),vpnGateOpen=useVpnGatePreviewOpen();
+  const vpnVisible=canShowVpnReadiness(navigator.platform,vpnGateOpen,social.status==='ready'&&!!social.uid);
   const {update:u,check,checking,checkedAt} = useUpdateController();
   const feed=useReleaseNews();
   const [archive,setArchive]=useState(false);
@@ -59,6 +66,7 @@ export function About(): JSX.Element {
       </div>
       {updateText && <p className="muted" role={u?.status==='error'?'alert':'status'}>{updateText}{checkedAt>0 && !checking && u?.status==='latest' ? ` Проверено в ${new Date(checkedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}.` : ''}</p>}
 
+      {vpnVisible&&<section className="card" aria-label="VPN"><h2><ShieldCheck size={19}/> VPN</h2><p className="muted small">Подключение закрыто: привязка аккаунта ещё не проверена. Откройте раздел VPN, чтобы посмотреть статус.</p><button className="btn" onClick={()=>launcher.setPage('vpn')}>Статус VPN</button></section>}
       <section className="card about-release-list" aria-label="История обновлений">
         <div className="card-head"><h2>Обновления</h2><button className="link" onClick={()=>setArchive(true)}>Все обновления</button></div>
         {feed?.entries.length?<ReleaseArchiveContent entries={feed.entries.slice(0,5)} newestFirst compact/>:
