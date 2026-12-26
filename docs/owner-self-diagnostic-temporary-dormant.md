@@ -140,3 +140,18 @@ preview, verify network response and old/open/offline tab refusal, restore
 exact preview baseline SW/ordinary tree, confirm site main unchanged, then
 delete/expire preview channel. No preview URL or live deployment has been
 created by this work. Preview proof is not real same-origin owner proof.
+
+### v2 worker readiness correction (still disabled)
+
+Hosted Chromium verification of the discarded v1 proposal proved controllerchange
+and a positive protocol ACK could occur while the worker was still activating
+and all old temporary cache entries remained. v2 rejects v1 ACK and requires
+the exact same controller to be natively activated before ACK, after ACK, and
+after reading the live marker. The staged worker does not ACK while its
+registration's active worker is not activated or its activation failed; every
+ACK independently removes and verifies the absence of the exact temporary
+subtree from all timor-web caches (including a late stale write or restarted
+worker), then rechecks activation status. A failed deletion means no ACK.
+Ordinary cache names and prefix-sibling routes are untouched. The product
+worker and hosting config remain byte-identical. An actual isolated browser
+v2 lifecycle test remains mandatory before considering any enabled route.

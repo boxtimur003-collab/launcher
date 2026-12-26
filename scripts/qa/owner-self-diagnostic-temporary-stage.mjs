@@ -8,16 +8,19 @@ const SW_SHA='c6e7c90e1c31c991dce2a077f72b7b815e70979501e87dc02e64684bc7830631';
 const CONFIG_SHA='5e6a21dcb7f9a9ff8b347f382b912d2985f6e2532cb28b7335ba15ce3b46e987';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const PREFIX='/owner-self-diagnostic';
-const PROTOCOL='timor-owner-self-diag-v1';
+const PROTOCOL='timor-owner-self-diag-v2';
 const fail=()=>Error('temporary diagnostic stage refused');
 export function makeDiagnosticWorker(original){
  if(typeof original!=='string'||hash(original)!==SW_SHA)throw fail();
  const pathGuard="const TEMP_DIAG_PATH='"+PREFIX+"';\nconst isTempDiagnostic=url=>url.pathname===TEMP_DIAG_PATH||url.pathname.startsWith(TEMP_DIAG_PATH+'/');\n";
- const purge="async()=>{for(const name of await caches.keys()){if(!name.startsWith('timor-web-'))continue;const cache=await caches.open(name);const keys=await cache.keys();await Promise.all(keys.filter(k=>isTempDiagnostic(new URL(k.url))).map(k=>cache.delete(k)));}}";
- const message="self.addEventListener('message',event=>{if(event.data&&Object.keys(event.data).length===1&&event.data.protocol==='"+PROTOCOL+"'&&event.ports?.length===1)event.ports[0].postMessage({protocol:'"+PROTOCOL+"'});});\n";
+ const purge="const purgeTemp=async()=>{for(const name of await caches.keys()){if(!name.startsWith('timor-web-'))continue;const cache=await caches.open(name);const keys=await cache.keys();await Promise.all(keys.filter(k=>isTempDiagnostic(new URL(k.url))).map(k=>cache.delete(k)));}for(const name of await caches.keys()){if(!name.startsWith('timor-web-'))continue;const cache=await caches.open(name);if((await cache.keys()).some(k=>isTempDiagnostic(new URL(k.url))))throw Error('temporary cache not empty');}};\n";
+ // Controllerchange can occur while activating, and message events can arrive
+ // during activate waitUntil. No ACK at all before browser-native activated.
+ // Re-purge and verify for every ACK, including after worker process restart.
+ const message="let activationFailed=false;\nself.addEventListener('message',event=>{if(!event.data||Object.keys(event.data).length!==1||event.data.protocol!=='"+PROTOCOL+"'||event.ports?.length!==1||activationFailed||self.registration.active?.state!=='activated')return;event.waitUntil(purgeTemp().then(()=>{if(!activationFailed&&self.registration.active?.state==='activated')event.ports[0].postMessage({protocol:'"+PROTOCOL+"'});}).catch(()=>{}));});\n";
  const anchor="const CACHE='timor-web-v67';\n",activation=".then(()=>self.clients.claim())",fetchGuard="  if(event.request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/__/'))return;\n";
  for(const value of [anchor,activation,fetchGuard])if(original.split(value).length!==2)throw fail();
- return original.replace(anchor,anchor+pathGuard+message).replace(activation,'.then('+purge+')'+activation).replace(fetchGuard,fetchGuard+"  if(isTempDiagnostic(url))return;\n");
+ return original.replace(anchor,anchor+pathGuard+purge+message).replace(activation,'.then(purgeTemp)'+activation+".catch(error=>{activationFailed=true;throw error;})").replace(fetchGuard,fetchGuard+"  if(isTempDiagnostic(url))return;\n");
 }
 function walk(dir,base=dir,result=new Map()){
  for(const item of fs.readdirSync(dir,{withFileTypes:true})){

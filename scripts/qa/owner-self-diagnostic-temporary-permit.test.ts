@@ -7,10 +7,10 @@ import type {Auth} from 'firebase/auth';
 const ID='a'.repeat(32),NONCE='11111111-2222-3333-4444-555555555555';
 const URL=DIAGNOSTIC_ORIGIN+DIAGNOSTIC_PATH+'permit.json?fresh='+NONCE;
 function fixture(){
- let now=Date.now(),controller:object|null={},focused=true,ack:unknown={protocol:DIAGNOSTIC_SW_PROTOCOL},calls=0,acks=0,mode='normal',expiresAt=now+60000;
+ let now=Date.now(),controller:object|null={},activated=true,focused=true,ack:unknown={protocol:DIAGNOSTIC_SW_PROTOCOL},calls=0,acks=0,mode='normal',expiresAt=now+60000;
  let marker:unknown={v:1,enabled:true,id:ID,expiresAt},headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store'};
  const external=new AbortController();
- const ports={id:ID,expiresAt,now:()=>now,focused:()=>focused,swCurrent:()=>controller,nonce:()=>NONCE,
+ const ports={id:ID,expiresAt,now:()=>now,focused:()=>focused,swCurrent:()=>controller,swActivated:()=>activated,nonce:()=>NONCE,
   acknowledge:async(c:object)=>{acks++;assert.equal(c,controller);return ack;},
   fetchImpl:async(input:RequestInfo|URL,init?:RequestInit)=>{
    calls++;assert.equal(input,URL);assert.equal(init?.method,'GET');assert.equal(init?.credentials,'omit');assert.equal(init?.cache,'no-store');assert.equal(init?.redirect,'error');assert.equal(init?.referrerPolicy,'no-referrer');assert.equal(init?.body,undefined);
@@ -18,7 +18,7 @@ function fixture(){
    const r=new Response(typeof marker==='string'?marker:JSON.stringify(marker),{status:mode==='missing'?404:200,headers});
    Object.defineProperty(r,'url',{value:mode==='wrong-url'?'https://other.invalid/':URL});Object.defineProperty(r,'redirected',{value:mode==='redirect'});return r;
   }};
- return {run:()=>checkTemporaryPermitFixture(ports,external.signal),ports,external,counts:()=>({calls,acks}),setMode:(v:string)=>{mode=v;},setAck:(v:unknown)=>{ack=v;},setController:(v:object|null)=>{controller=v;},setFocused:(v:boolean)=>{focused=v;},setMarker:(v:unknown)=>{marker=v;},setHeaders:(v:Record<string,string>)=>{headers=v;},advance:(ms:number)=>{now+=ms;}};
+ return {run:()=>checkTemporaryPermitFixture(ports,external.signal),ports,external,counts:()=>({calls,acks}),setMode:(v:string)=>{mode=v;},setAck:(v:unknown)=>{ack=v;},setController:(v:object|null)=>{controller=v;},setActivated:(v:boolean)=>{activated=v;},setFocused:(v:boolean)=>{focused=v;},setMarker:(v:unknown)=>{marker=v;},setHeaders:(v:Record<string,string>)=>{headers=v;},advance:(ms:number)=>{now+=ms;}};
 }
 test('both production gates false, null permit, no Auth or browser access; exact top-level route only',async()=>{
  assert.equal(TEMP_OWNER_DIAGNOSTIC_ENABLED,false);assert.equal(ENABLE_OWNER_SELF_DIAGNOSTIC,false);assert.equal(TEMP_PERMIT_ID,null);assert.equal(TEMP_PERMIT_EXPIRES_AT,null);
@@ -33,6 +33,8 @@ test('fresh permit exact SW and HTTPS only; missing/offline withdrawal denies su
  f.setMode('missing');assert.equal(await f.run(),false);f.setMode('offline');assert.equal(await f.run(),false);
  f.setMode('normal');f.setAck(null);assert.equal(await f.run(),false);assert.equal(f.counts().calls,3); // old SW never reaches fetch
  f.setController(null);assert.equal(await f.run(),false);
+ const b=fixture();b.setActivated(false);assert.equal(await b.run(),false);assert.deepEqual(b.counts(),{calls:0,acks:0});
+ const c=fixture();c.ports.acknowledge=async()=>{c.setActivated(false);return {protocol:DIAGNOSTIC_SW_PROTOCOL};};assert.equal(await c.run(),false);assert.equal(c.counts().calls,0);
 });
 test('permit disabled, wrong version/id/expiry, ambiguous/large JSON, cache or endpoint mismatch deny',async()=>{
  for(const marker of [{v:1,enabled:false,id:ID,expiresAt:Date.now()+60000},{v:1,enabled:true,id:'b'.repeat(32),expiresAt:Date.now()+60000},'{"v":1,"enabled":false,"enabled":true,"id":"x","expiresAt":1}','x'.repeat(513)]){

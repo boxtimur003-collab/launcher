@@ -4,7 +4,7 @@ export const TEMP_PERMIT_ID: string | null = null;
 export const TEMP_PERMIT_EXPIRES_AT: number | null = null;
 export const DIAGNOSTIC_ORIGIN = 'https://timurcall.web.app';
 export const DIAGNOSTIC_PATH = '/owner-self-diagnostic/';
-export const DIAGNOSTIC_SW_PROTOCOL = 'timor-owner-self-diag-v1';
+export const DIAGNOSTIC_SW_PROTOCOL = 'timor-owner-self-diag-v2';
 export function isExactGuidanceRoute(href: string, secure: boolean, topLevel: boolean): boolean {
   if (!secure || !topLevel) return false;
   try {
