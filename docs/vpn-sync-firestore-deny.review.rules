@@ -1,0 +1,8 @@
+// REVIEW FRAGMENT ONLY — not a complete or deployed Firebase policy.
+// Verify no sibling wildcard match grants access; Admin SDK bypasses these rules.
+match /vpnSyncAccounts/{document=**} {
+  allow read, write: if false;
+}
+match /vpnSyncAuthorityControl/{document=**} {
+  allow read, write: if false;
+}
