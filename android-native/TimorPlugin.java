@@ -45,6 +45,7 @@ import java.net.Socket;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import io.github.timorlauncher.app.vpnqa.AndroidVpnLockedBoundary;
 
 @CapacitorPlugin(name = "Timor", permissions = {
     @Permission(alias = "mic", strings = {Manifest.permission.RECORD_AUDIO}),
@@ -59,6 +60,28 @@ public class TimorPlugin extends Plugin {
     private AudioDeviceCallback deviceCallback;
     private Object communicationListener;
     private volatile boolean wantsSpeaker = true;
+    private final AndroidVpnLockedBoundary vpnAccountBoundary = new AndroidVpnLockedBoundary();
+
+    /** Read-only availability, not renderer identity or OS permission. No credentials accepted. */
+    @PluginMethod
+    public void vpnAccountStatus(PluginCall call) {
+        if (call.getData() == null || call.getData().length() != 0) { call.reject("VPN недоступен."); return; }
+        JSObject result = new JSObject();
+        result.put("available", vpnAccountBoundary.available());
+        result.put("nativeReceiptAuthority", vpnAccountBoundary.receiptAuthorityPresent());
+        call.resolve(result);
+    }
+
+    /** The only mutation is invalidation; no WebView message can open VPN access. */
+    @PluginMethod
+    public void cancelVpnAccountAccess(PluginCall call) {
+        if (call.getData() == null || call.getData().length() != 0) { call.reject("VPN недоступен."); return; }
+        JSObject result = new JSObject();
+        result.put("closed", vpnAccountBoundary.cancelBeforeAccountTransition());
+        result.put("available", false);
+        call.resolve(result);
+    }
+
 
     @PluginMethod
     public void getLauncherIcon(PluginCall call) {
@@ -415,6 +438,7 @@ public class TimorPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        vpnAccountBoundary.destroy();
         main.removeCallbacksAndMessages(null);
         stopWatchingAudioRoute();
         releaseProximity();

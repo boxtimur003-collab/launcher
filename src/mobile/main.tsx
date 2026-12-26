@@ -1,3 +1,4 @@
+import {installAndroidVpnAccountBoundary} from '../renderer/social/androidVpnAccountBoundary';
 import { watchVisualFeatures } from '../renderer/social/visualFeatures';
 import { Gate } from '../renderer/social/Gate';
 import { createRoot } from 'react-dom/client';
@@ -23,6 +24,7 @@ import '../../web/assets/setting-switch.css';
 import '../../web/assets/setting-row-icons.css';
 import { mountHolidayGarland } from '../../web/assets/holiday-garland.mjs';
 import { applyMobileAppearance, loadMobileAppearance } from './appearance';
+installAndroidVpnAccountBoundary();
 applyMobileAppearance(loadMobileAppearance());
 void syncLauncherIcon();
 

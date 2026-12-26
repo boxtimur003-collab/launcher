@@ -1,3 +1,4 @@
+import {resetAndroidVpnBeforeAuth} from './androidVpnAccountBoundary';
 import {resetLocalAssistantAccount} from './localAssistantAccountBoundary';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
@@ -128,7 +129,7 @@ export function Gate({ children, initialLoading }: { children: ReactNode; initia
   useEffect(()=>{
     if(!user||isOwner(user))return;
     return onValue(ref(rtdb,`deletedAccounts/${user.uid}`),s=>{
-      if(s.val()===true){void resetLocalAssistantAccount();++generation.current;setAccess('deleted');setPin('');setBusy(false)}
+      if(s.val()===true){void resetAndroidVpnBeforeAuth();void resetLocalAssistantAccount();++generation.current;setAccess('deleted');setPin('');setBusy(false)}
     },()=>undefined);
   },[user]);
 
@@ -169,7 +170,7 @@ export function Gate({ children, initialLoading }: { children: ReactNode; initia
           if (user) { setAccess('checking'); void verify(user, generation.current); }
         }}>Повторить</button>}
         {note && <p className="pin-error" role="alert">{note}</p>}
-        {user && <button className="pin-secondary" type="button" onClick={() => void resetLocalAssistantAccount().then(()=>signOut(auth)).catch(() => setNote('Не удалось выйти.'))}>Выйти из аккаунта</button>}
+        {user && <button className="pin-secondary" type="button" onClick={() => void resetAndroidVpnBeforeAuth().then(()=>resetLocalAssistantAccount()).then(()=>signOut(auth)).catch(() => setNote('Не удалось выйти.'))}>Выйти из аккаунта</button>}
       </form>
     </div>
   );
