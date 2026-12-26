@@ -11,7 +11,7 @@ const sha=b=>createHash('sha256').update(b).digest('hex');
 const same=(a,b)=>a.toLowerCase()===b.toLowerCase();
 const sources=[
  ['TimorOwnedAssistantFile.cs','637fd7fc0dfc35f883eb9d24f706499fc7296f4930d173c48e03cbef244dc24c'],
- ['TimorAssistantCleanupProgram.cs','c284a847349fae362b576e41607aabad14574cc3b6763aaf95f7433b78379e3c']
+ ['TimorAssistantCleanupProgram.cs','36e568971136f6a5620f27238fdfff5fefc5af9a28a03986ac01283e8c26720b']
 ];
 export async function buildDedicated(stage){
  assert(process.platform==='win32'&&process.arch==='x64');
@@ -24,7 +24,7 @@ export async function buildDedicated(stage){
  const inputs=[];
  for(const [name,pin] of sources){const p=path.join(root,'native','windows-assistant-cleanup',name),st=await fs.lstat(p);assert(st.isFile()&&!st.isSymbolicLink()&&same(await fs.realpath(p),p)&&sha(await fs.readFile(p))===pin);inputs.push(p);}
  const output=path.join(stage,'TimorAssistantCleanup.exe');
- await promisify(execFile)(compiler,['/nologo','/noconfig','/target:exe','/main:TimorAssistantCleanupProgram','/platform:x64','/optimize+','/debug-','/out:'+output,...inputs],{cwd:stage,windowsHide:true,timeout:120_000,maxBuffer:128*1024}).catch(e=>{const codes=(String(e?.stdout??'')+'\n'+String(e?.stderr??'')).match(/\berror CS\d{4}\b/g)??[];console.error('QA_COMPILER_CODES',codes.slice(0,8));throw Error('Dedicated helper compile failed');});
+ await promisify(execFile)(compiler,['/nologo','/noconfig','/target:exe','/main:TimorAssistantCleanupProgram','/platform:x64','/optimize+','/debug-','/out:'+output,...inputs],{cwd:stage,windowsHide:true,timeout:120_000,maxBuffer:128*1024}).catch(e=>{const lines=(String(e?.stdout??'')+'\n'+String(e?.stderr??'')).split(/\r?\n/);const diagnostics=lines.map(line=>{const m=line.match(/\berror (CS\d{4}):\s*(.{1,240})$/);if(!m)return null;const token=m[2].match(/(?:type or namespace name|predefined type|type) ['"]([A-Za-z0-9_.]{1,100})['"]/i)?.[1];return {code:m[1],type:token??null};}).filter(Boolean).slice(0,8);console.error('QA_COMPILER_DIAGNOSTICS',JSON.stringify(diagnostics));throw Error('Dedicated helper compile failed');});
  for(let i=0;i<inputs.length;i++)assert.equal(sha(await fs.readFile(inputs[i])),sources[i][1]);
  const st=await fs.lstat(output,{bigint:true});assert(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1n&&st.size>=1024n&&st.size<=65536n&&same(await fs.realpath(output),output));
  const fd=await fs.open(output,'r');let data;

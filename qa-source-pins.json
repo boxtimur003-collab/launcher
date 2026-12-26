@@ -5,11 +5,11 @@
   },
   {
     "path": ".github/workflows/assistant-native-context-diagnostic.yml",
-    "sha256": "098534ce277622ee32b52b104f9ec25494f064746037d757e8d7595a5922b4f2"
+    "sha256": "8571f44994e93a3ddd2a34d4b1b3b14b5af10fd35f5ffafea8f4a8f7573c3f6f"
   },
   {
     "path": "native/windows-assistant-cleanup/TimorAssistantCleanupProgram.cs",
-    "sha256": "c284a847349fae362b576e41607aabad14574cc3b6763aaf95f7433b78379e3c"
+    "sha256": "36e568971136f6a5620f27238fdfff5fefc5af9a28a03986ac01283e8c26720b"
   },
   {
     "path": "native/windows-assistant-cleanup/TimorOwnedAssistantFile.cs",
@@ -25,7 +25,7 @@
   },
   {
     "path": "qa-diagnostic/build-dedicated.mjs",
-    "sha256": "789dfbccf1e6c0aa4fef86f23da7c642202bbce848a61bd76289bdc14d6a4e8a"
+    "sha256": "959bbfa70be4ffebbac0ba7c5c6b1cedf15e4ff2abcca3714b6637856e9c3e13"
   },
   {
     "path": "qa-diagnostic/dedicated-native-fixture.ts",

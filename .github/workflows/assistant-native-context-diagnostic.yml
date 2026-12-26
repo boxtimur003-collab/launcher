@@ -1,13 +1,13 @@
 name: Synthetic Windows dedicated native helper QA
 on:
   push:
-    branches: [qa/assistant-native-dedicated-exe-dec26]
+    branches: [qa/assistant-native-dedicated-exe-v2-dec26]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   compare:
-    if: github.ref == 'refs/heads/qa/assistant-native-dedicated-exe-dec26'
+    if: github.ref == 'refs/heads/qa/assistant-native-dedicated-exe-v2-dec26'
     runs-on: windows-latest
     timeout-minutes: 12
     env:
