@@ -9,7 +9,14 @@ import {
   type EnrollmentStart,
   type GuidanceTokenSource,
 } from './helpHostVdsTransport';
+import { createPrivateOwnGuidanceBoundary } from './helpPrivateGuidanceBoundaryDraft';
+import {
+  createOwnGuidanceTransportSelection,
+  type OwnGuidanceTransport,
+} from './helpTransportSelectionDraft';
 export const ENABLE_OWN_LAUNCHER_GUIDANCE = false;
+// Explicit future selection, independent of legacy gate; no UI selects it.
+export const ENABLE_PRIVATE_GUIDANCE_SELECTION = false;
 // Separate reviewed build-time hostname pins required before activation. No live
 // hostname, env/user-provided redirect, or fallback Firebase callable endpoint.
 const PINNED_HOSTVDS_ORIGIN: string | null = null;
@@ -24,7 +31,7 @@ let confirming: Session | null = null;
 let active: GuidanceClient | null = null,
   guidance: Session | null = null,
   enrollment: Session | null = null;
-export function stopOwnGuidanceBeforeAuthChange() {
+function stopLegacyOwnGuidance() {
   const g = guidance,
     e = enrollment,
     c = active;
@@ -32,9 +39,11 @@ export function stopOwnGuidanceBeforeAuthChange() {
   enrollment = null;
   confirming = null;
   active = null;
-  g?.close();
-  e?.close();
-  c?.close();
+  let failed = false;
+  for (const value of [g, e, c]) {
+    try { value?.close(); } catch { failed = true; }
+  }
+  if (failed) throw Error('Guidance close failed');
 }
 function makeSession(uid: string): Session | null {
   if (!ENABLE_OWN_LAUNCHER_GUIDANCE) return null;
@@ -132,7 +141,7 @@ function makeSession(uid: string): Session | null {
   }
   return { uid, lease: source, transport, close };
 }
-export async function connectOwnGuidance(uid: string): Promise<GuidanceClient | null> {
+async function connectLegacyOwnGuidance(uid: string): Promise<GuidanceClient | null> {
   if (!ENABLE_OWN_LAUNCHER_GUIDANCE) return null;
   guidance?.close();
   active?.close();
@@ -155,11 +164,28 @@ export async function connectOwnGuidance(uid: string): Promise<GuidanceClient | 
     return null;
   }
 }
+const selection = createOwnGuidanceTransportSelection({
+  connectLegacy: connectLegacyOwnGuidance,
+  stopLegacy: stopLegacyOwnGuidance,
+  createPrivate: () =>
+    ENABLE_OWN_LAUNCHER_GUIDANCE && ENABLE_PRIVATE_GUIDANCE_SELECTION
+      ? createPrivateOwnGuidanceBoundary(auth)
+      : null,
+});
+export function stopOwnGuidanceBeforeAuthChange() {
+  selection.stop();
+}
+export function connectOwnGuidance(
+  uid: string,
+  transport: OwnGuidanceTransport = 'legacy',
+): Promise<GuidanceClient | null> {
+  return selection.connect(uid, transport);
+}
 /** Future UI calls begin on distinct trusted owner click after official Google
  * reauthentication, then confirm only after a separate explicit gesture. No
  * automatic enrollment, no challenge disclosure, no automatic retry. */
 export async function beginOwnGuidanceEnrollment(uid: string): Promise<EnrollmentStart | null> {
-  if (!ENABLE_OWN_LAUNCHER_GUIDANCE || confirming) return null;
+  if (!ENABLE_OWN_LAUNCHER_GUIDANCE || !selection.legacyAllowed() || confirming) return null;
   enrollment?.close();
   const s = makeSession(uid);
   enrollment = s;
@@ -182,7 +208,7 @@ export async function confirmOwnGuidanceEnrollment(
   uid: string,
 ): Promise<{ status: 'enrolled' } | null> {
   const s = enrollment;
-  if (!ENABLE_OWN_LAUNCHER_GUIDANCE || !s || s.uid !== uid || !s.lease.current()) return null;
+  if (!ENABLE_OWN_LAUNCHER_GUIDANCE || !selection.legacyAllowed() || !s || s.uid !== uid || !s.lease.current()) return null;
   if (confirming) return null;
   confirming = s; // remains reachable by synchronous logout invalidation until settled
   try {

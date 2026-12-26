@@ -6,6 +6,9 @@ import os from 'node:os';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import type { Auth, IdTokenResult } from 'firebase/auth';
 import type { HelpScope } from '../../src/renderer/social/helpConsent';
+import type { GuidanceClient } from '../../src/renderer/social/helpGuidance';
+import type { PrivateOwnGuidanceBoundary } from '../../src/renderer/social/helpPrivateGuidanceBoundaryDraft';
+import { createOwnGuidanceTransportSelection, type OwnGuidanceTransport } from '../../src/renderer/social/helpTransportSelectionDraft';
 import { createPrivateOwnGuidanceBoundaryFixture, createPrivateOwnGuidanceBoundary, ENABLE_PRIVATE_OWN_GUIDANCE_BOUNDARY } from '../../src/renderer/social/helpPrivateGuidanceBoundaryDraft';
 const {createDemoPrivateLedger}=require('../../functions/help-private-ledger-draft.cjs');
 const {createDemoPrivateWire}=require('../../functions/help-private-wire-draft.cjs');
@@ -58,8 +61,8 @@ async function fixture(t:TestContext){
  const hb=createPrivateOwnGuidanceBoundaryFixture(host.port,fetchImpl),ob=createPrivateOwnGuidanceBoundaryFixture(owner.port,fetchImpl);
  t.after(()=>{hb.stopBeforeAuthChange();ob.stopBeforeAuthChange();store.close();fs.rmSync(directory,{recursive:true,force:true});});
  async function until(fn:()=>boolean){for(let i=0;i<200;i++){if(fn())return;await wait(5);}throw Error('fixture wait');}
- async function activate(){
-  const h=await hb.connect(host.uid),o=await ob.connect(owner.uid);assert.ok(h&&o);
+ async function activate(connectHost=hb.connect,connectOwner=ob.connect){
+  const h=await connectHost(host.uid),o=await connectOwner(owner.uid);assert.ok(h&&o);
   await o.poll();const request=h.request(owner.uid);await until(()=>wire.waitingSetup()==='request');await Promise.all([request,o.poll()]);
   const scope=h.view().snapshot!.scope;assert.equal(h.view().local,'waiting');
   const accept=o.accept(scope);await until(()=>wire.waitingSetup()==='accept');await Promise.all([accept,h.poll()]);assert.equal(h.view().local,'waiting');
@@ -106,4 +109,61 @@ test('superseded pending connect cannot replace newer private account lease',asy
  const old=f.hb.connect(f.host.uid);await f.until(()=>f.host.tokenCalls()===1);
  f.host.ready(Promise.resolve());const newer=await f.hb.connect(f.host.uid);assert.ok(newer);assert.equal(f.hb.active(),newer);
  release();assert.equal(await old,null);assert.equal(f.hb.active(),newer);assert.equal(f.calls(),2);
+});
+test('explicit unavailable private selection latches no legacy/default/enrollment until explicit reset; unknown mode denied',async()=>{
+ let legacy=0,stops=0,privateCalls=0;
+ const selection=createOwnGuidanceTransportSelection({connectLegacy:async()=>{legacy++;return null;},stopLegacy:()=>{stops++;},createPrivate:()=>{privateCalls++;return null;}});
+ assert.equal(selection.legacyAllowed(),true);assert.equal(await selection.connect('synthetic'),null);assert.equal(legacy,1);
+ assert.equal(await selection.connect('synthetic','private'),null);assert.equal(privateCalls,1);assert.equal(stops,1);assert.equal(selection.legacyAllowed(),false);
+ await selection.connect('synthetic');await selection.connect('synthetic','legacy');await selection.connect('synthetic','unknown' as OwnGuidanceTransport);assert.equal(legacy,1);
+ selection.stop();assert.equal(selection.legacyAllowed(),true);await selection.connect('synthetic');assert.equal(legacy,2);
+});
+test('private selection closes stale legacy result and stale private result; close fault prevents both future paths',async()=>{
+ let resolveLegacy!:(c:GuidanceClient|null)=>void,resolvePrivate!:(c:GuidanceClient|null)=>void,closed=0,privateStops=0,legacyCalls=0,privateCalls=0;
+ const makeClient=()=>({close(){closed++;}} as unknown as GuidanceClient);
+ const pClient=makeClient();
+ const b:PrivateOwnGuidanceBoundary={connect:()=>new Promise(r=>{resolvePrivate=r;}),stopBeforeAuthChange:()=>{privateStops++;},active:()=>pClient};
+ const selection=createOwnGuidanceTransportSelection({connectLegacy:()=>{legacyCalls++;return new Promise(r=>{resolveLegacy=r;});},stopLegacy:()=>{},createPrivate:()=>{privateCalls++;return b;}});
+ const old=selection.connect('synthetic');const pending=selection.connect('synthetic','private');resolveLegacy(makeClient());assert.equal(await old,null);assert.equal(closed,1);
+ selection.stop();resolvePrivate(pClient);assert.equal(await pending,null);assert.equal(closed,2);assert.ok(privateStops>=1);
+ assert.equal(legacyCalls,1);assert.equal(privateCalls,1);
+ const fault=createOwnGuidanceTransportSelection({connectLegacy:async()=>{legacyCalls++;return null;},stopLegacy:()=>{throw Error('close failed');},createPrivate:()=>{privateCalls++;return b;}});
+ assert.equal(await fault.connect('synthetic','private'),null);assert.equal(fault.legacyAllowed(),false);await fault.connect('synthetic');fault.stop();await fault.connect('synthetic','private');assert.equal(legacyCalls,1);assert.equal(privateCalls,1);
+});
+test('actual private selector reaches separate consent, signed hint and STOP; default legacy never invoked',async t=>{
+ const f=await fixture(t);let legacy=0;
+ const make=(boundary:PrivateOwnGuidanceBoundary)=>createOwnGuidanceTransportSelection({connectLegacy:async()=>{legacy++;return null;},stopLegacy:()=>{},createPrivate:()=>boundary});
+ const hs=make(f.hb),os=make(f.ob);t.after(()=>{hs.stop();os.stop();});
+ const {h,o,scope}=await f.activate(uid=>hs.connect(uid,'private'),uid=>os.connect(uid,'private'));
+ assert.equal(hs.legacyAllowed(),false);assert.equal(os.legacyAllowed(),false);assert.equal(await hs.connect(f.host.uid),null);assert.equal(await os.connect(f.owner.uid),null);assert.equal(legacy,0);
+ const hint=o.hint(scope,'java','highlight');await f.until(()=>f.wire.waitingHint());await Promise.all([hint,h.poll()]);assert.equal(h.view().surface.marker,'java');
+ h.stop();assert.equal(h.view().surface.marker,null);await f.until(()=>f.store.readCurrent(scope)===null);await o.poll();assert.equal(o.view().remoteSurface,null);
+ assert.equal(hs.legacyAllowed(),false);hs.stop();assert.equal(hs.legacyAllowed(),true);
+});
+test('actual private selector account reset while owner hint pending closes both private lease and stale response',async t=>{
+ const f=await fixture(t);let legacy=0;
+ const make=(boundary:PrivateOwnGuidanceBoundary)=>createOwnGuidanceTransportSelection({connectLegacy:async()=>{legacy++;return null;},stopLegacy:()=>{},createPrivate:()=>boundary});
+ const hs=make(f.hb),os=make(f.ob);t.after(()=>{hs.stop();os.stop();});
+ const {h,o,scope}=await f.activate(uid=>hs.connect(uid,'private'),uid=>os.connect(uid,'private'));
+ const hint=o.hint(scope,'java','highlight');void hint.catch(()=>undefined);await f.until(()=>f.wire.waitingHint());
+ f.owner.replace();assert.equal(o.view().identity.verified,false);assert.equal(o.view().remoteSurface,null);assert.equal(os.legacyAllowed(),false);
+ await assert.rejects(hint);await f.until(()=>f.store.readCurrent(scope)===null);await h.poll();assert.equal(h.view().surface.marker,null);assert.equal(await os.connect(f.owner.uid),null);assert.equal(legacy,0);
+ os.stop();assert.equal(os.legacyAllowed(),true);
+});
+test('exact integrated dormant boundary entrypoint executes with Auth imports isolated; private/default/enrollment remain off',async t=>{
+ // Replace only Firebase imports during this QA build; no SDK initialization
+ // and no actual token/login/account. A getter trap detects accidental access.
+ const esbuild=require('esbuild'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'timor-help-selection-entry-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'entry.cjs');
+ await esbuild.build({entryPoints:[path.resolve('src/renderer/social/helpGuidanceBoundary.ts')],bundle:true,platform:'node',format:'cjs',outfile:file,
+   plugins:[{name:'synthetic-auth-trap',setup(build:import('esbuild').PluginBuild){
+    build.onResolve({filter:/^\.\/firebase$/},()=>({path:'local-auth',namespace:'synthetic-auth'}));
+    build.onResolve({filter:/^firebase\/auth$/},()=>({path:'sdk-auth',namespace:'synthetic-auth'}));
+    build.onLoad({filter:/.*/,namespace:'synthetic-auth'},(args:{path:string})=>({loader:'js',contents:args.path==='local-auth'?"export const auth=new Proxy({}, {get(){throw Error('must not read real Auth');}});":"export function onAuthStateChanged(){throw Error('must not subscribe to real Auth');}"}));
+   }}]});
+ const actual=require(file);
+ assert.equal(actual.ENABLE_OWN_LAUNCHER_GUIDANCE,false);assert.equal(actual.ENABLE_PRIVATE_GUIDANCE_SELECTION,false);
+ assert.equal(await actual.connectOwnGuidance('synthetic','private'),null);assert.equal(await actual.connectOwnGuidance('synthetic'),null);
+ assert.equal(await actual.beginOwnGuidanceEnrollment('synthetic'),null);assert.equal(await actual.confirmOwnGuidanceEnrollment('synthetic'),null);
+ actual.stopOwnGuidanceBeforeAuthChange();assert.equal(await actual.connectOwnGuidance('synthetic'),null);
 });
