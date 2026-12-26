@@ -1,8 +1,12 @@
+/** QA-ONLY inert adapter: no native removal, no updater, no arbitrary path cleanup.
+ * Exactly the interface consumed by the reviewed product assistantTemp.
+ * A false disposal MUST classify as AssistantCleanupFailure in the runner. */
+import type {BigIntStats} from 'node:fs';
 import type {CleanupHandleOps} from './updateCleanup';
-/** The ordinary build's updater cleanup uses a different Windows component.
- * Never call it with assistant file paths. A separately reviewed, build-pinned
- * native handle adapter must replace this inert adapter before activation. */
-export const assistantCleanupOps:CleanupHandleOps={
+export interface AssistantCleanupOps extends CleanupHandleOps{
+ removeCaptured?(root:string,rootId:BigIntStats,file:string,stamp:BigIntStats):Promise<boolean>;
+}
+export const assistantCleanupOps:AssistantCleanupOps={
  async inspect(paths){return paths.map(()=>null);},
  async remove(files){return files.map(()=>false);},
 };

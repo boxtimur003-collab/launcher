@@ -2,9 +2,12 @@ import {LOCAL_MODEL_RUNTIME_RELEASE_READY,LOCAL_ASSISTANT_NATIVE_CLEANUP_READY} 
 import { BrowserWindow, protocol, session } from 'electron';
 import fsp from 'node:fs/promises';
 import { Readable } from 'node:stream';
+import {finished} from 'node:stream/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { LocalPlannerRunner } from './buildAssistant';
+import {awaitAssistantOwnedOperation,awaitAssistantCleanupStep,type AssistantOwnedBoundary} from './assistantOwnedOperation';
+import {AssistantCleanupFailure} from './assistantInferenceDrain';
 import { createAssistantTemp,verifyAssistantTemp,openVerifiedAssistantTemp } from './assistantTemp';
 import { dataDir } from './paths';
 
@@ -23,17 +26,21 @@ const denied=()=>new Response('Not found',{status:404,headers});
 export class SandboxAssistantRunner implements LocalPlannerRunner{
  private win:BrowserWindow|null=null;
  private stopped=false;
+ private readonly lifetime=new AbortController();
  constructor(private readonly model:PickedModel,private readonly mode:'ram'|'diagnosis'='ram'){}
  stop():void{
-   this.stopped=true;
-   if(this.win&&!this.win.isDestroyed())this.win.destroy();
+   this.stopped=true;this.lifetime.abort();
+   if(this.win&&!this.win.isDestroyed()){this.win.destroy();if(!this.win.isDestroyed())throw new AssistantCleanupFailure();}
    this.win=null;
  }
- async generate(prompt:string,signal:AbortSignal):Promise<string>{
+ async generate(prompt:string,callerSignal:AbortSignal):Promise<string>{
+  const signal=AbortSignal.any([callerSignal,this.lifetime.signal]);
   if(!LOCAL_MODEL_RUNTIME_RELEASE_READY||!LOCAL_ASSISTANT_NATIVE_CLEANUP_READY)throw new Error('Локальная модель пока проходит проверку Windows.');
   if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');
   const temp=await createAssistantTemp(dataDir,this.model.size);
   let isolated:Electron.Session|null=null;
+  let openingModel:Promise<Readable>|null=null;
+  let output:string|undefined,failed=false,failure:unknown,disposed=false,boundaryClosed=true;
   try{
    if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');
    const stat=await fsp.lstat(this.model.path,{bigint:true});
@@ -43,7 +50,7 @@ export class SandboxAssistantRunner implements LocalPlannerRunner{
     const buffer=Buffer.allocUnsafe(Math.min(1024*1024,this.model.size));let offset=0;
     while(offset<this.model.size){if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');const {bytesRead}=await source.read(buffer,0,Math.min(buffer.length,this.model.size-offset),offset);if(!bytesRead)throw Error('Файл модели изменился.');let written=0;while(written<bytesRead){const {bytesWritten}=await temp.handle.write(buffer,written,bytesRead-written,offset+written);if(!bytesWritten)throw Error('Не удалось записать модель.');written+=bytesWritten;}offset+=bytesRead;}await temp.check();
    }finally{await source.close();}
-   const verified=await verifyAssistantTemp(temp,this.model.size,this.model.digest,signal);
+   await temp.handle.sync();const verified=await verifyAssistantTemp(temp,this.model.size,this.model.digest,signal);
    if(signal.aborted||this.stopped)throw new Error('ИИ остановлен.');
    const partition='timor-assistant-'+randomUUID();
    isolated=session.fromPartition(partition,{cache:false});
@@ -58,7 +65,10 @@ export class SandboxAssistantRunner implements LocalPlannerRunner{
      if(url.hostname!=='local'||url.search||url.hash)return denied();
      if(url.pathname==='/model'){
        if(servedModel)return denied();servedModel=true;
-       const body=Readable.toWeb(await openVerifiedAssistantTemp(temp,verified,signal)) as unknown as ReadableStream<Uint8Array>;
+       openingModel=openVerifiedAssistantTemp(temp,verified,signal);
+       const stream=await openingModel;
+       if(signal.aborted||this.stopped){stream.destroy();return denied();}
+       const body=Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>;
        return new Response(body,{headers:{...headers,'Content-Type':'application/octet-stream','Content-Length':String(this.model.size)}});
      }
      let file:string,type:string;
@@ -73,15 +83,45 @@ export class SandboxAssistantRunner implements LocalPlannerRunner{
    this.win=win;
    win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
    win.webContents.on('will-navigate',e=>e.preventDefault());
-   await win.loadURL(LOCAL_AI_SCHEME+'://local/assistant-inference.html');
-   if(signal.aborted||this.stopped||win.isDestroyed())throw new Error('ИИ остановлен.');
-   const result:unknown=await win.webContents.executeJavaScript('window.runLocalAssistant('+JSON.stringify(prompt)+','+JSON.stringify(this.mode)+')',false);
+   const contents=win.webContents;
+   const boundary:AssistantOwnedBoundary={
+    dead:()=>win.isDestroyed()||contents.isDestroyed(),
+    subscribe:closed=>{win.once('closed',closed);contents.once('destroyed',closed);contents.once('render-process-gone',closed);return()=>{win.removeListener('closed',closed);contents.removeListener('destroyed',closed);contents.removeListener('render-process-gone',closed);};},
+   };
+   await awaitAssistantOwnedOperation(signal,boundary,()=>win.loadURL(LOCAL_AI_SCHEME+'://local/assistant-inference.html'));
+   if(signal.aborted||this.stopped||boundary.dead())throw new Error('ИИ остановлен.');
+   const result:unknown=await awaitAssistantOwnedOperation(signal,boundary,()=>contents.executeJavaScript('window.runLocalAssistant('+JSON.stringify(prompt)+','+JSON.stringify(this.mode)+')',false));
    if(signal.aborted||this.stopped||typeof result!=='string')throw new Error('ИИ остановлен или не вернул ответ.');
-   return result;
-  }finally{
-   this.stop();
-   if(isolated){isolated.protocol.unhandle(LOCAL_AI_SCHEME);await isolated.clearStorageData().catch(()=>undefined);}
-   await temp.dispose();
+   output=result;
+  }catch(error){failed=true;failure=error;}
+  finally{
+   try{this.stop();if(isolated)isolated.protocol.unhandle(LOCAL_AI_SCHEME);}
+   catch{boundaryClosed=false;}
+   let streamClosed=false;
+   try{
+    // One captured model stream only. Cancellation of renderer IPC alone is
+    // not proof that its underlying file reads have settled.
+    const stream=openingModel?await awaitAssistantCleanupStep(()=>openingModel!.catch(()=>null)):null;
+    if(stream){
+     const waitFinished=new AbortController();
+     const drained=finished(stream,{cleanup:true,signal:waitFinished.signal}).catch(()=>undefined);
+     let onClose:()=>void=()=>undefined;
+     const closed=stream.closed?Promise.resolve():new Promise<void>(resolve=>{onClose=resolve;stream.once('close',onClose);});
+     try{stream.destroy();await awaitAssistantCleanupStep(()=>Promise.all([drained,closed]));}
+     finally{waitFinished.abort();stream.removeListener('close',onClose);}
+     streamClosed=stream.closed;
+    }else streamClosed=true;
+    if(!streamClosed)boundaryClosed=false;
+   }catch{boundaryClosed=false;}
+   // Do not touch the captured file if its read stream is not confirmed closed.
+   if(streamClosed)try{disposed=await awaitAssistantCleanupStep(()=>temp.dispose());}catch{disposed=false;}
+   if(isolated)try{await awaitAssistantCleanupStep(()=>isolated!.clearStorageData());}catch{boundaryClosed=false;}
+   // A cleanup timeout is classified failure; the host drain latches and
+   // never admits more inference this process. No path deletion fallback.
   }
+  if(!disposed||!boundaryClosed)throw new AssistantCleanupFailure();
+  if(failed)throw failure;
+  if(output===undefined)throw new Error('ИИ не вернул ответ.');
+  return output;
  }
 }

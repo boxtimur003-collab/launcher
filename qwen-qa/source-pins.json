@@ -3,12 +3,12 @@
   "package.json": "a13ff130e2a6f54afed6a90749d600c380379f264decd3f53242bfd84d35a28a",
   "qwen-qa/vite.config.mts": "dfda2b5ca1056ae7c0455cf790ce63cca6cb5318482317393d2543cc79d4fe55",
   "scripts/qwen-qa-fetch.py": "a9016fdab50c1bbd95b22f737f61a8ee68abff9bedfd125e5226d3058a9bde13",
-  "src/main/assistantCleanupOps.ts": "ffd2aec9944da2beffc447ef277536785e547f5a75ee77846704a0b3e417963a",
-  "src/main/assistantTemp.ts": "7d2675b89c30f02d4cdf5dc6338116f5f91ab4d39986a4e65523bd812e8c3d8e",
+  "src/main/assistantCleanupOps.ts": "47cda1f69283bc98aa330ba5c0c4ae8b8ff3fcbf8a635db25a4c7279ae665e4e",
+  "src/main/assistantTemp.ts": "89a493c97992504c55b84cb50950d5e9f696c1f6447a1106408c101bafb9b9f1",
   "src/main/buildAssistant.ts": "88b944792d0a8927d44ee50b3a3979f8ed08dbbf2a07f6ab8fa8a5c80f5291fc",
-  "src/main/localAssistantRunner.ts": "49c9057c4af34ca716c146346e133a5ef24137b549c5fc1d74258faa4296f5e8",
+  "src/main/localAssistantRunner.ts": "1733e35ff91ebd7d52120bcab33b71e5a88d49259b75d045b797d3277a6ef0ad",
   "src/main/paths.ts": "c17fcbd11591dc87343823fc875eddf90e84bed47a724076c5b55d8b2e818467",
-  "src/main/qaGuard.ts": "a77bbbc935d947167b6c956b5002ed096ef24fa4afa007c95af6ba1fa1333b26",
+  "src/main/qaGuard.ts": "28deb8045d8b21d3632688aebffeec6a49e0b973abb4269c7530ca585ce1c31c",
   "src/main/updateCleanup.ts": "e448ea67554a1a06d2bfb69e6fff5a15b9f20e83638ef36dfae14ba638ee5be9",
   "src/renderer/assistant-inference.html": "3e75e86122bc209aa64027dc673719bc00c298690e3ce8f628d6f2c3dc6402f9",
   "src/renderer/assistant-inference.ts": "d5034986fc4c3c1027e1969c77eaedddcc8cc43c8afc8a216105a13469a49cb0",
@@ -16,5 +16,7 @@
   "src/shared/assistantModelCatalog.ts": "9f434a4d1faa0bdd247faeb239094bc46beb5dc8ee9e79230dcbdfa58346b36a",
   "src/shared/buildAssistant.ts": "384e3018499f2c450038270fbc170ae79e3214f99b8be51d9e8f0287a8ccc746",
   "src/shared/buildManifest.ts": "75522525d2a6e2caea82be69a355924f9fd087c866ea07fbe12a31bea10526db",
-  "src/shared/types.ts": "5c880aedf5b3954d177deef15621d423dcd2290a86e4045795aee9774101d344"
+  "src/shared/types.ts": "5c880aedf5b3954d177deef15621d423dcd2290a86e4045795aee9774101d344",
+  "src/main/assistantOwnedOperation.ts": "ae080ad959af1724684904ec77fb1be9f8b9e7c473b04fb6324c511ab13c1738",
+  "src/main/assistantInferenceDrain.ts": "d5297ac35da1818893f12d5f2c3256313667fffea9de03429f46035db133968d"
 }

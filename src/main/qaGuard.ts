@@ -13,3 +13,17 @@ export function assertQaInvocation():void{
  assert(equal(app.getPath('sessionData'),path.join(stage,'private','session')));
  assert(equal(process.cwd(),path.join(stage,'runtime')));
 }
+/** Isolated fixture diagnostics only; never included in the product runner. */
+interface RunnerOutcome {raw:string|undefined;failed:boolean;disposed:boolean;boundaryClosed:boolean}
+let outcome:RunnerOutcome|null=null;
+export function resetQaRunnerOutcome():void{assertQaInvocation();outcome=null;}
+export function takeQaRunnerOutcome():RunnerOutcome|null{assertQaInvocation();const value=outcome;outcome=null;return value;}
+export function recordQaRunnerOutcome(raw:string|undefined,failed:boolean,disposed:boolean,boundaryClosed:boolean):void{
+ assertQaInvocation();assert(raw===undefined||typeof raw==='string'&&raw.length<=8000);
+ outcome={raw,failed,disposed,boundaryClosed};
+}
+export function markQaRunnerStage(phase:string):void{
+ assertQaInvocation();assert(/^[a-z0-9-]{1,60}$/.test(phase));
+ const target=path.join(process.env.QWEN_NATIVE_QA_STAGE!,'runner-progress.json');
+ fs.writeFileSync(target,JSON.stringify({phase}));console.log('QA_RUNNER_STAGE',phase);
+}

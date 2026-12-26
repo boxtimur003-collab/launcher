@@ -4,8 +4,8 @@ import type {BigIntStats} from 'node:fs';
 import path from 'node:path';
 import {randomUUID,createHash,timingSafeEqual} from 'node:crypto';
 import {Readable} from 'node:stream';
-import {assistantCleanupOps} from './assistantCleanupOps';
-import type {CleanupHandleOps} from './updateCleanup';
+import {assistantCleanupOps,type AssistantCleanupOps} from './assistantCleanupOps';
+import {AssistantCleanupFailure} from './assistantInferenceDrain';
 const samePath=(a:string,b:string)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
 const sameId=(a:BigIntStats,b:BigIntStats)=>a.dev===b.dev&&a.ino===b.ino;
 const sameFile=(a:BigIntStats,b:BigIntStats)=>sameId(a,b)&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs&&a.nlink===1n&&b.nlink===1n;
@@ -13,26 +13,26 @@ const checkedDir=async(p:string,expected?:BigIntStats):Promise<BigIntStats>=>{co
 const checkedFile=async(p:string,expected:BigIntStats):Promise<void>=>{const s=await fsp.lstat(p,{bigint:true});if(!s.isFile()||s.isSymbolicLink()||!sameFile(s,expected)||!samePath(await fsp.realpath(p),p))throw Error('Временный файл модели изменился.');};
 /** Captured file only: exact canonical direct child + unchanged single-link stamp,
  * then native Win32 final-open-handle verification/disposition. Never path unlink. */
-export async function removeCapturedAssistantFile(root:string,rootId:BigIntStats,file:string,stamp:BigIntStats,ops:CleanupHandleOps=assistantCleanupOps):Promise<boolean>{
+export async function removeCapturedAssistantFile(root:string,rootId:BigIntStats,file:string,stamp:BigIntStats,ops:AssistantCleanupOps=assistantCleanupOps):Promise<boolean>{
  if(!samePath(path.dirname(file),root)||!stamp.isFile()||stamp.nlink!==1n)return false;
- try{await checkedDir(root,rootId);await checkedFile(file,stamp);const [native]=await ops.inspect([file]);if(!native||!samePath(native.path,file)||BigInt(native.size)!==stamp.size)return false;await checkedDir(root,rootId);await checkedFile(file,stamp);const [removed]=await ops.remove([native]);return removed===true;}catch{return false;}
+ try{await checkedDir(root,rootId);await checkedFile(file,stamp);if(ops.removeCaptured){if(!await ops.removeCaptured(root,rootId,file,stamp))return false;await checkedDir(root,rootId);return await fsp.lstat(file).then(()=>false,(e:NodeJS.ErrnoException)=>e.code==='ENOENT');}const [native]=await ops.inspect([file]);if(!native||!samePath(native.path,file)||BigInt(native.size)!==stamp.size)return false;await checkedDir(root,rootId);await checkedFile(file,stamp);const [removed]=await ops.remove([native]);return removed===true;}catch{return false;}
 }
 export interface AssistantTemp { readonly path:string; readonly handle:FileHandle; check():Promise<void>; seal(stamp:BigIntStats):void; dispose():Promise<boolean> }
 interface VerifiedTemp {size:number;stamp:BigIntStats;chunks:readonly Buffer[]}
 /** One uniquely owned ordinary flat file. Keep its descriptor from create through
  * copy/hash/serve. On uncertainty retain it; never sweep or delete by a fresh path. */
-export async function createAssistantTemp(dataDir:string,bytes:number,ops:CleanupHandleOps=assistantCleanupOps):Promise<AssistantTemp>{
+export async function createAssistantTemp(dataDir:string,bytes:number,ops:AssistantCleanupOps=assistantCleanupOps):Promise<AssistantTemp>{
  const parent=await fsp.realpath(dataDir),parentId=await checkedDir(parent);const base=path.join(parent,'assistant-temp');
  await fsp.mkdir(base).catch((e:NodeJS.ErrnoException)=>{if(e.code!=='EEXIST')throw e;});const baseId=await checkedDir(base);await checkedDir(parent,parentId);
  const disk=await fsp.statfs(base);if(disk.bavail*disk.bsize<bytes+1024**3)throw Error('Недостаточно места для временной проверенной копии модели.');
  const filename=path.join(base,'inference-'+randomUUID()+'.gguf');await checkedDir(base,baseId);
  const handle=await fsp.open(filename,'wx+',0o600);let owned:BigIntStats;
- try{owned=await handle.stat({bigint:true});if(!owned.isFile()||owned.nlink!==1n)throw Error('Небезопасный временный файл модели.');await checkedDir(parent,parentId);await checkedDir(base,baseId);await checkedFile(filename,owned);}catch(e){await handle.close();throw e;}
+ try{owned=await handle.stat({bigint:true});if(!owned.isFile()||owned.nlink!==1n)throw Error('Небезопасный временный файл модели.');await checkedDir(parent,parentId);await checkedDir(base,baseId);await checkedFile(filename,owned);}catch{await handle.close().catch(()=>undefined);throw new AssistantCleanupFailure();}
  const check=async()=>{await checkedDir(parent,parentId);await checkedDir(base,baseId);const current=await handle.stat({bigint:true});if(!sameId(current,owned)||!current.isFile()||current.nlink!==1n)throw Error('Временный файл модели изменился.');await checkedFile(filename,current);};
  let disposed=false,sealed:BigIntStats|null=null;
  return {path:filename,handle,check,seal(stamp){sealed=stamp;},async dispose(){
   if(disposed)return false;disposed=true;let snapshot:BigIntStats|null=null;
-  try{await check();snapshot=await handle.stat({bigint:true});if(sealed&&!sameFile(snapshot,sealed))snapshot=null;}catch{/* unsafe; leave exact path untouched */}
+  try{await handle.sync();await check();snapshot=await handle.stat({bigint:true});if(sealed&&!sameFile(snapshot,sealed))snapshot=null;}catch{/* unsafe; leave exact path untouched */}
   try{await handle.close();}catch{return false;}
   if(!snapshot)return false;
   try{

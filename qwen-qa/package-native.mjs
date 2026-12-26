@@ -54,10 +54,36 @@ if(!prepare){
  const report=path.join(stage,'result.json'),env={};
  for(const k of ['SystemRoot','WINDIR','PATH','PATHEXT','COMSPEC','ProgramData','ProgramFiles','ProgramFiles(x86)','PROCESSOR_ARCHITECTURE'])if(process.env[k])env[k]=process.env[k];
  Object.assign(env,{TEMP:temp,TMP:temp,HOME:home,USERPROFILE:home,APPDATA:roaming,LOCALAPPDATA:local,QWEN_NATIVE_QA:'1',QWEN_NATIVE_QA_STAGE:stage,QWEN_NATIVE_QA_MODEL:model,QWEN_NATIVE_QA_REPORT:report});
+ // Read only the fixture's bounded synthetic checkpoint. No raw paths, prompt text
+ // or arbitrary file reads in timeout diagnostics; a torn checkpoint is not retried.
+ const readBoundedProgress=async(name='progress.json')=>{
+   assert(['progress.json','runner-progress.json'].includes(name));
+   let handle;try{
+     const filename=path.join(stage,name),before=await fs.lstat(filename);
+     if(!before.isFile()||before.isSymbolicLink()||before.nlink!==1||before.size<1||before.size>65536)return null;
+     handle=await fs.open(filename,'r');const opened=await handle.stat();
+     if(!opened.isFile()||opened.dev!==before.dev||opened.ino!==before.ino||opened.size!==before.size||opened.nlink!==1)return null;
+     const bytes=Buffer.alloc(opened.size);let pos=0;while(pos<bytes.length){const {bytesRead}=await handle.read(bytes,pos,bytes.length-pos,pos);if(!bytesRead)return null;pos+=bytesRead;}
+     const after=await handle.stat();if(after.size!==opened.size||after.mtimeMs!==opened.mtimeMs)return null;
+     const j=JSON.parse(bytes.toString('utf8')),label=v=>typeof v==='string'?v.replace(/[^A-Za-z0-9 _().+:-]/g,'?').slice(0,160):null;
+     const count=v=>Number.isSafeInteger(v)&&v>=0&&v<=10000?v:null;
+     return {phase:label(j.phase),checks:Array.isArray(j.checks)?j.checks.slice(-12).map(label):[],results:Array.isArray(j.results)?j.results.slice(-8).map(x=>({mode:label(x?.mode),asked:count(x?.asked),exact:typeof x?.exact==='boolean'?x.exact:null,elapsedMs:Number.isSafeInteger(x?.elapsedMs)&&x.elapsedMs>=0?x.elapsedMs:null})):[],canaryHits:count(j.canaryHits),outgoing:count(j.outgoing)};
+   }catch{return null;}finally{await handle?.close().catch(()=>undefined);}
+ };
  const result=await new Promise((ok,fail)=>{
    const child=spawn(exe,[],{cwd:runtime,env,stdio:'inherit',windowsHide:false});
-   const timer=setTimeout(()=>{child.kill();fail(Error('QA child timeout'));},360000);
-   child.once('error',e=>{clearTimeout(timer);fail(e);});child.once('exit',(code,signal)=>{clearTimeout(timer);ok({code,signal});});
+   let settled=false;const complete=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);if(error)fail(error);else ok(value);};
+   const timer=setTimeout(()=>{
+     if(settled)return;settled=true;
+     // Only this exact ChildProcess; no PID lookup, taskkill, process-tree search or other process.
+     let killRequested=false;
+     try{if(child.exitCode===null&&child.signalCode===null&&!child.killed)killRequested=child.kill();}catch{}
+     void Promise.all([readBoundedProgress(),readBoundedProgress('runner-progress.json')]).then(([progress,runnerProgress])=>{
+       console.error(JSON.stringify({nativeQaTimeout:true,timeoutMs:360000,killRequested,childExitCode:child.exitCode,childSignal:child.signalCode,progress,runnerProgress}));
+       child.unref();fail(Error('QA child timeout; inspect bounded synthetic progress'));
+     });
+   },360000);
+   child.once('error',e=>complete(e));child.once('exit',(code,signal)=>complete(null,{code,signal}));
  });
  let j;try{j=JSON.parse(await fs.readFile(report,'utf8'));}catch{
    let progress=null;try{progress=JSON.parse(await fs.readFile(path.join(stage,'progress.json'),'utf8'));}catch{}
@@ -65,6 +91,7 @@ if(!prepare){
    throw Error('Electron child exited before final native QA report');
  }
  console.log(JSON.stringify({childExit:result,report:j},null,2));assert.equal(result.code,0);assert.equal(j.ok,true);assert.equal(j.electron,'44.12.2');assert.equal(j.canaryHits,0);assert.equal(j.outgoing,0);
- assert(j.results.filter(x=>x.mode==='ram'&&x.exact).length===2);assert(j.results.some(x=>x.mode==='diagnosis'&&x.exact));assert(j.results.some(x=>x.mode==='cancel'&&x.ownedTempRetained));
+ assert(j.results.filter(x=>x.mode==='ram'&&x.exact).length===2);assert(j.results.some(x=>x.mode==='diagnosis'&&x.exact));assert(j.results.some(x=>x.mode==='cancel'&&x.ownedTempRetained&&x.cleanupRefused&&x.boundaryClosed&&x.drainLatched));
+ assert(j.results.filter(x=>x.mode==='ram'||x.mode==='diagnosis').every(x=>x.productProposalReturned===false&&x.cleanupRefused===true));
  // Leave all QA profile/retained model copies inert in the ephemeral hosted runner; no artifact upload or path sweeping.
 }else console.log('Prepare-only completed; no Windows app execution or model loading.');
