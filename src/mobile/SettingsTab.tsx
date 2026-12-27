@@ -163,7 +163,7 @@ export function SettingsTab(): JSX.Element {
               </span>
               <ChevronRight className="settings-chevron" size={18} aria-hidden="true" />
             </button>
-            <Section title="Приложение" art="system">
+            <Section title="Приложение">
               <Action art="appearance" title="Оформление" hint={`${styleLabel} · ${appearance.theme === 'dark' ? 'Тёмная' : 'Светлая'}`}
                 destination="appearance" onClick={() => open('appearance')} />
               <Action art="calls" title="Звонки и звук" hint="Уведомления, микрофон, камера"
@@ -173,8 +173,8 @@ export function SettingsTab(): JSX.Element {
               <Action art="updates" title="Обновления" hint={`Версия ${APP_VERSION}`}
                 destination="updates" onClick={() => open('updates')} />
             </Section>
-            <Section title="Аккаунт" art="account">
-              {owner && <Action art="admin" title="Управление" hint="Доступ и аккаунты" destination="admin" onClick={() => open('admin')} />}
+            {owner && <Section title="Для владельца"><Action art="admin" title="Управление" hint="Доступ и аккаунты" destination="admin" onClick={() => open('admin')} /></Section>}
+            <Section title="Аккаунт">
               <Action icon={LogOut} title="Выйти из аккаунта" danger onClick={() => void S.logout()} />
             </Section>
           </div>

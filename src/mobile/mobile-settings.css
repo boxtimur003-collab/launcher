@@ -102,3 +102,13 @@
   .settings-detail { animation: none; }
   .settings-motion input, .settings-motion input::after { transition: none; }
 }
+
+/* Secondary settings remain mounted but are shown only on request. */
+.settings-hub .settings-disclosure{min-width:0;border:1px solid var(--border-subtle);border-radius:14px;background:var(--bg-surface)}
+.settings-hub .settings-disclosure>summary{display:flex;align-items:center;gap:12px;padding:10px 12px;min-height:56px;cursor:pointer;list-style:none;color:var(--text-primary)}
+.settings-hub .settings-disclosure>summary::-webkit-details-marker{display:none}
+.settings-hub .settings-disclosure>summary>svg{flex:none;color:var(--text-secondary)}
+.settings-hub .settings-disclosure[open]>summary>svg{transform:rotate(180deg)}
+.settings-hub .settings-disclosure>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:13px}
+.settings-hub .settings-disclosure-body{min-width:0;padding:12px;border-top:1px solid var(--border-subtle);display:grid;gap:10px}
+.settings-hub .settings-disclosure:not([open])>.settings-disclosure-body{display:none}

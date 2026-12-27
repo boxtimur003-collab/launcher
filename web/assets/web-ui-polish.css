@@ -92,3 +92,18 @@
 .login::before,.login::after{position:fixed;pointer-events:none}
 .login{display:flex;flex-direction:column}
 .login:not(:has(.login-card)){justify-content:center}
+
+/* Settings-only progressive disclosure, native keyboard behavior. */
+.tc-settings-grouped .tc-settings-disclosure{flex:none;min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.tc-settings-grouped .tc-settings-disclosure>summary{display:flex;align-items:center;gap:12px;min-height:54px;padding:10px 12px;cursor:pointer;list-style:none;color:var(--txt)}
+.tc-settings-grouped .tc-settings-disclosure>summary::-webkit-details-marker{display:none}
+.tc-settings-grouped .tc-settings-disclosure>summary>span:first-child{display:grid;min-width:0;gap:4px;flex:1}
+.tc-settings-grouped .tc-settings-disclosure>summary b{font-size:14px;font-weight:600}
+.tc-settings-grouped .tc-settings-disclosure>summary small{font-size:12px;color:var(--mut);overflow-wrap:anywhere}
+.tc-settings-grouped .tc-settings-disclosure-chevron{flex:none;color:var(--mut);font-size:20px}
+.tc-settings-grouped .tc-settings-disclosure[open]>summary>.tc-settings-disclosure-chevron{transform:rotate(180deg)}
+.tc-settings-grouped .tc-settings-disclosure>summary:focus-visible{outline:2px solid var(--green);outline-offset:-2px;border-radius:13px}
+.tc-settings-grouped .tc-settings-disclosure-body{min-width:0;display:grid;gap:10px;padding:12px;border-top:1px solid var(--line)}
+.tc-settings-grouped .tc-settings-disclosure:not([open])>.tc-settings-disclosure-body{display:none}
+.tc-settings-grouped .tc-settings-disclosure-body>*{min-width:0;max-width:100%}
+.tc-settings-grouped .tc-settings-owner-heading{padding:10px 8px 4px;color:var(--mut);font-size:12px;font-weight:600;flex:none}

@@ -1,6 +1,6 @@
 import { SettingSwitch } from '../renderer/components/SettingSwitch';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Check, Moon, Sun, Image, Sparkles } from 'lucide-react';
+import { Check, Moon, Sun, Image, Sparkles, ChevronDown } from 'lucide-react';
 import { STYLES } from '../shared/styles';
 import { DEFAULT_APPEARANCE, type MobileAppearance as Preference } from '../shared/mobileAppearance';
 import { loadMobileAppearance, saveMobileAppearance } from './appearance';
@@ -30,6 +30,10 @@ export function MobileAppearanceProvider({ children }: { children: ReactNode }):
 
 export function useMobileAppearance(): Preference & { update(patch: Partial<Preference>): void } {
   return useContext(AppearanceContext);
+}
+
+function AppearanceGroup({title,hint,children}:{title:string;hint:string;children:ReactNode}):JSX.Element {
+ return <details className="settings-disclosure"><summary><span className="settings-row-text"><b>{title}</b><small>{hint}</small></span><ChevronDown size={18} aria-hidden="true"/></summary><div className="settings-disclosure-body">{children}</div></details>;
 }
 
 export function MobileAppearance(): JSX.Element {
@@ -71,15 +75,14 @@ export function MobileAppearance(): JSX.Element {
           </button>)}
         </div>
       </section>}
-      <LauncherIconPicker />
+      <AppearanceGroup title="Значок и заставка" hint="Домашний экран Android"><LauncherIconPicker /></AppearanceGroup>
       <section className="settings-section" aria-label="Движение">
         <h3>Фон и движение</h3>
         <div className="settings-list">
           <SettingSwitch icon={Image} label="Рисованный фон" hint="Пейзаж выбранного стиля" checked={prefs.scene} onChange={checked=>prefs.update({scene:checked})}/>
           <SettingSwitch icon={Sparkles} label="Анимации эффектов" hint="Выключение не меняет выбранную тему и декор." checked={prefs.motion} onChange={checked=>prefs.update({motion:checked})}/>
         </div>
-        <DecorationSettings style={prefs.style} motion={prefs.motion} nativeSelect/>
-        <p className="settings-note">Эффекты учитывают настройку уменьшения анимации Android.</p>
+        <AppearanceGroup title="Фон чата и эффекты" hint="Отдельно от темы приложения"><DecorationSettings style={prefs.style} motion={prefs.motion} nativeSelect/><p className="settings-note">Эффекты учитывают настройку уменьшения анимации Android.</p></AppearanceGroup>
       </section>
     </div>
   );
