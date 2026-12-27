@@ -1,0 +1,25 @@
+name: Official launcher 1.17.111 static package inspection
+on:
+  push:
+    branches: [qa/launcher111-static-package]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/qa/launcher111-static-package'
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [portable, setup]
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify and inspect official artifact without executing it
+        shell: pwsh
+        run: |
+          python qa/inspect-release.py ${{ matrix.kind }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
