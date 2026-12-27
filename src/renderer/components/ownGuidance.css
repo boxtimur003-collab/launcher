@@ -1,0 +1,31 @@
+/* Own shared guidance, not a remote desktop view. Nonmodal: local launcher
+   operations remain accessible, and any local input pauses remote markers. */
+.own-guidance-dock {
+  position: fixed;
+  inset: auto 16px 76px auto;
+  z-index: 120;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 112px);
+  overflow: auto;
+  padding: 12px;
+  background: var(--surface, #172331);
+  color: var(--text, #e9f4fb);
+  border: 1px solid var(--border, #456176);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px #0005;
+}
+.own-guidance-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.own-guidance-dock .card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.own-guidance-dock .btn {
+  margin: 3px 0;
+  white-space: normal;
+}
