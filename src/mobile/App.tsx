@@ -1,6 +1,6 @@
 import { ServicePreview } from '../renderer/components/ServicePreview';
 import { Cinema, useCinemaAccess } from '../renderer/components/Cinema';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChatMessage } from '../renderer/social/model';
 import { DeviceDiagnostics } from '../renderer/components/DeviceDiagnostics';
 import { activityLabel, activityOnline, useActivityClock } from '../renderer/social/activityClock';
@@ -9,7 +9,6 @@ import { useGroups } from '../renderer/social/GroupsProvider';
 import { useVoice } from '../renderer/social/VoiceProvider';
 import { socialError } from '../renderer/social/errors';
 import { onToast } from './store';
-import { SettingsTab } from './SettingsTab';
 import { ChatActionsMenu, type ChatAction } from './ChatActionsMenu';
 import { Avatar, GroupTile } from '../renderer/components/Avatar';
 import { CallScreen, IncomingScreen } from './CallScreen';
@@ -775,6 +774,18 @@ function ChatList({ contacts, setGid }: { contacts: boolean; setGid(id: string):
   );
 }
 
+// Settings is an optional post-login tab. Do not initialize its modules before
+// login or while opening chat/calls; the call UI stays outside Suspense.
+const SettingsTab = lazy(() => import('./SettingsTab').then(m => ({ default: m.SettingsTab })));
+class SettingsLoadBoundary extends Component<{ children: ReactNode; onChats: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } { return { failed: true }; }
+  render(): ReactNode {
+    if (this.state.failed) return <div className="empty" role="alert"><p>Не удалось открыть настройки. Перезапустите приложение и попробуйте снова.</p><button className="primary" onClick={this.props.onChats}>К чатам</button></div>;
+    return this.props.children;
+  }
+}
+
 export function App(): JSX.Element {
   const S = useSocial();
   const V = useVoice();
@@ -825,7 +836,11 @@ export function App(): JSX.Element {
                   <header className="top">
                     <h1>Настройки</h1>
                   </header>
-                  <SettingsTab />
+                  <SettingsLoadBoundary onChats={() => setTab('chats')}>
+                    <Suspense fallback={<p className="empty" role="status" aria-live="polite">Открываем настройки…</p>}>
+                      <SettingsTab />
+                    </Suspense>
+                  </SettingsLoadBoundary>
                 </>
               ) : (
                 <>

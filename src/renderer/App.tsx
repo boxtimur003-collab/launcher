@@ -1,3 +1,4 @@
+import { Component, lazy, Suspense, type ReactNode } from 'react';
 import {useAssistantAccountBoundaryReady} from './social/localAssistantAccountBoundary';
 import {LocalAssistantDock} from './components/LocalAssistantDock';
 import {useSocial} from './social/SocialProvider';
@@ -14,18 +15,30 @@ import { LauncherImportModal } from './components/LauncherImportModal';
 import { InstanceModal } from './components/InstanceModal';
 import { CrashModal } from './components/CrashModal';
 import { Home } from './pages/Home';
-import { Library } from './pages/Library';
-import { Modrinth } from './pages/Modrinth';
 import { SettingsPage } from './pages/Settings';
-import { SkinEditor } from './pages/SkinEditor';
 import { CallPublisher } from './components/CallOverlay';
-import { About } from './pages/About';
 import { Friends } from './pages/Friends';
 import { IncomingCall } from './components/IncomingCall';
 import { DeviceDiagnostics } from './components/DeviceDiagnostics';
 import { VoiceDock } from './components/VoiceDock';
 import { useVoice } from './social/VoiceProvider';
 import { useLauncher } from './store';
+
+// Heavy optional views load on first navigation only. Keep the shell, chat,
+// calls, settings and assistant lifecycle eager; no background prefetch.
+const Library = lazy(() => import('./pages/Library').then(m => ({ default: m.Library })));
+const Modrinth = lazy(() => import('./pages/Modrinth').then(m => ({ default: m.Modrinth })));
+const SkinEditor = lazy(() => import('./pages/SkinEditor').then(m => ({ default: m.SkinEditor })));
+const About = lazy(() => import('./pages/About').then(m => ({ default: m.About })));
+
+class OptionalPageBoundary extends Component<{ children: ReactNode; onHome: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } { return { failed: true }; }
+  render(): ReactNode {
+    if (this.state.failed) return <div className="card" role="alert"><p>Не удалось открыть раздел. Перезапустите лаунчер и попробуйте снова.</p><button className="btn" onClick={this.props.onHome}>На главную</button></div>;
+    return this.props.children;
+  }
+}
 
 export function App(): JSX.Element {
   const L = useLauncher();
@@ -41,13 +54,19 @@ export function App(): JSX.Element {
         <main className="main">
           <CallPublisher />
           {L.page === 'home' && <Home />}
-          {L.page === 'library' && <Library />}
-          {L.page === 'modrinth' && <Modrinth />}
           {(L.page === 'friends' || L.page === 'groups') && <Friends />}
           
           {L.page === 'settings' && <SettingsPage />}
-          {L.page === 'about' && <About />}
-          {L.page === 'skin' && <SkinEditor />}
+          {(['library', 'modrinth', 'about', 'skin'] as const).some(page => L.page === page) && (
+            <OptionalPageBoundary key={L.page} onHome={() => L.setPage('home')}>
+              <Suspense fallback={<div className="card muted" role="status" aria-live="polite">Открываем раздел…</div>}>
+                {L.page === 'library' && <Library />}
+                {L.page === 'modrinth' && <Modrinth />}
+                {L.page === 'about' && <About />}
+                {L.page === 'skin' && <SkinEditor />}
+              </Suspense>
+            </OptionalPageBoundary>
+          )}
         </main>
       </div>
       <ProgressDock />

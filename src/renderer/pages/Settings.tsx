@@ -5,8 +5,8 @@ import { AccountManager } from '../components/AccountManager';
 import { autoMedia, clearChatCache } from '../components/media';
 import { ConnectionSection } from '../components/ConnectionSection';
 import { Fold } from '../components/Fold';
-import { AdminBadge } from '../components/AdminBadge';
 import { SettingsArtwork, type SettingsArtName } from '../components/SettingsArtwork';
+import '../styles/settings-page.css';
 import { PartChecks, SourceSelect } from '../components/TransferPicker';
 import { useTurn } from '../social/TurnProvider';
 import { useSocial } from '../social/SocialProvider';
@@ -122,11 +122,16 @@ function AudioSection(): JSX.Element {
           <RefreshCw size={16} /> Обновить список
         </button>
       </div>
-      <div className="row">
-        <button className="btn" onClick={() => refresh(true)}>Уточнить названия микрофонов</button>
-        <button className="btn" onClick={() => refresh(false, true)}>Уточнить названия камер</button>
-      </div>
-      <small className="muted">Уточнение названий ненадолго запрашивает доступ только к выбранному типу устройства. Можно пропустить. Выбор устройства действует сразу.</small>
+      <details className="settings-advanced">
+        <summary>Дополнительно: названия устройств</summary>
+        <div className="settings-advanced-content">
+          <small className="muted">Уточнение названий ненадолго запрашивает доступ только к выбранному типу устройства. Можно пропустить. Выбор устройства действует сразу.</small>
+          <div className="row wrap">
+            <button className="btn" onClick={() => refresh(true)}>Уточнить названия микрофонов</button>
+            <button className="btn" onClick={() => refresh(false, true)}>Уточнить названия камер</button>
+          </div>
+        </div>
+      </details>
       <SoundCheck className="btn" />
       <FlipSetting />
       <SettingSwitch icon={Volume2} label="Звук новых сообщений" checked={sound} onChange={checked=>{
@@ -273,18 +278,39 @@ export function SettingsPage(): JSX.Element | null {
   const groups=settingsGroups(T.isAdmin);const currentGroup=groups.find(item=>item.id===group)??groups[0]!;const activeGroup=currentGroup.id;
 
   return (
-    <div className="page">
+    <div className="page settings-page">
       <div className="page-head">
         <h1>Настройки</h1>
       </div>
-      <div className="settings">
-        <nav className="settings-nav" aria-label="Разделы настроек">{groups.map(item=>{
-return <button key={item.id} type="button" className={`settings-nav-item${activeGroup===item.id?' active':''}`} aria-pressed={activeGroup===item.id} onClick={e=>{setGroup(item.id);e.currentTarget.closest('.main')?.scrollTo({top:0});}}><SettingsArtwork name={GROUP_ICONS[item.id]} size={30} /><span>{item.label}</span></button>;})}</nav>
-        <div className="settings-group" key={activeGroup}><div className="settings-group-heading"><h2>{currentGroup.label}</h2><p className="muted small">{currentGroup.description}</p></div>
+      <div className="settings-frame">
+        <div className="settings settings-workspace">
+          <nav className="settings-nav" aria-label="Разделы настроек">
+            {groups.map(item=><button key={item.id} type="button" className={`settings-nav-item${activeGroup===item.id?' active':''}`} aria-pressed={activeGroup===item.id} aria-controls="launcher-settings-panel" onClick={e=>{setGroup(item.id);e.currentTarget.closest('.main')?.scrollTo({top:0});}}>
+              <SettingsArtwork name={GROUP_ICONS[item.id]} size={24}/><span>{item.label}</span>
+            </button>)}
+          </nav>
+          <section className="settings-group" id="launcher-settings-panel" aria-labelledby="launcher-settings-heading" key={activeGroup}>
+            <div className="settings-group-heading"><h2 id="launcher-settings-heading">{currentGroup.label}</h2><p className="muted small">{currentGroup.description}</p></div>
         {activeGroup==='account'&&<><Fold title="Аккаунт лаунчера" hint="Фото и «о себе»" defaultOpen>
           <ProfileSection />
         </Fold><Fold title="Игровой ник Minecraft" defaultOpen><MinecraftNickPicker/></Fold></>}
-        {activeGroup==='game'&&<><Fold title="Java и производительность" defaultOpen><h3>Java</h3>
+        {activeGroup==='game'&&<><Fold title="Оперативная память" defaultOpen>
+          <label>
+            Выделить для игры: <b>{(ram / 1024).toFixed(1)} ГБ</b>
+            <input
+              type="range"
+              min={1024}
+              max={maxRam}
+              step={512}
+              value={Math.min(ram, maxRam)}
+              onChange={(e) => setRam(Number(e.target.value))}
+              onMouseUp={() => void L.updateSettings({ ramMb: ram })}
+              onKeyUp={() => void L.updateSettings({ ramMb: ram })}
+            />
+          </label>
+          <small className="muted">Всего в системе: {(totalMem / 1024).toFixed(1)} ГБ.</small>
+        </Fold>
+        <Fold title="Java" hint="Автоматически или вручную">
           <label>
             Путь к java.exe
             <div className="row">
@@ -332,29 +358,15 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
               ))}
             </ul>
           )}
-        <div className="settings-divider"/><h3>Оперативная память</h3>
-          <label>
-            Выделить для игры: <b>{(ram / 1024).toFixed(1)} ГБ</b>
-            <input
-              type="range"
-              min={1024}
-              max={maxRam}
-              step={512}
-              value={Math.min(ram, maxRam)}
-              onChange={(e) => setRam(Number(e.target.value))}
-              onMouseUp={() => void L.updateSettings({ ramMb: ram })}
-              onKeyUp={() => void L.updateSettings({ ramMb: ram })}
-            />
-          </label>
-          <small className="muted">Всего в системе: {(totalMem / 1024).toFixed(1)} ГБ.</small>
         </Fold>
-        <Fold title="Сборки и моды" defaultOpen><h3>Автоматическая установка модов</h3>
+        <Fold title="Моды лаунчера" defaultOpen>
           <SettingSwitch icon={Puzzle} label="Устанавливать моды лаунчера при запуске игры" checked={s.autoMods} onChange={checked=>void L.updateSettings({autoMods:checked})}/>
           <small className="muted">
             Скины, игра по сети и панель звонка. Если выключить, при следующем запуске сборки
             лаунчер уберёт эти моды, а после включения вернёт. Моды сервера это не заменяет.
           </small>
-        <div className="settings-divider"/><h3>Папка инстансов</h3>
+        </Fold>
+        <Fold title="Папка сборок" hint="Расположение файлов">
           <div className="row">
             <input value={s.instancesDir} readOnly />
             <button
@@ -369,7 +381,8 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
             </button>
           </div>
           <small className="muted">Существующие инстансы не переносятся автоматически.</small>
-          <h3>Управление</h3>
+        </Fold>
+        <Fold title="Перенос управления" hint="Для новых сборок">
           <label>
             Базовая сборка (из неё берётся управление)
             <SourceSelect
@@ -384,7 +397,7 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
             onChange={(transferParts) => void L.updateSettings({ transferParts })}
           />
         </Fold></>}
-        {activeGroup==='appearance'&&<><Fold title="Темы и эффекты" defaultOpen><p className="muted small">Тема — для всех стилей, акцент — только для классического оформления.</p>
+        {activeGroup==='appearance'&&<><Fold title="Тема и стиль" defaultOpen><p className="muted small">Тема — для всех стилей, акцент — только для классического оформления.</p>
           <div className="seg" role="radiogroup" aria-label="Тема">
             {(['dark', 'light'] as ThemeName[]).map((t) => (
               <button
@@ -428,10 +441,10 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
               ))}
             </div>
           )}
-        <div className="settings-divider"/><MotionSection/><DecorationSettings style={s.style}/></Fold><Fold title="Имя в чатах" defaultOpen>
+        </Fold><Fold title="Фон и эффекты" defaultOpen><MotionSection/><DecorationSettings style={s.style}/></Fold><Fold title="Имя в чатах" hint="Цвет и оформление">
           <NickStyleSection />
         </Fold></>}
-        {activeGroup==='communication'&&<><Fold title="Микрофон, динамики и камера">
+        {activeGroup==='communication'&&<><Fold title="Устройства и звук" hint="Микрофон, динамики, камера">
           <AudioSection />
         </Fold><Fold title="Чаты и данные" defaultOpen>
           <ChatDataSection />
@@ -440,16 +453,15 @@ return <button key={item.id} type="button" className={`settings-nav-item${active
           <BackgroundSection />
         </Fold><Fold title="Подключение" defaultOpen>
           <ConnectionSection className="stack" />
-        {showTurn&&<><div className="settings-divider"/><h3 className="settings-admin-title">Сеть звонков (TURN) <AdminBadge/></h3>
-            <TurnSection />
-          </>}</Fold></>}
-        {activeGroup==='admin'&&T.isAdmin&&<><Fold title="Управление аккаунтами" adminOnly defaultOpen>
+        </Fold>{showTurn&&<Fold title="Сеть звонков (TURN)" hint={T.needsVerify?"Подтвердите почту":"Настройка и проверка"} defaultOpen={T.needsVerify} adminOnly><TurnSection /></Fold>}</>}
+        {activeGroup==='admin'&&T.isAdmin&&<><Fold title="Управление аккаунтами" adminOnly hint="Поиск и доступ">
             <AccountManager />
           </Fold><Fold title="ПИН-код и доступ" adminOnly>
             <GatePin />
           </Fold><Fold title="Видимость для всех" adminOnly><GlobalVisualSettings /></Fold><Fold title="Пранки" adminOnly>
             <OwnerSection />
           </Fold></>}
+          </section>
         </div>
       </div>
     </div>

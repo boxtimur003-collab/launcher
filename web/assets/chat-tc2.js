@@ -1,15 +1,15 @@
 import {createCallFullscreen as tcCreateCallFullscreen} from './call-fullscreen.mjs?v=1';
 import {canRunTurnSelfTest as tcRelayOwner,selfTestServers as tcRelayServers,testTurnRelay as tcRelayTest,turnTestLabel as tcRelayLabel} from './turn-selftest.mjs?v=3';
 import {SERVICE_PREVIEW_ICONS,servicePreviewEnabled,subscribeServicePreview,unavailableServiceLabel,bindServicePreviewWheel} from './service-preview.mjs?v=2';
-import {CHAT_BACKGROUND_CHOICES,chatBackground,liveWallpaperEnabled,writeLiveWallpaper,readDecorChoice,createWebPreferenceStore,webAppearanceReset} from './decor-preferences.mjs?v=67';
-import {mountChatEffects} from './chat-fx.mjs?v=67';
+import {CHAT_BACKGROUND_CHOICES,chatBackground,liveWallpaperEnabled,writeLiveWallpaper,readDecorChoice,createWebPreferenceStore,webAppearanceReset} from './decor-preferences.mjs?v=68';
+import {mountChatEffects} from './chat-fx.mjs?v=68';
 import {presetAvatarArt as tcPresetAvatarArt,PRESET_ART_COUNT as tcPresetArtCount} from "./preset-avatar-art.mjs";
 import {mountHolidayGarland} from './holiday-garland.mjs?v=2';
 import {VISUAL_FEATURE_ROLLOUT_READY,visualFeatures,subscribeVisualFeatures,watchVisualFeatureLeaves,visualFeatureOwner,writeVisualFeature} from './global-visual-features.mjs';
 import {MEDIA_ADMIN_LABELS,MEDIA_ADMIN_WAITING,ordinaryMediaAdminOwner,ordinaryMediaTargetEligible} from './ordinary-media-admin.mjs';
 import {coarseDevice as tcCoarseDevice,startDeviceSession as tcStartDeviceSession,cleanSession as tcCleanSession,canPromptSession as tcCanPromptSession,sessionActivityLabel as tcSessionActivityLabel,permissionLabel as tcPermissionLabel,watchDiagnosticLease as tcWatchDiagnosticLease,activityLabel as tcActivityLabel,activityOnline as tcActivityOnline} from "./device-sessions.mjs?v=2";
 import {defaultUserAvatarSrc as tcUserArt,defaultGroupAvatarSrc as tcGroupArt} from "./default-avatar-art.mjs";
-import {themeFxSpeed,normalizeFxSpeed} from './live-fx.mjs?v=67';
+import {themeFxSpeed,normalizeFxSpeed} from './live-fx.mjs?v=68';
 import {parseInvite as tcCinemaInvite} from './invites.js';
 (function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))r(s);new MutationObserver(s=>{for(const o of s)if(o.type==="childList")for(const l of o.addedNodes)l.tagName==="LINK"&&l.rel==="modulepreload"&&r(l)}).observe(document,{childList:!0,subtree:!0});function t(s){const o={};return s.integrity&&(o.integrity=s.integrity),s.referrerPolicy&&(o.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?o.credentials="include":s.crossOrigin==="anonymous"?o.credentials="omit":o.credentials="same-origin",o}function r(s){if(s.ep)return;s.ep=!0;const o=t(s);fetch(s.href,o)}})();var bm={exports:{}},zc={},Lm={exports:{}},ot={};/**
  * @license React
@@ -5412,12 +5412,12 @@ function TcSettings({ initial, onClose }) {
   const activeTab=tabs.some(t=>t[0]===tab)?tab:'me';
   const art=id=>tcH('img',{className:'tc-settings-art',src:'./assets/settings-icons/'+(tabs.find(t=>t[0]===id)?.[2]||'system')+'.webp',alt:'','aria-hidden':true,width:28,height:28,draggable:false,decoding:'async'});
   const open=id=>{setTab(id);setSettingsHub(false)};
+  const disclosure=(key,title,hint,...children)=>tcH('details',{key,className:'tc-settings-disclosure'},tcH('summary',null,tcH('span',null,tcH('b',null,title),tcH('small',null,hint)),tcH('span',{className:'tc-settings-disclosure-chevron','aria-hidden':true},'⌄')),tcH('div',{className:'tc-settings-disclosure-body'},...children));
   const body = {
     look: [
       tcH('h4', { key: 'a' }, 'Тема'),
       tcH('div', { key: 'b', className: 'tc-themes' }, TC_BASE.map((id) => tcThemeTile(id, set))),
-      tcH('h4', { key: 'a2' }, 'Тематические'),
-      tcH('div', { key: 'b2', className: 'tc-themes' }, Object.keys(TC_THEMES).filter((id) => !TC_BASE.includes(id)).map((id) => tcThemeTile(id, set))),
+      disclosure('themes-extra','Тематические стили','Дополнительные варианты',tcH('div', { key: 'b2', className: 'tc-themes' }, Object.keys(TC_THEMES).filter((id) => !TC_BASE.includes(id)).map((id) => tcThemeTile(id, set)))),
       tcH('h4', { key: 'c' }, 'Цвет акцента'),
       tcH('div', { key: 'd', className: 'tc-sw-row' },
         tcH('button', { className: 'tc-dot auto' + (!tcUi.accent ? ' on' : ''), title: 'Из темы', onClick: () => set({ accent: '' }) }, 'A'),
@@ -5429,14 +5429,14 @@ function TcSettings({ initial, onClose }) {
         tcH('button', { key: id, className: 'tc-wall' + (chatBackground(tcUi.wall) === id ? ' on' : ''), onClick: () => set({ wall: id }) },
           tcH('span', { className: 'tc-wp', 'data-w': id }), TC_WALLS[id]))),
       tcUi.wall==='image'&&tcH('small',{key:'legacy-image',className:'muted'},'Сохранён ваш прежний фон. Выберите другой, чтобы заменить его.'),
-      tcBubbles()&&tcH(TcNativeSwitch,{key:'fastBubbles',icon:'appearance',label:'Быстрые пузыри',hint:'Более резкая реакция на курсор и короткая пауза.',checked:tcUi.fastBubbles===true,onChange:enabled=>set({fastBubbles:enabled})}),
+      disclosure('effects-extra','Движение и эффекты','Скорость, пузыри и экономия',tcBubbles()&&tcH(TcNativeSwitch,{key:'fastBubbles',icon:'appearance',label:'Быстрые пузыри',hint:'Более резкая реакция на курсор и короткая пауза.',checked:tcUi.fastBubbles===true,onChange:enabled=>set({fastBubbles:enabled})}),
       tcH(TcNativeSwitch,{key:'fxEconomy',icon:'appearance',label:'Экономия эффектов',hint:'Меньше частиц и кадров. На слабых устройствах включается автоматически; звонки не замедляются.',checked:tcUi.fxEconomy===true,onChange:enabled=>set({fxEconomy:enabled})}),
       tcH(TcEffectSpeed, { key: 'fxspeed', set }),
-      tcH(TcBubbleHint, { key: 'bubblehint' }),
-      tcH('h4', { key: 'g' }, 'Размер текста'),
+      tcH(TcBubbleHint, { key: 'bubblehint' })),
+      disclosure('text-extra','Текст и сообщения','Размер и форма',tcH('h4', { key: 'g' }, 'Размер текста'),
       tcH('div', { key: 'h', className: 'tc-seg' }, [['s', 'Мелкий'], ['m', 'Обычный'], ['l', 'Крупный']].map(([id, n]) => tcH('button', { key: id, className: tcUi.font === id ? 'on' : '', onClick: () => set({ font: id }) }, n))),
       tcH('h4', { key: 'i' }, 'Форма сообщений'),
-      tcH('div', { key: 'j', className: 'tc-seg' }, [['sharp', 'Строгая'], ['soft', 'Мягкая'], ['pill', 'Округлая']].map(([id, n]) => tcH('button', { key: id, className: tcUi.round === id ? 'on' : '', onClick: () => set({ round: id }) }, n))),
+      tcH('div', { key: 'j', className: 'tc-seg' }, [['sharp', 'Строгая'], ['soft', 'Мягкая'], ['pill', 'Округлая']].map(([id, n]) => tcH('button', { key: id, className: tcUi.round === id ? 'on' : '', onClick: () => set({ round: id }) }, n)))),
     ],
     calls: [
       tcH(TcPermissionRows,{key:'p',onChange:load}),
@@ -5484,7 +5484,7 @@ function TcSettings({ initial, onClose }) {
     tcH('div',{className:'tc-settings tc-settings-grouped'+(settingsHub?' tc-settings-show-hub':''),role:'dialog','aria-modal':true,'aria-label':'Настройки',onMouseDown:e=>e.stopPropagation()},
       tcH('nav',{className:'tc-snav','aria-label':'Разделы настроек'},
         tcH('div',{className:'tc-snav-head'},tcH('b',null,'Настройки'),tcH('button',{type:'button',className:'ico tc-settings-hub-close',onClick:onClose,'aria-label':'Закрыть'},tcH(TcIc.x,{size:18}))),
-        tabs.map(([id,n,icon,hint])=>tcH('button',{key:id,type:'button',className:'tc-settings-nav-item'+(activeTab===id?' on':''),onClick:()=>open(id),'aria-current':activeTab===id?'page':undefined},art(id),tcH('span',null,tcH('b',null,n),tcH('small',null,hint)),tcH('span',{className:'tc-settings-chevron','aria-hidden':true},'›')))),
+        tabs.map(([id,n,icon,hint])=>tcH(te.Fragment,{key:id},id==='pin'&&tcH('div',{className:'tc-settings-owner-heading'},'Для владельца'),tcH('button',{key:id,type:'button',className:'tc-settings-nav-item'+(activeTab===id?' on':''),onClick:()=>open(id),'aria-current':activeTab===id?'page':undefined},art(id),tcH('span',null,tcH('b',null,n),tcH('small',null,hint)),tcH('span',{className:'tc-settings-chevron','aria-hidden':true},'›'))))),
       tcH('section',{className:'tc-sbody'},
         tcH('div',{className:'tc-shead'},tcH('button',{type:'button',className:'ico tc-settings-back',onClick:()=>setSettingsHub(true),'aria-label':'К разделам настроек'},tcH(TcUiIcon,{name:'back'})),art(activeTab),tcH('b',null,tabs.find(t=>t[0]===activeTab)[1]),tcH('button',{type:'button',className:'btn tc-site-update','data-update-site':true,'aria-label':'Обновить сайт',title:'Обновить сайт без выхода из аккаунта'},tcH(TcUiIcon,{name:'refresh'}),tcH('span',null,'Обновить')),tcH('button',{type:'button',className:'ico',onClick:onClose,'aria-label':'Закрыть'},tcH(TcIc.x,{size:18}))),
         tcH('div',{className:'tc-scroll',key:activeTab},body[activeTab]))));

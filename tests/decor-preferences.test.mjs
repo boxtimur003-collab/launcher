@@ -64,7 +64,8 @@ test('web uses a single scoped chat canvas, five background tiles and independen
 test('admin marker does not widen any privileged gate or ordinary connection',()=>{
   const settings=readFileSync(new URL('../src/renderer/pages/Settings.tsx',import.meta.url),'utf8');
   assert.match(settings,/showTurn=T.isAdmin\|\|T.needsVerify/);
-  assert.match(settings,/\{showTurn&&[\s\S]*?Сеть звонков \(TURN\).*?<AdminBadge\/>/);
+  assert.match(settings,/\{showTurn&&<Fold title="Сеть звонков \(TURN\)"[^\n]*? adminOnly><TurnSection \/>/);
+  assert.match(readFileSync(new URL('../src/renderer/components/Fold.tsx',import.meta.url),'utf8'),/props\.adminOnly&&<AdminBadge\/>/);
   assert.match(settings,/activeGroup==='admin'&&T.isAdmin/);
   for(const title of ['Управление аккаунтами','ПИН-код и доступ','Пранки'])assert.match(settings,new RegExp('title="'+title+'" adminOnly'));
   assert.doesNotMatch(settings,/title="Подключение" adminOnly/);
