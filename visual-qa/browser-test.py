@@ -25,16 +25,19 @@ def failure_screenshot(page,name):
       item=dict(case=name,error=str(e)[:1200]);screenshot_failures.append(item);print(json.dumps(item,ensure_ascii=False),flush=True)
 def observe(page,case):
     page.set_default_timeout(12000);page.set_default_navigation_timeout(15000)
-    page.on('pageerror',lambda e:errors.append(dict(case=case,error=str(e)[:2000])))
+    page.add_init_script("window.addEventListener('unhandledrejection', e => console.error('QA unhandled rejection:', String(e.reason?.message ?? e.reason).slice(0,1000)))")
+    def page_error(e):
+      item=dict(case=case,error=str(e)[:2000]);errors.append(item);print(json.dumps(dict(page_error=item),ensure_ascii=False),flush=True)
+    page.on('pageerror',page_error)
     def log(msg):
       if msg.type in ('error','warning') and len(console_events)<100:
-        console_events.append(dict(case=case,type=msg.type,text=msg.text[:1000]))
+        item=dict(case=case,type=msg.type,text=msg.text[:1000]);console_events.append(item);print(json.dumps(dict(browser_console=item),ensure_ascii=False),flush=True)
     page.on('console',log)
 def close_case(ctx,case):
     try:ctx.close()
     except Exception as e:failures.append(dict(case=case,error='context close: '+str(e)[:1200]))
 
-def settle(page):page.evaluate("""async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);await Promise.all(document.querySelector('.settings')?.getAnimations({subtree:true}).filter(a=>a.playState!=='finished'&&a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))??[])}""")
+def settle(page):page.evaluate("""async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);await Promise.all([...document.querySelectorAll('.settings,.local-ai-panel,.tc-settings,.settings-hub')].flatMap(e=>e.getAnimations({subtree:true})).filter(a=>a.playState!=='finished'&&a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))}""")
 def nav(page,name):
     btn=page.get_by_role('navigation',name='Разделы настроек').get_by_role('button',name=name,exact=True)
     btn.focus();btn.press('Enter');expect(btn).to_have_attribute('aria-pressed','true');settle(page)
@@ -79,19 +82,44 @@ def candidate(page,w,h,old):
     page.evaluate("window.__qa.role('admin')");expect(fold(page,'Сеть звонков (TURN)')).to_have_attribute('aria-expanded','false');nav(page,'Админ');assert page.evaluate('window.__qa.counts.accountMount')==0;fold(page,'Управление аккаунтами').click();page.wait_for_function('()=>window.__qa.counts.accountMount===1');page.evaluate("window.__qa.role('ordinary')");expect(page.get_by_role('navigation',name='Разделы настроек').get_by_role('button',name='Админ',exact=True)).to_have_count(0);expect(page.get_by_text('QA: управление аккаунтами (без доступа к аккаунтам)',exact=True)).to_have_count(0);record('privileged-visibility',viewport=f'{w}x{h}',ordinary_hidden=True,verify_prompt=True,admin_lazy=True,revoke_hidden=True)
 def rendered_controls(locator):
     return locator.evaluate("""e=>[...e.querySelectorAll('button,input,select,textarea,summary')].filter(x=>x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden').length""")
+def qwen_exposed_controls(locator):
+    # Chromium may assign a non-empty DOMRect to a descendant of a closed
+    # native details element even though it is not exposed to the user.
+    # Count controls reachable without expanding a disclosure, not layout boxes.
+    return locator.evaluate("""e=>{
+      const controls=[...e.querySelectorAll('button,input,select,textarea,summary')];
+      const rects=controls.filter(x=>x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden');
+      const exposed=x=>{
+        for(let d=x.closest('details:not([open])');d;d=d.parentElement?.closest('details:not([open])')){
+          const summary=d.querySelector(':scope > summary');
+          if(!summary?.contains(x))return false;
+        }
+        return true;
+      };
+      const visible=rects.filter(exposed);
+      return {rawRectCount:rects.length,exposedCount:visible.length,closedDetailCount:rects.length-visible.length,
+        labels:visible.map(x=>(x.getAttribute('aria-label')||x.textContent||x.getAttribute('placeholder')||x.title||x.tagName).trim().slice(0,100))};
+    }""")
 def box_fit(locator,w,h):
     r=locator.bounding_box();assert r and r['x']>=-1 and r['x']+r['width']<=w+1 and r['y']>=-1 and r['y']+r['height']<=h+1,r
 def qwen(page,w,h,variant,old=None):
     page.goto(origin+f'/?surface=qwen&variant={variant}');page.get_by_role('button',name='Открыть локального помощника').click()
-    panel=page.get_by_role('dialog',name='Локальный помощник');expect(panel).to_be_visible();expect(panel.get_by_text('QA Fabric',exact=True)).to_be_visible();settle(page);box_fit(panel,w,h);assert page.evaluate('window.__qwenMetrics.facts')==1
-    count=rendered_controls(panel);screenshot(page,f'qwen-{variant}-{w}x{h}')
+    panel=page.get_by_role('dialog',name='Локальный помощник');expect(panel).to_be_visible();expect(panel.get_by_text('QA Fabric',exact=True)).to_be_visible();settle(page);box_fit(panel,w,h);assert panel.evaluate('e=>Number(getComputedStyle(e).opacity)')>=0.999;assert page.evaluate('window.__qwenMetrics.facts')==1
+    metrics=qwen_exposed_controls(panel);assert metrics['exposedCount']>0 and metrics['rawRectCount']>=metrics['exposedCount'];screenshot(page,f'qwen-{variant}-{w}x{h}')
     assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
     if variant=='candidate':
-        assert old is not None and count<old,(count,old)
+        assert old is not None and metrics['exposedCount']<old['exposedCount'],(metrics,old)
         expect(page.get_by_text('Не подключена',exact=True)).to_be_visible()
-        expect(page.get_by_role('button',name='Копировать официальную ссылку')).to_be_visible()
+        copy=page.get_by_role('button',name='Копировать официальную ссылку');expect(copy).to_be_visible();copy.scroll_into_view_if_needed();cr=copy.bounding_box();sr=panel.locator('.local-ai-content').bounding_box();assert cr and sr and cr['y']>=sr['y']-1 and cr['y']+cr['height']<=sr['y']+sr['height']+1,(cr,sr)
         expect(page.get_by_label('Поддерживаемый запрос Qwen')).to_have_count(0)
         expect(page.locator('.local-ai-model-details')).not_to_have_attribute('open','')
+        page.locator('.local-ai-model-details summary').click()
+        expect(page.locator('.local-ai-model-details')).to_have_attribute('open','')
+        assert qwen_exposed_controls(panel)['exposedCount']>metrics['exposedCount']
+        page.locator('.local-ai-model-details summary').click()
+        expect(page.locator('.local-ai-model-details')).not_to_have_attribute('open','')
+        assert qwen_exposed_controls(panel)['exposedCount']==metrics['exposedCount']
+        assert page.evaluate('window.__qwenCalls.length')==0
         page.get_by_role('button',name='Выбрать готовый официальный Q3').click()
         expect(page.get_by_text('Файл выбран',exact=True)).to_be_visible()
         expect(page.get_by_label('Точный запрос об ОЗУ')).to_be_visible()
@@ -103,7 +131,7 @@ def qwen(page,w,h,variant,old=None):
         page.get_by_role('button',name='Отключить модель (файл остаётся)').click()
         expect(page.get_by_label('Поддерживаемый запрос Qwen')).to_have_count(0)
         assert page.evaluate("window.__qwenCalls.join(',')")== 'pick,model,clear';assert page.evaluate('window.__qwenMetrics.facts')==1
-    record('qwen',viewport=f'{w}x{h}',variant=variant,controls=count,before=old,synthetic_native_calls=True);return count
+    record('qwen',viewport=f'{w}x{h}',variant=variant,controls=metrics,before=old,synthetic_native_calls=True);return metrics
 def mobile(page,w,h,variant,old=None):
     page.goto(origin+f'/?surface=mobile&variant={variant}')
     page.get_by_role('button',name='Оформление',exact=False).click()
@@ -127,6 +155,7 @@ def mobile(page,w,h,variant,old=None):
     record('mobile',viewport=f'{w}x{h}',variant=variant,controls=count,before=old,synthetic_native_calls=True);return count
 def web(page,w,h,variant,old=None):
     page.goto(origin+f'/?surface=web&variant={variant}')
+    page.wait_for_function("()=>document.querySelector('[data-qa-bootstrap-error]')||document.querySelector('.tc-settings[role=dialog]')");err=page.locator('[data-qa-bootstrap-error]');assert err.count()==0,err.all_text_contents()
     panel=page.get_by_role('dialog',name='Настройки');expect(panel).to_be_visible();settle(page);box_fit(panel,w,h)
     content=page.locator('.tc-scroll');count=rendered_controls(content)
     assert content.evaluate("e=>e.scrollWidth<=e.clientWidth+1")

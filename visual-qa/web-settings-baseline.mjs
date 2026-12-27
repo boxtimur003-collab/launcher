@@ -1,4 +1,5 @@
 import * as te from 'react';
+import {createLucideIcon as nn} from 'lucide-react';
 import {CHAT_BACKGROUND_CHOICES,chatBackground,liveWallpaperEnabled,writeLiveWallpaper,readDecorChoice,createWebPreferenceStore,webAppearanceReset} from '../web/assets/decor-preferences.mjs';
 import {themeFxSpeed,normalizeFxSpeed} from '../web/assets/live-fx.mjs';
 // Synthetic external service boundaries only. Appearance controls below are exact source.
