@@ -1,0 +1,15 @@
+import {createRoot} from 'react-dom/client';
+import '@fontsource-variable/inter';
+import '../src/renderer/styles/tokens.css';
+import '../src/renderer/styles/app.css';
+import '../src/renderer/styles/styles.css';
+import '../src/renderer/styles/theme-scenes.css';
+import '../src/renderer/styles/theme-scenes-desktop.css';
+import '../src/renderer/styles/overlay-surfaces.css';
+import {MODEL_CATALOG} from '../src/shared/assistantModelCatalog';
+import {initializeFixture} from './stubs';
+initializeFixture();
+const calls:string[]=[];let state:any={available:true,enabled:true,modelRuntimeReady:true,managedDownloadReady:false,mutationReady:false,settling:false,busy:false,model:null,calibration:{reason:'QA: ресурсы проверены'},setup:null,canUndo:false};
+const api={state:async()=>({...state}),suspend:async()=>{},enable:async()=>({...state}),facts:async()=>({name:'QA Fabric',loader:'fabric',mcVersion:'1.21.1',ramMb:2048,running:false,hardware:{freeRamMb:10000,cpuThreads:8}}),pickModel:async(sha:string)=>{if(sha!==MODEL_CATALOG[0].sha256)throw Error('unexpected model');calls.push('pick');state={...state,model:{name:MODEL_CATALOG[0].file,size:MODEL_CATALOG[0].size}};return {...state}},clearModel:async()=>{calls.push('clear');state={...state,model:null};return {...state}},propose:async(_id:string,_q:string,useModel:boolean)=>{calls.push(useModel?'model':'rules');return null},stop:async()=>{calls.push('stop')},calibrate:async()=>({...state}),draft:async()=>'',undo:async()=>{}};
+Object.assign(window.timor,{assistant:api});Object.assign(window,{__qwenCalls:calls});
+void (async()=>{const {LocalAssistantDock}=new URLSearchParams(location.search).get('variant')==='baseline'?await import('../src/renderer/components/LocalAssistantDock.baseline.qa'):await import('../src/renderer/components/LocalAssistantDock');createRoot(document.getElementById('root')!).render(<div className="app"><header className="titlebar">Timor Launcher · QA — локальная модель, синтетические данные</header><main className="main"><LocalAssistantDock accountKey="qa-fixture"/></main></div>);})();

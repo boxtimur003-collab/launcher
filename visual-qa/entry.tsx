@@ -1,0 +1,1 @@
+const surface=new URLSearchParams(location.search).get('surface');if(surface==='qwen')void import('./qwen-entry');else if(surface==='mobile')void import('./mobile-entry');else if(surface==='web')void import('./web-entry');else void import('./desktop-entry');

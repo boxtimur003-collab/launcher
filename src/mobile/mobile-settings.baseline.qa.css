@@ -1,0 +1,104 @@
+/* Android settings: a compact, predictable list. Only affects settings screens. */
+.scroll.settings-hub {
+  padding: 8px 12px 24px;
+  gap: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+}
+.settings-content, .settings-appearance, .settings-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.settings-content { padding-bottom: 4px; }
+.settings-hub .settings-section { display: grid; gap: 6px; min-width: 0; }
+.settings-hub .settings-section h3 { padding: 0 3px 1px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.settings-list, .settings-profile {
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  min-width: 0;
+}
+.settings-list { display: flex; flex-direction: column; }
+.settings-list > * + * { border-top: 1px solid var(--border-subtle); }
+.settings-profile, .settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  color: var(--text-primary);
+  padding: 10px 12px;
+}
+.settings-profile { min-height: 76px; }
+.settings-row { background: transparent; border-radius: 0; min-height: 52px; }
+.settings-row:first-child { border-radius: 13px 13px 0 0; }
+.settings-row:last-child { border-radius: 0 0 13px 13px; }
+.settings-row:only-child { border-radius: 13px; }
+.settings-row:disabled { opacity: .48; }
+.settings-profile:active, .settings-row:not(:disabled):active { background: var(--accent-soft); transform: none; }
+.settings-row-icon { color: var(--text-secondary); flex: none; }
+.settings-chevron { color: var(--text-muted); flex: none; margin-left: 2px; }
+.settings-row-text { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.settings-row-text b { font-size: 15px; font-weight: 600; line-height: 1.25; color: inherit; overflow-wrap: anywhere; }
+.settings-row-text small { font-size: 12px; line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; }
+.settings-profile .settings-row-text b { font-size: 17px; }
+.settings-profile .av { flex: none; }
+.settings-danger, .settings-danger .settings-row-icon { color: #ef7379; }
+:root[data-theme='light'] .settings-danger, :root[data-theme='light'] .settings-danger .settings-row-icon { color: #a82d36; }
+.settings-note { padding: 2px 3px 0; line-height: 1.45; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.settings-detail { animation: settings-appear .18s ease-out; }
+@keyframes settings-appear { from { opacity: 0; transform: translateX(7px); } to { opacity: 1; transform: translateX(0); } }
+.settings-detail-heading { display: flex; align-items: center; gap: 5px; min-height: 44px; margin: -4px 0 -7px; }
+.settings-detail-heading h2 { font-size: 20px; font-weight: 650; color: var(--text-primary); line-height: 1.25; white-space: normal; }
+.settings-detail-heading h2:focus { outline: none; }
+.settings-back { padding: 10px; min-width: 44px; min-height: 44px; display: grid; place-items: center; background: transparent; color: var(--text-secondary); }
+.settings-back:active { background: var(--accent-soft); }
+.settings-hub button:focus-visible, .settings-hub :is(select,input):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.settings-select { position: relative; }
+.settings-select:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.settings-select select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.settings-hub .settings-sound { padding: 2px 0 8px; }
+.settings-hub .settings-sound .rowbtn, .settings-hub .conn .btn { padding: 12px 14px; min-height: 44px; font-size: 14px; text-align: left; }
+.settings-hub .settings-sound meter { margin: 0 14px; width: calc(100% - 28px) !important; height: 6px; }
+.settings-hub .settings-sound small, .settings-hub .conn small { padding: 5px 14px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.settings-hub .settings-sound small:empty { display: none; }
+.settings-hub .conn p { padding: 7px 14px; line-height: 1.4; font-size: 14px; overflow-wrap: anywhere; }
+.settings-hub .connection-result { display: flex; align-items: flex-start; gap: 7px; }
+.settings-hub .connection-result svg { flex: none; margin-top: 2px; color: var(--text-secondary); }
+.settings-list .check { display: flex; align-items: center; justify-content: space-between; flex-direction: row-reverse; gap: 12px; padding: 10px 12px; min-height: 56px; font-size: 14px; line-height: 1.3; }
+.settings-list .check input { flex: none; }
+.settings-admin > * { min-width: 0; }
+.settings-admin .pin-settings, .settings-admin .account-panel { background: var(--bg-surface); border-color: var(--border-subtle); }
+.settings-admin .account-head button { min-height: 44px; white-space: normal; }
+.settings-admin .account-confirm button { white-space: normal; }
+.settings-segment { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 5px; padding: 4px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface); }
+.settings-segment button { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 44px; padding: 7px 5px; border: 1px solid transparent; border-radius: 9px; color: var(--text-secondary); background: transparent; font-size: 13px; font-weight: 550; }
+.settings-segment button.on { color: var(--text-primary); border-color: var(--border-strong); background: var(--bg-surface-raised); }
+.settings-segment button svg { flex: none; }
+.settings-style-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+.settings-style-grid button { display: grid; grid-template-columns: 27px minmax(0,1fr); align-items: center; text-align: left; gap: 7px; min-width: 0; min-height: 46px; padding: 7px; border: 1px solid var(--border-subtle); border-radius: 11px; background: var(--bg-surface); color: var(--text-primary); font-size: 13px; line-height: 1.2; font-weight: 550; overflow-wrap: anywhere; }
+.settings-style-grid button.on { border-color: var(--accent); }
+.settings-style-grid button.on:active, .settings-segment button:active { background: var(--accent-soft); }
+.settings-style-swatch { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 7px; }
+.settings-style-swatch svg { color: white; filter: drop-shadow(0 1px 2px #000b); }
+.settings-motion { cursor: pointer; gap: 10px; }
+.settings-motion input { appearance: none; -webkit-appearance: none; flex: none; padding: 0; position: relative; width: 42px; height: 26px; border-radius: 15px; background: var(--bg-surface-raised); border: 1px solid var(--border-strong); transition: background .16s ease; }
+.settings-motion input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-secondary); transition: transform .16s ease; }
+.settings-motion input:checked { background: var(--accent); border-color: var(--accent); }
+.settings-motion input:checked::after { background: var(--accent-contrast); transform: translateX(16px); }
+@media (max-width: 350px) {
+  .scroll.settings-hub { padding-inline: 9px; }
+  .settings-content, .settings-appearance { gap: 14px; }
+  .settings-profile, .settings-row { gap: 9px; padding-inline: 10px; }
+  .settings-style-grid button { grid-template-columns: 23px minmax(0,1fr); gap: 5px; font-size: 12px; padding: 6px; }
+  .settings-style-swatch { width: 23px; height: 23px; }
+  .settings-segment button { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-detail { animation: none; }
+  .settings-motion input, .settings-motion input::after { transition: none; }
+}
