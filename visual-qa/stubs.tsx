@@ -5,7 +5,9 @@ let settings={...fake},role={isAdmin:false,needsVerify:false};
 const listeners=new Set<()=>void>();const emit=()=>listeners.forEach(f=>f()); const subscribe=(f:()=>void)=>{listeners.add(f);return()=>listeners.delete(f);};
 export const qa={patches:[] as Record<string,unknown>[],counts:{javaDetect:0,pickJava:0,pickFolder:0,turnMount:0,accountMount:0},audioCalls:[] as [boolean,boolean][],role:(r:'ordinary'|'admin'|'verify')=>{role={isAdmin:r==='admin',needsVerify:r==='verify'};emit();}};
 function theme(){document.documentElement.dataset.style=settings.style;document.documentElement.dataset.theme=settings.theme;document.documentElement.dataset.accent=settings.accent;}
-export function useLauncher(){const s=useSyncExternalStore(subscribe,()=>settings);return {settings:s,selectedId:'qa-build',refresh:async()=>{},instances:[{id:'qa-build',name:'QA Fabric',loader:'fabric',mcVersion:'1.21.1'}],updateSettings:async(p:Record<string,unknown>)=>{qa.patches.push(p);settings={...settings,...p};theme();emit();return true;},toast:()=>{}};}
+// Match LauncherProvider: instance-array identity changes only when its state changes.
+const fixtureInstances=Object.freeze([{id:'qa-build',name:'QA Fabric',loader:'fabric',mcVersion:'1.21.1'}]);
+export function useLauncher(){const s=useSyncExternalStore(subscribe,()=>settings);return {settings:s,selectedId:'qa-build',refresh:async()=>{},instances:fixtureInstances,updateSettings:async(p:Record<string,unknown>)=>{qa.patches.push(p);settings={...settings,...p};theme();emit();return true;},toast:()=>{}};}
 export function useTurn(){return useSyncExternalStore(subscribe,()=>role);}
 export const useSocial=()=>({status:'ready',uid:'qa-fixture',name:'QA Player',logout:async()=>{}});
 export const useProfile=()=>({about:'Синтетический профиль — не настоящий аккаунт'});

@@ -11,26 +11,41 @@ class Silent(SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(Silent,directory=str(ROOT/'visual-qa/dist')))
 port=server.server_address[1];origin=f'http://127.0.0.1:{port}';thread=Thread(target=server.serve_forever,daemon=True);thread.start()
-errors=[];blocked=[];failures=[];results=[]
+errors=[];blocked=[];failures=[];results=[];console_events=[];screenshot_failures=[]
 def route(r):
     p=urlparse(r.request.url)
     if p.scheme=='http' and p.hostname=='127.0.0.1' and p.port==port:r.continue_()
     else:blocked.append(dict(scheme=p.scheme,host=p.hostname));r.abort()
 def record(name,**info):
     item=dict(scenario=name,**info);results.append(item);print(json.dumps(item,ensure_ascii=False),flush=True)
-def screenshot(page,name):page.screenshot(path=str(OUT/(name+'.png')),animations='allow',scale='css')
+def screenshot(page,name):page.screenshot(path=str(OUT/(name+'.png')),animations='allow',scale='css',timeout=8000)
+def failure_screenshot(page,name):
+    try:screenshot(page,name)
+    except Exception as e:
+      item=dict(case=name,error=str(e)[:1200]);screenshot_failures.append(item);print(json.dumps(item,ensure_ascii=False),flush=True)
+def observe(page,case):
+    page.set_default_timeout(12000);page.set_default_navigation_timeout(15000)
+    page.on('pageerror',lambda e:errors.append(dict(case=case,error=str(e)[:2000])))
+    def log(msg):
+      if msg.type in ('error','warning') and len(console_events)<100:
+        console_events.append(dict(case=case,type=msg.type,text=msg.text[:1000]))
+    page.on('console',log)
+def close_case(ctx,case):
+    try:ctx.close()
+    except Exception as e:failures.append(dict(case=case,error='context close: '+str(e)[:1200]))
+
 def settle(page):page.evaluate("""async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);await Promise.all(document.querySelector('.settings')?.getAnimations({subtree:true}).filter(a=>a.playState!=='finished'&&a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))??[])}""")
 def nav(page,name):
     btn=page.get_by_role('navigation',name='Разделы настроек').get_by_role('button',name=name,exact=True)
     btn.focus();btn.press('Enter');expect(btn).to_have_attribute('aria-pressed','true');settle(page)
 def fold(page,name):return page.locator('.settings-group > .fold > .fold-head').filter(has_text=name)
 def info(page):
-    return page.locator('.settings').evaluate("""e=>{const nav=e.querySelector('.settings-nav'),main=e.closest('.main'),group=e.querySelector('.settings-group');const rect=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}};return {nav:rect(nav),group:rect(group),main:rect(main),scrollWidth:main.scrollWidth,clientWidth:main.clientWidth,scrollHeight:main.scrollHeight,clientHeight:main.clientHeight,controls:group.querySelectorAll('.fold-content :is(button,input,select,textarea)').length,openFolds:group.querySelectorAll('.fold.open').length,buttons:[...nav.querySelectorAll('button')].map(rect)};}""")
+    return page.locator('.settings').evaluate("""e=>{const nav=e.querySelector('.settings-nav'),main=e.closest('.main'),group=e.querySelector('.settings-group');const rect=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}};return {nav:rect(nav),group:rect(group),main:rect(main),scrollWidth:main.scrollWidth,clientWidth:main.clientWidth,scrollHeight:main.scrollHeight,clientHeight:main.clientHeight,controls:group.querySelectorAll('.fold-content :is(button,input,select,textarea)').length,openFolds:group.querySelectorAll('.fold.open').length,buttons:[...nav.querySelectorAll('button')].map(x=>({...rect(x),cssMinHeight:parseFloat(getComputedStyle(x).minHeight),cssHeight:parseFloat(getComputedStyle(x).height)}))};}""")
 def assert_layout(m,w,h,candidate):
     assert m['scrollWidth']<=m['clientWidth']+1,m
     for r in (m['nav'],m['group'],*m['buttons']):assert r['x']>=-1 and r['x']+r['w']<=w+1 and r['w']>0,m
     if candidate:
-      assert all(r['h']>=44 for r in m['buttons']),m
+      assert all(r['cssMinHeight']>=44 and r['cssHeight']>=44 and r['h']>=44-0.0005 for r in m['buttons']),m
       if m['group']['x']>m['nav']['x']+1:assert m['group']['x']>=m['nav']['x']+m['nav']['w']+10,m
       else:assert m['group']['y']>=m['nav']['y']+m['nav']['h']+8,m
     assert m['nav']['y']>=0,m
@@ -68,7 +83,7 @@ def box_fit(locator,w,h):
     r=locator.bounding_box();assert r and r['x']>=-1 and r['x']+r['width']<=w+1 and r['y']>=-1 and r['y']+r['height']<=h+1,r
 def qwen(page,w,h,variant,old=None):
     page.goto(origin+f'/?surface=qwen&variant={variant}');page.get_by_role('button',name='Открыть локального помощника').click()
-    panel=page.get_by_role('dialog',name='Локальный помощник');expect(panel).to_be_visible();settle(page);box_fit(panel,w,h)
+    panel=page.get_by_role('dialog',name='Локальный помощник');expect(panel).to_be_visible();expect(panel.get_by_text('QA Fabric',exact=True)).to_be_visible();settle(page);box_fit(panel,w,h);assert page.evaluate('window.__qwenMetrics.facts')==1
     count=rendered_controls(panel);screenshot(page,f'qwen-{variant}-{w}x{h}')
     assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
     if variant=='candidate':
@@ -87,7 +102,7 @@ def qwen(page,w,h,variant,old=None):
         page.get_by_text('Файл и проверка устройства',exact=True).click()
         page.get_by_role('button',name='Отключить модель (файл остаётся)').click()
         expect(page.get_by_label('Поддерживаемый запрос Qwen')).to_have_count(0)
-        assert page.evaluate("window.__qwenCalls.join(',')")== 'pick,model,clear'
+        assert page.evaluate("window.__qwenCalls.join(',')")== 'pick,model,clear';assert page.evaluate('window.__qwenMetrics.facts')==1
     record('qwen',viewport=f'{w}x{h}',variant=variant,controls=count,before=old,synthetic_native_calls=True);return count
 def mobile(page,w,h,variant,old=None):
     page.goto(origin+f'/?surface=mobile&variant={variant}')
@@ -140,24 +155,24 @@ try:
     for w,h in [(1016,548),(1240,760),(760,640)]:
       old=None
       for variant in ['baseline','candidate']:
-        ctx=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,locale='ru-RU',color_scheme='dark',reduced_motion='no-preference',service_workers='block');ctx.route('**/*',route);page=ctx.new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:errors.append(str(e)))
+        ctx=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,locale='ru-RU',color_scheme='dark',reduced_motion='no-preference',service_workers='block');ctx.route('**/*',route);page=ctx.new_page();case=f'desktop-{variant}-{w}x{h}';observe(page,case)
         try:
           if variant=='baseline':old=baseline(page,w,h)
           else:assert old is not None;candidate(page,w,h,old)
         except Exception as e:
-          item=dict(case=f'{variant}-{w}x{h}',error=str(e),traceback=traceback.format_exc());failures.append(item);print(json.dumps(item,ensure_ascii=False),flush=True);screenshot(page,f'{variant}-{w}x{h}-failure')
-        finally:ctx.close()
+          item=dict(case=f'{variant}-{w}x{h}',error=str(e),traceback=traceback.format_exc());failures.append(item);print(json.dumps(item,ensure_ascii=False),flush=True);failure_screenshot(page,f'{variant}-{w}x{h}-failure')
+        finally:close_case(ctx,case)
     for surface,cases in [(qwen,[(1016,548),(760,640)]),(mobile,[(390,844),(320,640)]),(web,[(1016,548),(390,844)])]:
       for w,h in cases:
         old=None
         for variant in ['baseline','candidate']:
-          ctx=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,locale='ru-RU',color_scheme='dark',reduced_motion='no-preference',service_workers='block');ctx.route('**/*',route);page=ctx.new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:errors.append(str(e)))
+          ctx=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,locale='ru-RU',color_scheme='dark',reduced_motion='no-preference',service_workers='block');ctx.route('**/*',route);page=ctx.new_page();case=f'{surface.__name__}-{variant}-{w}x{h}';observe(page,case)
           try:
             if variant=='baseline':old=surface(page,w,h,variant)
             else:surface(page,w,h,variant,old)
           except Exception as e:
-            item=dict(case=f'{surface.__name__}-{variant}-{w}x{h}',error=str(e),traceback=traceback.format_exc());failures.append(item);print(json.dumps(item,ensure_ascii=False),flush=True);screenshot(page,f'{surface.__name__}-{variant}-{w}x{h}-failure')
-          finally:ctx.close()
+            item=dict(case=f'{surface.__name__}-{variant}-{w}x{h}',error=str(e),traceback=traceback.format_exc());failures.append(item);print(json.dumps(item,ensure_ascii=False),flush=True);failure_screenshot(page,f'{surface.__name__}-{variant}-{w}x{h}-failure')
+          finally:close_case(ctx,case)
     browser.close()
  assert not failures,failures
  assert not errors,errors
@@ -165,4 +180,4 @@ try:
  record('network-boundary',external_requests=0,page_errors=0,synthetic_only=True)
 finally:
  server.shutdown();server.server_close();thread.join(timeout=3)
- (OUT/'settings-results.json').write_text(json.dumps(dict(results=results,failures=failures,page_errors=errors,blocked=blocked),ensure_ascii=False,indent=2)+'\n')
+ (OUT/'settings-results.json').write_text(json.dumps(dict(results=results,failures=failures,page_errors=errors,console_events=console_events,screenshot_failures=screenshot_failures,blocked=blocked),ensure_ascii=False,indent=2)+'\n')
