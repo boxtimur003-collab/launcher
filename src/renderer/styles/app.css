@@ -1174,6 +1174,71 @@ label.check {
 .prism-list li.bad {
   border-left: 3px solid var(--color-warning);
 }
+.prism-selection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 8px 0;
+}
+.prism-check-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  cursor: pointer;
+}
+.prism-select-all {
+  min-height: 36px;
+  padding: 4px 8px;
+}
+.prism-check-label > input[type='checkbox'] {
+  appearance: auto;
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: 0 0 18px;
+  cursor: pointer;
+}
+.prism-check-label > input[type='checkbox']:disabled {
+  cursor: not-allowed;
+}
+.prism-check-label > input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.prism-pick-list li {
+  border: 1px solid transparent;
+  padding: 0;
+}
+.prism-pick-list li.selected {
+  border-color: var(--border-subtle);
+}
+.prism-pick-list li > label {
+  padding: 10px 12px;
+  min-height: 48px;
+}
+.prism-pick-list li.bad > label {
+  cursor: not-allowed;
+}
+.prism-pick-info > b {
+  color: var(--text-primary);
+}
+.prism-pick-info > .badge {
+  margin-left: 0;
+}
+.prism-pick-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
 .warn {
   display: inline-flex;
   align-items: center;

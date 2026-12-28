@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, FolderSearch } from 'lucide-react';
 import { Modal } from './ui';
 import { useLauncher } from '../store';
-import { LOADER_LABEL, type ImportResult } from '../../shared/types';
+import { LOADER_LABEL, type ImportResult, type PrismScan } from '../../shared/types';
 
 // импорт переживает закрытие окна: помним его, чтобы не запустить второй раз
 let pending: Promise<ImportResult> | null = null;
@@ -11,7 +11,22 @@ export function PrismModal(): JSX.Element {
   const L = useLauncher();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [choice, setChoice] = useState<{ scan: PrismScan; folders: Set<string> } | null>(null);
   const scan = L.prism;
+  const valid = scan?.instances.filter((i) => !i.error && i.mcVersion) ?? [];
+  const selected = choice && choice.scan === scan ? valid.filter((i) => choice.folders.has(i.folder)) : valid;
+  const allSelected = valid.length > 0 && selected.length === valid.length;
+  const partiallySelected = selected.length > 0 && !allSelected;
+  const selectAll = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (selectAll.current) selectAll.current.indeterminate = partiallySelected;
+  }, [partiallySelected]);
+
+  const chooseFolders = (folders: Set<string>): void => {
+    if (scan && !busy && !picking && !pending) setChoice({ scan, folders });
+  };
   const alive = useRef(true);
 
   useEffect(() => {
@@ -26,19 +41,30 @@ export function PrismModal(): JSX.Element {
   }, []);
 
   const pick = async (): Promise<void> => {
+    if (busy || picking || pending) return;
+    setPicking(true);
     try {
       const s = await window.timor.prism.pick();
-      if (s) L.setPrism(s);
+      if (s) {
+        setChoice(null);
+        L.setPrism(s);
+      }
     } catch (e) {
       L.toast('error', (e as Error).message);
+    } finally {
+      setPicking(false);
     }
   };
 
   const run = async (): Promise<void> => {
-    if (!scan) return;
+    if (!scan || busy || picking || pending || selected.length === 0) return;
     setBusy(true);
     try {
-      pending = window.timor.prism.importAll(scan);
+      pending = window.timor.prism.importAll({
+        ...scan,
+        instances: selected,
+        groups: scan.groups.filter((g) => selected.some((i) => i.group === g)),
+      });
       const r = await pending;
       setResult(r);
       await L.refresh();
@@ -60,8 +86,6 @@ export function PrismModal(): JSX.Element {
     }
   };
 
-  const valid = scan?.instances.filter((i) => !i.error).length ?? 0;
-
   return (
     <Modal
       title="Импорт из Prism Launcher"
@@ -79,15 +103,15 @@ export function PrismModal(): JSX.Element {
                 Продолжить в фоне
               </button>
             )}
-            <button className="btn" disabled={busy} onClick={() => void pick()}>
+            <button className="btn" disabled={busy || picking} onClick={() => void pick()}>
               <FolderSearch size={16} /> Выбрать папку вручную
             </button>
             <button
               className="btn primary"
-              disabled={busy || valid === 0}
+              disabled={busy || picking || selected.length === 0}
               onClick={() => void run()}
             >
-              {busy ? 'Импорт…' : `Импортировать все (${valid})`}
+              {busy ? 'Импорт…' : `Импортировать ${allSelected ? 'все' : 'выбранные'} (${selected.length})`}
             </button>
           </>
         )
@@ -104,22 +128,55 @@ export function PrismModal(): JSX.Element {
           <p className="muted">
             Найдено инстансов: {scan.instances.length}. Папка: <code>{scan.instancesDir}</code>
           </p>
-          <ul className="prism-list">
-            {scan.instances.map((i) => (
-              <li key={i.folder} className={i.error ? 'bad' : ''}>
-                <b>{i.name}</b>
-                {i.group && <span className="badge">{i.group}</span>}
-                {i.error ? (
-                  <span className="warn">
-                    <AlertTriangle size={14} /> {i.error} — будет пропущен
-                  </span>
-                ) : (
-                  <span className="muted">
-                    {LOADER_LABEL[i.loader]} {i.loaderVersion ?? ''} · Minecraft {i.mcVersion}
-                  </span>
-                )}
-              </li>
-            ))}
+          <div className="prism-selection">
+            <label className="prism-check-label prism-select-all">
+              <input
+                ref={selectAll}
+                type="checkbox"
+                checked={allSelected}
+                disabled={busy || picking || valid.length === 0}
+                onChange={(e) => chooseFolders(new Set(e.target.checked ? valid.map((i) => i.folder) : []))}
+              />
+              <b>Выбрать все</b>
+            </label>
+            <span className="muted small" role="status">Выбрано {selected.length} из {valid.length}</span>
+          </div>
+          <ul className="prism-list prism-pick-list">
+            {scan.instances.map((i) => {
+              const unavailable = !!i.error || !i.mcVersion;
+              const checked = !unavailable && selected.some((item) => item.folder === i.folder);
+              return (
+                <li key={i.folder} className={unavailable ? 'bad' : checked ? 'selected' : ''}>
+                  <label className="prism-check-label">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={busy || picking || unavailable}
+                      aria-label={i.name}
+                      onChange={(e) => {
+                        const folders = new Set(selected.map((item) => item.folder));
+                        if (e.target.checked) folders.add(i.folder);
+                        else folders.delete(i.folder);
+                        chooseFolders(folders);
+                      }}
+                    />
+                    <span className="prism-pick-info">
+                      <b>{i.name}</b>
+                      {i.group && <span className="badge">{i.group}</span>}
+                      {unavailable ? (
+                        <span className="warn">
+                          <AlertTriangle size={14} /> {i.error ?? 'Не удалось определить версию'} — будет пропущен
+                        </span>
+                      ) : (
+                        <span className="muted">
+                          {LOADER_LABEL[i.loader]} {i.loaderVersion ?? ''} · Minecraft {i.mcVersion}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
           </ul>
           <p className="muted small">
             Переносится вся игровая папка: серверы, миры, карты и метки миникарт, настройки, моды,
