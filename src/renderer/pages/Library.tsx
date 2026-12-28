@@ -230,44 +230,48 @@ export function Library(): JSX.Element {
           >
             <Play size={15} fill="currentColor" /> {run ? 'Остановить' : 'Играть'}
           </button>
-          <button
-            className="icon-btn"
-            title="Переместить в группу"
-            aria-label="Переместить в группу"
-            onClick={() => setMoving(i)}
-          >
-            <FolderInput size={18} />
-          </button>
-          <button
-            className="icon-btn"
-            title="Открыть папку"
-            onClick={() =>
-              void window.timor.instances
-                .openFolder(i.id)
-                .catch((e: Error) => L.toast('error', e.message))
-            }
-          >
-            <FolderOpen size={18} />
-          </button>
-          <button
-            className="icon-btn"
-            title="Настройки сборки"
-            aria-label="Настройки сборки"
-            onClick={() => L.openDetails(i.id)}
-          >
-            <Settings2 size={18} />
-          </button>
-          <button className="icon-btn" title="Моды (Modrinth)" onClick={() => L.openMods(i.id)}>
-            <Boxes size={18} />
-          </button>
-          <button
-            className="icon-btn danger"
-            title="Удалить"
-            disabled={run}
-            onClick={() => setToDelete(i)}
-          >
-            <Trash2 size={18} />
-          </button>
+          <div className="inst-tools" role="group" aria-label="Действия со сборкой">
+            <button
+              className="icon-btn"
+              title="Переместить в группу"
+              aria-label="Переместить в группу"
+              onClick={() => setMoving(i)}
+            >
+              <FolderInput size={18} />
+            </button>
+            <button
+              className="icon-btn"
+              title="Открыть папку"
+              aria-label="Открыть папку"
+              onClick={() =>
+                void window.timor.instances
+                  .openFolder(i.id)
+                  .catch((e: Error) => L.toast('error', e.message))
+              }
+            >
+              <FolderOpen size={18} />
+            </button>
+            <button
+              className="icon-btn"
+              title="Настройки сборки"
+              aria-label="Настройки сборки"
+              onClick={() => L.openDetails(i.id)}
+            >
+              <Settings2 size={18} />
+            </button>
+            <button className="icon-btn" title="Моды (Modrinth)" aria-label="Моды (Modrinth)" onClick={() => L.openMods(i.id)}>
+              <Boxes size={18} />
+            </button>
+            <button
+              className="icon-btn danger"
+              title="Удалить"
+              aria-label="Удалить"
+              disabled={run}
+              onClick={() => setToDelete(i)}
+            >
+              <Trash2 size={18} />
+            </button>
+          </div>
         </footer>
         <button className="btn ghost inst-share-action" disabled={installing || run} onClick={() => setSharing(i)}><Share2 size={15} /> Поделиться сборкой</button>
       </article>
@@ -390,31 +394,33 @@ export function Library(): JSX.Element {
               </button>
             )}
           </div>
-          <select
-            value={sort}
-            aria-label="Сортировка"
-            onChange={(e) => {
-              const v = e.target.value as LibSort;
-              void L.updateSettings({ libSort: v, libSortDir: v === 'name' ? 'asc' : 'desc' });
-            }}
-          >
-            {(Object.keys(LIB_SORT_LABEL) as LibSort[]).map((k) => (
-              <option key={k} value={k}>
-                {LIB_SORT_LABEL[k]}
-              </option>
-            ))}
-          </select>
-          <button
-            className="icon-btn"
-            title={dir === 'asc' ? 'По возрастанию' : 'По убыванию'}
-            aria-label="Направление сортировки"
-            onClick={() => void L.updateSettings({ libSortDir: dir === 'asc' ? 'desc' : 'asc' })}
-          >
-            {dir === 'asc' ? <ArrowUpNarrowWide size={18} /> : <ArrowDownWideNarrow size={18} />}
-          </button>
-          <button className="btn" onClick={() => setGroupDialog({ mode: 'create' })}>
-            <FolderPlus size={16} /> Группа
-          </button>
+          <div className="lib-options" role="group" aria-label="Сортировка и группы">
+            <select
+              value={sort}
+              aria-label="Сортировка"
+              onChange={(e) => {
+                const v = e.target.value as LibSort;
+                void L.updateSettings({ libSort: v, libSortDir: v === 'name' ? 'asc' : 'desc' });
+              }}
+            >
+              {(Object.keys(LIB_SORT_LABEL) as LibSort[]).map((k) => (
+                <option key={k} value={k}>
+                  {LIB_SORT_LABEL[k]}
+                </option>
+              ))}
+            </select>
+            <button
+              className="icon-btn"
+              title={dir === 'asc' ? 'По возрастанию' : 'По убыванию'}
+              aria-label="Направление сортировки"
+              onClick={() => void L.updateSettings({ libSortDir: dir === 'asc' ? 'desc' : 'asc' })}
+            >
+              {dir === 'asc' ? <ArrowUpNarrowWide size={18} /> : <ArrowDownWideNarrow size={18} />}
+            </button>
+            <button className="btn" onClick={() => setGroupDialog({ mode: 'create' })}>
+              <FolderPlus size={16} /> Группа
+            </button>
+          </div>
         </div>
       )}
 
