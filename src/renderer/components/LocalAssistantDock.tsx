@@ -21,6 +21,8 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
  const [failureId,setFailureId]=useState<string|null>(null),[failureReport,setFailureReport]=useState<FailureReport|null>(null);
  const [draft,setDraft]=useState(''),[bugKind,setBugKind]=useState<AssistantBugKind>('performance'),[undoConfirm,setUndoConfirm]=useState(false);
  const previousAccount=useRef(accountKey);const generation=useRef(0);const button=useRef<HTMLButtonElement>(null);
+ const pollInFlight=useRef(false);const pollBusy=useRef(false);const nudgePoll=useRef<(()=>void)|null>(null);
+ const pollWanted=Boolean(busy||state?.busy||state?.settling||state?.setup);pollBusy.current=pollWanted;
  const invalidate=useCallback(()=>{generation.current++;},[]);
  useEffect(()=>{
   if(!api)return;
@@ -55,7 +57,30 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
   };
   window.addEventListener(FAILURE_ASSISTANT_OPEN,openFailure);return()=>window.removeEventListener(FAILURE_ASSISTANT_OPEN,openFailure);
  },[api]);
- useEffect(()=>{if(!api||!open)return;let active=true;const timer=window.setInterval(()=>{if(!document.hidden)void api.state().then(x=>{if(active)setState(x)}).catch(()=>undefined)},750);return()=>{active=false;window.clearInterval(timer)};},[api,open]);
+ // Poll at most once in flight. Idle panels need far fewer IPC calls; active
+ // inference/setup keeps the existing refresh rate. Ignore a poll started
+ // before a new operation/account/selection boundary or a hidden panel.
+ useEffect(()=>{
+  if(!api||!open)return;
+  let active=true,timer:number|undefined;
+  const schedule=(delay=pollBusy.current?750:3000)=>{
+   if(timer!==undefined)window.clearTimeout(timer);
+   if(active&&!document.hidden)timer=window.setTimeout(()=>void poll(),delay);
+  };
+  const poll=async()=>{
+   if(!active||document.hidden)return;
+   if(pollInFlight.current){schedule(750);return;}
+   pollInFlight.current=true;const seq=generation.current;
+   let nextBusy=false;
+   try{const x=await api.state();if(active&&!document.hidden&&seq===generation.current){nextBusy=Boolean(x.busy||x.settling||x.setup);setState(x);}}
+   catch{/* transient IPC failure: leave the current state visible */}
+   finally{pollInFlight.current=false;schedule(nextBusy||pollBusy.current?750:3000);}
+  };
+  const visibility=()=>{if(document.hidden){if(timer!==undefined)window.clearTimeout(timer);}else schedule(750);};
+  document.addEventListener('visibilitychange',visibility);nudgePoll.current=()=>{if(!pollInFlight.current)schedule(750);};schedule(750);
+  return()=>{active=false;nudgePoll.current=null;if(timer!==undefined)window.clearTimeout(timer);document.removeEventListener('visibilitychange',visibility);};
+ },[api,open]);
+ useEffect(()=>{if(pollWanted)nudgePoll.current?.();},[pollWanted]);
  if(!api||!state?.available)return null;
  const workBlocked=busy||state.busy||state.settling;
  const run=async(fn:()=>Promise<void>)=>{

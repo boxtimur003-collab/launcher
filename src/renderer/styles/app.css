@@ -1312,18 +1312,35 @@ label.check {
 }
 
 /* ---------- library: groups, search, sort ---------- */
+/* Reserve a readable search field and wrap the complete sort/group row when
+   the actual library panel is narrow (including a narrow window/sidebar). */
+.library-page .page-head {flex-wrap:wrap;gap:var(--space-2)}
+.library-page .page-head>.row {flex-wrap:wrap;min-width:0}
+.library-page .page-head>.row>.btn {white-space:nowrap;max-width:100%}
 .lib-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 .lib-search {
-  flex: 1;
+  flex: 1 1 240px;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 0;
+  min-width: min(100%, 240px);
 }
+.lib-options {
+  display:flex;
+  align-items:center;
+  flex:0 1 320px;
+  min-width:min(100%, 288px);
+  max-width:100%;
+  gap:var(--space-2);
+}
+.lib-options select {flex:1 1 auto;min-width:0}
+.lib-options>.icon-btn {flex:0 0 34px}
+.lib-options>.btn {flex:0 0 auto;white-space:nowrap}
 .lib-search svg {
   color: var(--text-muted);
   flex: none;
@@ -3110,7 +3127,16 @@ img.instance-art-icon.preset {object-fit:cover!important}
 .inst-info {display:flex;flex-direction:column;min-width:0;gap:2px}
 .inst-name {font-size:var(--font-size-lg);font-weight:var(--font-weight-bold);overflow-wrap:anywhere}
 .inst-info small {color:var(--text-secondary);overflow-wrap:anywhere}
-.library-page .inst footer {flex-wrap:wrap;margin-top:auto}
+/* Keep all five tools together: if space is tight, the entire toolbar wraps,
+   never just the delete button. Preserve the existing 34px icon targets. */
+.library-page .inst {container-type:inline-size;gap:8px}
+.library-page .inst footer {flex-wrap:wrap;gap:6px;margin-top:auto}
+.library-page .inst footer>.btn {flex:0 0 auto;margin-right:0;max-width:100%;padding-inline:12px;white-space:nowrap}
+.library-page .inst-tools {display:grid;grid-template-columns:repeat(5,minmax(34px,1fr));flex:1 1 170px;min-width:min(100%,170px);gap:0;align-items:center}
+.library-page .inst-tools>.icon-btn {width:100%;height:38px;min-width:0}
+@container (max-width:169px) {
+  .library-page .inst-tools {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 @media(max-width:620px){.hero .hero-text{max-width:100%;padding:20px}.hero::before{background:linear-gradient(90deg,rgba(7,18,29,.92),rgba(7,18,29,.74) 72%,rgba(7,18,29,.45))}.home-builds{grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))}.library-page .lib-toolbar{flex-wrap:wrap}}
 .build-appearance-row,.build-appearance-actions {flex-wrap:wrap}
 .build-appearance-panel {min-width:0;background:var(--bg-surface-sunken);padding:12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md)}
@@ -3220,7 +3246,7 @@ img.instance-art-icon.preset {object-fit:cover!important}
 @media(prefers-reduced-motion:reduce){.downloads-popover,.downloads-progress.indeterminate span{animation:none!important}.downloads-progress span{transition:none}}
 
 /* Discoverable build share action; no nested button or crowded icon toolbar. */
-.inst-share-action {width:100%;margin-top:4px;justify-content:center;min-height:32px;font-size:12px;}
+.inst-share-action {width:100%;margin-top:0;justify-content:center;min-height:34px;height:auto;padding-block:6px;font-size:12px;}
 .inst-share-action svg {flex:none;}
 /* Friend profile anchored to the chat header; current game data only. */
 .friend-profile-popover {
