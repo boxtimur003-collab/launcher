@@ -57,6 +57,7 @@ export function Sidebar(): JSX.Element {
             key={n.id}
             className={`nav-item${L.page === n.id ? ' active' : ''}`}
             onClick={() => L.setPage(n.id)}
+            title={n.label}
             aria-current={L.page === n.id ? 'page' : undefined}
           >
             {n.icon}

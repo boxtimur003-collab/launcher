@@ -18,6 +18,7 @@ import './chatMenu.css';
 import '../renderer/styles/theme-scenes.css';
 import '../renderer/styles/overlay-surfaces.css';
 import '../renderer/styles/attachment-fit.css';
+import '../renderer/styles/macos-theme.css';
 import '../../web/assets/holiday-garland.css';
 import '../../web/assets/setting-switch.css';
 import '../../web/assets/setting-row-icons.css';

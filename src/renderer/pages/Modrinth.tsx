@@ -1,7 +1,8 @@
 import '../styles/map-catalog.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Globe2, Loader2, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Download, Globe2, Loader2, RefreshCw, Search } from 'lucide-react';
 import { LocalWorldImport,MapArtwork,MapPreview,MapCatalogSummary } from '../components/MapPreview';
+import { ModRemoveControl } from '../components/ModRemoveControl';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { CatalogFilters } from '../components/CatalogFilters';
 import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,reconcileCatalogRequest,reconcileCatalogSelection,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
@@ -24,6 +25,11 @@ export function Modrinth(): JSX.Element {
   const [hideInstalled,setHideInstalled]=useState(false);
   const [filterOptions,setFilterOptions]=useState<Partial<Record<ContentKind,CatalogSearchOptions>>>({});
   const [kind,setKind]=useState<CatalogKind>('mod');
+  // Map search controls are user preferences, not properties of the current
+  // instance. Keep them outside the keyed result/preview/installer scope.
+  const [mapQuery,setMapQuery]=useState('');
+  const [mapCompatibleOnly,setMapCompatibleOnly]=useState(false);
+  const [mapSort,setMapSort]=useState<MapSort>('listed');
   const [operation,setOperation]=useState<string|null>(null);
   const busyRef=useRef(false);
   const [revision,setRevision]=useState(0);
@@ -48,6 +54,8 @@ export function Modrinth(): JSX.Element {
     </div>
     {kind==='world'
       ? <WorldCatalog key={scope} inst={inst} revision={revision} busy={operation!==null}
+        query={mapQuery} setQuery={setMapQuery} compatibleOnly={mapCompatibleOnly} setCompatibleOnly={setMapCompatibleOnly}
+        sort={mapSort} setSort={setMapSort}
         runOperation={runOperation} scope={scope} importing={operation===scope} onImport={()=>void runOperation(scope,async()=>{
           if(!inst)return;const result=await window.timor.instance.importWorld(inst.id);
           if(result)L.toast('success',`Мир «${result.name}» импортирован в «${inst.name}».`);
@@ -58,14 +66,14 @@ export function Modrinth(): JSX.Element {
   </div>;
 }
 
-function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope}:{
+function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope,query,setQuery,compatibleOnly,setCompatibleOnly,sort,setSort}:{
   inst:Instance|null; revision:number;busy:boolean;importing:boolean;onImport:()=>void;runOperation:RunOperation;scope:string;
+  query:string;setQuery:(value:string)=>void;compatibleOnly:boolean;setCompatibleOnly:(value:boolean)=>void;sort:MapSort;setSort:(value:MapSort)=>void;
 }):JSX.Element{
   const L=useLauncher();
-  const [query,setQuery]=useState('');
-  const [results,setResults]=useState<MapPackCandidate[]>(()=>localMapSearch(''));
-  const [compatibleOnly,setCompatibleOnly]=useState(false);
-  const [sort,setSort]=useState<MapSort>('listed');
+  // Only local catalog metadata may initialize a newly selected instance.
+  // Search responses, the preview and in-flight installation stay keyed.
+  const [results,setResults]=useState<MapPackCandidate[]>(()=>localMapSearch(query));
   const [searching,setSearching]=useState(false);
   const [searchNote,setSearchNote]=useState('');
   const [installing,setInstalling]=useState<string|null>(null);
@@ -357,16 +365,8 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
                   <li key={m.fileName}>
                     <span title={m.fileName}>{m.fileName}</span>
                     <small>{formatBytes(m.size)}</small>
-                    <button
-                      className="icon-btn danger"
-                      title="Удалить мод"
-                      disabled={operation !== null || L.running.has(inst.id)}
-                      onClick={() =>
-                        void runOperation(scope+':remove:'+m.fileName,async()=>{setUpdates(null);setSelectedUpdates(new Set());await window.timor.modrinth.removeMod(inst.id,m.fileName);await loadMods();})
-                      }
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    <ModRemoveControl fileName={m.fileName} disabled={operation !== null || L.running.has(inst.id)}
+                      onRemove={() => void runOperation(scope+':remove:'+m.fileName,async()=>{setUpdates(null);setSelectedUpdates(new Set());await window.timor.modrinth.removeMod(inst.id,m.fileName);await loadMods();})}/>
                   </li>
                 ))}
               </ul>

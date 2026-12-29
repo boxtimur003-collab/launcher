@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Archive, Copy, FolderOpen, Star, Trash2 } from 'lucide-react';
 import { Modal, formatBytes } from './ui';
+import { ModRemoveControl } from './ModRemoveControl';
 import { Fold } from './Fold';
 import { BuildShareDialog } from './BuildShareDialog';
 import { useLauncher } from '../store';
@@ -432,19 +433,11 @@ function Mods({ inst, running }: TabProps): JSX.Element {
                 {m.legacyLan && <small className="muted"> · старый LAN-мод{enabled ? ' (может перекрывать меню Timor)' : ' (отключён)'}</small>}
               </span>
               <small className="muted">{formatBytes(m.size)}</small>
-              <button
-                className="icon-btn danger"
-                title="Удалить мод"
-                disabled={running}
-                onClick={() =>
-                  void act(async () => {
-                    await window.timor.modrinth.removeMod(inst.id, m.fileName);
-                    await reload();
-                  })
-                }
-              >
-                <Trash2 size={15} />
-              </button>
+              <ModRemoveControl fileName={m.fileName} disabled={running || busy}
+                onRemove={() => void run(async () => {
+                  await window.timor.modrinth.removeMod(inst.id, m.fileName);
+                  await reload();
+                })}/>
             </li>
           );
         })}

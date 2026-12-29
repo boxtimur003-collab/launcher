@@ -1,4 +1,4 @@
-import {MODEL_CATALOG,MODEL_LICENSE,MODEL_REPO,isManagedModelReady,modelUrl} from '../../shared/assistantModelCatalog';
+import {MODEL_CATALOG,MODEL_LICENSE,MODEL_REPO,modelUrl} from '../../shared/assistantModelCatalog';
 import {basicAssistantReply} from '../../shared/assistantBasic';
 import {ASSISTANT_GUIDE_TOPICS,assistantGuideTopic,assistantGuideCard,type AssistantGuideTopicId,type AssistantGuideCardId} from '../../shared/assistantTopicGuide';
 import { FAILURE_ASSISTANT_OPEN } from './FailureAssistantButton';
@@ -95,6 +95,32 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
   void run(async()=>{const seq=generation.current,result=await api.propose(id,question,useModel);if(seq!==generation.current)return;setOffer(result);setNotice(result?'Проверьте предложенное изменение.':useModel?'Безопасное предложение по точному запросу не получено. Например: «Установи ОЗУ до 4096 МБ». Для автоматического подбора используйте анализ без модели.':'Безопасное изменение ОЗУ не предложено.');});
  };
  const copyModelLink=async()=>{const seq=generation.current;try{await navigator.clipboard.writeText(modelUrl(MODEL_CATALOG[0]));if(seq!==generation.current)return;setNotice('Официальная ссылка скопирована. Откройте её вручную в браузере, если нужен файл.');}catch{if(seq!==generation.current)return;setNotice('Не удалось скопировать ссылку. Источник: '+MODEL_REPO+'.');}};
+ const installModel=()=>void run(async()=>{
+  const seq=generation.current,m=MODEL_CATALOG[0];
+  // The host gate remains authoritative, and its native confirmation is mandatory.
+  // Never reuse an earlier hardware result or initiate a download on render.
+  const checked=await api.calibrate();if(seq!==generation.current)return;setState(checked);
+  if(!checked.enabled||!checked.modelRuntimeReady||!checked.managedDownloadReady||checked.busy||checked.settling){setNotice('Автоматическая загрузка недоступна. Можно подключить готовый Q3 вручную.');return;}
+  if(checked.calibration?.recommended!==m.id||!checked.calibration.eligible.includes(m.id)){setNotice(checked.calibration?.reason??'Не хватает ресурсов для Qwen. Быстрый анализ работает без модели.');return;}
+  const next=await api.downloadModel(m.id);if(seq!==generation.current)return;setState(next);
+  setNotice(next.model?.name===m.file&&next.cachedModelId===m.id?'Qwen подключена, размер и SHA-256 проверены. Модель запустится только по вашему запросу.':'Загрузка не начата или отменена.');
+ });
+ const disconnectModel=()=>void run(async()=>{
+  const seq=generation.current,next=await api.clearModel();
+  if(seq!==generation.current)return;
+  setState(next);
+  if(next.model!==null){setNotice('Отключение модели не подтверждено.');return;}
+  // clearModel calls the host's stop(), invalidating every outstanding offer
+  // and reviewed repair token. Keep read-only diagnostic findings, not actions.
+  setOffer(null);
+  setFailureReport(report=>report?.repairAvailable?{...report,repairAvailable:false}:report);
+  setNotice('Модель отключена. Файл остаётся на диске.');
+ });
+ const openModelDownload=()=>void run(async()=>{
+  const seq=generation.current;if(!window.timor.system?.openExternal){setNotice('Открытие браузера недоступно; скопируйте официальную ссылку.');return;}
+  await window.timor.system.openExternal(modelUrl(MODEL_CATALOG[0]));if(seq!==generation.current)return;
+  setNotice('Официальная ссылка открыта в браузере. После скачивания выберите готовый Q3 в лаунчере.');
+ });
  const apply=()=>{if(!offer||(!failureId&&offer.instanceId!==id))return;const reviewed=offer;setOffer(null);
   void run(async()=>{await api.apply(reviewed.instanceId,reviewed.token);await L.refresh();setFailureReport(r=>r?{...r,repairAvailable:false}:r);setNotice('Объём ОЗУ сохранён. Можно отменить изменение.');});};
  return <div className="local-ai-dock">
@@ -115,23 +141,30 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
       <div className="local-ai-model-heading"><b>Qwen · локальная модель</b><span className="local-ai-status" data-ready={Boolean(state.model&&state.modelRuntimeReady)}>{!state.modelRuntimeReady?'Недоступна':state.model?'Файл выбран':'Не подключена'}</span></div>
       <small>Необязательная нейросеть: точный запрос об ОЗУ и уточнение причины сбоя. Не свободный чат.</small>
       {!state.modelRuntimeReady&&<p role="status" className="local-ai-subtle">Ручной запуск Qwen сейчас недоступен. Быстрый анализ и справка работают без модели.</p>}
-      {state.model?<><small className="local-ai-subtle">Qwen 2.5 · {Math.round(state.model.size/1048576)} МиБ · SHA-256 проверена</small></>:<><button className="btn primary" disabled={!state.modelRuntimeReady||workBlocked} onClick={()=>void run(async()=>{const seq=generation.current,next=await api.pickModel(MODEL_CATALOG[0].sha256);if(seq!==generation.current)return;setState(next);setNotice(next.model?'Файл выбран и проверен; только чтение, инференс ещё не выполнялся.':'Модель не выбрана.');})}><FolderOpen size={16}/> Выбрать готовый официальный Q3</button><small>Официальный файл Q3 · {(MODEL_CATALOG[0].size/1024**2).toFixed(0)} МиБ · скачивание вручную</small><button className="btn" onClick={()=>void copyModelLink()}><Copy size={15}/> Копировать официальную ссылку</button></>}
+      {state.model?<small className="local-ai-subtle">Qwen 2.5 · {Math.round(state.model.size/1048576)} МиБ · SHA-256 проверена</small>:<>
+        <small>Официальный Q3 · {(MODEL_CATALOG[0].size/1024**2).toFixed(0)} МиБ · {MODEL_LICENSE}</small>
+        {state.managedDownloadReady&&state.modelRuntimeReady&&!failureId?<>
+          <small>Для установки нужны 4 ГиБ ОЗУ всего, 3 ГиБ свободно, около 1,9 ГиБ на диске и 2 потока CPU. Перед загрузкой проверим ресурсы и спросим подтверждение.</small>
+          <button className="btn primary" disabled={!state.managedDownloadReady||!state.modelRuntimeReady||workBlocked} onClick={installModel}>{state.cachedModelId===MODEL_CATALOG[0].id?'Проверить и подключить Qwen':'Установить Qwen'}</button>
+          {state.calibration&&<small>{state.calibration.reason}</small>}
+        </>:<>
+          <small>Автоматическая установка пока недоступна. Можно выполнить скачивание вручную.</small>
+          <button className="btn primary" disabled={!state.modelRuntimeReady||workBlocked} onClick={openModelDownload}>Скачать официальный Q3 в браузере</button>
+        </>}
+        <button className="btn" disabled={!state.modelRuntimeReady||workBlocked} onClick={()=>void run(async()=>{const seq=generation.current,next=await api.pickModel(MODEL_CATALOG[0].sha256);if(seq!==generation.current)return;setState(next);setNotice(next.model?'Файл выбран и проверен; только чтение, инференс ещё не выполнялся.':'Модель не выбрана.');})}><FolderOpen size={16}/> Выбрать готовый официальный Q3</button>
+        <button className="btn" onClick={()=>void copyModelLink()}><Copy size={15}/> Копировать официальную ссылку</button>
+      </>}
       <details className="local-ai-model-details">
         <summary>{state.model?'Файл и проверка устройства':'Как получить файл Q3'}</summary>
-        {state.model?<><small>{state.model.name} · только чтение</small><button className="btn" disabled={workBlocked} onClick={()=>void run(async()=>setState(await api.clearModel()))}><X size={15}/> Отключить модель (файл остаётся)</button></>:<>
-          <small>{MODEL_CATALOG[0].file} · {(MODEL_CATALOG[0].size/1024**2).toFixed(0)} МиБ · {MODEL_LICENSE}.</small>
-          <small>Откройте ссылку вручную, сохраните файл в обычной папке системного диска Windows и выберите выше. Лаунчер ничего не скачивает и не изменяет файл.</small>
-        </>}
-        {!state.managedDownloadReady&&<><small>{state.calibration?.reason??'Проверка устройства оценивает ресурсы, не качество ответов.'}</small><button className="btn" disabled={workBlocked} onClick={()=>void run(async()=>setState(await api.calibrate()))}>Проверить устройство ещё раз</button></>}
+        {state.model?<><small>{state.model.name} · только чтение</small><button className="btn" disabled={workBlocked} onClick={disconnectModel}><X size={15}/> Отключить модель (файл остаётся)</button></>:<><small>{MODEL_CATALOG[0].file} · {MODEL_LICENSE}.</small><small>Источник: {MODEL_REPO}. При ручном скачивании сохраните файл в обычной папке системного диска Windows и выберите выше. Лаунчер проверит точный размер и SHA-256.</small></>}
+        <small>{state.calibration?.reason??'Проверка устройства оценивает ресурсы, не качество ответов.'}</small><button className="btn" disabled={workBlocked} onClick={()=>void run(async()=>setState(await api.calibrate()))}>Проверить устройство ещё раз</button>
+        {state.managedDownloadReady&&<button className="btn" disabled={workBlocked} onClick={()=>void run(async()=>setState(await api.resetSetup()))}>Сбросить выбор (файл остаётся)</button>}
         <small>Только официальный Q3. Q4/Q6 и произвольные GGUF отключены.</small>
       </details>
-      {state.setup?.phase==='verifying'&&!state.managedDownloadReady&&<small role="status">Проверяю размер и контрольную сумму…</small>}
-      {state.setup?.phase==='calibrating'&&!state.managedDownloadReady&&<small role="status">Проверяю ресурсы…</small>}
+      {state.setup?.phase==='downloading'&&<small role="status">Загрузка: {Math.floor((state.setup.received??0)/1024**2)} / {Math.floor((state.setup.total??0)/1024**2)} МиБ. Ход загрузки есть в центре «Загрузки».</small>}
+      {state.setup?.phase==='verifying'&&<small role="status">Проверяю размер и контрольную сумму…</small>}
+      {state.setup?.phase==='calibrating'&&<small role="status">Проверяю ресурсы…</small>}
     </div>
-    {!failureId&&state.managedDownloadReady&&<div className="local-ai-facts"><b>Подбор модели для устройства</b><small>Qwen 2.5 0.5B · три степени сжатия, не три разные по числу параметров модели. Скорость синтетической проверки не оценивает качество ответов.</small>
-      {state.calibration?<><p>{state.calibration.reason}</p>{MODEL_CATALOG.map(m=><div key={m.id} className="row local-ai-model-row"><span className="grow"><b>{m.label}</b><small className="muted">{(m.size/1024**2).toFixed(0)} МиБ · {MODEL_LICENSE}{!isManagedModelReady(m.id)?' · Проверяется':state.calibration?.recommended===m.id?' · Рекомендуется':''}{state.cachedModelId===m.id?' · Последний выбор':''}</small></span><button className="btn" disabled={!state.managedDownloadReady||busy||state.busy||!isManagedModelReady(m.id)||!state.calibration?.eligible.includes(m.id)} onClick={()=>void run(async()=>{const next=await api.downloadModel(m.id);setState(next);setNotice(next.model?.name===m.file&&next.cachedModelId===m.id?'Файл проверен. Модель запустится только по вашему запросу.':'Выбор отменён.');})}>{!isManagedModelReady(m.id)?'Проверяется':!state.managedDownloadReady?'Ручной выбор':state.cachedModelId===m.id?'Использовать':'Выбрать'}</button></div>)}{!state.modelRuntimeReady&&<small>Реальная модель пока отключена: проверяется Windows EXE.</small>}<small>Источник: {MODEL_REPO}. {state.managedDownloadReady?'При смене управляемая копия проверяется отдельно.':state.modelRuntimeReady?'Автоматическая загрузка отключена. Выберите уже скачанный официальный Q3 в обычной папке системного диска Windows. Файл модели не изменяется.':'Автоматическая загрузка отключена; ручной выбор Q3 пока проходит проверку Windows.'}</small><button className="btn" disabled={busy||state.busy} onClick={()=>void run(async()=>setState(await api.resetSetup()))}>Сбросить выбор (файл остаётся)</button></>:<button className="btn" disabled={busy||state.busy} onClick={()=>void run(async()=>setState(await api.calibrate()))}>Проверить устройство</button>}
-      {state.setup?.phase==='downloading'&&<small>Загрузка в фоне: {Math.floor((state.setup.received??0)/1024**2)} / {Math.floor((state.setup.total??0)/1024**2)} МиБ. Ход загрузки есть в центре «Загрузки».</small>}{state.setup?.phase==='verifying'&&<small>Проверяю размер и контрольную сумму…</small>}{state.setup?.phase==='calibrating'&&<small>Проверяю ресурсы…</small>}
-    </div>}
 
     {state.model&&<div className="local-ai-facts" aria-label="Поддерживаемый запрос Qwen"><b>{failureId?'Уточнение причины сбоя Qwen':'Проверка точного лимита ОЗУ Qwen'}</b>
       {!failureId&&<><label className="field">Точный запрос об ОЗУ<textarea rows={2} maxLength={1800} placeholder="Установи ОЗУ до 4096 МБ" value={question} disabled={workBlocked} onChange={e=>{setQuestion(e.target.value);if(offer?.source==='model'){setOffer(null);void api.stop().catch(()=>undefined);}}}/></label><small>Укажите новый объём. Модель может лишь подтвердить ваш запрос. {state.mutationReady?'Применение только после отдельного подтверждения.':'Помощник не меняет настройки ОЗУ; используйте обычные параметры сборки для ручного изменения.'}</small>

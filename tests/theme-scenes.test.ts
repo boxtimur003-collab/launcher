@@ -12,6 +12,17 @@ test('every desktop/mobile style has a local compressed scene and static preview
   const webCss = readFileSync(join(root, 'web/assets/theme-scenes.css'), 'utf8');
   let total = 0;
   for (const style of STYLES) {
+    if (style.sceneKind === 'gradient') {
+      // The launcher-only macOS style uses a static native CSS composition, not
+      // an extra compressed image or web route. All existing image styles retain
+      // the exact compatibility and budget checks below.
+      assert.equal(style.id, 'macos');
+      const rule = css.match(/:root\[data-style='macos'\], \[data-theme-preview='macos'\]\s*\{([^}]*)\}/)?.[1];
+      assert.ok(rule);
+      assert.match(rule, /--theme-scene:[\s\S]+gradient\(/);
+      assert.doesNotMatch(rule, /url\(|animation|transition/);
+      continue;
+    }
     const file = join(root, 'src/renderer/assets/theme-scenes', style.id + '.webp');
     const data = readFileSync(file);
     assert.equal(data.subarray(0, 4).toString('ascii'), 'RIFF');
@@ -46,6 +57,14 @@ test('all HD masters are shared by web and desktop, but not imported by the mobi
   const web = readFileSync(join(root, 'web/assets/theme-scenes.css'), 'utf8');
   assert.match(web, /@media \(min-width:1000px\)/);
   for (const style of STYLES) {
+    if (style.sceneKind === 'gradient') {
+      assert.equal(style.id, 'macos');
+      const rule = desktop.match(/:root\[data-style='macos'\]\s*\{([^}]*)\}/)?.[1];
+      assert.ok(rule);
+      assert.match(rule, /--theme-scene-desktop:[\s\S]+gradient\(/);
+      assert.doesNotMatch(rule, /url\(|animation|transition/);
+      continue;
+    }
     const path = `theme-scenes-hd/${style.id}.webp`;
     const data = readFileSync(join(root, 'src/renderer/assets', path));
     assert.equal(data.subarray(0,4).toString('ascii'), 'RIFF');

@@ -14,6 +14,7 @@ import './styles/theme-scenes-desktop.css';
 import { applyThemeScene, loadThemeScene } from './themeScene';
 import './styles/overlay-surfaces.css';
 import './styles/attachment-fit.css';
+import './styles/macos-theme.css';
 import '../../web/assets/holiday-garland.css';
 import '../../web/assets/setting-switch.css';
 import '../../web/assets/setting-row-icons.css';

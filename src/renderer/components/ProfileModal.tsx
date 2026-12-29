@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Ghost, ImagePlus, RotateCcw, Smile } from 'lucide-react';
 import { Modal } from './ui';
 import { Avatar } from './Avatar';
@@ -6,6 +6,7 @@ import { OwnerName } from './OwnerName';
 import { useLauncher } from '../store';
 import { useSocial } from '../social/SocialProvider';
 import { useProfile } from '../social/profiles';
+import { useProfileDraft } from '../social/profileDraft';
 import { socialError } from '../social/errors';
 import { makeCustomAvatar } from '../social/imageUpload';
 import {
@@ -24,12 +25,23 @@ const range = Array.from({ length: PRESET_AVATARS_PER_CATEGORY }, (_, i) => i);
 
 /** Настройка карточки профиля: аватар из готового набора или своё фото и короткое «о себе». */
 export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element {
+  const { uid } = useSocial();
+  return <ProfileModalContent key={uid ?? 'signed-out'} onClose={onClose}/>;
+}
+
+function ProfileModalContent({ onClose }: { onClose: () => void }): JSX.Element {
   const L = useLauncher();
   const S = useSocial();
   const current = useProfile(S.uid);
-  const [avatar, setAvatar] = useState(current.avatar);
-  const [about, setAbout] = useState(current.about);
-  const [cat, setCat] = useState(() => parseAvatarId(current.avatar)?.cat ?? AVATAR_CATEGORIES[0]!.id);
+  const { avatar, about, patch, changed, setAvatar, setAbout } = useProfileDraft(current);
+  const [chosenCategory, setCat] = useState<string | null>(null);
+  const cat = chosenCategory ?? parseAvatarId(avatar)?.cat ?? AVATAR_CATEGORIES[0]!.id;
+  const saving = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [asFriend, setAsFriend] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -37,7 +49,6 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
   const file = useRef<HTMLInputElement>(null);
 
   const preview = avatarViewSrc(avatar, S.uid ?? S.name);
-  const changed = avatar !== current.avatar || cleanAbout(about) !== current.about;
 
   const upload = async (f: File | undefined): Promise<void> => {
     if (!f) return;
@@ -49,15 +60,20 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
   };
 
   const save = async (): Promise<void> => {
+    if (!S.uid || saving.current || !changed) return;
+    saving.current = true;
     setBusy(true);
     try {
-      await S.saveProfile({ avatar, about });
+      await S.saveProfile(patch);
+      if (!mounted.current) return;
       L.toast('success', 'Профиль сохранён.');
       onClose();
     } catch (e) {
-      L.toast('error', socialError(e));
+      if (mounted.current) L.toast('error', socialError(e));
+    } finally {
+      saving.current = false;
+      if (mounted.current) setBusy(false);
     }
-    setBusy(false);
   };
 
   return (
@@ -70,7 +86,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }): JSX.Element 
           <button className="btn" onClick={onClose}>
             Отмена
           </button>
-          <button className="btn primary" disabled={busy || !changed} onClick={() => void save()}>
+          <button className="btn primary" disabled={busy || !S.uid || !changed} onClick={() => void save()}>
             Сохранить
           </button>
         </>
