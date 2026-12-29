@@ -23,7 +23,7 @@ class Panel {
     static class WorldRequest { String id, friendId, name, world, session; long at; boolean open; }
     static class HostState { String world, session; boolean ready; String[] selectedIds; }
     static class HostFeedback { String session, friendId, message; long at; }
-    static class Call { WorldRequest worldRequest; HostState worldHost; HostFeedback worldHostFeedback; long at; String size, incoming, incomingKey, outgoing, label, videoGeneration; double x, y; boolean muted, deafened, camera, video, videoRemote, ringing, connected; Person[] people; Friend[] friends; Room[] rooms; }
+    static class Call { WorldRequest worldRequest; HostState worldHost; HostFeedback worldHostFeedback; long at; String size, incoming, incomingKey, outgoing, label, videoGeneration, videoKind; double x, y; boolean muted, deafened, camera, video, videoRemote, ringing, connected; Person[] people; Friend[] friends; Room[] rooms; }
 
     private static Panel singleton;
     Panel() { singleton = this; }
@@ -40,7 +40,7 @@ class Panel {
     final KeyMapping camKey = new KeyMapping("key.timorcall.camera", InputConstants.Type.KEYSYM, InputConstants.KEY_B, GROUP);
 
     /** Настройки мода: хранятся рядом с остальными файлами лаунчера. */
-    static class Cfg { boolean on = true, bar = true, ring = true; int theme = 0, scale = 100; float barX = -1, barY = -1, miniX = -1, miniY = -1; }
+    static class Cfg { boolean on = true, bar = true, ring = true, showCameraPreview = true, showScreenPreview = true; int theme = 0, scale = 100; float barX = -1, barY = -1, miniX = -1, miniY = -1; }
     private static final int[] BGS = {0xEE1C2030, 0xEE302054, 0xEE132A45, 0xEE1D3320};
     private static final int[] ENDS = {0xEE38445A, 0xEE72387B, 0xEE136B82, 0xEE427044};
     private static final int[] ACCENTS = {0xFF3D63F0, 0xFF8B4FE0, 0xFF2387C9, 0xFF4C9A3B};
@@ -80,6 +80,7 @@ class Panel {
     private long readAt, since;
     private int tab, page, wx = -1, wy, grabX, grabY, mx, my, drag, dragDX, dragDY;
     private boolean wasDown, click, live, dragging;
+    private boolean mediaSettings;
     private boolean focusPanel, activateFocus;
     private int focusIndex, focusCount, focusCursor, sliderDelta;
     private final boolean[] navHeld = new boolean[7];
@@ -194,7 +195,7 @@ class Panel {
         if (call == null || call.incoming == null || !incomingIdentity().equals(answeredCall)) {
             answeredCall = ""; answeredAt = 0;
         }
-        if (call == null || !call.video) frame = null;
+        if (call == null || !call.video || !previewAllowed()) frame = null;
         if (call == null || call.people == null) since = 0;
         else if (since == 0) since = System.currentTimeMillis();
     }
@@ -240,6 +241,7 @@ class Panel {
         else if (pressed && (screen == null || menu)) {
             ask = null;
             tab = 0;
+            mediaSettings = false;
             page = 0;
             focusIndex=0; focusCount=0; activateFocus=false; sliderDelta=0;
             mc.gui.setScreen(new PhoneScreen(this, screen));
@@ -407,7 +409,17 @@ class Panel {
     private String frameGeneration = "";
 
     /** Кадр видео из лаунчера (frame.bin): 4 бита на цвет, чтобы одинаковые подряд пиксели склеивались. */
+    // Only the local preview is hidden. No capture, account or call action is sent.
+    private boolean previewAllowed() {
+        if (call == null || !call.videoRemote) return false;
+        if ("camera".equals(call.videoKind)) return cfg.showCameraPreview;
+        if ("screen".equals(call.videoKind)) return cfg.showScreenPreview;
+        // Older launcher snapshots lack the kind. Honor either hidden preference conservatively.
+        return cfg.showCameraPreview && cfg.showScreenPreview;
+    }
+
     private void readFrame() {
+        if (!previewAllowed()) { frame = null; return; }
         String generation = call == null ? null : call.videoGeneration;
         if(generation==null || !generation.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")){frame=null;return;}
         if(!generation.equals(frameGeneration)){frame=null;frameMod=0;}
@@ -651,7 +663,7 @@ class Panel {
         boolean faces = !"small".equals(size), tools = in && ("medium".equals(size) || "small".equals(size));
         int eligible=0;
         if(in&&faces)for(Person p:call.people)if(p!=null&&(!"mini".equals(size)||p.speaking))eligible++;
-        if(in&&call.videoRemote)readFrame();else frame=null;
+        if(in&&previewAllowed())readFrame();else frame=null;
         SocialLook.MiniLayout layout=SocialLook.miniLayout(g.guiWidth(),g.guiHeight(),cfg.scale,eligible,tools,!in,
                 frame!=null?fw:0,frame!=null?fh:0);
         if(layout==null)return;
@@ -779,6 +791,7 @@ class Panel {
                 ask=null;tab=i;page=0;activateFocus=false;
             }
             // TIMOR_LAN_END
+            if(tab!=2)mediaSettings=false;
             if(tab==2)settings(g,x,y);
             else if(call==null){
                 center(g,"Нет связи с лаунчером",x+W/2,y+98,WHITE);
@@ -810,8 +823,8 @@ class Panel {
         long elapsed=Math.max(0,(System.currentTimeMillis()-since)/1000);
         String clock=String.format("%02d:%02d",elapsed/60,elapsed%60);
         center(g,clock,x+W/2,y+59,WHITE);
-        if(call.videoRemote)readFrame(); else frame = null;
-        if(call.videoRemote&&frame!=null){
+        if(previewAllowed())readFrame(); else frame = null;
+        if(previewAllowed()&&frame!=null){
             int vw=W-88,vh=94;float scale=Math.min((vw-6)/(float)fw,(vh-6)/(float)fh);
             tile(g,x+44,y+72,vw,vh,0xFF000000,false);
             drawFrame(g,x+44+(vw-(int)(fw*scale))/2,y+72+(vh-(int)(fh*scale))/2,scale);
@@ -868,6 +881,7 @@ class Panel {
     }
 
     private void settings(GuiGraphicsExtractor g,int x,int y){
+        if(mediaSettings){ videoSettings(g,x,y); return; }
         int half=(W-20-4)/2;
         if(panelButton(g,"Звонки: "+(cfg.on?"вкл":"выкл"),x+10,y+58,half,20,cfg.on,false)){cfg.on=!cfg.on;save();}
         if(panelButton(g,"Бар: "+(cfg.bar?"вкл":"выкл"),x+14+half,y+58,half,20,cfg.bar,false)){cfg.bar=!cfg.bar;save();}
@@ -897,11 +911,30 @@ class Panel {
             String[] ids={"medium","small","faces","mini"},names={"Иконки + кнопки","Только кнопки","Только иконки","Говорящие"};
             for(int i=0;i<4;i++)if(panelButton(g,names[i],x+10+(i%2)*(half+4),y+124+(i/2)*23,half,20,ids[i].equals(call.size),false))look(ids[i],call.x,call.y);
         }else center(g,"Режим панели — при подключении",x+W/2,y+143,palette().muted());
-        if(panelButton(g,"Сброс позиции",x+10,y+177,half,22,false,false)){
+        int third=(W-20-2*SocialLook.GAP)/3;
+        if(panelButton(g,"Сброс HUD",x+10,y+177,third,22,false,false)){
             cfg.barX=cfg.barY=cfg.miniX=cfg.miniY=-1;wx=-1;save();
         }
-        if(panelButton(g,"Звук: "+(cfg.ring?"вкл":"выкл"),x+14+half,y+177,half,22,cfg.ring,false)){
+        if(panelButton(g,"Звук: "+(cfg.ring?"вкл":"выкл"),x+10+third+SocialLook.GAP,y+177,third,22,cfg.ring,false)){
             cfg.ring=!cfg.ring;save();
+        }
+        if(panelButton(g,"Видео ›",x+10+2*(third+SocialLook.GAP),y+177,third,22,false,false)){
+            mediaSettings=true;activateFocus=false;
+        }
+    }
+
+    private void videoSettings(GuiGraphicsExtractor g,int x,int y){
+        center(g,"Показ видео в Minecraft",x+W/2,y+65,WHITE);
+        if(panelButton(g,"Камеры: "+(cfg.showCameraPreview?"видны":"скрыты"),x+10,y+81,W-20,25,cfg.showCameraPreview,false)){
+            cfg.showCameraPreview=!cfg.showCameraPreview;frame=null;save();
+        }
+        if(panelButton(g,"Экран: "+(cfg.showScreenPreview?"виден":"скрыт"),x+10,y+112,W-20,25,cfg.showScreenPreview,false)){
+            cfg.showScreenPreview=!cfg.showScreenPreview;frame=null;save();
+        }
+        center(g,"Меняется только показ здесь.",x+W/2,y+148,palette().muted());
+        center(g,trim("Запись и звонок не меняются.",W-20),x+W/2,y+160,palette().muted());
+        if(panelButton(g,"Назад",x+10,y+177,W-20,22,false,false)){
+            mediaSettings=false;activateFocus=false;
         }
     }
 

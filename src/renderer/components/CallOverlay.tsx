@@ -181,6 +181,7 @@ export function CallPublisher(): null {
         video: previewReady,
         videoRemote: previewReady,
         videoGeneration: previewReady ? videoGeneration.current : '',
+        videoKind: previewReady && source ? source.kind : '',
         rooms,
         label: V.calling ? `Звоним: ${V.calling.name}…` : V.room?.label,
         ...saved(),

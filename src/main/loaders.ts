@@ -16,6 +16,7 @@ import { pickJava } from './java';
 import { log } from './logger';
 import type { Loader } from '../shared/types';
 import { neoForgePrefix } from './neoforge';
+import { explainPublicLoaderError } from './loaderNetworkError';
 
 const FABRIC_META = 'https://meta.fabricmc.net/v2';
 const QUILT_META = 'https://meta.quiltmc.org/v3';
@@ -31,13 +32,13 @@ export async function listLoaderVersions(loader: Loader, mc: string): Promise<st
     case 'fabric': {
       const r = await fetchJson<{ loader: { version: string } }[]>(
         `${FABRIC_META}/versions/loader/${encodeURIComponent(mc)}`,
-      );
+      ).catch((e: unknown) => { throw explainPublicLoaderError('fabric', e); });
       return r.map((x) => x.loader.version);
     }
     case 'quilt': {
       const r = await fetchJson<{ loader: { version: string } }[]>(
         `${QUILT_META}/versions/loader/${encodeURIComponent(mc)}`,
-      );
+      ).catch((e: unknown) => { throw explainPublicLoaderError('quilt', e); });
       return r.map((x) => x.loader.version);
     }
     case 'forge': {
@@ -79,7 +80,8 @@ async function installFabricLike(
   const base = kind === 'fabric' ? FABRIC_META : QUILT_META;
   const url = `${base}/versions/loader/${encodeURIComponent(mc)}/${encodeURIComponent(loaderVersion)}/profile/json`;
   report(`Получение профиля ${kind === 'fabric' ? 'Fabric' : 'Quilt'}…`, 0);
-  const profile = await fetchJson<{ id: string; inheritsFrom?: string }>(url);
+  const profile = await fetchJson<{ id: string; inheritsFrom?: string }>(url)
+    .catch((e: unknown) => { throw explainPublicLoaderError(kind, e); });
   if (!profile.id) throw new Error('Сервер вернул некорректный профиль загрузчика.');
   const file = versionJsonPath(profile.id);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -279,6 +281,9 @@ export async function installLoader(
   }
   await loadVersion(versionId); // проверка, что JSON читается
   report('Загрузка библиотек загрузчика…', 85);
-  await installVersion(versionId, libsReport);
+  await installVersion(versionId, libsReport).catch((e: unknown) => {
+    if (loader === 'fabric' || loader === 'quilt') throw explainPublicLoaderError(loader, e);
+    throw e;
+  });
   return versionId;
 }
