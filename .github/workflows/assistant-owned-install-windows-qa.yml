@@ -41,7 +41,7 @@ jobs:
           $pins = @{
             'native/windows-assistant-install-qa/TimorOwnedInstallLeaseQa.cs' = 'b3f90477726df94ab8c9a70d5490587ac39974aec36ffb4bfbf35a3bf9de0f64'
             'scripts/assistant-owned-install-windows-qa.mjs' = '1151fd9ee67690b1635d1ce2a05290ce4851148bab8b8557646995efbab77f81'
-            'tests/assistant-owned-install-windows-qa-source.test.ts' = '8ad6c8e3b63689d925aa25efb80badb017961d69b513bac9c6cd83f89db1ab38'
+            'tests/assistant-owned-install-windows-qa-source.test.ts' = 'f6d919712782380871fdf59ee70656c2427098023ad11f68b9973a02ef54eb92'
             'src/shared/assistantModelCatalog.ts' = '7b777e0ad665331a15e0d18f924526706e23966cf79fad283d720c64c3313c44'
             'src/main/localAssistant.ts' = 'd42b380f09efba1aeee66044082ae4f74c6a2ff120ea749698f07bf8ece775f8'
             'scripts/build-main.mjs' = 'ee635e80ea8fd0399914c16358647b164277eb07e8dbf6cbb9397a3e61f872c2'
