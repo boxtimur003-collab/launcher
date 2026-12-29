@@ -1,0 +1,74 @@
+name: Qwen Electron loopback QA (test only)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  loopback:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/qwen-electron-loopback-dec29'
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify fixed product inputs (no product code executed)
+        run: |
+          $pins = @{
+            'package.json' = 'a2929ab2bd7c339fb4c338fb831585292f419d6f'
+            'package-lock.json' = 'de81c6f9f603ee6ac25a53d72ae19c15fb64782a'
+            'src/main/assistantModelSetup.ts' = '4f98973b6d3ff9c0eff59858c726eb6b20aee57c'
+            'src/main/assistantTemp.ts' = '0a40572d74dec22e04e0034e43e423aaaa83f51a'
+            'src/main/assistantCleanupOps.ts' = '7950e94893c0c9de3f40fcd9c742e37401b3dab9'
+          }
+          foreach ($item in $pins.GetEnumerator()) {
+            $actual = git rev-parse "HEAD:$($item.Key)"
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $item.Value) { throw "Product input changed: $($item.Key)" }
+          }
+          node -e "const l=require('./package-lock.json');if(l.packages['node_modules/electron'].version!=='44.12.2'||l.packages['node_modules/@electron/asar'].version!=='3.4.1')process.exit(1)"
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected Electron/asar lock' }
+      - name: Install exact locked dependencies without lifecycle scripts
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+          node node_modules/electron/install.js
+          if ($LASTEXITCODE -ne 0) { throw 'Official Electron install failed' }
+      - name: Package minimal isolated test and execute the real Electron runtime
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP ('timor-qwen-electron-qa-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          $dist = Join-Path $PWD 'node_modules/electron/dist'
+          Copy-Item -Path (Join-Path $dist '*') -Destination $stage -Recurse
+          $exe = Join-Path $stage 'TimorQwenLoopbackQA.exe'
+          Rename-Item -LiteralPath (Join-Path $stage 'electron.exe') -NewName 'TimorQwenLoopbackQA.exe'
+          $fixture = Join-Path $stage 'fixture'
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          Copy-Item -LiteralPath 'qa/qwen-electron-loopback/main.cjs' -Destination (Join-Path $fixture 'main.cjs')
+          '{"name":"timor-qwen-loopback-qa","version":"0.0.0","main":"main.cjs","private":true}' | Set-Content -LiteralPath (Join-Path $fixture 'package.json') -Encoding utf8NoBOM
+          $asar = Join-Path $stage 'resources/app.asar'
+          if (Test-Path -LiteralPath $asar) { throw 'Unexpected pre-existing app.asar' }
+          node node_modules/@electron/asar/bin/asar.js pack $fixture $asar
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $asar)) { throw 'asar package failed' }
+          $process = Start-Process -FilePath $exe -WorkingDirectory $stage -PassThru
+          if (!$process.WaitForExit(60000)) { throw 'Isolated Electron QA timed out' }
+          if ($process.ExitCode -ne 0) { throw "Electron QA exit: $($process.ExitCode)" }
+          $result = Get-Content -LiteralPath (Join-Path $stage 'qa-result.json') -Raw | ConvertFrom-Json
+          $result | ConvertTo-Json -Depth 4
+          $expected = 'MANUAL_REDIRECT,FULL_STREAM_SHA256,EXACT_RANGE_206,ABORT_PENDING_READ,LOOPBACK_ONLY_NO_CREDENTIALS'
+          if ($result.status -cne 'PASS' -or $result.electron -cne '44.12.2' -or $result.platform -cne 'win32' -or $result.arch -cne 'x64' -or $result.packaged -ne $true -or ($result.markers -join ',') -cne $expected) {
+            throw 'Unexpected Electron QA receipt'
+          }
+          Write-Host 'QWEN_PACKAGED_ELECTRON_LOOPBACK_QA_PASS'
