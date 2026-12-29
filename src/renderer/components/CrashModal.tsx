@@ -1,9 +1,10 @@
 import {FailureAssistantButton} from './FailureAssistantButton';
+import { CrashReportPreview } from './ErrorReportActions';
 import { useMemo, useState } from 'react';
-import { AlertCircle, Clipboard, FileText, FolderOpen, HelpCircle, RefreshCw, Settings2, Wrench } from 'lucide-react';
+import { AlertCircle, FileText, FolderOpen, HelpCircle, RefreshCw, Settings2, Wrench } from 'lucide-react';
 import { Modal } from './ui';
 import { useLauncher, type Launcher } from '../store';
-import { analyzeCrash, removeRejectedJvmArg, safeCrashReport, type CrashSource } from '../../shared/crashDiagnosis';
+import { analyzeCrash, removeRejectedJvmArg, type CrashSource } from '../../shared/crashDiagnosis';
 import type { GameExitEvent, InstancePatch } from '../../shared/types';
 const SOURCE:Record<CrashSource,string>={preflight:'Проверка перед запуском',console:'Вывод игры','minecraft-log':'Журнал Minecraft','crash-report':'Отчёт о сбое','jvm-report':'Отчёт Java'};
 function CrashDetails({L,crash}:{L:Launcher;crash:GameExitEvent}):JSX.Element{
@@ -42,7 +43,7 @@ function CrashDetails({L,crash}:{L:Launcher;crash:GameExitEvent}):JSX.Element{
   {note&&<div className="crash-feedback" role="status">{note}{undo&&<button className="btn" disabled={busy||running} onClick={()=>void restore()}>Отменить исправление</button>}</div>}
   {diagnosis.evidence.length>0&&<section className="crash-section"><h3>Почему такой вывод</h3>{diagnosis.evidence.map((line,i)=><div className="crash-evidence" key={i}><small>{SOURCE[line.source]}</small><code>{line.text}</code></div>)}</section>}
   <details className="crash-raw"><summary><FileText size={17}/> {crash.phase==='preflight'?'Локальные подробности подготовки':'Последние строки вывода игры'} (могут содержать личные данные)</summary><pre className="logbox">{crash.tail.length?crash.tail.join('\n'):'Нет строк вывода.'}</pre></details>
-  <div className="crash-actions"><button className="btn" onClick={()=>void action(()=>navigator.clipboard.writeText(safeCrashReport(diagnosis,crash.phase??'runtime',crash.code)),'Краткая диагностика скопирована без личных данных.')}><Clipboard size={16}/> Скопировать безопасный отчёт</button>{instance&&<><button className="btn" onClick={()=>void action(()=>window.timor.instance.openSub(instance.id,'logs'))}><FolderOpen size={16}/> Журнал игры</button>
+  <div className="crash-actions"><CrashReportPreview diagnosis={diagnosis} phase={crash.phase??'runtime'} code={crash.code}/>{instance&&<><button className="btn" onClick={()=>void action(()=>window.timor.instance.openSub(instance.id,'logs'))}><FolderOpen size={16}/> Журнал игры</button>
    <button className="btn" onClick={()=>void action(()=>window.timor.instance.openSub(instance.id,'crash-reports'))}><FolderOpen size={16}/> Отчёты о сбоях</button>
    {diagnosis.evidence.some(line=>line.source==='jvm-report')&&<button className="btn" onClick={()=>void action(()=>window.timor.instances.openFolder(instance.id))}><FolderOpen size={16}/> Отчёт Java в папке сборки</button>}</>}
    <button className="btn" onClick={()=>void action(()=>window.timor.system.openLogs())}><FolderOpen size={16}/> Журнал лаунчера</button>

@@ -7,6 +7,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useEffect } from 'react';
 import { Check, Clapperboard, Ghost, LogOut, Pencil, PhoneMissed, Phone, Plus, Search, Users, X, MessageCircle, Copy, Trash2, UserRound, Package } from 'lucide-react';
 import { useLauncher } from '../store';
+import { ErrorReportActions } from '../components/ErrorReportActions';
 import { activityLabel, activityOnline, useActivityClock } from '../social/activityClock';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
@@ -479,7 +480,7 @@ export function Friends(): JSX.Element {
     return (
       <div className="page">
         <h1>Чаты</h1>
-        {S.error && <p className="error-text">{S.error}</p>}
+        {S.error && <div><p role="alert" className="error-text">{S.error}</p><ErrorReportActions operation="connection" message={S.error}/></div>}
         {S.status === 'loading' && <p className="muted">Подключение…</p>}
         {S.status === 'signedOut' && <SignIn />}
         {S.status === 'needName' && <ChooseName />}
@@ -489,7 +490,7 @@ export function Friends(): JSX.Element {
   }
   return (
     <div className="page tg-page">
-      {S.error && <p className="error-text">{S.error}</p>}
+      {S.error && <div><p role="alert" className="error-text">{S.error}</p><ErrorReportActions operation="connection" message={S.error}/></div>}
       <div className="tg-layout">
         <Side group={group} onGroup={openGroup} />
         <section className="tg-main">

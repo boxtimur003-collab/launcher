@@ -145,7 +145,7 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
         s.setMuted(flags.current.muted);
         s.setDeafened(flags.current.deafened);
       } catch (e) {
-        L.toast('error', socialError(e));
+        L.toast('error', socialError(e), 'connection');
         await leave();
       }
       setJoining(false);
@@ -172,13 +172,13 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
       if (p.speaker !== old.speaker) s.setSpeakerDevice(p.speaker);
       if (p.camera !== old.camera) {
         s.setCameraDevice(p.camera).catch(() =>
-          L.toast('error', 'Не удалось включить выбранную камеру.'),
+          L.toast('error', 'Не удалось включить выбранную камеру.', 'connection'),
         );
       }
       if (p.mic !== old.mic) {
         s.setMicDevice(p.mic).then(
           (ok) => !ok && L.toast('info', 'Микрофон сменится при следующем входе в канал.'),
-          () => L.toast('error', 'Не удалось включить выбранный микрофон.'),
+          () => L.toast('error', 'Не удалось включить выбранный микрофон.', 'connection'),
         );
       }
     });
@@ -195,7 +195,7 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
     for (const p of state.peers) {
       if (p.state === 'failed' && !toldFailed.current.has(p.uid)) {
         toldFailed.current.add(p.uid);
-        L.toast('error', `Нет связи с ${p.name}. ${p.note}`);
+        L.toast('error', `Нет связи с ${p.name}. ${p.note}`, 'connection');
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -332,7 +332,7 @@ export function VoiceProvider({ children }: { children: ReactNode }): JSX.Elemen
           await withTimeout(onDisconnect(node).remove(), 15000);
           await withTimeout(set(node, { room: f.id, name: S.name }), 15000);
         } catch (e) {
-          L.toast('error', socialError(e));
+          L.toast('error', socialError(e), 'connection');
           await leave();
           return;
         }

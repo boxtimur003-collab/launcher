@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
+import { ErrorReportActions } from './ErrorReportActions';
 import { Modal } from './ui';
 import { SettingSwitch } from './SettingSwitch';
 import { BuildArtworkPicker } from './BuildArtworkPicker';
@@ -208,6 +209,7 @@ export function CreateInstanceModal(): JSX.Element {
         )}
         {currentLoader?.status === 'error' && <div className="row wrap">
           <p role="alert" className="error-text">{currentLoader.error}</p>
+          <ErrorReportActions operation="create" message={currentLoader.error}/>
           <button type="button" className="btn" disabled={busy} onClick={() => {
             setLoaderResult(null);
             setLoaderAttempt((n) => n + 1);
@@ -226,7 +228,7 @@ export function CreateInstanceModal(): JSX.Element {
           <details><summary>Обложка</summary><BuildArtworkPicker value={artwork} onChange={setArtwork} disabled={busy}/></details>
           <details><summary>Значок</summary><BuildArtworkPicker mode="icon" value={iconArtwork} onChange={setIconArtwork} disabled={busy}/></details>
         </details>
-        {error && <p className="error-text">{error}</p>}
+        {error && <div><p role="alert" className="error-text">{error}</p><ErrorReportActions operation="create" message={error}/></div>}
       </div>
     </Modal>
   );

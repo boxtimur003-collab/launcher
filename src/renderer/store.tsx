@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { MENU, type Activity, type JoinTarget } from '../shared/activity';
+import type { ErrorOperation } from '../shared/errorReport';
 import type {
   GameExitEvent,
   Instance,
@@ -22,6 +23,7 @@ export interface Toast {
   id: number;
   kind: 'info' | 'error' | 'success';
   text: string;
+  operation?:ErrorOperation;
 }
 
 export type ModalName = 'create' | 'prism' | 'launchers' | 'mrpack' | 'nickname' | null;
@@ -65,7 +67,8 @@ export interface Launcher {
   /** `join` — сразу зайти на сервер или в мир по сети. */
   play: (id?: string, join?: JoinTarget) => Promise<void>;
   stop: (id: string) => Promise<void>;
-  toast: (kind: Toast['kind'], text: string) => void;
+  toast: (kind: Toast['kind'], text: string, operation?:ErrorOperation) => void;
+  dismissToast: (id:number)=>void;
   dismissTask: (key: string) => void;
   closeCrash: () => void;
   openMods: (instanceId: string) => void;
@@ -98,13 +101,18 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
   const [logs, setLogs] = useState<Record<string, string[]>>({});
   const [activity, setActivity] = useState<Record<string, Activity>>({});
 
-  const toast = useCallback((kind: Toast['kind'], text: string) => {
+  const toast = useCallback((kind: Toast['kind'], text: string, operation?:ErrorOperation) => {
     const id = ++toastId.current;
-    setToasts((t) => [...t, { id, kind, text }]);
-    window.setTimeout(
-      () => setToasts((t) => t.filter((x) => x.id !== id)),
-      kind === 'error' ? 9000 : 4500,
-    );
+    setToasts((t) => {
+      if(kind==='error'){
+        if(t.some(x=>x.kind==='error'&&x.text===text&&x.operation===operation))return t;
+        // Keep at most five outstanding errors for review; newer errors never accumulate unboundedly.
+        const errors=t.filter(x=>x.kind==='error').slice(-4);
+        return [...t.filter(x=>x.kind!=='error'),...errors,{id,kind,text,operation}];
+      }
+      return [...t,{id,kind,text}];
+    });
+    window.setTimeout(()=>setToasts(t=>t.filter(x=>x.id!==id)),kind==='error'?60000:4500);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -134,7 +142,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
         setMrpackPreview(await window.timor.mrpack.inspect(f));
         setModal('mrpack');
       } catch (e) {
-        toast('error', (e as Error).message);
+        toast('error', (e as Error).message, 'import');
       }
     },
     [toast],
@@ -286,7 +294,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       try {
         await window.timor.instances.launch(target, join);
       } catch (e) {
-        toast('error', (e as Error).message);
+        toast('error', (e as Error).message, 'launch');
       }
     },
     [selectedId, settings?.nicknameConfigured, toast],
@@ -335,6 +343,7 @@ export function LauncherProvider({ children }: { children: ReactNode }): JSX.Ele
       play,
       stop,
       toast,
+      dismissToast: (id) => setToasts(t=>t.filter(x=>x.id!==id)),
       dismissTask: (key) => setTasks((p) => p.filter((t) => t.key !== key)),
       closeCrash: () => setCrash(null),
       openMods: (instanceId) => {

@@ -158,7 +158,7 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
     status: ProgressEvent['status'],
     instanceId?:string,
   ): void =>
-    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status, instanceId, assistantFailureId:status==='error'&&['create','import','launch'].includes(scope)?rememberAssistantFailure(scope==='launch'?'launch':'import',scope==='launch'?instanceId??null:null,[message]):undefined });
+    progress({ key, scope, title, message, percent: status === 'done' ? 100 : null, status, instanceId, assistantFailureId:status==='error'&&['create','import','launch','modrinth'].includes(scope)?rememberAssistantFailure(scope==='launch'?'launch':'import',scope==='launch'?instanceId??null:null,[message]):undefined });
 
   const lookup: Lookup = (hashes) =>
     postJson('https://api.modrinth.com/v2/version_files', { hashes, algorithm: 'sha1' });
