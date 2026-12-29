@@ -1,5 +1,7 @@
 'use strict';
+/* global require: readonly, module: readonly, process: readonly, Buffer: readonly, console: readonly, AbortSignal: readonly, AbortController: readonly */
 // Standalone QA only; no launcher imports, model, accounts, or external requests.
+/* eslint-disable @typescript-eslint/no-require-imports -- Packaged standalone QA entry point intentionally uses CommonJS. */
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { createHash } = require('node:crypto');
@@ -7,6 +9,7 @@ const fs = require('node:fs/promises');
 const { realpathSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
+/* eslint-enable @typescript-eslint/no-require-imports */
 const markers = [];
 const SIZE = 131073;
 const OFFSET = 32769;
@@ -135,6 +138,7 @@ async function runLoopback() {
 }
 
 async function electronMain() {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- only loaded inside real packaged Electron, never in the Node fixture
   const { app } = require('electron');
   let resultPath;
   try {
