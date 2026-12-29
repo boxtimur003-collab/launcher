@@ -52,3 +52,20 @@
     background: linear-gradient(90deg,#07121deb,#07121dbd 72%,#07121d73);
   }
 }
+
+/* Optional bundled landscape: independent of theme palette, chat and static artwork.
+   Never animate the shell itself; removing the moving image restores a still one. */
+:root[data-scene='on'][data-live-landscape='still'] .app {
+  background: var(--scene-veil, linear-gradient(#0c0e18e8,#0c0e18b8)), url('../assets/theme-scenes/tree-landscape-still.svg') right center / cover no-repeat, var(--bg-app);
+}
+:root[data-scene='on'][data-live-landscape='moving'] .app {
+  background: var(--scene-veil, linear-gradient(#0c0e18e8,#0c0e18b8)), url('../assets/theme-scenes/tree-landscape-moving.svg') right center / cover no-repeat, var(--bg-app);
+}
+:root[data-scene='on'][data-live-landscape='moving']:is([data-motion='off'],[data-holiday-motion='off'],[data-ambient-active='off']) .app {
+  background: var(--scene-veil, linear-gradient(#0c0e18e8,#0c0e18b8)), url('../assets/theme-scenes/tree-landscape-still.svg') right center / cover no-repeat, var(--bg-app);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-scene='on'][data-live-landscape='moving'] .app {
+    background: var(--scene-veil, linear-gradient(#0c0e18e8,#0c0e18b8)), url('../assets/theme-scenes/tree-landscape-still.svg') right center / cover no-repeat, var(--bg-app);
+  }
+}

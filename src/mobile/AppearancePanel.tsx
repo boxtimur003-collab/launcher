@@ -6,8 +6,9 @@ import { DEFAULT_APPEARANCE, type MobileAppearance as Preference } from '../shar
 import { loadMobileAppearance, saveMobileAppearance } from './appearance';
 import { LauncherIconPicker } from './LauncherIconPicker';
 import { StyleFx } from '../renderer/components/StyleFx';
-import { useFxSpeed,useHasChatFxSurface,useInitializeChatPreferences } from '../renderer/bubblePreference';
+import { useFxSpeed,useHasChatFxSurface,useInitializeChatPreferences,useFxEconomy } from '../renderer/bubblePreference';
 import { DecorationSettings,useDecorationKind } from '../renderer/components/DecorationSettings';
+import { useLandscapeRuntime } from '../renderer/liveLandscape';
 
 const AppearanceContext = createContext<Preference & { update(patch: Partial<Preference>): void }>({
   ...DEFAULT_APPEARANCE, update: () => undefined,
@@ -20,10 +21,12 @@ export function MobileAppearanceProvider({ children }: { children: ReactNode }):
   const fx = useDecorationKind(prefs.style);
   const [effectSpeed] = useFxSpeed(prefs.style);
   const chatFx=useHasChatFxSurface();
+  const [landscapeEconomy] = useFxEconomy();
+  const landscapeSelected = useLandscapeRuntime(landscapeEconomy, chatFx);
   return (
     <AppearanceContext.Provider value={{ ...prefs, update: patch => setPrefs(prev => ({ ...prev, ...patch })) }}>
       {children}
-      {prefs.motion && fx && !chatFx && <StyleFx kind={fx} speed={effectSpeed} />}
+      {prefs.motion && fx && !chatFx && !landscapeSelected && <StyleFx kind={fx} speed={effectSpeed} />}
     </AppearanceContext.Provider>
   );
 }

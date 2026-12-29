@@ -11,8 +11,9 @@ import { useTurn } from './TurnProvider';
 import { rtdb } from './firebase';
 import { OwnerFx } from '../components/OwnerFx';
 import { StyleFx } from '../components/StyleFx';
-import { useFxSpeed, useHasChatFxSurface, useInitializeChatPreferences } from '../bubblePreference';
+import { useFxSpeed, useHasChatFxSurface, useInitializeChatPreferences, useFxEconomy } from '../bubblePreference';
 import { useDecorationKind } from '../components/DecorationSettings';
+import { useLandscapeRuntime } from '../liveLandscape';
 import {
   emptyOwner,
   isAnnounceFresh,
@@ -214,6 +215,8 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
   const fxKind = useDecorationKind(style);
   const [effectSpeed] = useFxSpeed(style);
   const chatFx=useHasChatFxSurface();
+  const [landscapeEconomy] = useFxEconomy();
+  const landscapeSelected = useLandscapeRuntime(landscapeEconomy, chatFx);
 
   const a = on ? data.announce : null;
   const showAnnounce = a && a.at !== dismissed && isAnnounceFresh(a, Date.now(), offset.current);
@@ -240,7 +243,7 @@ export function OwnerProvider(props: { children: React.ReactNode }): JSX.Element
           </button>
         </div>
       )}
-      {fxKind && !chatFx && <StyleFx kind={fxKind} speed={effectSpeed} />}
+      {fxKind && !chatFx && !landscapeSelected && <StyleFx kind={fxKind} speed={effectSpeed} />}
       {fx && <OwnerFx key={fx.id} kind={fx.kind} onDone={() => setFx(null)} />}
       {props.children}
     </Ctx.Provider>

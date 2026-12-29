@@ -19,7 +19,7 @@ export function MrpackModal(): JSX.Element {
     void window.timor.mrpack
       .import(pre.path, group || null)
       .then(() => L.toast('success', `Модпак «${pre.name}» установлен.`))
-      .catch((e: Error) => L.toast('error', e.message))
+      .catch((e: Error) => L.toast('error', e.message, 'import'))
       .finally(() => void L.reloadSettings());
   };
 

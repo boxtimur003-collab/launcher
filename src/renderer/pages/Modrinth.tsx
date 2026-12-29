@@ -1,4 +1,5 @@
 import '../styles/map-catalog.css';
+import {ErrorReportActions} from '../components/ErrorReportActions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Globe2, Loader2, RefreshCw, Search } from 'lucide-react';
 import { LocalWorldImport,MapArtwork,MapPreview,MapCatalogSummary } from '../components/MapPreview';
@@ -38,7 +39,7 @@ export function Modrinth(): JSX.Element {
   const runOperation:RunOperation=async(key,fn)=>{
     if(busyRef.current)return;
     busyRef.current=true;setOperation(key);
-    try{await fn();}catch(e){L.toast('error',(e as Error).message);}
+    try{await fn();}catch(e){L.toast('error',(e as Error).message,'modrinth');}
     finally{busyRef.current=false;setOperation(null);setRevision(n=>n+1);}
   };
   return <div className="page modrinth-page">
@@ -146,7 +147,7 @@ function WorldCatalog({inst,revision,busy,importing,onImport,runOperation,scope,
             finally{setInstalling(null);}
           });
         }}/>}
-      {error&&<p className="error-text">{error}</p>}
+      {error&&<div><p role="alert" className="error-text">{error}</p><ErrorReportActions operation="modrinth" message={error}/></div>}
       <h3>Миры в выбранном инстансе</h3>
       {worlds===null&&!error&&<p className="muted">Загрузка…</p>}
       {worlds?.length===0&&<p className="muted">Миров пока нет.</p>}
@@ -289,7 +290,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
         </div>
         {targetRunning&&<p className="muted small">Проверить можно сейчас. Для установки закройте игру.</p>}
         {applying&&<p role="status" className="muted small">Скачиваю и проверяю файлы…</p>}
-        {updateError&&<p role="alert" className="error-text">{updateError}</p>}
+        {updateError&&<div><p role="alert" className="error-text">{updateError}</p><ErrorReportActions operation="modrinth" message={updateError}/></div>}
         {updates?.length===0&&<p role="status" className="muted small">Совместимых обновлений активных модов не найдено.</p>}
         {updates&&updates.length>0&&<>
           <div className="mod-update-selection"><label className="choice-check"><input type="checkbox" checked={checked.length===updates.length} disabled={operation!==null} onChange={e=>setSelectedUpdates(e.target.checked?new Set(updates.map(u=>u.fileName)):new Set())}/> Выбрать все</label><small className="muted">Выбрано {checked.length} из {updates.length}</small></div>
@@ -340,7 +341,7 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
               {kind!=='modpack'&&!scanLoading&&scanFailed&&<span>Не удалось проверить установленные. Все результаты остаются видимыми.</span>}
               {kind!=='modpack'&&!scanLoading&&!!installedStatus?.unresolved&&<span>Не опознано файлов: {installedStatus.unresolved}; они не скрываются.</span>}
             </div>
-            {error && <p className="error-text" role="alert">{error}</p>}
+            {error && <div><p className="error-text" role="alert">{error}</p><ErrorReportActions operation="modrinth" message={error}/></div>}
             <ul className="hits">
               {visibleHits.map(h=><ModrinthHitCard key={h.project_id} hit={h} installed={have.has(h.project_id)}
                 installing={installing===h.project_id} disabled={operation!==null||!!inst&&kind!=='modpack'&&L.running.has(inst.id)}

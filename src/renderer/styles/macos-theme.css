@@ -348,7 +348,7 @@
   flex: none;
   gap: 4px;
   margin: 4px 0 8px;
-  padding: 5px 8px 6px;
+  padding: 10px 8px 6px;
   border: 1px solid var(--border-strong);
   border-radius: 21px;
   background: var(--macos-rail);
@@ -378,6 +378,18 @@
   box-shadow: 0 2px 5px #0f24412b, inset 0 0 0 1px #ffffff36, inset 0 1px 0 #ffffff35;
   transform-origin: center;
   transition: transform 180ms cubic-bezier(.22, 1, .36, 1), box-shadow 180ms ease;
+}
+/* The unread badge sits above the pictogram, rather than hiding its stroke.
+   Reserve the same top inset for all tabs, so counts never move hit areas. */
+:root[data-style='macos'] .app:has(> .shell) > nav button > span > em {
+  top: -10px;
+  right: -4px;
+  min-width: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px #07132240;
 }
 :root[data-style='macos'] .app:has(> .shell) > nav button:nth-child(2) > span { --macos-tile-color: #4774aa; }
 :root[data-style='macos'] .app:has(> .shell) > nav button:nth-child(3) > span { --macos-tile-color: #657587; }
