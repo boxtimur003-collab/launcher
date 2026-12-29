@@ -1,0 +1,12 @@
+.mod-remove-confirm {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+.mod-remove-confirm .btn {
+  height: 34px;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+.mod-remove-confirm .icon-btn { flex: 0 0 34px; }

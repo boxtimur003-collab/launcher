@@ -52,7 +52,7 @@ import {
   type Presence,
 } from './model';
 import { socialError } from './errors';
-import { cleanAbout, isValidAvatar } from './avatars';
+import { normalizeProfilePatch, type ProfilePatch } from './profileDraft';
 import { playPing } from './ringtone';
 import { buildStatus } from '../../shared/activity';
 import { parseWorldChatInvite, type WorldChatInvite } from '../../shared/invite';
@@ -100,7 +100,7 @@ interface Social {
   chooseName(name: string): Promise<void>;
   retryProfile(): void;
   /** Аватар и «о себе» в карточке профиля. */
-  saveProfile(p: { avatar: string; about: string }): Promise<void>;
+  saveProfile(p: ProfilePatch): Promise<void>;
   logout(): Promise<void>;
   addFriend(name: string): Promise<void>;
   accept(f: Friendship): Promise<void>;
@@ -647,10 +647,9 @@ export function SocialProvider({ children }: { children: ReactNode }): JSX.Eleme
       },
       async saveProfile(p) {
         if (!uid) return;
-        if (!isValidAvatar(p.avatar)) throw new Error('Этот аватар не подходит.');
-        await withTimeout(
-          updateDoc(doc(db, 'users', uid), { avatar: p.avatar, about: cleanAbout(p.about) }),
-        );
+        const patch = normalizeProfilePatch(p);
+        if (Object.keys(patch).length === 0) return;
+        await withTimeout(updateDoc(doc(db, 'users', uid), patch));
       },
       async logout() {
         leaving.current = true;

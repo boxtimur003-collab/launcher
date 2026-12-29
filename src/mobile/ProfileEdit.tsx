@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ImagePlus, RotateCcw, Smile } from 'lucide-react';
 import { useSocial } from '../renderer/social/SocialProvider';
 import { useProfile } from '../renderer/social/profiles';
+import { useProfileDraft } from '../renderer/social/profileDraft';
 import { socialError } from '../renderer/social/errors';
 import { makeCustomAvatar } from '../renderer/social/imageUpload';
 import {
@@ -11,7 +12,6 @@ import {
   avatarId,
   avatarSrc,
   avatarViewSrc,
-  cleanAbout,
   parseAvatarId,
   presetAvatarMatches,
 } from '../renderer/social/avatars';
@@ -20,18 +20,28 @@ const range = Array.from({ length: PRESET_AVATARS_PER_CATEGORY }, (_, i) => i);
 
 /** Редактирование профиля на телефоне: своё фото из галереи или готовый аватар, плюс «о себе». */
 export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
+  const { uid } = useSocial();
+  return <ProfileEditContent key={uid ?? 'signed-out'} onClose={onClose}/>;
+}
+
+function ProfileEditContent({ onClose }: { onClose: () => void }): JSX.Element {
   const S = useSocial();
   const current = useProfile(S.uid);
-  const [avatar, setAvatar] = useState(current.avatar);
-  const [about, setAbout] = useState(current.about);
-  const [cat, setCat] = useState(() => parseAvatarId(current.avatar)?.cat ?? AVATAR_CATEGORIES[0]!.id);
+  const { avatar, about, patch, changed, setAvatar, setAbout } = useProfileDraft(current);
+  const [chosenCategory, setCat] = useState<string | null>(null);
+  const cat = chosenCategory ?? parseAvatarId(avatar)?.cat ?? AVATAR_CATEGORIES[0]!.id;
+  const saving = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const file = useRef<HTMLInputElement>(null);
 
   const preview = avatarViewSrc(avatar, S.uid ?? S.name);
-  const changed = avatar !== current.avatar || cleanAbout(about) !== current.about;
 
   const pick = async (f: File | undefined): Promise<void> => {
     if (!f) return;
@@ -44,14 +54,19 @@ export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
   };
 
   const save = async (): Promise<void> => {
+    if (!S.uid || saving.current || !changed) return;
+    saving.current = true;
     setBusy(true);
     try {
-      await S.saveProfile({ avatar, about });
+      await S.saveProfile(patch);
+      if (!mounted.current) return;
       onClose();
     } catch (e) {
-      setNote(socialError(e));
+      if (mounted.current) setNote(socialError(e));
+    } finally {
+      saving.current = false;
+      if (mounted.current) setBusy(false);
     }
-    setBusy(false);
   };
 
   return (
@@ -61,7 +76,7 @@ export function ProfileEdit({ onClose }: { onClose(): void }): JSX.Element {
           <ChevronLeft size={24} />
         </button>
         <h2>Профиль</h2>
-        <button className="pe-save" disabled={busy || !changed} onClick={() => void save()}>
+        <button className="pe-save" disabled={busy || !S.uid || !changed} onClick={() => void save()}>
           Сохранить
         </button>
       </header>

@@ -859,7 +859,7 @@ export function App(): JSX.Element {
                 ['settings', 'Настройки', Settings],
               ] as const
             ).map(([id, label, Icon]) => (
-              <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+              <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
                 <span>
                   <Icon />
                   {id === 'chats' && S.unread.size > 0 && <em>{S.unread.size}</em>}

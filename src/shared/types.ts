@@ -18,6 +18,7 @@ export type StyleName =
   | 'classic'
   | 'neon'
   | 'glass'
+  | 'macos'
   | 'cyber'
   | 'autumn'
   | 'matrix'

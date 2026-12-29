@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Modal } from './ui';
 import { SettingSwitch } from './SettingSwitch';
@@ -8,18 +8,27 @@ import { useLauncher } from '../store';
 import { PartChecks, SourceSelect } from './TransferPicker';
 import { DEFAULT_PARTS, LOADERS, LOADER_LABEL, type Loader, type McVersionInfo } from '../../shared/types';
 
+type LoaderResult = {
+  loader: Loader;
+  mc: string;
+  status: 'loading' | 'ready' | 'error';
+  versions: string[];
+  selected: string;
+  error: string;
+};
+
 export function CreateInstanceModal(): JSX.Element {
   const L = useLauncher();
   const [versions, setVersions] = useState<McVersionInfo[]>([]);
   const [snapshots, setSnapshots] = useState(false);
   const [mc, setMc] = useState('');
   const [loader, setLoader] = useState<Loader>('vanilla');
-  const [loaderVersions, setLoaderVersions] = useState<string[]>([]);
-  const [loaderVersion, setLoaderVersion] = useState('');
+  const [loaderResult, setLoaderResult] = useState<LoaderResult | null>(null);
+  const [loaderAttempt, setLoaderAttempt] = useState(0);
   const [name, setName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [loadingLoader, setLoadingLoader] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState('');
   const [artwork, setArtwork] = useState<BuildArtworkId | null>(null);
   const [iconArtwork, setIconArtwork] = useState<BuildIconId | null>(null);
@@ -28,49 +37,72 @@ export function CreateInstanceModal(): JSX.Element {
   const [parts, setParts] = useState(L.settings?.transferParts ?? DEFAULT_PARTS);
 
   useEffect(() => {
-    window.timor.versions
-      .minecraft()
-      .then((v) => {
-        setVersions(v);
-        const first = v.find((x) => x.type === 'release');
-        if (first) setMc(first.id);
-      })
-      .catch((e: Error) => setError(`Не удалось получить список версий: ${e.message}`));
+    let cancelled = false;
+    void window.timor.versions.minecraft().then((v) => {
+      if (!cancelled) setVersions(v);
+    }, (e: Error) => {
+      if (!cancelled) setError(`Не удалось получить список версий: ${e.message}`);
+    });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
     if (loader === 'vanilla' || !mc) {
-      setLoaderVersions([]);
-      setLoaderVersion('');
+      setLoaderResult(null);
       return;
     }
     let cancelled = false;
-    setLoadingLoader(true);
-    setError('');
-    window.timor.versions
-      .loader(loader, mc)
-      .then((list) => {
-        if (cancelled) return;
-        setLoaderVersions(list);
-        setLoaderVersion(list[0] ?? '');
-        if (list.length === 0) setError(`Для Minecraft ${mc} нет версий ${LOADER_LABEL[loader]}.`);
-      })
-      .catch((e: Error) => !cancelled && setError(e.message))
-      .finally(() => !cancelled && setLoadingLoader(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [loader, mc]);
+    const request = { loader, mc, versions: [], selected: '' };
+    setLoaderResult({ ...request, status: 'loading', error: '' });
+    void window.timor.versions.loader(loader, mc).then((list) => {
+      if (cancelled) return;
+      setLoaderResult(list.length
+        ? { loader, mc, status: 'ready', versions: list, selected: list[0], error: '' }
+        : { ...request, status: 'error', error: `Для Minecraft ${mc} нет версий ${LOADER_LABEL[loader]}.` });
+    }, (e: Error) => {
+      if (!cancelled) setLoaderResult({ ...request, status: 'error', error: e.message || 'Не удалось получить версии загрузчика.' });
+    });
+    return () => { cancelled = true; };
+  }, [loader, mc, loaderAttempt]);
+
+  // A list is only valid for the exact Minecraft version and loader that requested it.
+  // Vanilla never waits for a canceled mod-loader request.
+  const currentLoader = loaderResult?.loader === loader && loaderResult.mc === mc ? loaderResult : null;
+  const loadingLoader = loader !== 'vanilla' && !!mc && (!currentLoader || currentLoader.status === 'loading');
+  const loaderVersions = currentLoader?.status === 'ready' ? currentLoader.versions : [];
+  const loaderVersion = currentLoader?.status === 'ready' ? currentLoader.selected : '';
+  const selectLoaderVersion = (selected: string): void => {
+    setLoaderResult((previous) => previous?.loader === loader && previous.mc === mc && previous.status === 'ready' && previous.versions.includes(selected)
+      ? { ...previous, selected } : previous);
+  };
 
   const shown = useMemo(
     () => versions.filter((v) => v.type === 'release' || (snapshots && v.type === 'snapshot')),
     [versions, snapshots],
   );
 
+  useEffect(() => {
+    // The visibility switch may have changed before the version list arrived.
+    if (!shown.some((v) => v.id === mc)) setMc(shown[0]?.id ?? '');
+  }, [shown, mc]);
+
+  const handleSnapshots = (checked: boolean): void => {
+    setSnapshots(checked);
+    const visible = versions.filter((v) => v.type === 'release' || (checked && v.type === 'snapshot'));
+    if (!visible.some((v) => v.id === mc)) {
+      setLoaderResult(null);
+      setMc(visible[0]?.id ?? '');
+    }
+  };
+
   const autoName = `${LOADER_LABEL[loader]} ${mc}`;
   const finalName = nameTouched ? name : autoName;
 
+  const canCreate = !busy && shown.some((v) => v.id === mc) &&
+    (loader === 'vanilla' || (currentLoader?.status === 'ready' && loaderVersions.includes(loaderVersion)));
   const submit = async (): Promise<void> => {
+    if (!canCreate || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError('');
     try {
@@ -90,6 +122,7 @@ export function CreateInstanceModal(): JSX.Element {
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -105,7 +138,7 @@ export function CreateInstanceModal(): JSX.Element {
           </button>
           <button
             className="btn primary"
-            disabled={busy || !mc || loadingLoader || (loader !== 'vanilla' && !loaderVersion)}
+            disabled={!canCreate}
             onClick={() => void submit()}
           >
             {busy ? 'Создание…' : 'Создать'}
@@ -132,7 +165,8 @@ export function CreateInstanceModal(): JSX.Element {
               role="radio"
               aria-checked={loader === l}
               className={loader === l ? 'on' : ''}
-              onClick={() => setLoader(l)}
+              onClick={() => { if (l !== loader) { setLoaderResult(null); setLoader(l); setError(''); } }}
+              disabled={busy}
             >
               {LOADER_LABEL[l]}
             </button>
@@ -141,7 +175,11 @@ export function CreateInstanceModal(): JSX.Element {
         {loader === 'vanilla' && <p className="vanilla-advisory" role="note"><Info size={16} aria-hidden="true"/><span>Vanilla запускается без изменений. Встроенные звонки, игровые статусы, приглашения в мир и мод скинов внутри Minecraft доступны только с совместимым загрузчиком модов.</span></p>}
         <label>
           Версия Minecraft
-          <select value={mc} onChange={(e) => setMc(e.target.value)}>
+          <select value={mc} disabled={busy} onChange={(e) => {
+            setLoaderResult(null);
+            setMc(e.target.value);
+            setError('');
+          }}>
             {shown.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.id}
@@ -149,16 +187,17 @@ export function CreateInstanceModal(): JSX.Element {
             ))}
           </select>
         </label>
-        <SettingSwitch label="Показывать снапшоты" checked={snapshots} onChange={setSnapshots}/>
+        <SettingSwitch label="Показывать снапшоты" checked={snapshots} disabled={busy} onChange={handleSnapshots}/>
         {loader !== 'vanilla' && (
           <label>
             Версия {LOADER_LABEL[loader]}
             <select
               value={loaderVersion}
-              onChange={(e) => setLoaderVersion(e.target.value)}
-              disabled={loadingLoader}
+              onChange={(e) => selectLoaderVersion(e.target.value)}
+              disabled={busy || loadingLoader || !loaderVersions.length}
             >
-              {loadingLoader && <option>Загрузка…</option>}
+              {loadingLoader && <option value="">Загрузка…</option>}
+              {!loadingLoader && !loaderVersions.length && <option value="">Нет доступной версии</option>}
               {loaderVersions.map((v) => (
                 <option key={v} value={v}>
                   {v}
@@ -167,6 +206,13 @@ export function CreateInstanceModal(): JSX.Element {
             </select>
           </label>
         )}
+        {currentLoader?.status === 'error' && <div className="row wrap">
+          <p role="alert" className="error-text">{currentLoader.error}</p>
+          <button type="button" className="btn" disabled={busy} onClick={() => {
+            setLoaderResult(null);
+            setLoaderAttempt((n) => n + 1);
+          }}>Повторить загрузку версий</button>
+        </div>}
         {L.instances.length > 0 && (
           <label>
             Перенести настройки из сборки

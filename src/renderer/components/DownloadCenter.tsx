@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {AlertCircle,CheckCircle2,Download,FolderOpen,LoaderCircle,RotateCw,X} from 'lucide-react';
 import {useLauncher} from '../store';
-import {UpdateButton,useUpdate} from './UpdateBanner';
+import {UpdateButton,useUpdateController} from './UpdateBanner';
 import {addDownloadEvent,downloadInstanceId,normalizePercent,updateTransfer,type DownloadRecord} from '../../shared/downloadCenter';
 import type {ProgressEvent,UpdateState} from '../../shared/types';
 const scopeLabels:Record<ProgressEvent['scope'],string>={create:'Сборка',import:'Импорт',launch:'Игра',modrinth:'Моды и ресурсы',assistant:'Локальная модель'};
@@ -20,16 +20,16 @@ function DownloadRow({item}:{item:DownloadRecord}){
  {status==='error'&&!id&&<button type="button" className="download-row-action" onClick={()=>void window.timor.system.openLogs().catch(e=>L.toast('error',(e as Error).message))}>Открыть лог</button>}
  </div></article>;
 }
-function UpdaterRow({update}:{update:UpdateState}){
- const L=useLauncher(), metrics=updateTransfer(update),percent=normalizePercent(update.percent),active=update.status==='downloading';
+function UpdaterRow({update,check,checking}:{update:UpdateState;check:()=>Promise<void>;checking:boolean}){
+ const metrics=updateTransfer(update),percent=normalizePercent(update.percent),active=update.status==='downloading';
  const subtitle=update.status==='ready'?'Загружено · готово к установке':active?(percent===null?'Скачивание…':percent+'%'):update.status==='available'?'Доступна новая версия':update.status==='checking'?'Проверяем…':'Не удалось обновиться';
  return <article className={'download-row updater '+(update.status==='error'?'error':update.status==='ready'?'done':'running')}><div className="download-row-icon" aria-hidden>{update.status==='error'?<AlertCircle size={18}/>:update.status==='ready'?<CheckCircle2 size={18}/>:active||update.status==='checking'?<LoaderCircle size={18} className="spin"/>:<Download size={18}/>}</div>
  <div className="download-row-main"><div className="download-row-top"><strong>Обновление лаунчера{update.version?' '+update.version:''}</strong><small>{subtitle}</small></div>{update.message&&<p className="download-message">{update.message}</p>}
  {active&&<><DownloadBar percent={percent}/>{metrics&&<small className="download-metrics">{formatBytes(metrics.transferred)} / {formatBytes(metrics.total)}{metrics.speed!==null&&' · '+formatBytes(metrics.speed)+'/с'}{metrics.etaSeconds!==null&&metrics.etaSeconds>0&&' · ≈ '+formatEta(metrics.etaSeconds)}</small>}</>}
- <UpdateButton update={update}/>{update.status==='error'&&<button type="button" className="download-row-action" onClick={()=>void window.timor.updates.check().catch(e=>L.toast('error',(e as Error).message))}><RotateCw size={14}/> Проверить снова</button>}</div></article>;
+ <UpdateButton update={update}/>{update.status==='error'&&<button type="button" className="download-row-action" disabled={checking} onClick={()=>void check()}><RotateCw size={14}/> Проверить снова</button>}</div></article>;
 }
 export function DownloadCenter():JSX.Element{
- const L=useLauncher(),[records,setRecords]=useState<DownloadRecord[]>(()=>L.tasks.reduce<DownloadRecord[]>((rows,e)=>addDownloadEvent(rows,e,Date.now()),[])),update=useUpdate(),[open,setOpen]=useState(false);
+ const L=useLauncher(),[records,setRecords]=useState<DownloadRecord[]>(()=>L.tasks.reduce<DownloadRecord[]>((rows,e)=>addDownloadEvent(rows,e,Date.now()),[])),{update,check,checking}=useUpdateController(),[open,setOpen]=useState(false);
  const trigger=useRef<HTMLButtonElement>(null),popover=useRef<HTMLDivElement>(null);
  useEffect(()=>window.timor.on.progress(e=>setRecords(rows=>addDownloadEvent(rows,e,Date.now()))),[]);
  const active=records.filter(r=>r.status==='running'),recent=records.filter(r=>r.status!=='running'),count=active.length+Number(update?.status==='downloading');
@@ -43,7 +43,7 @@ export function DownloadCenter():JSX.Element{
  return()=>{window.removeEventListener('resize',place);document.removeEventListener('mousedown',outside);window.removeEventListener('keydown',key,true);};},[open]);
  return <><button className="downloads-trigger no-drag" type="button" aria-label={count?`Загрузки, активных: ${count}`:'Загрузки'} title={count?`Загрузки · ${count} в процессе`:'Загрузки'} aria-expanded={open} aria-haspopup="dialog" ref={trigger} onClick={()=>setOpen(v=>!v)}><Download size={19} aria-hidden/>{count>0&&<span className="download-count">{count}</span>}</button>
  {open&&createPortal(<div className="downloads-popover no-drag" role="dialog" aria-label="Центр загрузок" ref={popover}><header className="downloads-head"><div><h2>Загрузки</h2><small className="muted">{count?`В процессе: ${count}`:'Нет активных загрузок'}</small></div><button type="button" className="icon-btn" aria-label="Закрыть загрузки" onClick={close}><X size={17}/></button></header>
- <div className="downloads-list">{updaterVisible&&<UpdaterRow update={update}/>}
+ <div className="downloads-list">{updaterVisible&&<UpdaterRow update={update} check={check} checking={checking}/>}
  {active.map(item=><DownloadRow key={item.runId} item={item}/>)}
  {recent.length>0&&<><div className="downloads-recent-head"><small>Недавние · этот запуск</small><button type="button" className="link" onClick={()=>setRecords(rows=>rows.filter(r=>r.status==='running'))}>Очистить список</button></div>{recent.map(item=><DownloadRow key={item.runId} item={item}/>)}</>}
  {!count&&!recent.length&&!updaterVisible&&<div className="downloads-empty"><Download size={27}/><p>Здесь появятся загрузки игр, модов и обновлений.</p></div>}</div></div>,document.body)}</>;

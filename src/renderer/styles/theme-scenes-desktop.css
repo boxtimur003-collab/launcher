@@ -5,6 +5,16 @@
 :root[data-style='classic'] { --theme-scene-desktop: url('../assets/theme-scenes-hd/classic.webp'); }
 :root[data-style='neon'] { --theme-scene-desktop: url('../assets/theme-scenes-hd/neon.webp'); }
 :root[data-style='glass'] { --theme-scene-desktop: url('../assets/theme-scenes-hd/glass.webp'); }
+/* Wide desktop composition is intentionally distinct from the smaller welcome panel. */
+:root[data-style='macos'] {
+  --theme-scene-desktop:
+    radial-gradient(ellipse 98% 43% at 73% 127%, transparent 33%, #5e9fb926 48%, #5ec9bf62 55%, #4280b82c 63%, transparent 76%),
+    radial-gradient(ellipse 95% 35% at 9% 92%, transparent 24%, #7fcaca38 48%, #2f839e2b 59%, transparent 71%),
+    radial-gradient(ellipse 65% 36% at 16% 85%, #1c989688 0%, transparent 75%),
+    radial-gradient(ellipse 110% 72% at 75% -12%, #657ed49e 0%, transparent 70%),
+    radial-gradient(ellipse 48% 68% at 92% 63%, #15a6ad95 0%, transparent 73%),
+    linear-gradient(158deg, #0d1b32 0%, #24335d 34%, #1b4764 56%, #102339 83%, #11213b);
+}
 :root[data-style='cyber'] { --theme-scene-desktop: url('../assets/theme-scenes-hd/cyber.webp'); }
 :root[data-style='autumn'] { --theme-scene-desktop: url('../assets/theme-scenes-hd/autumn.webp'); }
 :root[data-style='matrix'] { --theme-scene-desktop: url('../assets/theme-scenes-hd/matrix.webp'); }

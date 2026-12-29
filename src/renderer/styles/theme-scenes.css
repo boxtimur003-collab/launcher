@@ -3,6 +3,14 @@
 :root[data-style='classic'], [data-theme-preview='classic'] { --theme-scene: url('../assets/theme-scenes/classic.webp'); }
 :root[data-style='neon'], [data-theme-preview='neon'] { --theme-scene: url('../assets/theme-scenes/neon.webp'); }
 :root[data-style='glass'], [data-theme-preview='glass'] { --theme-scene: url('../assets/theme-scenes/glass.webp'); }
+/* Original, static aurora-inspired composition: no stock images, extra assets or animation. */
+:root[data-style='macos'], [data-theme-preview='macos'] {
+  --theme-scene:
+    radial-gradient(ellipse at 86% 20%, #8ec6e1aa 0%, transparent 46%),
+    radial-gradient(ellipse 75% 62% at 73% 80%, #28b4b1b8 0%, transparent 60%),
+    radial-gradient(ellipse at 48% 16%, #656bc8c9 0%, transparent 58%),
+    linear-gradient(132deg, #10243d 2%, #234780 48%, #26345d 76%, #0c1932);
+}
 :root[data-style='cyber'], [data-theme-preview='cyber'] { --theme-scene: url('../assets/theme-scenes/cyber.webp'); }
 :root[data-style='autumn'], [data-theme-preview='autumn'] { --theme-scene: url('../assets/theme-scenes/autumn.webp'); }
 :root[data-style='matrix'], [data-theme-preview='matrix'] { --theme-scene: url('../assets/theme-scenes/matrix.webp'); }

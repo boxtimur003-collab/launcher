@@ -9,6 +9,8 @@ export interface StyleInfo {
   /** Градиент для плитки выбора в настройках. */
   swatch: string;
   fx: StyleFxKind;
+  /** Original CSS-only static compositions need no raster assets or network. */
+  sceneKind?: 'gradient';
 }
 
 export const STYLES: StyleInfo[] = [
@@ -24,6 +26,13 @@ export const STYLES: StyleInfo[] = [
     label: 'Стеклянный',
     swatch: 'linear-gradient(135deg,#8f7aa8,#3d4a6b 60%,#c9a6d8)',
     fx: null,
+  },
+  {
+    id: 'macos',
+    label: 'macOS',
+    swatch: 'linear-gradient(135deg,#101d39,#345a9e 45%,#55c8bb 75%,#6571b2)',
+    fx: null,
+    sceneKind: 'gradient',
   },
   {
     id: 'cyber',
