@@ -10,11 +10,16 @@ import type { AssistantBugKind } from '../../shared/buildAssistant';
 import { useLauncher } from '../store';
 import './localAssistant.css';
 
+// Recommended variant only. A recommendation is not an installed/verified file.
+const DEFAULT_MODEL=MODEL_CATALOG[0];
+const DEFAULT_MODEL_SIZE_MIB=Math.round(DEFAULT_MODEL.size/1024**2);
+
 export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.Element|null{
  const L=useLauncher(),api=window.timor.assistant,id=L.selectedId;
  const [state,setState]=useState<LocalAssistantState|null>(null),[open,setOpen]=useState(false),[busy,setBusy]=useState(false);
  const [facts,setFacts]=useState<LocalAssistantFacts|null>(null),[offer,setOffer]=useState<LocalAssistantOffer|null>(null);
  const [notice,setNotice]=useState(''),[question,setQuestion]=useState('');
+ const [manualDownloadConfirm,setManualDownloadConfirm]=useState(false);
  const [basic,setBasic]=useState(''),[basicReply,setBasicReply]=useState('Привет! Я встроенный помощник без нейросети.');
  const [guideTopic,setGuideTopic]=useState<AssistantGuideTopicId|null>(null),[guideCard,setGuideCard]=useState<AssistantGuideCardId|null>(null);
  const selectedGuideTopic=assistantGuideTopic(guideTopic),selectedGuideCard=assistantGuideCard(guideTopic,guideCard);
@@ -27,17 +32,17 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
  useEffect(()=>{
   if(!api)return;
   let live=true;void api.state().then(s=>{if(live)setState(s)}).catch(()=>undefined);
-  const visibility=()=>{if(document.hidden){generation.current++;setOffer(null);setBusy(false);void api.suspend().catch(()=>undefined)}else void api.state().then(setState).catch(()=>undefined)};
+  const visibility=()=>{if(document.hidden){generation.current++;setOffer(null);setBusy(false);setManualDownloadConfirm(false);void api.suspend().catch(()=>undefined)}else void api.state().then(setState).catch(()=>undefined)};
   document.addEventListener('visibilitychange',visibility);
   return()=>{live=false;invalidate();document.removeEventListener('visibilitychange',visibility);void api.enable(false).catch(()=>undefined)};
  },[api,invalidate]);
  useEffect(()=>{
   if(previousAccount.current===accountKey)return;
-  previousAccount.current=accountKey;generation.current++;setState(null);setOffer(null);setFailureId(null);setFailureReport(null);setOpen(false);setNotice('');setBasic('');setBasicReply('Привет! Я встроенный помощник без нейросети.');setGuideTopic(null);setGuideCard(null);setQuestion('');setDraft('');setFacts(null);setBusy(false);setUndoConfirm(false);
+  previousAccount.current=accountKey;generation.current++;setManualDownloadConfirm(false);setState(null);setOffer(null);setFailureId(null);setFailureReport(null);setOpen(false);setNotice('');setBasic('');setBasicReply('Привет! Я встроенный помощник без нейросети.');setGuideTopic(null);setGuideCard(null);setQuestion('');setDraft('');setFacts(null);setBusy(false);setUndoConfirm(false);
   if(api)void api.enable(false).then(setState).catch(()=>undefined);
  },[accountKey,api]);
  useEffect(()=>{
-  generation.current++;setOffer(null);setFailureId(null);setFailureReport(null);setFacts(null);setDraft('');setBusy(false);setUndoConfirm(false);
+  generation.current++;setManualDownloadConfirm(false);setOffer(null);setFailureId(null);setFailureReport(null);setFacts(null);setDraft('');setBusy(false);setUndoConfirm(false);
   if(api)void api.suspend().catch(()=>undefined);
  },[id,accountKey,api]);
  useEffect(()=>{
@@ -49,7 +54,7 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
   if(!api)return;
   const openFailure=(event:Event)=>{
    const request=(event as CustomEvent<unknown>).detail;if(typeof request!=='string'||!/^[-a-f0-9]{36}$/i.test(request))return;
-   const seq=++generation.current;setFailureId(request);setFailureReport(null);setOffer(null);setOpen(true);setBusy(true);setNotice('');
+   const seq=++generation.current;setManualDownloadConfirm(false);setFailureId(request);setFailureReport(null);setOffer(null);setOpen(true);setBusy(true);setNotice('');
    void (async()=>{try{await api.stop();const latest=await api.state();if(seq!==generation.current)return;setState(latest);if(!latest.enabled){setNotice('Сначала включите локального помощника.');return;}const r=await api.diagnose(request,false);if(seq===generation.current)setFailureReport(r);}
     catch(e){if(seq===generation.current)setNotice((e as Error).message);}
     finally{if(seq===generation.current){setBusy(false);void api.state().then(setState).catch(()=>undefined);}}
@@ -84,19 +89,19 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
  if(!api||!state?.available)return null;
  const workBlocked=busy||state.busy||state.settling;
  const run=async(fn:()=>Promise<void>)=>{
-  const seq=++generation.current;setBusy(true);setNotice('');
+  const seq=++generation.current;setManualDownloadConfirm(false);setBusy(true);setNotice('');
   try{await fn();}catch(e){if(seq===generation.current)setNotice((e as Error).message);}
   finally{if(seq===generation.current){setBusy(false);void api.state().then(setState).catch(()=>undefined);}}
  };
- const stop=()=>{const seq=++generation.current;setOffer(null);setBusy(false);setNotice('Остановка запрошена.');setFailureReport(null);void api.stop().then(()=>api.state()).then(next=>{if(seq!==generation.current)return;setState(next);setNotice(next.settling||next.busy?'Остановка запрошена; ждём завершения локальной работы.':next.recovery??'Остановлено.');}).catch(()=>{if(seq===generation.current)setNotice('Не удалось подтвердить остановку.');});};
- const close=()=>{generation.current++;setGuideTopic(null);setGuideCard(null);setOffer(null);setBusy(false);setFailureId(null);setFailureReport(null);setOpen(false);void api.suspend().catch(()=>undefined);button.current?.focus();};
+ const stop=()=>{const seq=++generation.current;setManualDownloadConfirm(false);setOffer(null);setBusy(false);setNotice('Остановка запрошена.');setFailureReport(null);void api.stop().then(()=>api.state()).then(next=>{if(seq!==generation.current)return;setState(next);setNotice(next.settling||next.busy?'Остановка запрошена; ждём завершения локальной работы.':next.recovery??'Остановлено.');}).catch(()=>{if(seq===generation.current)setNotice('Не удалось подтвердить остановку.');});};
+ const close=()=>{generation.current++;setManualDownloadConfirm(false);setGuideTopic(null);setGuideCard(null);setOffer(null);setBusy(false);setFailureId(null);setFailureReport(null);setOpen(false);void api.suspend().catch(()=>undefined);button.current?.focus();};
  const ask=(useModel:boolean)=>{
   if(!id)return;setOffer(null);
   void run(async()=>{const seq=generation.current,result=await api.propose(id,question,useModel);if(seq!==generation.current)return;setOffer(result);setNotice(result?'Проверьте предложенное изменение.':useModel?'Безопасное предложение по точному запросу не получено. Например: «Установи ОЗУ до 4096 МБ». Для автоматического подбора используйте анализ без модели.':'Безопасное изменение ОЗУ не предложено.');});
  };
- const copyModelLink=async()=>{const seq=generation.current;try{await navigator.clipboard.writeText(modelUrl(MODEL_CATALOG[0]));if(seq!==generation.current)return;setNotice('Официальная ссылка скопирована. Откройте её вручную в браузере, если нужен файл.');}catch{if(seq!==generation.current)return;setNotice('Не удалось скопировать ссылку. Источник: '+MODEL_REPO+'.');}};
+ const copyModelLink=async()=>{const seq=generation.current;try{await navigator.clipboard.writeText(modelUrl(DEFAULT_MODEL));if(seq!==generation.current)return;setNotice('Официальная ссылка скопирована. Откройте её вручную в браузере, если нужен файл.');}catch{if(seq!==generation.current)return;setNotice('Не удалось скопировать ссылку. Источник: '+MODEL_REPO+'.');}};
  const installModel=()=>void run(async()=>{
-  const seq=generation.current,m=MODEL_CATALOG[0];
+  const seq=generation.current,m=DEFAULT_MODEL;
   // The host gate remains authoritative, and its native confirmation is mandatory.
   // Never reuse an earlier hardware result or initiate a download on render.
   const checked=await api.calibrate();if(seq!==generation.current)return;setState(checked);
@@ -116,11 +121,21 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
   setFailureReport(report=>report?.repairAvailable?{...report,repairAvailable:false}:report);
   setNotice('Модель отключена. Файл остаётся на диске.');
  });
- const openModelDownload=()=>void run(async()=>{
-  const seq=generation.current;if(!window.timor.system?.openExternal){setNotice('Открытие браузера недоступно; скопируйте официальную ссылку.');return;}
-  await window.timor.system.openExternal(modelUrl(MODEL_CATALOG[0]));if(seq!==generation.current)return;
-  setNotice('Официальная ссылка открыта в браузере. После скачивания выберите готовый Q3 в лаунчере.');
- });
+ const openModelDownload=()=>{
+  // The download is an explicit browser handoff, never automatic on enable/render.
+  if(!manualDownloadConfirm||!state.modelRuntimeReady||state.model||workBlocked)return;
+  setManualDownloadConfirm(false);
+  void run(async()=>{
+   const seq=generation.current;if(!window.timor.system?.openExternal){setNotice('Открытие браузера недоступно; скопируйте официальную ссылку в сведениях о модели.');return;}
+   await window.timor.system.openExternal(modelUrl(DEFAULT_MODEL));if(seq!==generation.current)return;
+   setNotice('Официальная ссылка открыта в браузере. Когда файл скачан, нажмите «Подключить скачанную Qwen».');
+  });
+ };
+ const pickDefaultModel=()=>{
+  if(!state.modelRuntimeReady||state.model||workBlocked)return;
+  setManualDownloadConfirm(false);
+  void run(async()=>{const seq=generation.current,next=await api.pickModel(DEFAULT_MODEL.sha256);if(seq!==generation.current)return;setState(next);setNotice(next.model?'Qwen подключена: размер и SHA-256 проверены. Модель запустится только по вашему запросу.':'Модель не выбрана. Можно подключить её позже.');});
+ };
  const apply=()=>{if(!offer||(!failureId&&offer.instanceId!==id))return;const reviewed=offer;setOffer(null);
   void run(async()=>{await api.apply(reviewed.instanceId,reviewed.token);await L.refresh();setFailureReport(r=>r?{...r,repairAvailable:false}:r);setNotice('Объём ОЗУ сохранён. Можно отменить изменение.');});};
  return <div className="local-ai-dock">
@@ -137,26 +152,31 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
     {failureId?<div className="local-ai-facts"><b>Локальный разбор ошибки</b><small>Сначала анализ по правилам. Локальная модель запускается только отдельной кнопкой; ей передаются только фиксированные признаки исключений.</small>{failureReport&&<><small>{failureReport.source==='model'?'Возможная причина по локальной модели':'Разбор по проверенным правилам (без модели)'}</small><strong>{MARKER_LABEL[failureReport.cause]}</strong><ul>{failureReport.evidence.map(m=><li key={m}>{MARKER_LABEL[m]}</li>)}</ul><p>{MARKER_ADVICE[failureReport.cause]}</p><small>Это предположение, а не гарантия исправления.</small>{failureReport.repairAvailable&&!offer&&<button className="btn primary" disabled={busy} onClick={()=>void run(async()=>{const r=await api.repairFailure(failureId);setOffer(r);setNotice(r?'Проверьте предлагаемое изменение памяти.':'Безопасное восстановление недоступно.');})}>Исправить</button>}{!failureReport.repairAvailable&&<small>Только рекомендации: нет подтверждённого безопасного изменения.</small>}</>}<button className="btn" disabled={busy} onClick={()=>{stop();setFailureId(null);setFailureReport(null);}}>Вернуться к помощнику</button></div>:facts?<div className="local-ai-facts"><b>{facts.name}</b><small>{facts.loader} · Minecraft {facts.mcVersion}</small><small>ОЗУ игры: {facts.ramMb} МБ · свободно {facts.hardware.freeRamMb} МБ · {facts.hardware.cpuThreads} потоков CPU</small></div>:<p className="muted">Выберите сборку.</p>}
     {!failureId&&<button className="btn" disabled={!id||workBlocked||facts?.running} onClick={()=>ask(false)}><Sparkles size={16}/> Быстрый анализ ОЗУ без модели</button>}
     {!failureId&&facts?.running&&<p className="muted small">Закройте Minecraft для изменения параметров.</p>}
-    <div className="local-ai-facts local-ai-model-card" aria-label="Ручной выбор Qwen">
-      <div className="local-ai-model-heading"><b>Qwen · локальная модель</b><span className="local-ai-status" data-ready={Boolean(state.model&&state.modelRuntimeReady)}>{!state.modelRuntimeReady?'Недоступна':state.model?'Файл выбран':'Не подключена'}</span></div>
+    <div className="local-ai-facts local-ai-model-card" aria-label="Qwen: модель по умолчанию">
+      <div className="local-ai-model-heading"><b>Qwen · локальная модель</b><span className="local-ai-status" data-ready={Boolean(state.model&&state.modelRuntimeReady)}>{!state.modelRuntimeReady?'Недоступна':state.model?'Подключена':'Не подключена'}</span></div>
       <small>Необязательная нейросеть: точный запрос об ОЗУ и уточнение причины сбоя. Не свободный чат.</small>
       {!state.modelRuntimeReady&&<p role="status" className="local-ai-subtle">Ручной запуск Qwen сейчас недоступен. Быстрый анализ и справка работают без модели.</p>}
       {state.model?<small className="local-ai-subtle">Qwen 2.5 · {Math.round(state.model.size/1048576)} МиБ · SHA-256 проверена</small>:<>
-        <small>Официальный Q3 · {(MODEL_CATALOG[0].size/1024**2).toFixed(0)} МиБ · {MODEL_LICENSE}</small>
+        <b>Выбрана по умолчанию: {DEFAULT_MODEL.label}</b>
+        <small>Официальная модель · {DEFAULT_MODEL_SIZE_MIB} МиБ · {MODEL_LICENSE}. Файл ещё не подключён.</small>
+        {state.calibration&&state.calibration.recommended!==DEFAULT_MODEL.id&&<small className="local-ai-subtle">{state.calibration.reason}</small>}
         {state.managedDownloadReady&&state.modelRuntimeReady&&!failureId?<>
           <small>Для установки нужны 4 ГиБ ОЗУ всего, 3 ГиБ свободно, около 1,9 ГиБ на диске и 2 потока CPU. Перед загрузкой проверим ресурсы и спросим подтверждение.</small>
-          <button className="btn primary" disabled={!state.managedDownloadReady||!state.modelRuntimeReady||workBlocked} onClick={installModel}>{state.cachedModelId===MODEL_CATALOG[0].id?'Проверить и подключить Qwen':'Установить Qwen'}</button>
+          <button className="btn primary" disabled={!state.managedDownloadReady||!state.modelRuntimeReady||workBlocked} onClick={installModel}>{state.cachedModelId===DEFAULT_MODEL.id?'Проверить и подключить Qwen':'Установить Qwen'}</button>
           {state.calibration&&<small>{state.calibration.reason}</small>}
         </>:<>
-          <small>Автоматическая установка пока недоступна. Можно выполнить скачивание вручную.</small>
-          <button className="btn primary" disabled={!state.modelRuntimeReady||workBlocked} onClick={openModelDownload}>Скачать официальный Q3 в браузере</button>
+          <small>Автоустановка пока отключена. Один раз скачайте официальный файл и подключите его кнопкой ниже.</small>
+          {manualDownloadConfirm&&state.modelRuntimeReady?<div className="local-ai-offer" role="group" aria-label="Подтверждение загрузки Qwen">
+            <b>Скачать {DEFAULT_MODEL_SIZE_MIB} МиБ?</b>
+            <small>Откроется браузер с официальной ссылкой Hugging Face. Место сохранения выбирается в браузере; перед подключением лаунчер проверит точный размер и SHA-256.</small>
+            <div className="row"><button className="btn" onClick={()=>setManualDownloadConfirm(false)}>Отмена</button><button className="btn primary" disabled={workBlocked} onClick={openModelDownload}>Продолжить в браузере</button></div>
+          </div>:<button className="btn primary" disabled={!state.modelRuntimeReady||workBlocked} onClick={()=>setManualDownloadConfirm(true)}>Скачать Qwen · {DEFAULT_MODEL_SIZE_MIB} МиБ</button>}
         </>}
-        <button className="btn" disabled={!state.modelRuntimeReady||workBlocked} onClick={()=>void run(async()=>{const seq=generation.current,next=await api.pickModel(MODEL_CATALOG[0].sha256);if(seq!==generation.current)return;setState(next);setNotice(next.model?'Файл выбран и проверен; только чтение, инференс ещё не выполнялся.':'Модель не выбрана.');})}><FolderOpen size={16}/> Выбрать готовый официальный Q3</button>
-        <button className="btn" onClick={()=>void copyModelLink()}><Copy size={15}/> Копировать официальную ссылку</button>
+        <button className="btn" disabled={!state.modelRuntimeReady||workBlocked} onClick={pickDefaultModel}><FolderOpen size={16}/> Подключить скачанную Qwen</button>
       </>}
       <details className="local-ai-model-details">
-        <summary>{state.model?'Файл и проверка устройства':'Как получить файл Q3'}</summary>
-        {state.model?<><small>{state.model.name} · только чтение</small><button className="btn" disabled={workBlocked} onClick={disconnectModel}><X size={15}/> Отключить модель (файл остаётся)</button></>:<><small>{MODEL_CATALOG[0].file} · {MODEL_LICENSE}.</small><small>Источник: {MODEL_REPO}. При ручном скачивании сохраните файл в обычной папке системного диска Windows и выберите выше. Лаунчер проверит точный размер и SHA-256.</small></>}
+        <summary>{state.model?'Файл и проверка устройства':'Сведения о модели и ссылка'}</summary>
+        {state.model?<><small>{state.model.name} · только чтение</small><button className="btn" disabled={workBlocked} onClick={disconnectModel}><X size={15}/> Отключить модель (файл остаётся)</button></>:<><small>{DEFAULT_MODEL.file} · {MODEL_LICENSE}.</small><small>Источник: {MODEL_REPO}. При ручном скачивании сохраните файл в обычной папке системного диска Windows и подключите кнопкой выше. Лаунчер проверит точный размер и SHA-256.</small><button className="btn" onClick={()=>void copyModelLink()}><Copy size={15}/> Копировать официальную ссылку</button></>}
         <small>{state.calibration?.reason??'Проверка устройства оценивает ресурсы, не качество ответов.'}</small><button className="btn" disabled={workBlocked} onClick={()=>void run(async()=>setState(await api.calibrate()))}>Проверить устройство ещё раз</button>
         {state.managedDownloadReady&&<button className="btn" disabled={workBlocked} onClick={()=>void run(async()=>setState(await api.resetSetup()))}>Сбросить выбор (файл остаётся)</button>}
         <small>Только официальный Q3. Q4/Q6 и произвольные GGUF отключены.</small>
@@ -187,7 +207,7 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
       <button className="btn" disabled={!id||busy} onClick={()=>{if(id)void run(async()=>setDraft(await api.draft(id,bugKind)))}}><FileText size={16}/> Создать черновик</button>
       {draft&&<><textarea aria-label="Черновик" rows={6} value={draft} onChange={e=>setDraft(e.target.value)}/><button className="btn" onClick={()=>void navigator.clipboard.writeText(draft).then(()=>setNotice('Черновик скопирован.')).catch(()=>setNotice('Не удалось скопировать.'))}><Copy size={15}/> Копировать вручную</button></>}
     </details>
-    <button className="btn" disabled={busy} onClick={()=>void run(async()=>{setOffer(null);setFailureId(null);setFailureReport(null);setGuideTopic(null);setGuideCard(null);setState(await api.enable(false));})}>Отключить помощника</button>
+    <button className="btn" disabled={busy} onClick={()=>void run(async()=>{setManualDownloadConfirm(false);setOffer(null);setFailureId(null);setFailureReport(null);setGuideTopic(null);setGuideCard(null);setState(await api.enable(false));})}>Отключить помощника</button>
    </>}
    </div>
   </section>}

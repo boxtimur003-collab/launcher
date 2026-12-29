@@ -8,6 +8,7 @@ import { downloadFile, fetchJson, pool, type Report } from './download';
 import { sharedTasks } from './shared-task';
 import { log } from './logger';
 import { getSettings } from './store';
+import { javaCompatible, selectCompatibleJava } from './javaPolicy';
 import type { JavaInfo } from '../shared/types';
 
 const JAVA_EXE = 'java.exe';
@@ -199,7 +200,10 @@ async function fetchJava(major: number, report: Report): Promise<string> {
   const target = path.join(runtimeDir, `java-${major}`);
   const existing = findJavaExe(target);
   // недокачанную или повреждённую копию ставим заново
-  if (existing && (await probe(existing))) return existing;
+  if (existing) {
+    const info = await probe(existing);
+    if (info && javaCompatible(major, info.major)) return existing;
+  }
 
   report(`Скачивание Java ${major}…`, 0);
   const tmp = path.join(runtimeDir, `tmp-${major}`);
@@ -210,7 +214,12 @@ async function fetchJava(major: number, report: Report): Promise<string> {
       fs.mkdirSync(tmp, { recursive: true });
       await source(major, tmp, report);
       const exe = findJavaExe(tmp);
-      if (!exe || !(await probe(exe))) throw new Error('скачанная Java не запускается');
+      if (!exe) throw new Error('скачанная Java не запускается');
+      const info = await probe(exe);
+      if (!info) throw new Error('скачанная Java не запускается');
+      if (!javaCompatible(major, info.major)) {
+        throw new Error(`источник вернул Java ${info.major} вместо совместимой Java ${major}`);
+      }
       fs.rmSync(target, { recursive: true, force: true });
       fs.renameSync(path.dirname(path.dirname(exe)), target);
       fs.rmSync(tmp, { recursive: true, force: true });
@@ -228,35 +237,24 @@ async function fetchJava(major: number, report: Report): Promise<string> {
 }
 
 /**
- * Выбирает Java для запуска.
- * Ручной путь (инстанс → настройки) всегда в приоритете.
+ * Выбирает совместимую Java для запуска. Явный путь инстанса в приоритете,
+ * глобальный путь — предпочтение только при совпадении версии Java.
  */
 export async function pickJava(
   required: number,
   instanceJava: string,
   report: Report,
 ): Promise<string> {
-  for (const manual of [instanceJava, getSettings().javaPath]) {
-    if (!manual) continue;
-    if (!fs.existsSync(manual)) {
-      throw new Error(`Java не найдена по пути: ${manual}. Проверьте настройки.`);
-    }
-    const info = await probe(manual);
-    if (!info) throw new Error(`Файл ${manual} не похож на Java. Выберите java.exe в настройках.`);
-    if (info.major < required) {
-      throw new Error(
-        `Выбранная Java ${info.major} слишком старая: для этой версии нужна Java ${required}+. ` +
-          'Выберите другую в настройках или очистите поле для автоподбора.',
-      );
-    }
-    return manual;
-  }
-  const list = await detectJava();
-  const exact = list.find((j) => j.major === required);
-  if (exact) return exact.path;
-  if (required >= 16) {
-    const higher = list.filter((j) => j.major > required).sort((a, b) => a.major - b.major)[0];
-    if (higher) return higher.path;
-  }
-  return await downloadJava(required, report);
+  return await selectCompatibleJava(required, instanceJava, getSettings().javaPath, {
+    exists: fs.existsSync,
+    probe,
+    // Не используем минутный кеш: при каждом запуске проверяем текущие java.exe.
+    detect: () => detectJava(true),
+    download: (major) => downloadJava(major, report),
+    ignoredGlobal: (actual, major) => {
+      const notice = `Общая Java ${actual} не подходит этой сборке. Подбор Java ${major}…`;
+      log.info(notice);
+      report(notice, null);
+    },
+  });
 }

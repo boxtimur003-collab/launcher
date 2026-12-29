@@ -131,7 +131,11 @@ class LocalAssistantHost{
   this.assert();assertModelReady();this.inferenceDrain.assertReady();if(this.busy||this.busySetup())throw new Error('Сначала остановите текущую операцию.');
   const pinned=findCuratedModel('qwen-q3')!;if(typeof digest!=='string'||digest.trim().toLowerCase()!==pinned.sha256)throw new Error('Разрешена только точная официальная Qwen Q3 с закреплённой SHA-256.');
   const epoch=this.accountEpoch;
-  const result=await dialog.showOpenDialog(win,{title:'Выберите точную официальную Qwen Q3',properties:['openFile'],filters:[{name:'GGUF',extensions:['gguf']}]});
+  // Hint only: the native picker still requires confirmation. No directory scan,
+  // automatic file access or persistence; the selected file is verified below.
+  let defaultPath:string|undefined;
+  try{const downloads=app.getPath('downloads');if(path.isAbsolute(downloads))defaultPath=path.join(downloads,pinned.file);}catch{/* system path unavailable: use the ordinary picker */}
+  const result=await dialog.showOpenDialog(win,{title:'Подключите скачанную официальную Qwen Q3',...(defaultPath?{defaultPath}:{}),properties:['openFile'],filters:[{name:'GGUF',extensions:['gguf']}]});
   if(epoch!==this.accountEpoch)throw new Error('Сеанс помощника изменился. Выберите модель заново.');
   if(result.canceled)return this.state();this.assert();
   if(this.busy||this.busySetup())throw Error('Сначала остановите текущую операцию.');const file=result.filePaths[0];if(!file)return this.state();
