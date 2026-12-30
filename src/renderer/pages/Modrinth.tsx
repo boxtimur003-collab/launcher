@@ -6,7 +6,7 @@ import { LocalWorldImport,MapArtwork,MapPreview,MapCatalogSummary } from '../com
 import { ModRemoveControl } from '../components/ModRemoveControl';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { CatalogFilters } from '../components/CatalogFilters';
-import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,reconcileCatalogRequest,reconcileCatalogSelection,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
+import { FALLBACK_CATALOG_CATEGORIES,appendCatalogPage,catalogVisibleHits,reconcileCatalogRequest,reconcileCatalogSelection,settleCatalogScans,type CatalogCategory,type CatalogInstalledStatus,type CatalogSearchOptions } from '../../shared/catalogFilters';
 import { assets } from '../assets';
 import { ModrinthHitCard } from '../components/ModrinthHitCard';
 import { useLauncher } from '../store';
@@ -174,7 +174,8 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
   const [scanFailed,setScanFailed]=useState(false);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
-  const [mods,setMods]=useState<ModFile[]>([]);
+  const [mods,setMods]=useState<ModFile[]|null>(null);
+  const [modsError,setModsError]=useState('');
   const [have,setHave]=useState<Set<string>>(new Set());
   const [updates,setUpdates]=useState<ModUpdate[]|null>(null);
   const [selectedUpdates,setSelectedUpdates]=useState<Set<string>>(new Set());
@@ -188,16 +189,25 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
     if(kind==='modpack'){setHave(new Set(L.instances.map(i=>i.packProject).filter((x):x is string=>!!x)));return;}
     setHave(new Set());if(!inst)return;
     const target=inst.id;setScanLoading(true);
-    const [files,ids]=await Promise.allSettled([
-      kind==='mod'?window.timor.modrinth.listMods(target):Promise.resolve([]),
-      window.timor.modrinth.catalogInstalled(target,kind),
-    ]);
-    if(seq!==loadSeq.current)return;
-    setScanLoading(false);
-    setMods(files.status==='fulfilled'?files.value:[]);
-    if(ids.status==='fulfilled'&&ids.value.instanceId===target&&ids.value.kind===kind){
-      setHave(new Set(ids.value.ids));setInstalledStatus(ids.value);
-    }else setScanFailed(true);
+    // The local file list does not depend on Modrinth's online hash lookup.
+    // Settle each request independently so a slow network cannot hide local files.
+    if(kind==='mod'){setMods(null);setModsError('');}
+    await settleCatalogScans(
+      kind==='mod'?()=>window.timor.modrinth.listMods(target):null,
+      ()=>window.timor.modrinth.catalogInstalled(target,kind),
+      result=>{
+        if(seq!==loadSeq.current)return;
+        if(result.status==='fulfilled')setMods(result.value);
+        else{const e:unknown=result.reason;setModsError(e instanceof Error&&e.message?e.message:'Не удалось прочитать папку mods.');}
+      },
+      result=>{
+        if(seq!==loadSeq.current)return;
+        setScanLoading(false);
+        if(result.status==='fulfilled'&&result.value.instanceId===target&&result.value.kind===kind){
+          setHave(new Set(result.value.ids));setInstalledStatus(result.value);
+        }else setScanFailed(true);
+      },
+    );
   },[inst,kind,L.instances]);
   const search=useCallback(async(offset:number,append:boolean,criteria=activeSearch.current)=>{
     if(!inst&&kind!=='modpack'||kind==='mod'&&inst?.loader==='vanilla')return;
@@ -359,10 +369,12 @@ function CatalogContent({inst,kind,query,setQuery,revision,operation,scope,runOp
           </section>
           {kind === 'mod' && inst && (
             <aside className="card installed">
-              <h2>Установлено ({mods.length})</h2>
-              {mods.length === 0 && <p className="muted">Папка mods пуста.</p>}
+              <h2>{mods===null?'Установленные моды':`Установлено (${mods.length})`}</h2>
+              {mods===null&&!modsError&&<p role="status" className="muted">Читаю папку mods…</p>}
+              {modsError&&<div><p role="alert" className="error-text">{modsError}</p><button className="btn" disabled={operation!==null} onClick={()=>void loadMods()}>Повторить чтение</button></div>}
+              {mods?.length===0&&<p className="muted">Папка mods пуста.</p>}
               <ul>
-                {mods.map((m) => (
+                {mods?.map((m) => (
                   <li key={m.fileName}>
                     <span title={m.fileName}>{m.fileName}</span>
                     <small>{formatBytes(m.size)}</small>
