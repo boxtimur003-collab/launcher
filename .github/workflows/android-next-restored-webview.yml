@@ -14,10 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Confirm exact integrated candidate as parent
-        run: test "$(git rev-parse HEAD^)" = '642ecb467aad0676c4f6d6e9132d634b3e5f051e'
+        run: test "$(git rev-parse HEAD~2)" = '642ecb467aad0676c4f6d6e9132d634b3e5f051e'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -53,6 +53,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p smoke
+          # Free only this disposable job's generated build outputs before installing emulator images.
+          df -h .
+          rm -rf node_modules android dist/mobile "$HOME/.npm/_cacache" "$HOME/.gradle/caches"
+          df -h .
           sdkmanager 'build-tools;35.0.0' 'emulator' 'system-images;android-35;google_apis;x86_64'
           bt="$ANDROID_HOME/build-tools/35.0.0"
           "$bt/aapt" dump badging qa-only.apk > smoke/manifest.txt
@@ -63,12 +67,16 @@ jobs:
           echo no | avdmanager create avd --force -n syntheticqa -k 'system-images;android-35;google_apis;x86_64'
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
+          adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd syntheticqa -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 3072 -cores 2 > smoke/emulator.log 2>&1 &
+          pid=$!
+          sleep 3
+          if ! kill -0 "$pid"; then cat smoke/emulator.log; exit 1; fi
       - name: Restore only the synthetic local profile and inspect actual main WebView
         shell: bash
         run: |
           set -euo pipefail
-          timeout 300 adb wait-for-device
+          if ! timeout 180 adb wait-for-device; then tail -100 smoke/emulator.log; adb devices -l; exit 1; fi
           for i in $(seq 1 120); do
             [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
             sleep 2
@@ -117,6 +125,7 @@ jobs:
             adb logcat -d -s AndroidRuntime chromium Capacitor Capacitor/Console > smoke/final-logcat.txt || true
             adb exec-out screencap -p > smoke/final.png || true
           fi
+          tail -100 smoke/emulator.log || true
           grep -E 'QA_LOCAL_PROFILE|QA_JS_ERROR|AndroidRuntime|Uncaught|FATAL EXCEPTION|Capacitor/Console' smoke/final-logcat.txt | tail -100 || true
           rm -f qa-only.apk android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
