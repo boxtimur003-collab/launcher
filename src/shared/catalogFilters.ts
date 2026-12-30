@@ -114,3 +114,12 @@ export async function resolveCatalogHashes(current:Map<string,number>,cached:Rec
  }
  return {ids:[...ids],unresolved,cache};
 }
+
+/** Deliver local-file and online-ID results independently, with rejection kept distinct
+ * from a successful empty result. Caller owns the current instance/request guard. */
+export async function settleCatalogScans<T,U>(readFiles:(()=>Promise<T>)|null,readIds:()=>Promise<U>,onFiles:(result:PromiseSettledResult<T>)=>void,onIds:(result:PromiseSettledResult<U>)=>void):Promise<void>{
+ const settle=<V>(read:()=>Promise<V>,notify:(result:PromiseSettledResult<V>)=>void)=>Promise.resolve().then(read).then(
+  value=>notify({status:'fulfilled',value}),reason=>notify({status:'rejected',reason}),
+ );
+ await Promise.all([readFiles?settle(readFiles,onFiles):Promise.resolve(),settle(readIds,onIds)]);
+}
