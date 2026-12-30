@@ -35,3 +35,10 @@
 .local-ai-content summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 .local-ai-content .btn{min-height:36px}
 @media(max-width:780px){.app:has(.dock .task) .local-ai-dock{right:18px}}
+
+/* Local device check: compact measured values and informational variants. */
+.local-ai-device-check,.local-ai-device-result,.local-ai-model-variants{display:grid;gap:7px;min-width:0}
+.local-ai-device-result{padding:9px;border-radius:var(--radius-md);background:var(--bg-surface);border:1px solid var(--border-subtle)}
+.local-ai-device-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:2px 0}
+.local-ai-device-metrics div{display:grid;gap:2px;min-width:0}.local-ai-device-metrics dt{font-size:11px;color:var(--text-secondary)}.local-ai-device-metrics dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.local-ai-model-variant{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:6px 8px;border:1px solid var(--border-subtle);border-radius:8px}.local-ai-model-variant>div{display:grid;gap:2px;min-width:0}.local-ai-model-variant>small{text-align:right}.local-ai-model-variant[data-recommended=true]{border-color:var(--accent)}
