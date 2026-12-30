@@ -53,7 +53,7 @@ jobs:
           adb logcat -c
           for attempt in 1 2; do
             adb shell am force-stop "$pkg"
-            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | tee "smoke/start-$attempt.txt"
+            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$pkg/io.github.timorlauncher.app.IconDefault" | tee "smoke/start-$attempt.txt"
             grep -F 'Status: ok' "smoke/start-$attempt.txt"
             for j in $(seq 1 24); do
               adb shell uiautomator dump /sdcard/next-startup.xml >/dev/null 2>&1 || true
