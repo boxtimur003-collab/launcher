@@ -13,6 +13,7 @@ import './localAssistant.css';
 // Recommended variant only. A recommendation is not an installed/verified file.
 const DEFAULT_MODEL=MODEL_CATALOG[0];
 const DEFAULT_MODEL_SIZE_MIB=Math.round(DEFAULT_MODEL.size/1024**2);
+const gib=(mib:number)=>`${(Math.floor(mib*10/1024)/10).toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1})} ГиБ`;
 
 export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.Element|null{
  const L=useLauncher(),api=window.timor.assistant,id=L.selectedId;
@@ -88,11 +89,18 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
  useEffect(()=>{if(pollWanted)nudgePoll.current?.();},[pollWanted]);
  if(!api||!state?.available)return null;
  const workBlocked=busy||state.busy||state.settling;
+ const checkedQ3=state.calibration?.recommended===DEFAULT_MODEL.id&&state.calibration.eligible.includes(DEFAULT_MODEL.id);
+ const recommendedQ3=Boolean(checkedQ3&&state.modelRuntimeReady&&state.calibration?.device);
  const run=async(fn:()=>Promise<void>)=>{
   const seq=++generation.current;setManualDownloadConfirm(false);setBusy(true);setNotice('');
   try{await fn();}catch(e){if(seq===generation.current)setNotice((e as Error).message);}
   finally{if(seq===generation.current){setBusy(false);void api.state().then(setState).catch(()=>undefined);}}
  };
+ const checkDevice=(enable=false)=>void run(async()=>{
+  const seq=generation.current;
+  if(enable){const enabled=await api.enable(true);if(seq!==generation.current)return;setState(enabled);if(!enabled.enabled)return;}
+  const next=await api.calibrate();if(seq!==generation.current)return;setState(next);
+ });
  const stop=()=>{const seq=++generation.current;setManualDownloadConfirm(false);setOffer(null);setBusy(false);setNotice('Остановка запрошена.');setFailureReport(null);void api.stop().then(()=>api.state()).then(next=>{if(seq!==generation.current)return;setState(next);setNotice(next.settling||next.busy?'Остановка запрошена; ждём завершения локальной работы.':next.recovery??'Остановлено.');}).catch(()=>{if(seq===generation.current)setNotice('Не удалось подтвердить остановку.');});};
  const close=()=>{generation.current++;setManualDownloadConfirm(false);setGuideTopic(null);setGuideCard(null);setOffer(null);setBusy(false);setFailureId(null);setFailureReport(null);setOpen(false);void api.suspend().catch(()=>undefined);button.current?.focus();};
  const ask=(useModel:boolean)=>{
@@ -146,7 +154,7 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
    <div className="local-ai-content">
    {notice&&<p role="status" className="muted small">{notice}</p>}
    {!state.enabled?<><h3 className="local-ai-welcome">Локальная помощь для Minecraft</h3><p>Проверка памяти сборки и возможных причин сбоя. Не читает чаты, аккаунты и миры, не управляет компьютером.</p>
-    <button className="btn primary" onClick={()=>void run(async()=>{setState(await api.enable(true));setState(await api.calibrate());})}>Включить и проверить устройство</button><small>Короткая проверка устройства. Нейросеть необязательна, загрузок не будет.</small></>:<>
+    <button className="btn primary" onClick={()=>checkDevice(true)}>Включить и проверить устройство</button><small>Короткая проверка устройства. Нейросеть необязательна, загрузок не будет.</small></>:<>
     {state.recovery&&<p className="muted small">{state.recovery}</p>}
     {(busy||state.busy||state.settling)&&<div role="status" className="local-ai-progress"><Loader2 size={16} className="spin"/> {state.settling?'Ожидаем завершения остановки и закрытия ресурсов предыдущей модели…':'Работаю локально…'} {!state.settling&&<button className="btn" onClick={stop}>Стоп</button>}</div>}
     {failureId?<div className="local-ai-facts"><b>Локальный разбор ошибки</b><small>Сначала анализ по правилам. Локальная модель запускается только отдельной кнопкой; ей передаются только фиксированные признаки исключений.</small>{failureReport&&<><small>{failureReport.source==='model'?'Возможная причина по локальной модели':'Разбор по проверенным правилам (без модели)'}</small><strong>{MARKER_LABEL[failureReport.cause]}</strong><ul>{failureReport.evidence.map(m=><li key={m}>{MARKER_LABEL[m]}</li>)}</ul><p>{MARKER_ADVICE[failureReport.cause]}</p><small>Это предположение, а не гарантия исправления.</small>{failureReport.repairAvailable&&!offer&&<button className="btn primary" disabled={busy} onClick={()=>void run(async()=>{const r=await api.repairFailure(failureId);setOffer(r);setNotice(r?'Проверьте предлагаемое изменение памяти.':'Безопасное восстановление недоступно.');})}>Исправить</button>}{!failureReport.repairAvailable&&<small>Только рекомендации: нет подтверждённого безопасного изменения.</small>}</>}<button className="btn" disabled={busy} onClick={()=>{stop();setFailureId(null);setFailureReport(null);}}>Вернуться к помощнику</button></div>:facts?<div className="local-ai-facts"><b>{facts.name}</b><small>{facts.loader} · Minecraft {facts.mcVersion}</small><small>ОЗУ игры: {facts.ramMb} МБ · свободно {facts.hardware.freeRamMb} МБ · {facts.hardware.cpuThreads} потоков CPU</small></div>:<p className="muted">Выберите сборку.</p>}
@@ -156,14 +164,29 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
       <div className="local-ai-model-heading"><b>Qwen · локальная модель</b><span className="local-ai-status" data-ready={Boolean(state.model&&state.modelRuntimeReady)}>{!state.modelRuntimeReady?'Недоступна':state.model?'Подключена':'Не подключена'}</span></div>
       <small>Необязательная нейросеть: точный запрос об ОЗУ и уточнение причины сбоя. Не свободный чат.</small>
       {!state.modelRuntimeReady&&<p role="status" className="local-ai-subtle">Ручной запуск Qwen сейчас недоступен. Быстрый анализ и справка работают без модели.</p>}
+      <section className="local-ai-device-check" aria-label="Подбор Qwen по устройству">
+       <button className="btn" disabled={workBlocked} onClick={()=>checkDevice()}>Проверить устройство</button>
+       {state.calibration?<div role="status" className="local-ai-device-result">
+        <b>{recommendedQ3?'Рекомендуется Qwen Q3':!state.modelRuntimeReady?'Запуск Qwen недоступен': 'Рекомендуется помощь без модели'}</b>
+        {state.calibration.device?<dl className="local-ai-device-metrics"><div><dt>ОЗУ всего</dt><dd>{gib(state.calibration.device.totalRamMiB)}</dd></div><div><dt>Свободно ОЗУ</dt><dd>{gib(state.calibration.device.freeRamMiB)}</dd></div><div><dt>Свободно на диске</dt><dd>{gib(state.calibration.device.freeDiskMiB)}</dd></div><div><dt>Потоки CPU</dt><dd>{state.calibration.device.cpuThreads}</dd></div></dl>:<small>Численные показатели проверки недоступны; повторите проверку.</small>}
+        <small>{!state.modelRuntimeReady&&checkedQ3?'Ресурсы подходят для Q3, но запуск недоступен в этой версии. ':''}{state.calibration.reason}</small>
+        <small>Данные на момент проверки. Qwen не запускалась; качество ответов не измерялось.</small>
+        <small>Для Q3: минимум 4 ГиБ всего, 3 ГиБ свободно, около 1,9 ГиБ на диске и 2 потока CPU.</small>
+       </div>:<small>Проверка покажет свободную ОЗУ, диск и потоки CPU без запуска модели и без загрузок.</small>}
+       <div className="local-ai-model-variants" aria-label="Варианты Qwen">
+        <small>Одна модель Qwen 2.5 0.5B · три варианта сжатия, не разные задачи.</small>
+        {MODEL_CATALOG.map(m=><div key={m.id} className="local-ai-model-variant" data-recommended={m.id===DEFAULT_MODEL.id&&recommendedQ3}>
+         <div><b>{m.label.split(' · ')[1]}</b><small>{Math.round(m.size/1024**2)} МиБ</small></div>
+         <small>{m.id!==DEFAULT_MODEL.id?'Недоступен · требует проверок':!state.modelRuntimeReady?'Запуск недоступен':recommendedQ3?'Подходит устройству':state.calibration?'Не рекомендован по проверке':'Проверка не проведена'}</small>
+        </div>)}
+       </div>
+      </section>
       {state.model?<small className="local-ai-subtle">Qwen 2.5 · {Math.round(state.model.size/1048576)} МиБ · SHA-256 проверена</small>:<>
         <b>Выбрана по умолчанию: {DEFAULT_MODEL.label}</b>
         <small>Официальная модель · {DEFAULT_MODEL_SIZE_MIB} МиБ · {MODEL_LICENSE}. Файл ещё не подключён.</small>
-        {state.calibration&&state.calibration.recommended!==DEFAULT_MODEL.id&&<small className="local-ai-subtle">{state.calibration.reason}</small>}
         {state.managedDownloadReady&&state.modelRuntimeReady&&!failureId?<>
           <small>Для установки нужны 4 ГиБ ОЗУ всего, 3 ГиБ свободно, около 1,9 ГиБ на диске и 2 потока CPU. Перед загрузкой проверим ресурсы и спросим подтверждение.</small>
           <button className="btn primary" disabled={!state.managedDownloadReady||!state.modelRuntimeReady||workBlocked} onClick={installModel}>{state.cachedModelId===DEFAULT_MODEL.id?'Проверить и подключить Qwen':'Установить Qwen'}</button>
-          {state.calibration&&<small>{state.calibration.reason}</small>}
         </>:<>
           <small>Автоустановка пока отключена. Один раз скачайте официальный файл и подключите его кнопкой ниже.</small>
           {manualDownloadConfirm&&state.modelRuntimeReady?<div className="local-ai-offer" role="group" aria-label="Подтверждение загрузки Qwen">
@@ -177,7 +200,6 @@ export function LocalAssistantDock({accountKey}:{accountKey:string|null}):JSX.El
       <details className="local-ai-model-details">
         <summary>{state.model?'Файл и проверка устройства':'Сведения о модели и ссылка'}</summary>
         {state.model?<><small>{state.model.name} · только чтение</small><button className="btn" disabled={workBlocked} onClick={disconnectModel}><X size={15}/> Отключить модель (файл остаётся)</button></>:<><small>{DEFAULT_MODEL.file} · {MODEL_LICENSE}.</small><small>Источник: {MODEL_REPO}. При ручном скачивании сохраните файл в обычной папке системного диска Windows и подключите кнопкой выше. Лаунчер проверит точный размер и SHA-256.</small><button className="btn" onClick={()=>void copyModelLink()}><Copy size={15}/> Копировать официальную ссылку</button></>}
-        <small>{state.calibration?.reason??'Проверка устройства оценивает ресурсы, не качество ответов.'}</small><button className="btn" disabled={workBlocked} onClick={()=>void run(async()=>setState(await api.calibrate()))}>Проверить устройство ещё раз</button>
         {state.managedDownloadReady&&<button className="btn" disabled={workBlocked} onClick={()=>void run(async()=>setState(await api.resetSetup()))}>Сбросить выбор (файл остаётся)</button>}
         <small>Только официальный Q3. Q4/Q6 и произвольные GGUF отключены.</small>
       </details>

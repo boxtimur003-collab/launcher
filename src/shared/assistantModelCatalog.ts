@@ -25,8 +25,15 @@ export type CuratedModel=(typeof MODEL_CATALOG)[number];
 export type CuratedModelId=CuratedModel['id'];
 export type ModelTier=CuratedModel['tier']|'rules';
 export interface ModelBudget {totalBytes:number;freeBytes:number;freeDiskBytes:number;threads:number}
-export interface CalibrationResult {tier:ModelTier;recommended:CuratedModelId|null;eligible:CuratedModelId[];reason:string}
+/** Coarse read-only snapshot of resources used for the last local check. */
+export interface CalibrationDeviceSnapshot {totalRamMiB:number;freeRamMiB:number;freeDiskMiB:number;cpuThreads:number}
+export interface CalibrationResult {tier:ModelTier;recommended:CuratedModelId|null;eligible:CuratedModelId[];reason:string;device:CalibrationDeviceSnapshot|null}
 const GiB=1024**3;
+function deviceSnapshot(b:ModelBudget):CalibrationDeviceSnapshot|null{
+ if(![b.totalBytes,b.freeBytes,b.freeDiskBytes,b.threads].every(Number.isFinite)||b.totalBytes<=0||b.freeBytes<0||b.freeBytes>b.totalBytes||b.freeDiskBytes<0||!Number.isInteger(b.threads)||b.threads<1)return null;
+ const mib=1024**2;
+ return {totalRamMiB:Math.floor(b.totalBytes/mib),freeRamMiB:Math.floor(b.freeBytes/mib),freeDiskMiB:Math.floor(b.freeDiskBytes/mib),cpuThreads:b.threads};
+}
 export const modelUrl=(m:CuratedModel)=>`https://huggingface.co/${MODEL_REPO}/resolve/${MODEL_REVISION}/${m.file}`;
 export const findCuratedModel=(id:unknown):CuratedModel|undefined=>MODEL_CATALOG.find(x=>x.id===id);
 /** Only the official Q3 variant is catalog-eligible. Product model readiness is a separate hard-off gate. */
@@ -37,11 +44,12 @@ export function allowsModel(b:ModelBudget,m:{size:number}):boolean{
 }
 /** Synthetic timing is a coarse local resource hint, not a token/sec or quality benchmark. */
 export function selectModel(b:ModelBudget,elapsedMs:number):CalibrationResult{
+ const device=deviceSnapshot(b);
  const eligible=MODEL_CATALOG.filter(m=>isManagedModelReady(m.id)&&allowsModel(b,m)).map(m=>m.id);
- if(!Number.isFinite(elapsedMs)||elapsedMs<0||elapsedMs>250||!eligible.length)return {tier:'rules',recommended:null,eligible,reason:'Сейчас лучше использовать быстрые встроенные правила без модели.'};
+ if(!Number.isFinite(elapsedMs)||elapsedMs<0||elapsedMs>250||!eligible.length)return {tier:'rules',recommended:null,eligible,reason:'Сейчас лучше использовать быстрые встроенные правила без модели.',device};
  // Keep hardware recommendations within the exact approved catalog candidate.
  const queue:CuratedModelId[]=['qwen-q3'];
  const id=queue.find(x=>eligible.includes(x));const selected=findCuratedModel(id);
- return selected?{tier:selected.tier,recommended:selected.id,eligible,reason:'Подбор учитывает свободную память, диск и короткую синтетическую проверку CPU. Это не оценка качества ответов.'}:{tier:'rules',recommended:null,eligible,reason:'Недостаточно ресурсов для рекомендованного варианта.'};
+ return selected?{tier:selected.tier,recommended:selected.id,eligible,reason:'Подбор учитывает свободную память, диск и короткую синтетическую проверку CPU. Это не оценка качества ответов.',device}:{tier:'rules',recommended:null,eligible,reason:'Недостаточно ресурсов для рекомендованного варианта.',device};
 }
 export interface SetupProgress{phase:'calibrating'|'downloading'|'verifying';received?:number;total?:number}
