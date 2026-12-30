@@ -14,10 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Confirm exact integrated candidate as parent
-        run: test "$(git rev-parse HEAD~2)" = '642ecb467aad0676c4f6d6e9132d634b3e5f051e'
+        run: test "$(git rev-parse HEAD~3)" = '642ecb467aad0676c4f6d6e9132d634b3e5f051e'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -64,7 +64,13 @@ jobs:
           "$bt/aapt" dump permissions qa-only.apk > smoke/permissions.txt
           if grep -Fq 'android.permission.INTERNET' smoke/permissions.txt; then exit 1; fi
           "$bt/apksigner" verify --verbose qa-only.apk > smoke/signature.txt
-          echo no | avdmanager create avd --force -n syntheticqa -k 'system-images;android-35;google_apis;x86_64'
+          export ANDROID_USER_HOME="$RUNNER_TEMP/qa-android-home"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force -n syntheticqa -k 'system-images;android-35;google_apis;x86_64' --device pixel_6 -p "$ANDROID_AVD_HOME/syntheticqa.avd" < /dev/null
+          ls -la "$ANDROID_AVD_HOME"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee smoke/avds.txt
+          grep -Fx syntheticqa smoke/avds.txt
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           adb start-server
