@@ -1,0 +1,128 @@
+name: Android Next restored main WebView (isolated synthetic fixture)
+on:
+  push:
+    branches: [qa/android-next-restored-webview-dec30]
+permissions:
+  contents: read
+jobs:
+  restored-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TIMOR_QA_RESTORED: '1'
+      TIMOR_ANDROID_NEXT: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact integrated candidate as parent
+        run: test "$(git rev-parse HEAD^)" = '642ecb467aad0676c4f6d6e9132d634b3e5f051e'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+      - run: npm ci
+      - name: Compile synthetic test-only WebView using actual mobile App and providers
+        shell: bash
+        run: |
+          set -euo pipefail
+          node qa/restored-webview/prepare-fixture.mjs
+          npx vite build --config vite.qa-restored.config.ts
+          git diff --exit-code -- src/mobile/main.tsx src/mobile/App.tsx src/renderer/social/Gate.tsx src/renderer/social/SocialProvider.tsx src/renderer/components/DeviceDiagnostics.tsx
+          grep -R -Fq 'QA_LOCAL_PROFILE_RESTORED' dist/mobile
+          grep -R -Fq 'QA_LOCAL_PROFILE_CALLBACK' dist/mobile
+          if grep -R -Fq 'launcher-timor-default-rtdb' dist/mobile; then echo 'Real Firebase config in fixture; refusing to run'; exit 1; fi
+          npx cap add android
+          node scripts/android-prepare.mjs
+          node qa/restored-webview/prepare-native.mjs
+          npx cap sync android
+          source callmod/gradle-retry.sh
+          cd android
+          gradle_retry ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../qa-only.apk
+      - name: Verify isolated QA package has no Internet permission
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p smoke
+          sdkmanager 'build-tools;35.0.0' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/aapt" dump badging qa-only.apk > smoke/manifest.txt
+          grep -F "package: name='io.github.timorlauncher.app.qastartup'" smoke/manifest.txt
+          "$bt/aapt" dump permissions qa-only.apk > smoke/permissions.txt
+          if grep -Fq 'android.permission.INTERNET' smoke/permissions.txt; then exit 1; fi
+          "$bt/apksigner" verify --verbose qa-only.apk > smoke/signature.txt
+          echo no | avdmanager create avd --force -n syntheticqa -k 'system-images;android-35;google_apis;x86_64'
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd syntheticqa -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 3072 -cores 2 > smoke/emulator.log 2>&1 &
+      - name: Restore only the synthetic local profile and inspect actual main WebView
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 120); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          adb install qa-only.apk
+          pkg=io.github.timorlauncher.app.qastartup
+          adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" | tee smoke/component.txt
+          grep -F "$pkg/io.github.timorlauncher.app.IconDefault" smoke/component.txt
+          for attempt in 1 2; do
+            adb shell am force-stop "$pkg"
+            adb logcat -c
+            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$pkg/io.github.timorlauncher.app.IconDefault" | tee "smoke/start-$attempt.txt"
+            grep -F 'Status: ok' "smoke/start-$attempt.txt"
+            for j in $(seq 1 24); do
+              adb shell uiautomator dump /sdcard/qa-startup.xml >/dev/null 2>&1 || true
+              adb pull /sdcard/qa-startup.xml "smoke/ui-$attempt.xml" >/dev/null 2>&1 || true
+              if [ -f "smoke/ui-$attempt.xml" ] && grep -Fq 'Пока пусто.' "smoke/ui-$attempt.xml" && grep -Fq 'Контакты' "smoke/ui-$attempt.xml" && grep -Fq 'Настройки' "smoke/ui-$attempt.xml"; then break; fi
+              sleep 2
+            done
+            adb shell pidof "$pkg" | tee "smoke/pid-$attempt.txt"
+            adb shell dumpsys activity activities > "smoke/activities-$attempt.txt"
+            adb exec-out screencap -p > "smoke/main-$attempt.png"
+            adb logcat -d -s AndroidRuntime chromium Capacitor Capacitor/Console > "smoke/logcat-$attempt.txt"
+            grep -Eq 'topResumedActivity.*io.github.timorlauncher.app.qastartup|mResumedActivity.*io.github.timorlauncher.app.qastartup' "smoke/activities-$attempt.txt"
+            grep -Fq 'Пока пусто.' "smoke/ui-$attempt.xml"
+            grep -Fq 'Контакты' "smoke/ui-$attempt.xml"
+            grep -Fq 'Настройки' "smoke/ui-$attempt.xml"
+            grep -Fq 'Чаты' "smoke/ui-$attempt.xml"
+            grep -F 'QA_LOCAL_PROFILE_CALLBACK' "smoke/logcat-$attempt.txt"
+            if [ "$attempt" = 1 ]; then grep -F 'QA_LOCAL_PROFILE_SEEDED' "smoke/logcat-$attempt.txt"; else grep -F 'QA_LOCAL_PROFILE_RESTORED' "smoke/logcat-$attempt.txt"; fi
+            if grep -E 'QA_JS_ERROR|LauncherProvider отсутствует|Process: io.github.timorlauncher.app.qastartup' "smoke/logcat-$attempt.txt"; then exit 1; fi
+          done
+          echo 'Actual WebView Gate, local synthetic profile restoration, providers, main chats UI and native process on two cold starts: PASS (no Firebase, no real account, no Internet).'
+      - name: Redacted fixture diagnostics; never save QA APK
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p smoke
+          if adb get-state 2>/dev/null | grep -q '^device$'; then
+            adb logcat -d -s AndroidRuntime chromium Capacitor Capacitor/Console > smoke/final-logcat.txt || true
+            adb exec-out screencap -p > smoke/final.png || true
+          fi
+          grep -E 'QA_LOCAL_PROFILE|QA_JS_ERROR|AndroidRuntime|Uncaught|FATAL EXCEPTION|Capacitor/Console' smoke/final-logcat.txt | tail -100 || true
+          rm -f qa-only.apk android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-synthetic-webview-proof
+          path: smoke/
+          retention-days: 7
+          if-no-files-found: warn
