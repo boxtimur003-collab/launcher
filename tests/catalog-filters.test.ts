@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FALLBACK_CATALOG_CATEGORIES,parseCatalogCategories,reconcileCatalogSelection,catalogSearchFacets,catalogVisibleHits,appendCatalogPage,resolveCatalogHashes,verifiedCatalogIds } from '../src/shared/catalogFilters';
+import { FALLBACK_CATALOG_CATEGORIES,parseCatalogCategories,reconcileCatalogSelection,catalogSearchFacets,catalogVisibleHits,appendCatalogPage,resolveCatalogHashes,verifiedCatalogIds,settleCatalogScans } from '../src/shared/catalogFilters';
 import type { ModrinthHit } from '../src/shared/types';
 const mod={query:'sodium',kind:'mod' as const,mcVersion:'1.21.1',loader:'fabric' as const,offset:0};
 const hit=(project_id:string):ModrinthHit=>({project_id,slug:project_id,title:project_id,description:'',author:'author',downloads:10,icon_url:null,categories:['optimization']});
@@ -71,4 +71,32 @@ test('late catalog metadata removes obsolete, hidden and wrong-kind draft select
  assert.deepEqual(reconcileCatalogSelection('mod',[],draft),[]);
  const many=Array.from({length:38},(_,i)=>({name:'tag'+i,kind:'mod' as const,group:'categories'}));
  assert.equal(reconcileCatalogSelection('mod',many,many.map(c=>c.name)).length,30);
+});
+
+function deferredScan<T>(){
+ let resolve!:(value:T)=>void,reject!:(reason:Error)=>void;
+ const promise=new Promise<T>((a,b)=>{resolve=a;reject=b;});
+ return {promise,resolve,reject};
+}
+test('local mod list settles while online identification is pending',async()=>{
+ const files=deferredScan<string[]>(),ids=deferredScan<string[]>(),received:string[]=[];
+ const localReady=deferredScan<void>();
+ const done=settleCatalogScans(()=>files.promise,()=>ids.promise,result=>{assert.deepEqual(result,{status:'fulfilled',value:['model.jar']});received.push('files');localReady.resolve();},result=>{assert.deepEqual(result,{status:'fulfilled',value:[]});received.push('ids');});
+ files.resolve(['model.jar']);await localReady.promise;
+ assert.deepEqual(received,['files']);
+ ids.resolve([]);await done;assert.deepEqual(received,['files','ids']);
+});
+test('a rejected local read is not an empty list; online result can still finish first',async()=>{
+ const files=deferredScan<string[]>(),ids=deferredScan<string[]>(),received:string[]=[];
+ const onlineReady=deferredScan<void>(),error=new Error('read failed');
+ const done=settleCatalogScans(()=>files.promise,()=>ids.promise,result=>{assert.deepEqual(result,{status:'rejected',reason:error});received.push('failed');},result=>{assert.deepEqual(result,{status:'fulfilled',value:['project']});received.push('ids');onlineReady.resolve();});
+ ids.resolve(['project']);await onlineReady.promise;assert.deepEqual(received,['ids']);
+ files.reject(error);await done;assert.deepEqual(received,['ids','failed']);
+});
+test('empty local folder remains a success when online lookup rejects, and no local read is made for other catalog kinds',async()=>{
+ const error=new Error('network');const result:unknown[]=[];
+ await settleCatalogScans(()=>Promise.resolve([]),()=>{throw error;},value=>result.push(value),value=>result.push(value));
+ assert.ok(result.some(x=>JSON.stringify(x)===JSON.stringify({status:'fulfilled',value:[]})));
+ assert.ok(result.some(x=>(x as PromiseRejectedResult).status==='rejected'&&(x as PromiseRejectedResult).reason===error));
+ await settleCatalogScans(null,()=>Promise.resolve(['id']),()=>assert.fail('unexpected file scan'),value=>assert.deepEqual(value,{status:'fulfilled',value:['id']}));
 });

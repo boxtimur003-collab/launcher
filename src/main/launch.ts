@@ -381,9 +381,10 @@ async function prepareAndSpawn(
         };
         const recent = [...tail.map(text => ({ source: 'console' as const, text })), ...freshCrashLines(gameDir, artifactsBefore, startedAt)];
         let diagnosis = analyzeCrash({ code, signal, lines: recent, context });
-        if (diagnosis.kind === 'unknown' && clues.length) {
+        const genericLoader = diagnosis.kind === 'mod-conflict' && !diagnosis.modIssues?.length && diagnosis.evidence.some(row => /incompatible mod set|some of your mods are incompatible|mod resolution encountered|mod loading has failed|error loading mods|modloadingexception|loading errors encountered|missing or unsupported mandatory dependencies/i.test(row.text));
+        if ((diagnosis.kind === 'unknown' || genericLoader) && clues.length) {
           const earlier = analyzeCrash({ code, signal, lines: clues.map(text => ({ source: 'console', text })) });
-          if (earlier.kind !== 'unknown') diagnosis = { ...earlier, confidence: 'likely',
+          if (earlier.kind !== 'unknown' && (!genericLoader || (earlier.modIssues?.length && earlier.modIssues.every(issue => issue.evidence.length === 1)))) diagnosis = { ...earlier, confidence: 'likely',
             explanation: earlier.explanation + ' Этот признак встретился раньше в выводе игры и не обязательно вызвал именно последний сбой.', fix: undefined };
         }
         hooks.onExit({ code, signal, tail, diagnosis }); return;

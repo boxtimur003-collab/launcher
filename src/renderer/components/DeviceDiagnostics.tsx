@@ -8,7 +8,6 @@ import { rtdb } from '../social/firebase';
 import { useSocial } from '../social/SocialProvider';
 import { useVoice } from '../social/VoiceProvider';
 import { presenceNow } from '../social/presenceClock';
-import { useLauncher } from '../store';
 import './device-diagnostics.css';
 
 type AndroidPermissions = { mic: boolean; camera: boolean };
@@ -35,10 +34,9 @@ async function requestPermission(kind: 'mic' | 'camera'): Promise<void> {
 }
 
 /** Publishes a single ephemeral session status. Never records audio/video by itself. */
-export function DeviceDiagnostics({ blocked = false }: { blocked?: boolean }): JSX.Element | null {
-  const S=useSocial(), V=useVoice(), L=useLauncher();
+export function DeviceDiagnostics({ blocked = false, hideActivity = false }: { blocked?: boolean; hideActivity?: boolean }): JSX.Element | null {
+  const S=useSocial(), V=useVoice();
   const me=S.status==='ready'&&S.diagnosticsEnabled?S.uid:null;
-  const hideActivity=L.settings?.ownerHidden===true;
   const session=useRef<ReturnType<typeof startDeviceSession>|null>(null);
   const [ask,setAsk]=useState<string|null>(null);
   const [state,setState]=useState<{mic:PermissionState;cam:PermissionState}>({mic:'unknown',cam:'unknown'});

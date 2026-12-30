@@ -23,7 +23,7 @@ test('catalog is pinned official, capped, and selects eligible conservative reso
  assert.equal(selectModel({...good,freeBytes:2*GiB},5).recommended,null);assert.equal(selectModel({...good,freeDiskBytes:GiB},5).recommended,null);assert.equal(selectModel(good,251).recommended,null);assert.equal(selectModel(good,NaN).recommended,null);assert.equal(allowsModel(good,{size:MODEL_CAP+1}),false);
 });
 test('bounded synthetic calibration is cancellable and only returns coarse result, no fingerprint',async()=>{
- const a=ctrl();a.abort();await assert.rejects(calibrateModel(()=>good,a.signal));const v=await calibrateModel(()=>({...good,freeBytes:1*GiB}),ctrl().signal);assert.equal(v.tier,'rules');assert.deepEqual(Object.keys(v).sort(),['eligible','reason','recommended','tier']);
+ const a=ctrl();a.abort();await assert.rejects(calibrateModel(()=>good,a.signal));const v=await calibrateModel(()=>({...good,freeBytes:1*GiB}),ctrl().signal);assert.equal(v.tier,'rules');assert.deepEqual(Object.keys(v).sort(),['device','eligible','reason','recommended','tier']);
  const active=ctrl(),p=calibrateModel(()=>good,active.signal);active.abort();await assert.rejects(p);
 });
 test('built-in helper is honest rule-based greetings and route help, no arbitrary execution',()=>{
