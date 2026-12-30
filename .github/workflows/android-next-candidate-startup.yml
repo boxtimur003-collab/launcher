@@ -1,0 +1,135 @@
+name: Android Next candidate startup and post-login regression (isolated)
+on:
+  push:
+    branches: [fix/android-next-auth-startup-dec30]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TIMOR_ANDROID_NEXT: '1'
+      TIMOR_QA_DIAG_BASELINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: node --test tests/mobile-diagnostics-context.test.mjs
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build:mobile
+      - name: Build candidate debug APK, no production key
+        run: |
+          set -euo pipefail
+          npx cap add android
+          node scripts/android-prepare.mjs
+          npx cap sync android
+          source callmod/gradle-retry.sh
+          cd android
+          gradle_retry ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../candidate.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-Next-candidate-debug
+          path: candidate.apk
+          retention-days: 7
+          if-no-files-found: error
+  startup:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
+    steps:
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Android-Next-candidate-debug
+      - name: Set up clean emulator and verify debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p smoke
+          cp candidate.apk smoke/released.apk
+          sha256sum smoke/released.apk > smoke/candidate.sha256
+          sdkmanager 'build-tools;35.0.0' 'emulator' 'system-images;android-${{ matrix.api }};google_apis;x86_64'
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --min-sdk-version 26 --verbose --print-certs smoke/released.apk > smoke/signature.txt
+          echo no | avdmanager create avd --force -n nextqa -k 'system-images;android-${{ matrix.api }};google_apis;x86_64'
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd nextqa -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 3072 -cores 2 > smoke/emulator.log 2>&1 &
+      - name: Cold start candidate debug, no account or network
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 120); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          adb install smoke/released.apk
+          pkg=io.github.timorlauncher.app.next
+          adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" | tee smoke/component.txt
+          grep -F "$pkg/io.github.timorlauncher.app.IconDefault" smoke/component.txt
+          adb logcat -c
+          for attempt in 1 2; do
+            adb shell am force-stop "$pkg"
+            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$pkg/io.github.timorlauncher.app.IconDefault" | tee "smoke/start-$attempt.txt"
+            grep -F 'Status: ok' "smoke/start-$attempt.txt"
+            for j in $(seq 1 24); do
+              adb shell uiautomator dump /sdcard/next-startup.xml >/dev/null 2>&1 || true
+              adb pull /sdcard/next-startup.xml "smoke/ui-$attempt.xml" >/dev/null 2>&1 || true
+              if [ -f "smoke/ui-$attempt.xml" ] && grep -Fq 'Войти через Google' "smoke/ui-$attempt.xml"; then break; fi
+              sleep 2
+            done
+            adb shell dumpsys activity activities > "smoke/activities-$attempt.txt"
+            adb exec-out screencap -p > "smoke/start-$attempt.png"
+            adb shell pidof "$pkg" | tee "smoke/pid-$attempt.txt"
+            grep -Fq 'Войти через Google' "smoke/ui-$attempt.xml"
+            grep -Eq 'topResumedActivity.*io.github.timorlauncher.app.next|mResumedActivity.*io.github.timorlauncher.app.next' "smoke/activities-$attempt.txt"
+          done
+          adb logcat -d -s AndroidRuntime chromium Capacitor Capacitor/Console > smoke/startup-logcat.txt
+          if grep -F 'Process: io.github.timorlauncher.app.next' smoke/startup-logcat.txt; then exit 1; fi
+          echo 'Candidate debug APK: two launcher cold starts reached unauthenticated login page.'
+      - name: Capture failure diagnostics from disposable offline emulator
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p smoke
+          if adb get-state 2>/dev/null | grep -q '^device$'; then
+            adb logcat -d -s AndroidRuntime chromium Capacitor Capacitor/Console > smoke/startup-logcat.txt || true
+            adb exec-out screencap -p > smoke/final.png || true
+            adb shell uiautomator dump /sdcard/next-final.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/next-final.xml smoke/final.xml >/dev/null 2>&1 || true
+          fi
+          grep -E 'AndroidRuntime|Uncaught|FATAL EXCEPTION|Capacitor/Console' smoke/startup-logcat.txt | tail -120 || true
+          rm -f smoke/released.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-Next-candidate-startup-API-${{ matrix.api }}
+          path: smoke/
+          retention-days: 7
+          if-no-files-found: warn
