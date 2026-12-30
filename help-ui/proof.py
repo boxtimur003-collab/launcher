@@ -1,7 +1,7 @@
 """Actual product React panel and GuidanceClient; two isolated synthetic browser processes.
 No remote access, arbitrary input forwarding, real accounts, external page requests or deployment."""
 from pathlib import Path
-import json,re,subprocess,urllib.request,time
+import json,re,subprocess,urllib.request
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).parent
 SERVER=subprocess.Popen(['node',str(ROOT/'server.cjs')],cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
@@ -64,7 +64,9 @@ try:
         print(results[-1],flush=True)
         # Respect exact unchanged broker's accepted-request rate limit (30s).
         # Never bypass or accelerate the real clock, destroy/re-register devices, or mutate fixture rows.
-        time.sleep(31)
+        host.wait_for_timeout(31000)
+        visible(host.get_by_text('QA · synthetic only · готов',exact=True))
+        visible(owner.get_by_text('QA · synthetic only · готов',exact=True))
         request();offered();activate()
         results.append('Actual accept then separate local consent; exactly four labelled semantic tiles and no host remote controls')
         tile(owner,'Java').get_by_role('button',name='Подсветить').click()
@@ -77,7 +79,9 @@ try:
         results.append('Trusted Shift+Escape local STOP and peer terminal closure')
         print(results[-1],flush=True)
         # Same real per-account 30-second request cooldown applies after explicit STOP.
-        time.sleep(31)
+        host.wait_for_timeout(31000)
+        visible(host.get_by_text('QA · synthetic only · готов',exact=True))
+        visible(owner.get_by_text('QA · synthetic only · готов',exact=True))
         request();offered();activate()
         tile(owner,'Подключение').get_by_role('button',name='Отметить').click()
         visible(tile(host,'Подключение').get_by_text('Отмечено',exact=True))
