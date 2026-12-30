@@ -73,7 +73,7 @@ export function App(): JSX.Element {
       {assistantBoundaryReady&&S.status==='ready'&&S.uid&&<LocalAssistantDock accountKey={S.uid}/>}
       <VoiceDock />
       <IncomingCall />
-      <DeviceDiagnostics />
+      <DeviceDiagnostics hideActivity={L.settings?.ownerHidden === true} />
       {L.modal === 'nickname' && <Modal title="Выберите игровой ник" onClose={() => L.setModal(null)}><p className="muted">У вас не установлен ник Minecraft. Установите себе ник, затем нажмите «Играть».</p><MinecraftNickPicker onDone={() => L.setModal(null)}/></Modal>}
       {L.modal === 'create' && <CreateInstanceModal />}
       {L.modal === 'prism' && <PrismModal />}
