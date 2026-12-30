@@ -5,6 +5,7 @@ import { AlertCircle, FileText, FolderOpen, HelpCircle, RefreshCw, Settings2, Wr
 import { Modal } from './ui';
 import { useLauncher, type Launcher } from '../store';
 import { analyzeCrash, removeRejectedJvmArg, type CrashSource } from '../../shared/crashDiagnosis';
+import {modConflictAdvice,modConflictLabel,modReferenceLabel} from '../../shared/modConflict';
 import type { GameExitEvent, InstancePatch } from '../../shared/types';
 const SOURCE:Record<CrashSource,string>={preflight:'Проверка перед запуском',console:'Вывод игры','minecraft-log':'Журнал Minecraft','crash-report':'Отчёт о сбое','jvm-report':'Отчёт Java'};
 function CrashDetails({L,crash}:{L:Launcher;crash:GameExitEvent}):JSX.Element{
@@ -32,7 +33,18 @@ function CrashDetails({L,crash}:{L:Launcher;crash:GameExitEvent}):JSX.Element{
   <button className="btn" onClick={L.closeCrash}>Закрыть</button>{instance&&<button className="btn primary" disabled={busy||running} onClick={()=>{L.closeCrash();void L.play(crash.instanceId)}}><RefreshCw size={16}/> Запустить снова</button>}
  </div>}>
   <section className="crash-summary" data-confidence={diagnosis.confidence}><div className="crash-title"><span className="crash-badge">{diagnosis.confidence==='unknown'?<HelpCircle size={20}/>:<AlertCircle size={20}/>}</span><div><small>{mark}</small><h3>{diagnosis.title}</h3></div></div><p>{diagnosis.explanation}</p><small className="crash-exit">{crash.phase==='preflight'?'Minecraft ещё не был запущен':`Код выхода: ${crash.code??crash.signal??'не получен'}`}</small></section>
-  <section className="crash-section"><h3>Что можно сделать</h3><ol>{diagnosis.steps.map(step=><li key={step}>{step}</li>)}</ol>
+  {!!diagnosis.modIssues?.length&&<section className="crash-section" aria-label="Какие моды мешают запуску"><h3>Какие моды мешают запуску</h3>
+   {diagnosis.modIssues.map((issue,i)=><div className="crash-evidence" key={i} style={{overflowWrap:'anywhere'}}>
+    <small>{modConflictLabel(issue)}</small><strong>{modReferenceLabel(issue.mod)}{issue.mod.version?' · '+issue.mod.version:''}</strong>
+    {issue.dependency&&<span>Зависимость / другой мод: <b>{modReferenceLabel(issue.dependency)}</b></span>}
+    {issue.required&&<span>{issue.kind==='incompatible'?'Конфликтует с:':'Требуется:'} <b>{issue.required}</b></span>}
+    {!!issue.files?.length&&<div>Файлы: {issue.files.map((file,index)=><div key={index}>{file}</div>)}</div>}
+    {issue.kind==='missing'?<span>Сейчас: <b>не установлено</b></span>:issue.installed?<span>Сейчас: <b>{issue.installed}</b></span>:issue.kind==='version'?<span>Сейчас: номер версии в журнале не указан</span>:null}
+    <span>{modConflictAdvice(issue)}</span>
+   </div>)}
+   {diagnosis.modIssues.length===8&&<small>Показано до 8 отдельных проблем из журнала. Полный вывод доступен ниже.</small>}
+  </section>}
+  <section className="crash-section"><h3>Что можно сделать</h3><ol>{(diagnosis.modIssues?.length?diagnosis.steps.slice(-1):diagnosis.steps).map(step=><li key={step}>{step}</li>)}</ol>
     {instance&&<div className="crash-actions"><FailureAssistantButton id={crash.assistantFailureId} onOpen={L.closeCrash}/><button className="btn" onClick={()=>{L.closeCrash();L.openDetails(instance.id)}}><Settings2 size={16}/> Настройки сборки</button>
     {global&&<button className="btn" onClick={()=>{L.closeCrash();L.setPage('settings')}}><Settings2 size={16}/> Общая Java</button>}
     {mod&&<button className="btn" onClick={()=>void action(()=>window.timor.instance.openSub(instance.id,'mods'))}><FolderOpen size={16}/> Папка модов</button>}</div>}
@@ -41,7 +53,7 @@ function CrashDetails({L,crash}:{L:Launcher;crash:GameExitEvent}):JSX.Element{
    {!confirm?<button className="btn primary" onClick={()=>setConfirm(true)}>{proposal.label}</button>:<><p>{proposal.description}</p><div className="crash-actions"><button className="btn primary" disabled={busy} onClick={()=>void apply()}>{busy?'Применяю…':'Применить'}</button><button className="btn" disabled={busy} onClick={()=>setConfirm(false)}>Отмена</button></div></>}
   </section>}
   {note&&<div className="crash-feedback" role="status">{note}{undo&&<button className="btn" disabled={busy||running} onClick={()=>void restore()}>Отменить исправление</button>}</div>}
-  {diagnosis.evidence.length>0&&<section className="crash-section"><h3>Почему такой вывод</h3>{diagnosis.evidence.map((line,i)=><div className="crash-evidence" key={i}><small>{SOURCE[line.source]}</small><code>{line.text}</code></div>)}</section>}
+  {diagnosis.evidence.length>0&&<details className="crash-raw"><summary>Почему такой вывод (строки журнала)</summary>{diagnosis.evidence.map((line,i)=><div className="crash-evidence" key={i}><small>{SOURCE[line.source]}</small><code>{line.text}</code></div>)}</details>}
   <details className="crash-raw"><summary><FileText size={17}/> {crash.phase==='preflight'?'Локальные подробности подготовки':'Последние строки вывода игры'} (могут содержать личные данные)</summary><pre className="logbox">{crash.tail.length?crash.tail.join('\n'):'Нет строк вывода.'}</pre></details>
   <div className="crash-actions"><CrashReportPreview diagnosis={diagnosis} phase={crash.phase??'runtime'} code={crash.code}/>{instance&&<><button className="btn" onClick={()=>void action(()=>window.timor.instance.openSub(instance.id,'logs'))}><FolderOpen size={16}/> Журнал игры</button>
    <button className="btn" onClick={()=>void action(()=>window.timor.instance.openSub(instance.id,'crash-reports'))}><FolderOpen size={16}/> Отчёты о сбоях</button>
