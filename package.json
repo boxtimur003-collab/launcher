@@ -1,8 +1,11 @@
 {
-  "name": "help-datachannel-dec26-qa",
+  "name": "help-react-ui-dec30-qa",
   "version": "0.0.0",
   "private": true,
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "lucide-react": "0.468.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
   }
 }

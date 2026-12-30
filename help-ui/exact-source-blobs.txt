@@ -1,0 +1,6 @@
+95a9eacc9b8daad65e5ce5fd1d13c413f0cac1cd src/renderer/components/OwnGuidancePanel.tsx
+9c1494cab6d13382ee662c7d3605bd7436049c9c src/renderer/components/OwnGuidanceSurface.tsx
+5c5bce9dd9128a1711dc07d3c8de670272f147c6 src/renderer/components/ownGuidance.css
+f2ddecf9828cb4f900138e411a81960b007ec460 src/renderer/social/helpConsent.ts
+bb6b6652f4916efcfb267c5e5dea02c6449bba4f src/renderer/social/helpGuidance.ts
+5e5c9de7a34dfaa336a335f4a249e1b1df0c3616 functions/help-broker.cjs
