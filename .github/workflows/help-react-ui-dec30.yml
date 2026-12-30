@@ -1,13 +1,13 @@
-name: Isolated real React semantic guidance UI QA
+name: Isolated React guidance terminal correction UI QA
 on:
   push:
     branches:
-      - qa/help-react-ui-dec30
+      - qa/help-react-ui-terminal-fix-dec30
 permissions:
   contents: read
 jobs:
   guidance-ui:
-    if: github.ref == 'refs/heads/qa/help-react-ui-dec30'
+    if: github.ref == 'refs/heads/qa/help-react-ui-terminal-fix-dec30'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify unchanged product module blobs
+      - name: Verify exact candidate and unchanged module blobs
         run: |
           while read -r sha file; do test "$(git hash-object "$file")" = "$sha"; done < help-ui/exact-source-blobs.txt
       - name: Install minimal locked QA-only dependencies

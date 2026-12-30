@@ -387,6 +387,23 @@ export class GuidanceClient {
           : scopePayload(s.scope)
         : {},
       (r) => {
+        // A terminal result for this authenticated, still-current scoped heartbeat
+        // means the broker has already retired the scope. Do not send a second
+        // STOP against that retired scope: it may be correctly rejected and
+        // unnecessarily close the entire authenticated guidance client.
+        if (
+          active && s && this.sameAuth() && this.identity().verified &&
+          this.snapshot && sameHelpScope(s.scope, this.snapshot.scope) &&
+          exact(r, ['ended']) && r.ended === true
+        ) {
+          this.message = 'Помощь завершена.';
+          this.epoch++;
+          this.pending = false;
+          this.gate?.stop();
+          this.retired.add(s.scope.generation);
+          this.set(null);
+          return;
+        }
         const next = this.checked(r);
         if (
           active &&
