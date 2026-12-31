@@ -242,7 +242,7 @@ export async function importPrism(
     key: string,
     message: string,
     percent: number | null,
-    status?: 'warning',
+    status?: 'warning' | 'done' | 'error',
   ) => void,
 ): Promise<ImportResult> {
   const result: ImportResult = {
@@ -282,7 +282,7 @@ export async function importPrism(
         const stats = await syncFromPrism(existing.id, cand.folder, (m) => step(m, null));
         result.warnings.push(...stats.errors.map((e) => `«${cand.name}»: ${e}`));
         result.updated.push(cand.name);
-        step('готово', 100);
+        report(cand.name, key, 'Импортирован', 100, 'done');
         continue;
       }
 
@@ -323,12 +323,12 @@ export async function importPrism(
       step(`скачивание Minecraft ${cand.mcVersion}…`, 10);
       await ensureInstalled(inst, (m, p) => step(m, p === null ? null : 10 + p * 0.9));
       result.imported.push(cand.name);
-      step('готово', 100);
+      report(cand.name, key, 'Импортирован', 100, 'done');
     } catch (e) {
       const msg = (e as Error).message;
       log.error(`Импорт «${cand.name}» не удался`, e);
       result.failed.push({ name: cand.name, error: msg });
-      report(cand.name, key, `Ошибка: ${msg}`, null, 'warning');
+      report(cand.name, key, msg, null, 'error');
     }
   }
   return result;
