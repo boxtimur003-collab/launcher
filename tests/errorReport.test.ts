@@ -53,3 +53,30 @@ test('error cards use explicit clipboard preview and host-only opaque Qwen entry
   assert.match(downloads,/ErrorReportActions operation=\{item.scope\}/);
   assert.match(friends,/ErrorReportActions operation="connection" message=\{S.error\}/);
 });
+
+test('distinct HTTP download failures have useful next actions without raw URLs',()=>{
+  const examples=[
+    [401,'Источник требует авторизацию','не доказывает'],
+    [403,'Источник отказал в доступе','официальном каталоге'],
+    [404,'Источник не нашёл','совместимую версию'],
+    [407,'Прокси-сервер требует авторизацию','администратору'],
+    [429,'Источник ограничил число запросов','позже'],
+    [500,'внутренняя ошибка','позже'],
+    [502,'неверный ответ','позже'],
+    [503,'временно недоступен','Подождите'],
+    [504,'не дождался ответа','позже']
+  ] as const;
+  const secret='https://example.invalid/?token=PRIVATE_TOKEN';
+  const advice=new Set<string>();
+  for(const [status,clue,step] of examples){
+    for(const operation of ['create','launch','modrinth','import','launcher'] as const){
+      const r=makeErrorReport(operation,`Не удалось скачать qa.jar: HTTP ${status} response — ${secret}`);
+      assert.ok(r.clue.includes(clue));assert.ok(r.advice.includes(step));assert.ok(r.text.includes(r.clue));
+      assert.ok(!JSON.stringify(r).includes('PRIVATE_TOKEN'));assert.ok(!JSON.stringify(r).includes('qa.jar'));assert.ok(!JSON.stringify(r).includes(secret));
+      advice.add(r.advice);
+    }
+  }
+  assert.equal(advice.size,examples.length);
+  assert.match(makeErrorReport('create','unexpected 404').clue,/Причина пока не определена/);
+  assert.match(makeErrorReport('create','Error: ENOSPC').clue,/Недостаточно места/);
+});

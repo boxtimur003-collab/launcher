@@ -282,6 +282,37 @@
   font-style: normal;
 }
 
+/* Desktop unread badges share the caption row, never the animated pictogram.
+   Keep the same hit area and icon size, even with multi-digit counts. */
+:root[data-style='macos'] .sidebar .nav-item:has(> .nav-badge) {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content;
+  grid-template-rows: 39px 16px;
+  justify-content: center;
+  align-content: center;
+  justify-items: center;
+  gap: 3px 4px;
+}
+:root[data-style='macos'] .sidebar .nav-item:has(> .nav-badge) > :is(svg,img) {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+:root[data-style='macos'] .sidebar .nav-item:has(> .nav-badge) > span {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+}
+:root[data-style='macos'] .sidebar .nav-item > .nav-badge {
+  grid-column: 2;
+  grid-row: 2;
+  position: static;
+  margin: 0;
+  padding-inline: 4px;
+  line-height: 14px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Existing homepage sections become independent widgets; actual data/actions are
    reused, without decorative fake CPU, weather, timer or player data. */
 :root[data-style='macos'] .app > .body .home {

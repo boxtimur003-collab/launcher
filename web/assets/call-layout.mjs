@@ -25,8 +25,16 @@ export function attachCallLayout(root){
  const items=()=>[...stage.children].filter(el=>el instanceof HTMLElement&&el.hasAttribute('data-call-item'));
  const itemId=el=>el.dataset.callItem;
  const clearHighlight=()=>{highlight?.removeAttribute('data-call-target');highlight=null;};
+ // Detached controls no longer receive pointerup/lostpointercapture through root.
+ const cancelGesture=()=>{
+  const g=gesture;gesture=null;clearHighlight();delete root.dataset.callAdjusting;
+  if(g){lastPointer={control:g.control,at:performance.now()};try{g.control.releasePointerCapture(g.pointer)}catch{};}
+ };
  const sync=()=>{
-  if(!live)return;const nodes=items(),ids=nodes.map(itemId);order=order.filter(id=>ids.includes(id));ids.forEach(id=>{if(!order.includes(id))order.push(id)});
+  if(!live)return;const nodes=items(),ids=nodes.map(itemId);
+  if(gesture&&(!stage.contains(gesture.control)||!ids.includes(gesture.id)))cancelGesture();
+  else if(highlight&&!stage.contains(highlight))clearHighlight();
+  order=order.filter(id=>ids.includes(id));ids.forEach(id=>{if(!order.includes(id))order.push(id)});
   if(featured&&!ids.includes(featured)){featured=null;share=.5;}
   if(!manual){const screen=nodes.find(el=>el.dataset.callPrimary==='true');featured=screen?itemId(screen):null;share=screen ? .66 : .5;}
   const width=stage.clientWidth,height=stage.clientHeight;if(!width||!height)return;
@@ -39,13 +47,14 @@ export function attachCallLayout(root){
   const reset=root.querySelector('[data-call-reset]');if(reset)reset.disabled=!manual;
   root.dataset.callWide=width>=height*1.12?'true':'false';
  };
- const reset=()=>{order=items().map(itemId);manual=false;featured=null;share=.5;clearHighlight();sync()};
+ const reset=()=>{cancelGesture();order=items().map(itemId);manual=false;featured=null;share=.5;sync()};
  const near=(id,delta)=>{const i=order.indexOf(id);return i<0?null:order[(i+delta+order.length)%order.length]};
  const move=(id,to)=>{if(!to||to===id)return;manual=true;if(featured){if(featured===id)featured=to;else if(featured===to)featured=id;}order=swapTiles(order,id,to);sync()};
  const size=(id,delta)=>{if(order.length<2)return;manual=true;if(featured!==id){featured=id;share=.5;}share=clamp(share+delta,.28,.74);sync()};
  const focus=(id)=>{manual=true;if(featured===id&&share>=.7){featured=null;share=.5}else{featured=id;share=.74}sync()};
  const getControl=e=>e.target instanceof Element?e.target.closest('[data-call-move],[data-call-resize],[data-call-focus]'):null;
  const onDown=e=>{
+  if(gesture)return;
   const control=getControl(e),tile=control?.closest('[data-call-item]');if(!tile||!stage.contains(tile)||e.button!==0||control.hasAttribute('data-call-focus')||order.length<2)return;
   e.preventDefault();control.focus({preventScroll:true});const id=itemId(tile),resizing=control.hasAttribute('data-call-resize');
   gesture={control,id,resizing,pointer:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:false};
@@ -53,13 +62,16 @@ export function attachCallLayout(root){
  };
  const onMove=e=>{
   const g=gesture;if(!g||e.pointerId!==g.pointer)return;
+  if(!stage.contains(g.control)){cancelGesture();return;}
   if(Math.hypot(e.clientX-g.x,e.clientY-g.y)>6)g.moved=true;if(!g.moved)return;
   if(g.resizing){const wide=root.dataset.callWide==='true',axis=wide?'clientX':'clientY',last=wide?'lastX':'lastY',span=wide?stage.clientWidth:stage.clientHeight;size(g.id,(e[axis]-g[last])/Math.max(1,span));}
   else{clearHighlight();const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-call-item]');if(target&&stage.contains(target)&&itemId(target)!==g.id){highlight=target;target.dataset.callTarget='true'}}
   g.lastX=e.clientX;g.lastY=e.clientY;
  };
  const end=(e,cancel=false)=>{
-  const g=gesture;if(!g||e.pointerId!==g.pointer)return;gesture=null;lastPointer={control:g.control,at:performance.now()};
+  const g=gesture;if(!g||e.pointerId!==g.pointer)return;
+  if(!stage.contains(g.control)){cancelGesture();return;}
+  gesture=null;lastPointer={control:g.control,at:performance.now()};
   if(!cancel){if(g.resizing&&!g.moved)size(g.id,featured===g.id&&share>=.7?-.24:.12);else if(!g.resizing)move(g.id,g.moved?highlight&&itemId(highlight):near(g.id,1));}
   clearHighlight();delete root.dataset.callAdjusting;try{g.control.releasePointerCapture(e.pointerId)}catch{}
  };
@@ -71,5 +83,5 @@ export function attachCallLayout(root){
  const onKey=e=>{const control=getControl(e),tile=control?.closest('[data-call-item]');if(!tile||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','+','-'].includes(e.key))return;const delta=['ArrowUp','ArrowLeft','-'].includes(e.key)?-1:1,id=itemId(tile);if(control.hasAttribute('data-call-move'))move(id,near(id,delta));else if(control.hasAttribute('data-call-resize'))size(id,delta*.08);else return;e.preventDefault()};
  root.addEventListener('pointerdown',onDown);root.addEventListener('pointermove',onMove);root.addEventListener('pointerup',onUp);root.addEventListener('pointercancel',onCancel);root.addEventListener('lostpointercapture',onCancel);root.addEventListener('click',onClick);root.addEventListener('keydown',onKey);
  const ro=new ResizeObserver(sync);ro.observe(stage);const mo=new MutationObserver(sync);mo.observe(stage,{childList:true,attributes:true,subtree:true,attributeFilter:['data-call-primary']});sync();
- return ()=>{live=false;ro.disconnect();mo.disconnect();clearHighlight();root.removeEventListener('pointerdown',onDown);root.removeEventListener('pointermove',onMove);root.removeEventListener('pointerup',onUp);root.removeEventListener('pointercancel',onCancel);root.removeEventListener('lostpointercapture',onCancel);root.removeEventListener('click',onClick);root.removeEventListener('keydown',onKey);};
+ return ()=>{live=false;ro.disconnect();mo.disconnect();cancelGesture();root.removeEventListener('pointerdown',onDown);root.removeEventListener('pointermove',onMove);root.removeEventListener('pointerup',onUp);root.removeEventListener('pointercancel',onCancel);root.removeEventListener('lostpointercapture',onCancel);root.removeEventListener('click',onClick);root.removeEventListener('keydown',onKey);};
 }
