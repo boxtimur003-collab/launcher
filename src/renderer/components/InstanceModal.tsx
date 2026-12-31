@@ -10,6 +10,7 @@ import { BuildArtworkPicker } from './BuildArtworkPicker';
 import type { BuildArtworkId, BuildIconId } from '../../shared/buildArtwork';
 import { PartChecks, SourceSelect } from './TransferPicker';
 import { DEFAULT_PARTS } from '../../shared/types';
+import {deriveInstanceLoaderSelection, type InstanceLoaderResult} from '../../shared/instanceLoaderGuard';
 import {
   LOADERS,
   LOADER_LABEL,
@@ -114,11 +115,13 @@ function General({ inst, running }: TabProps): JSX.Element {
   const [name, setName] = useState(inst.name);
   const [mc, setMc] = useState(inst.mcVersion);
   const [loader, setLoader] = useState<Loader>(inst.loader);
-  const [loaderVersion, setLoaderVersion] = useState(inst.loaderVersion ?? '');
   const [ram, setRam] = useState(inst.ramMb ? String(inst.ramMb) : '');
   const [jvm, setJvm] = useState(inst.jvmArgs ?? '');
   const [versions, setVersions] = useState<McVersionInfo[]>([]);
-  const [loaderVersions, setLoaderVersions] = useState<string[]>([]);
+  const [loaderResult, setLoaderResult] = useState<InstanceLoaderResult | null>(null);
+  const [loaderAttempt, setLoaderAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [showArtwork, setShowArtwork] = useState(false);
@@ -129,30 +132,46 @@ function General({ inst, running }: TabProps): JSX.Element {
   }, [act]);
 
   useEffect(() => {
+    if (loader === 'vanilla' || !mc) {
+      setLoaderResult(null);
+      return;
+    }
     let stale = false;
-    setLoaderVersions([]);
-    if (loader === 'vanilla') return;
-    void act(async () => {
-      const list = await window.timor.versions.loader(loader, mc);
+    const request = { loader, mc, versions: [], selected: '' };
+    setLoaderResult({ ...request, status: 'loading', error: '' });
+    void window.timor.versions.loader(loader, mc).then((list) => {
       if (stale) return;
-      setLoaderVersions(list);
-      setLoaderVersion((cur) => {
-        const keep = list.includes(cur) || (loader === inst.loader && mc === inst.mcVersion && cur);
-        return keep ? cur : (list[0] ?? '');
-      });
+      // Preserve the saved version only for its original pair. It may no longer be
+      // offered by metadata, but unrelated settings must still be editable offline.
+      const saved = loader === inst.loader && mc === inst.mcVersion ? (inst.loaderVersion ?? '') : '';
+      setLoaderResult(list.length
+        ? { loader, mc, status: 'ready', versions: list, selected: saved || list[0], error: '' }
+        : { ...request, status: 'error', error: `Для Minecraft ${mc} нет версий ${LOADER_LABEL[loader]}.` });
+    }, (e: unknown) => {
+      if (!stale) setLoaderResult({ ...request, status: 'error', error: e instanceof Error ? e.message : 'Не удалось получить версии загрузчика.' });
     });
-    return () => {
-      stale = true;
-    };
-  }, [loader, mc, act, inst.loader, inst.mcVersion]);
+    return () => { stale = true; };
+  }, [loader, mc, loaderAttempt, inst.loader, inst.mcVersion, inst.loaderVersion]);
+
+  const {originalLoaderVersion,currentLoader,loadingLoader,loaderVersions,loaderVersion,loaderValid} =
+    deriveInstanceLoaderSelection(inst, loader, mc, loaderResult);
+  const selectLoaderVersion = (selected: string): void => {
+    setLoaderResult((previous) => previous?.loader === loader && previous.mc === mc && previous.status === 'ready' &&
+      (previous.versions.includes(selected) || selected === originalLoaderVersion)
+      ? { ...previous, selected } : previous);
+  };
+  const canSave = !running && !saving && !!mc && loaderValid;
 
   const versionChanged =
     mc !== inst.mcVersion ||
     loader !== inst.loader ||
     (loader !== 'vanilla' && loaderVersion !== (inst.loaderVersion ?? ''));
 
-  const save = (): Promise<void> =>
-    act(async () => {
+  const save = (): Promise<void> => {
+    if (!canSave || savingRef.current) return Promise.resolve();
+    savingRef.current = true;
+    setSaving(true);
+    return act(async () => {
       // перед сменой версии сохраняем копии миров: понижение версии может их испортить
       if (versionChanged) {
         for (const w of await window.timor.instance.worlds(inst.id)) {
@@ -169,7 +188,8 @@ function General({ inst, running }: TabProps): JSX.Element {
       });
       await L.refresh();
       L.toast('success', 'Сохранено.');
-    });
+    }).finally(() => { savingRef.current = false; setSaving(false); });
+  };
 
   const sync = async (pick: boolean): Promise<void> => {
     setBusy(true);
@@ -222,12 +242,12 @@ function General({ inst, running }: TabProps): JSX.Element {
         </section>}
       <label className="field">
         Название
-        <input value={name} onChange={(e) => setName(e.target.value)} />
+        <input value={name} disabled={saving} onChange={(e) => setName(e.target.value)} />
       </label>
       <div className="row">
         <label className="field">
           Minecraft
-          <select value={mc} onChange={(e) => setMc(e.target.value)}>
+          <select value={mc} disabled={saving} onChange={(e) => { if (e.target.value !== mc) { setLoaderResult(null); setMc(e.target.value); } }}>
             {!knownMc.some((v) => v.id === mc) && <option value={mc}>{mc}</option>}
             {knownMc.map((v) => (
               <option key={v.id} value={v.id}>
@@ -238,7 +258,7 @@ function General({ inst, running }: TabProps): JSX.Element {
         </label>
         <label className="field">
           Загрузчик
-          <select value={loader} onChange={(e) => setLoader(e.target.value as Loader)}>
+          <select value={loader} disabled={saving} onChange={(e) => { if (e.target.value !== loader) { setLoaderResult(null); setLoader(e.target.value as Loader); } }}>
             {LOADERS.map((l) => (
               <option key={l} value={l}>
                 {LOADER_LABEL[l]}
@@ -249,10 +269,10 @@ function General({ inst, running }: TabProps): JSX.Element {
         {loader !== 'vanilla' && (
           <label className="field">
             Версия загрузчика
-            <select value={loaderVersion} onChange={(e) => setLoaderVersion(e.target.value)}>
-              {!loaderVersions.includes(loaderVersion) && (
-                <option value={loaderVersion}>{loaderVersion || '—'}</option>
-              )}
+            <select value={loaderVersion} disabled={saving || loadingLoader || !loaderVersions.length} onChange={(e) => selectLoaderVersion(e.target.value)}>
+              {loaderVersion && !loaderVersions.includes(loaderVersion) && <option value={loaderVersion}>{loaderVersion}</option>}
+              {loadingLoader && <option value="">Загрузка…</option>}
+              {!loadingLoader && !loaderVersions.length && !loaderVersion && <option value="">Нет доступной версии</option>}
               {loaderVersions.map((v) => (
                 <option key={v} value={v}>
                   {v}
@@ -262,6 +282,10 @@ function General({ inst, running }: TabProps): JSX.Element {
           </label>
         )}
       </div>
+      {loader !== 'vanilla' && currentLoader?.status === 'error' && <div className="row wrap">
+        <p role="alert" className="error-text">{currentLoader.error}</p>
+        <button type="button" className="btn" disabled={saving} onClick={() => { setLoaderResult(null); setLoaderAttempt(n => n + 1); }}>Повторить загрузку версий</button>
+      </div>}
       {versionChanged && (
         <p className="muted small">
           Новая версия скачается при запуске. Перед сменой будут сделаны копии миров.
@@ -276,18 +300,19 @@ function General({ inst, running }: TabProps): JSX.Element {
             min={512}
             step={512}
             value={ram}
+            disabled={saving}
             onChange={(e) => setRam(e.target.value)}
           />
         </label>
         <label className="field grow">
           Аргументы Java
-          <input value={jvm} onChange={(e) => setJvm(e.target.value)} />
+          <input value={jvm} disabled={saving} onChange={(e) => setJvm(e.target.value)} />
         </label>
       </div>
       </Fold>
       <div className="row instance-primary-actions">
-        <button className="btn primary" disabled={running} onClick={() => void save()}>
-          Сохранить
+        <button className="btn primary" disabled={!canSave} onClick={() => void save()}>
+          {saving ? 'Сохранение…' : 'Сохранить'}
         </button>
         <button
           className="btn"
