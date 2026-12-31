@@ -439,6 +439,11 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
   handle('prism:importAll', async (scan: PrismScan) => {
     const result = await importPrism(scan, (name, key, message, percent, status) => {
       const title = `Импорт: ${name}`;
+      // Each terminal event belongs to this folder's key, not its display name.
+      if (status === 'done' || status === 'error') {
+        finish('import', key, title, message, status);
+        return;
+      }
       progress({
         key,
         scope: 'import',
@@ -448,14 +453,6 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
         status: status ?? 'running',
       });
     });
-    for (const c of scan.instances) {
-      const key = `import:${c.dirName}`;
-      const title = `Импорт: ${c.name}`;
-      const failed = result.failed.find((f) => f.name === c.name);
-      if (failed) finish('import', key, title, failed.error, 'error');
-      else if (result.imported.includes(c.name) || result.updated.includes(c.name))
-        finish('import', key, title, 'Импортирован', 'done');
-    }
     return result;
   });
 
